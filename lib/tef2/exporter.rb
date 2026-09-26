@@ -19,7 +19,7 @@ module Tef2
     DEFAULT_DYNAMIC = 2
     DEFAULT_INSTRUMENT = { midi_voice: 105, midi_bank: 0, capo: 0, banjo5: 0, clef: 0, middle_c: 0, output: 0x0710 }.freeze
     # TEF metadata written by the importer that export reads back.
-    CONSUMED_METADATA = /\ATEF (?:fingering .+|effect[23] \d+|dynamic \d+|stroke \d+|grace effect \d+|let ring|slap|fade (?:in|out)|brush|muted)\z/
+    CONSUMED_METADATA = /\ATEF (?:fingering .+|effect[23] \d+|dynamic \d+|stroke \d+|effect setting \d+|grace effect \d+|let ring|slap|fade (?:in|out)|brush|muted)\z/
 
     def self.chord_values(chord)
       values = chord[:strings].to_a.first(5)
@@ -466,6 +466,7 @@ module Tef2
           effect3: effect3,
           dynamic: (metadata_value(technical, "dynamic") || DEFAULT_DYNAMIC) & 0x07,
           stroke: metadata_value(technical, "stroke").to_i & 0x07,
+          effect_setting: metadata_value(technical, "effect setting").to_i & 0xFF,
           annotation: annotation,
           fingering: thumb ? "T" : fingering.to_i.between?(1, 4) ? fingering.to_i : nil,
           # Left-hand fingers 1-4, or 0 for the thumb (a circled T).
@@ -940,7 +941,7 @@ module Tef2
         fingering = right * 6 + (left && left.to_i.between?(0, 4) ? left.to_i + 1 : 0)
         fingering = right * 6 if fingering > 0x1F
         dynamic = tied_from_previous ? 7 : [ note.fetch(:dynamic, DEFAULT_DYNAMIC).to_i, 6 ].min
-        grace = note[:grace] ? ((note[:grace_effect].to_i & 0x07) << 5) | (note[:grace_fret].to_i & 0x1F) : 0
+        grace = note[:grace] ? ((note[:grace_effect].to_i & 0x07) << 5) | (note[:grace_fret].to_i & 0x1F) : note[:effect_setting].to_i & 0xFF
         effects = (note[:effect2].to_i & 0x0F) | ((note[:effect3].to_i & 0x0F) << 4)
         # Byte 3 bits 4-5: 0 is the default voice, 3 the lower (second) one.
         voice = note[:voice].to_i == 2 ? 0x30 : 0
