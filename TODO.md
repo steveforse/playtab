@@ -103,12 +103,13 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
   - Depends on or can be bundled with item 13 since both derive from the same Reading List structure, not independent barline pairs — see item 13's note.
   - Done with item 13: no TEF3 file in the corpus has explicit ending records (0xB7). TablEdit keeps endings in the reading list, so TEF3 export writes them that way and no longer warns. TEF2 export still warns that repeats, endings and jumps are written in order.
 
-- [ ] **15. Support mid-score tempo and time signature changes** — `feature/tef3-tempo-timesig-changes`
+- [x] **15. Support mid-score tempo and time signature changes** — `feature/tef3-tempo-timesig-changes`
   - Tempo changes are parsed (`parser.rb:280-287`) but `TableditWriter` only ever exports the single global header tempo — add mid-score tempo change export.
   - Mid-score time signature changes aren't parsed at all for TEF3 (`time_sig_changes: []` is hardcoded) — determine the TEF3 encoding for a time signature change event and decode it, mirroring how tempo changes are found.
   - Fixture files should include at least one file with a tempo change and one with a time signature change partway through.
   - Status (2026-09-26). Time signatures: TablEdit 3 keeps one per measure in the measure table, which import already reads and TEF3 export writes; `time_sig_changes: []` only matters for TEF2. A round-trip test now covers 3/4 → 4/4 → 6/8, and 3 private files change meter.
   - Tempo changes are **blocked on a sample**: no private TEF (104 TEF3, 271 TEF2) has a mid-score tempo change, and MuseScore's TablEdit importer reads only the header tempo. The parser's 0xFE record is unverified, so export does not write it. Instead it warns that later tempo changes are not represented. Needs a TablEdit file saved with a tempo change.
+  - Unblocked (2026-09-26) with a TablEdit sample (private `0376-Tempo_Change.tef`, changes to 240 and 180 BPM): a tempo change is content record 0xFE with the BPM in bytes 2–3, at the note's position. Import now places each change by offset, and TEF3 export writes it back. The sample doesn't show how the Duration (gradual change) field is stored.
   - Found alongside: MuseScore's importer (`src/importexport/tabledit/internal/importtef.cpp`) marks a tie on the second note as dynamic value 7 in byte 2. Import and TEF3 export now follow that; byte 8 bit 1 is still read for earlier Playtab exports.
 
 - [x] **16. Add key signature and transpose support** — `feature/key-signature-transpose`
@@ -148,6 +149,8 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
 - [ ] **19. Add remaining score markings and symbols** — `feature/musical-symbols`
   - TablEdit's Insert menu musical symbols (trill, mordent, fermata, emphasis points), crescendo/decrescendo markings, and scale diagrams have no code footprint — lowest priority of this list since they're less commonly used than the note-effect cluster.
   - Percussion events are also unimplemented for TEF3 (`percussions: []` hardcoded); the older TEF2 `full_parser.rb` path has some percussion handling worth checking for reusable logic first.
+  - Partly done (2026-09-26), from the same sample with one item from each of TablEdit's custom-palette kinds. The kinds are: musical sign 0x36 (byte 2 the sign: 0x6B fermata, 0x6C inverted fermata), accent 0x37, crescendo marker 0x38 (byte 7 the change, "+16"), legato controller 0x3D, beam break 0xBD, special character 0xF5 (byte 2 the character), and reading guide 0xB7. Import keeps them as `TEF mark` metadata and TEF3 export writes them back byte for byte. TablEdit 3 files also keep a non-default instrument output value (0x0730 in the new sample) through export.
+  - Remaining: draw fermatas, accents and crescendos in the preview; decode the other musical-sign codes (trill, mordent…) with a sample that has each; percussion.
 
 ## Already completed
 

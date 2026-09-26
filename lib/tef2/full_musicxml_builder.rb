@@ -46,6 +46,7 @@ module Tef2
       instrument = (parsed[:track_data] || []).first || {}
       guides = parsed[:reading_guides]
       fingering_marks = parsed[:fingering_marks] || []
+      score_marks = parsed[:score_marks] || []
       # TablEdit 3 keeps a key per measure; TEF2 imports keep G major.
       keys = parsed[:measure_keys] || Array.new(measures, 1)
 
@@ -83,6 +84,7 @@ module Tef2
                 write_tempo_direction(xml, tempo) if m == 0 && tempo > 0
                 guides ? write_reading_guides(xml, guides, m, location: "left") : write_measure_barlines(xml, m, endings, location: "left")
                 write_fingering_marks(xml, fingering_marks.select { |mark| mark[:measure] == m })
+                write_score_marks(xml, score_marks.select { |mark| mark[:measure] == m })
                 write_measure_notes(xml, m, notes, annotations, texts, chords, tempo_changes, strings, tuning, measure_time_sig, capo: capo)
                 guides ? write_reading_guides(xml, guides, m, location: "right") : write_measure_barlines(xml, m, endings, location: "right")
               end
@@ -128,6 +130,19 @@ module Tef2
       marks.each do |mark|
         xml.direction("data-playtab-string" => mark[:string]) do
           xml.send("direction-type") { xml.send("other-direction", "TEF fingering mark #{mark[:combo]}") }
+          xml.offset tef2_to_xml_duration(mark[:position]) if mark[:position].to_i.positive?
+          xml.staff 2
+        end
+      end
+    end
+
+    # Marks from TablEdit's palettes that Playtab does not draw yet (musical
+    # signs such as fermatas, accents, crescendo markers, legato controllers,
+    # beam breaks, special characters), kept byte for byte for TEF3 export.
+    def self.write_score_marks(xml, marks)
+      marks.each do |mark|
+        xml.direction("data-playtab-string" => mark[:string]) do
+          xml.send("direction-type") { xml.send("other-direction", "TEF mark #{mark[:bytes].map { |byte| format('%02X', byte) }.join(' ')}") }
           xml.offset tef2_to_xml_duration(mark[:position]) if mark[:position].to_i.positive?
           xml.staff 2
         end
@@ -240,7 +255,7 @@ module Tef2
       xml.time { xml.beats time_sig[:numerator]; xml.send("beat-type", time_sig[:denominator]) }
     end
 
-    def self.write_tempo_direction(xml, tempo)
+    def self.write_tempo_direction(xml, tempo, position: 0)
       xml.direction(placement: "above") do
         xml.send("direction-type") do
           xml.metronome do
@@ -248,6 +263,7 @@ module Tef2
             xml.send("per-minute", tempo)
           end
         end
+        xml.offset tef2_to_xml_duration(position) if position.to_i.positive?
       end
     end
 
@@ -381,7 +397,7 @@ module Tef2
     end
 
     def self.write_measure_metadata(xml, texts, chords, tempo_changes, staff:, position: 0)
-      tempo_changes.each { |tempo_change| write_tempo_direction(xml, tempo_change[:tempo]) }
+      tempo_changes.each { |tempo_change| write_tempo_direction(xml, tempo_change[:tempo], position: position) }
       text_values = texts.map { |text| text[:text].to_s.strip }.reject(&:empty?)
       unless text_values.empty?
         direction_attributes = { placement: "above" }
@@ -711,6 +727,7 @@ module Tef2
       fields["playtab-tef-middle-c"] = instrument[:middle_c].to_s if instrument[:middle_c].to_i.positive?
       # The 5th-string capo byte normally equals the capo; a few files set
       # its 0x10 bit as well (meaning unknown), so keep any other value.
+      fields["playtab-tef-output"] = instrument[:output].to_s if instrument[:output] && instrument[:output].to_i != 0x0710
       fields["playtab-tef-banjo5"] = instrument[:banjo5].to_s if instrument[:banjo5] && instrument[:banjo5].to_i != instrument[:capo].to_i
       return if fields.empty?
 
