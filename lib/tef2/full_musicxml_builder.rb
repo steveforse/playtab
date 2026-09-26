@@ -45,6 +45,7 @@ module Tef2
       lyrics_text = parsed[:lyrics_text].to_s
       instrument = (parsed[:track_data] || []).first || {}
       guides = parsed[:reading_guides]
+      fingering_marks = parsed[:fingering_marks] || []
       # TablEdit 3 keeps a key per measure; TEF2 imports keep G major.
       keys = parsed[:measure_keys] || Array.new(measures, 1)
 
@@ -81,6 +82,7 @@ module Tef2
                 end
                 write_tempo_direction(xml, tempo) if m == 0 && tempo > 0
                 guides ? write_reading_guides(xml, guides, m, location: "left") : write_measure_barlines(xml, m, endings, location: "left")
+                write_fingering_marks(xml, fingering_marks.select { |mark| mark[:measure] == m })
                 write_measure_notes(xml, m, notes, annotations, texts, chords, tempo_changes, strings, tuning, measure_time_sig, capo: capo)
                 guides ? write_reading_guides(xml, guides, m, location: "right") : write_measure_barlines(xml, m, endings, location: "right")
               end
@@ -115,6 +117,19 @@ module Tef2
               xml.send("tuning-alter", pitch_alter(pitch))
             end
           end
+        end
+      end
+    end
+
+    # Fingering marks on strings with no note. MusicXML has nowhere to draw
+    # them, so they are kept (at the start of the measure, with an absolute
+    # offset like Playtab's other anchored directions) for TEF3 export.
+    def self.write_fingering_marks(xml, marks)
+      marks.each do |mark|
+        xml.direction("data-playtab-string" => mark[:string]) do
+          xml.send("direction-type") { xml.send("other-direction", "TEF fingering mark #{mark[:combo]}") }
+          xml.offset tef2_to_xml_duration(mark[:position]) if mark[:position].to_i.positive?
+          xml.staff 2
         end
       end
     end
@@ -728,7 +743,8 @@ module Tef2
         if fingering.is_a?(String)
           xml.send("other-technical", "TEF fingering #{fingering}")
         else
-          xml.fingering(enclosure: "circle") { xml.text fingering }
+          # TablEdit's left-hand finger 0 is the thumb, shown as a circled T.
+          xml.fingering(enclosure: "circle") { xml.text fingering.zero? ? "T" : fingering }
         end
       end
     end
