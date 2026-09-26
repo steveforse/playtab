@@ -301,6 +301,9 @@ module Tef2
             measure: measure,
             position: local_units * TEF2_TICKS_PER_QUARTER / 16,
             tempo: byte2 | (byte3 << 8),
+            # The dialog's Duration: a gradual change over this many
+            # quarter notes (0 for an immediate change).
+            duration: byte4,
             type: :tempo_change
           }
         elsif SCORE_MARKS.include?(byte1 & 0x3F) || byte1 == 0xF5

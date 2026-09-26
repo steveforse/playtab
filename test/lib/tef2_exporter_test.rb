@@ -221,18 +221,19 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     marks = [ { measure: 1, position: 0, string: 0, bytes: [ 0xB6, 0x6B, 0, 0xFE, 0, 0, 0, 2 ] }, { measure: 1, position: 64, string: 0, bytes: [ 0x37, 0x20, 4, 0xD6, 0, 0, 0, 2 ] },
              { measure: 1, position: 128, string: 0, bytes: [ 0x38, 0, 0x3F, 0, 0, 0, 0x10, 2 ] }, { measure: 2, position: 0, string: 4, bytes: [ 0xBD, 0, 0, 0, 0, 0, 0, 0 ] },
              { measure: 2, position: 64, string: 0, bytes: [ 0xF5, 0x41, 0x10, 0, 0, 0, 0, 0 ] }, { measure: 2, position: 128, string: 0, bytes: [ 0x3D, 0x0F, 1, 0, 0, 0, 0, 0 ] } ]
-    tempos = [ { measure: 1, position: 0, string: 0, tempo: 240 }, { measure: 1, position: 512, string: 0, tempo: 180 } ]
+    tempos = [ { measure: 1, position: 0, string: 0, tempo: 240, duration: 4 }, { measure: 1, position: 512, string: 0, tempo: 180 } ]
     marked = Tef2::Exporter::Model.new(title: "Meters", tempo: 96, tuning: [ 62, 59, 55, 50, 67 ], measures: signatures,
       notes: notes, texts: [], chords: [], lyrics: nil, warnings: [], keys: [ 3, 3, -2 ], score_marks: marks, tempo_changes: tempos)
     original = Tef2::TableditV3Parser.parse(Tef2::Exporter::TableditWriter.build(marked))
     assert_equal marks.map { |mark| mark[:bytes] }, original[:score_marks].map { |mark| mark[:bytes] }
-    assert_equal [ 240, 180 ], original[:tempo_changes].map { |change| change[:tempo] }
+    assert_equal [ [ 240, 4 ], [ 180, 0 ] ], original[:tempo_changes].map { |change| change.values_at(:tempo, :duration) }
     imported = Tef2.convert(Tef2::Exporter::TableditWriter.build(marked))[:musicxml]
     result = Tef2::Exporter.export({ "version" => 2, "title" => "Meters", "source" => imported }, version: "tef3")
     exported = Tef2::TableditV3Parser.parse(result[:bytes])
     fields = %i[measure position string bytes]
     assert_equal original[:score_marks].map { |mark| mark.slice(*fields) }, exported[:score_marks].map { |mark| mark.slice(*fields) }
     assert_equal original[:tempo_changes].map { |change| change.slice(:measure, :position, :tempo) }, exported[:tempo_changes].map { |change| change.slice(:measure, :position, :tempo) }
+    assert_equal [ 4, 0 ], exported[:tempo_changes].map { |change| change[:duration] }
     assert_empty exported[:chords]
     common = Tef2::Exporter::Model.new(title: "Common", tempo: 96, tuning: [ 62, 59, 55, 50, 67 ], measures: Array.new(2) { { numerator: 4, denominator: 4 } },
       notes: notes.first(2), texts: [], chords: [], lyrics: nil, warnings: [], tempo_changes: [ { measure: 1, position: 0, string: 0, tempo: 150 } ])

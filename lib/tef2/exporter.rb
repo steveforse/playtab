@@ -182,7 +182,8 @@ module Tef2
 
             bpm = direction.at_xpath("./direction-type/metronome/per-minute").text.to_i
             # Imports write a tempo change once per staff.
-            change = { measure: measure_index, position: position, string: 0, tempo: bpm.clamp(1, 0xFFFF) }
+            change = { measure: measure_index, position: position, string: 0, tempo: bpm.clamp(1, 0xFFFF),
+                       duration: direction["data-playtab-tempo-duration"].to_i.clamp(0, 255) }
             tempo_changes << change if bpm.positive? && !tempo_changes.include?(change)
           end
           measure.xpath("./direction[direction-type/other-direction]").each do |direction|
@@ -892,9 +893,10 @@ module Tef2
         model.chords.each_with_index { |chord, index| entries << [ logical_offset(chord, measure_starts), marker_record(0x35, index) ] }
         model.fingering_marks.each { |mark| entries << [ logical_offset(mark, measure_starts), [ 0x3E, 0, 0, 0, 0, 0, mark[:combo], 0 ] ] }
         model.score_marks.each { |mark| entries << [ logical_offset(mark, measure_starts), mark[:bytes] ] }
-        # A tempo change: its BPM in bytes 2-3 (checked against a TablEdit
-        # sample with changes to 240 and 180).
-        model.tempo_changes.each { |change| entries << [ logical_offset(change, measure_starts), [ 0xFE, change[:tempo] & 0xFF, change[:tempo] >> 8, 0, 0, 0, 0, 0 ] ] }
+        # A tempo change: its BPM in bytes 2-3 and the gradual-change
+        # Duration in quarter notes in byte 4 (checked against TablEdit
+        # samples).
+        model.tempo_changes.each { |change| entries << [ logical_offset(change, measure_starts), [ 0xFE, change[:tempo] & 0xFF, change[:tempo] >> 8, change[:duration].to_i, 0, 0, 0, 0 ] ] }
         entries.sort_by!(&:first)
         bytes = []
         first = entries.first&.first || 0
