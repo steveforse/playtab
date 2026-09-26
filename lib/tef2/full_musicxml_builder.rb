@@ -255,8 +255,10 @@ module Tef2
       xml.time { xml.beats time_sig[:numerator]; xml.send("beat-type", time_sig[:denominator]) }
     end
 
-    def self.write_tempo_direction(xml, tempo, position: 0)
-      xml.direction(placement: "above") do
+    def self.write_tempo_direction(xml, tempo, position: 0, duration: 0)
+      attributes = { placement: "above" }
+      attributes["data-playtab-tempo-duration"] = duration if duration.to_i.positive?
+      xml.direction(attributes) do
         xml.send("direction-type") do
           xml.metronome do
             xml.send("beat-unit", "quarter")
@@ -397,7 +399,7 @@ module Tef2
     end
 
     def self.write_measure_metadata(xml, texts, chords, tempo_changes, staff:, position: 0)
-      tempo_changes.each { |tempo_change| write_tempo_direction(xml, tempo_change[:tempo], position: position) }
+      tempo_changes.each { |tempo_change| write_tempo_direction(xml, tempo_change[:tempo], position: position, duration: tempo_change[:duration]) }
       text_values = texts.map { |text| text[:text].to_s.strip }.reject(&:empty?)
       unless text_values.empty?
         direction_attributes = { placement: "above" }
