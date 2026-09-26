@@ -31,7 +31,7 @@ module Tef2
       instrument = instruments.first
       raise Invalid, "TablEdit track must contain five strings" unless instrument[:strings] == 5
 
-      notes, marker_count, chord_markers, text_markers, endings, tempo_changes, fingering_marks = parse_contents(bytes, measures, instrument[:strings])
+      notes, marker_count, chord_markers, text_markers, endings, tempo_changes, fingering_marks, score_marks = parse_contents(bytes, measures, instrument[:strings])
       raise Invalid, "TablEdit file contains no notes" if notes.empty?
 
       text_values = parse_texts(bytes)
@@ -74,6 +74,7 @@ module Tef2
         reading_list: parse_reading_list(bytes),
         texts: texts,
         fingering_marks: fingering_marks,
+        score_marks: score_marks,
         percussions: [],
         rhythms: [],
         annotations: {},
@@ -191,6 +192,7 @@ module Tef2
       endings = []
       tempo_changes = []
       fingering_marks = []
+      score_marks = []
       measure_starts = [ 0 ]
       measures.each { |measure| measure_starts << measure_starts.last + measure[:length_units] }
 
@@ -270,7 +272,7 @@ module Tef2
             string: string,
             text_index: byte2 | (byte3 << 8)
           }
-        elsif marker == 0x35
+        elsif byte1 == 0x35
           measure, local_units = locate_measure(measure_starts, absolute_units)
           chord_markers << {
             measure: measure,
@@ -301,12 +303,21 @@ module Tef2
             tempo: byte2 | (byte3 << 8),
             type: :tempo_change
           }
+        elsif SCORE_MARKS.include?(byte1 & 0x3F) || byte1 == 0xF5
+          # Other palette marks, named from TablEdit's custom palette:
+          # 0x36 musical sign (byte 2 is the sign: 0x6B fermata, 0x6C
+          # inverted fermata), 0x37 accent, 0x38 crescendo marker (byte 7
+          # the change), 0x3D legato controller or beam break (0xBD), and
+          # 0x35 with both flags a special character (byte 2 the character).
+          measure, local_units = locate_measure(measure_starts, absolute_units)
+          score_marks << { measure: measure, position: local_units * TEF2_TICKS_PER_QUARTER / 16, string: string,
+                           bytes: [ byte1, byte2, byte3, byte4, byte5, byte6, byte7, byte8 ] }
         end
 
         offset = reader.u32
       end
 
-      [ notes, marker_count, chord_markers, text_markers, endings, tempo_changes, fingering_marks ]
+      [ notes, marker_count, chord_markers, text_markers, endings, tempo_changes, fingering_marks, score_marks ]
     rescue IndexError
       raise Invalid, "Truncated TablEdit content section"
     end
@@ -320,6 +331,7 @@ module Tef2
 
     # TablEdit's right-hand letters, in its TIMRP order.
     RIGHT_HAND = [ nil, "T", "I", "M", "R", "P" ].freeze
+    SCORE_MARKS = [ 0x36, 0x37, 0x38, 0x3D ].freeze
 
     # Byte 7's low five bits combine both hands as right hand * 6 + left
     # hand, as MuseScore's TablEdit importer reads them. Left hand 1-5 are

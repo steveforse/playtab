@@ -78,7 +78,7 @@ class TableditV3ParserTest < ActiveSupport::TestCase
 
     gap = Array.new(0x220, 0)
     put_u32(gap, 0x3C, 0x200); put_u32(gap, 0x200, 0); gap[0x204] = 0x33; put_u32(gap, 0x20C, 0xFFFFFFFF)
-    assert_equal [ [], 1, [], [], [], [], [] ], Tef2::TableditV3Parser.parse_contents(gap, measures, 5)
+    assert_equal [ [], 1, [], [], [], [], [], [] ], Tef2::TableditV3Parser.parse_contents(gap, measures, 5)
     ending = gap.dup
     ending[0x204, 8] = [ 0xB7, 1, 0xC1, 0, 0, 0, 0, 0 ]
     parsed_ending = Tef2::TableditV3Parser.parse_contents(ending, measures, 5)

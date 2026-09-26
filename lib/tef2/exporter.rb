@@ -17,7 +17,7 @@ module Tef2
     TEF3_UNITS_PER_QUARTER = 16
     # TablEdit's default note dynamic; nearly every note in real files has it.
     DEFAULT_DYNAMIC = 2
-    DEFAULT_INSTRUMENT = { midi_voice: 105, midi_bank: 0, capo: 0, banjo5: 0, clef: 0, middle_c: 0 }.freeze
+    DEFAULT_INSTRUMENT = { midi_voice: 105, midi_bank: 0, capo: 0, banjo5: 0, clef: 0, middle_c: 0, output: 0x0710 }.freeze
     # TEF metadata written by the importer that export reads back.
     CONSUMED_METADATA = /\ATEF (?:fingering .+|effect[23] \d+|dynamic \d+|stroke \d+|grace effect \d+|let ring|slap|fade (?:in|out)|brush|muted)\z/
 
@@ -39,6 +39,9 @@ module Tef2
       if version.to_s == TEF2 && model.notes.any? { |note| note[:voice] == 2 }
         warnings << "TEF2 export writes the second voice's notes into the first voice."
       end
+      if version.to_s == TEF2 && (model.tempo_changes.any? || model.score_marks.any? || model.fingering_marks.any?)
+        warnings << "TEF2 export keeps the opening tempo and leaves out TablEdit palette marks."
+      end
       if version.to_s == TEF2 && model.reading_list.any?
         warnings << "TEF2 export writes the measures in written order; repeats, endings and jumps are not represented."
       end
@@ -51,7 +54,8 @@ module Tef2
     end
 
     class Model
-      attr_reader :title, :tempo, :tuning, :measures, :notes, :texts, :chords, :lyrics, :warnings, :instrument, :reading_list, :keys, :fingering_marks
+      attr_reader :title, :tempo, :tuning, :measures, :notes, :texts, :chords, :lyrics, :warnings, :instrument, :reading_list, :keys, :fingering_marks,
+                  :score_marks, :tempo_changes
 
       def self.from(document)
         unless document.is_a?(Hash)
@@ -137,6 +141,8 @@ module Tef2
         seen_texts = {}
         seen_chords = {}
         fingering_marks = []
+        score_marks = []
+        tempo_changes = []
         instrument = read_instrument(xml, measure_nodes.first)
         capo = instrument[:capo]
         lost_graces = 0
@@ -168,6 +174,22 @@ module Tef2
                 string: string
               }.compact
               seen_texts[key] = true
+            end
+          end
+          measure.xpath("./direction[direction-type/metronome/per-minute]").each do |direction|
+            position = xml_ticks(direction.at_xpath("./offset")&.text.to_i, divisions)
+            next if measure_index.zero? && position.zero?
+
+            bpm = direction.at_xpath("./direction-type/metronome/per-minute").text.to_i
+            # Imports write a tempo change once per staff.
+            change = { measure: measure_index, position: position, string: 0, tempo: bpm.clamp(1, 0xFFFF) }
+            tempo_changes << change if bpm.positive? && !tempo_changes.include?(change)
+          end
+          measure.xpath("./direction[direction-type/other-direction]").each do |direction|
+            raw = direction.at_xpath("./direction-type/other-direction").text.strip[/\ATEF mark ((?:\h\h ){7}\h\h)\z/, 1]
+            string = metadata_string(direction["data-playtab-string"])
+            if raw && string
+              score_marks << { measure: measure_index, position: xml_ticks(direction.at_xpath("./offset")&.text.to_i, divisions), string: string, bytes: raw.split.map(&:hex) }
             end
           end
           measure.xpath("./direction[direction-type/other-direction]").each do |direction|
@@ -277,7 +299,9 @@ module Tef2
           instrument: instrument,
           reading_list: reading_list,
           keys: keys,
-          fingering_marks: fingering_marks
+          fingering_marks: fingering_marks,
+          score_marks: score_marks,
+          tempo_changes: tempo_changes
         )
       end
 
@@ -324,7 +348,8 @@ module Tef2
           capo: capo,
           banjo5: xml.at_xpath("//miscellaneous-field[@name='playtab-tef-banjo5']") ? field.("playtab-tef-banjo5").clamp(0, 255) : capo,
           clef: field.("playtab-tef-clef").clamp(0, 255),
-          middle_c: field.("playtab-tef-middle-c").clamp(0, 255)
+          middle_c: field.("playtab-tef-middle-c").clamp(0, 255),
+          output: xml.at_xpath("//miscellaneous-field[@name='playtab-tef-output']") ? field.("playtab-tef-output").clamp(0, 0xFFFF) : 0x0710
         }
       end
 
@@ -336,7 +361,7 @@ module Tef2
         nil
       end
 
-      def initialize(title:, tempo:, tuning:, measures:, notes:, texts:, chords:, lyrics:, warnings:, instrument: {}, reading_list: [], keys: [], fingering_marks: [])
+      def initialize(title:, tempo:, tuning:, measures:, notes:, texts:, chords:, lyrics:, warnings:, instrument: {}, reading_list: [], keys: [], fingering_marks: [], score_marks: [], tempo_changes: [])
         @title = title
         @tempo = tempo
         @tuning = Array(tuning).map(&:to_i)
@@ -350,6 +375,8 @@ module Tef2
         @reading_list = reading_list
         @keys = keys
         @fingering_marks = fingering_marks
+        @score_marks = score_marks
+        @tempo_changes = tempo_changes
         validate!
       end
 
@@ -524,13 +551,6 @@ module Tef2
         if xml.xpath("//part[1]/measure").any? { |measure| measure.xpath(tab_voices).map(&:text).uniq.length > 2 }
           warnings << "TEF export keeps two voices per measure; later voices join the first."
         end
-        # TablEdit 3's encoding of a tempo change is unknown (no sample file
-        # has one), so only the opening tempo is written.
-        tempos = xml.xpath("//part[1]/measure/direction").filter_map do |direction|
-          value = direction.at_xpath("./sound/@tempo")&.value || direction.at_xpath("./direction-type/metronome/per-minute")&.text
-          value.to_f.round if value
-        end.chunk_while { |a, b| a == b }.map(&:first)
-        warnings << "TEF export keeps the opening tempo; later tempo changes are not represented." if tempos.length > 1
         warnings << "Some note timings were rounded to TEF position units." if notes.any? { |note| (note[:position] % 4).positive? || (note[:duration] % 4).positive? }
         warnings << "The source contains changing time signatures." if measures.uniq.length > 1
         warnings
@@ -801,7 +821,7 @@ module Tef2
 
       def self.instrument_section(model)
         # Laid out as in files written by TablEdit, including its default
-        # output flags (0x0710).
+        # output flags (0x0710 unless the import kept another value).
         bytes = [ 68, 0, 1, 0 ]
         instrument = model.instrument
         record = Array.new(68, 0)
@@ -812,7 +832,7 @@ module Tef2
         Binary.u16(record, 12, instrument[:capo])
         record[14] = instrument[:middle_c]
         record[15] = instrument[:clef]
-        Binary.u16(record, 16, 0x0710)
+        Binary.u16(record, 16, instrument[:output])
         model.tuning.each_with_index { |pitch, index| record[20 + index] = 96 - pitch }
         record[32, 36] = Binary.text(model.title, 36)
         bytes + record
@@ -871,6 +891,10 @@ module Tef2
         model.texts.each_with_index { |text, index| entries << [ logical_offset(text, measure_starts), marker_record(0x39, index) ] }
         model.chords.each_with_index { |chord, index| entries << [ logical_offset(chord, measure_starts), marker_record(0x35, index) ] }
         model.fingering_marks.each { |mark| entries << [ logical_offset(mark, measure_starts), [ 0x3E, 0, 0, 0, 0, 0, mark[:combo], 0 ] ] }
+        model.score_marks.each { |mark| entries << [ logical_offset(mark, measure_starts), mark[:bytes] ] }
+        # A tempo change: its BPM in bytes 2-3 (checked against a TablEdit
+        # sample with changes to 240 and 180).
+        model.tempo_changes.each { |change| entries << [ logical_offset(change, measure_starts), [ 0xFE, change[:tempo] & 0xFF, change[:tempo] >> 8, 0, 0, 0, 0, 0 ] ] }
         entries.sort_by!(&:first)
         bytes = []
         first = entries.first&.first || 0
