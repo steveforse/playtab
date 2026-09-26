@@ -216,3 +216,8 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
 - Work on the matching feature branch and merge through a pull request.
 - Keep private tablature, PDFs, generated MusicXML, credentials, and local artifacts out of the repository.
 - Add focused tests and update this roadmap when an item is complete.
+
+- [ ] **31. Play gradual tempo changes** — `feature/gradual-tempo-playback`
+  - TablEdit's tempo dialog has a Duration (item 15): the change happens gradually over that many quarter notes, as an accelerando or rallentando. Import keeps it as `data-playtab-tempo-duration` on the tempo direction, and TEF3 export writes it back. The preview player still jumps to the new tempo at once, because alphaTab reads no gradual change from MusicXML.
+  - Play it: e.g. expand the change into stepped tempo automations across the duration in the alphaTab model after import (ramping from the previous tempo), and check the result against TablEdit's playback of the private samples `0376`/`0377`.
+  - Show it: draw "accel." or "rit." with a dashed line over the duration, and let Score settings or the tempo command edit the duration.
