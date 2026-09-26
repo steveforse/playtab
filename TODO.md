@@ -118,7 +118,7 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
   - Done (2026-09-26). TablEdit 3 stores the key per measure: a signed fifths byte at offset 2 of each measure-table record, which MuseScore's TablEdit importer also reads. Import now writes the opening key and any key change; it no longer hardcodes G major, though TEF2 imports keep G. TEF3 export writes each measure's key back. The private corpus has key 0 (TablEdit's default) in 103 files and A major in one, with no key changes. The editor already edits the key in Score settings.
   - Transpose is scoped out. TablEdit's transpose is a one-off edit with no stored state. On a banjo, the capo (Score settings) transposes while keeping fingerings, and a tuning change with "Keep pitches" rewrites frets. A fret-shifting transpose can't keep open-string fingerings when it goes down. Revisit if a real arrangement needs one.
 
-- [ ] **17. Decode the extended note-effect cluster** — `feature/extended-note-effects`
+- [x] **17. Decode the extended note-effect cluster** — `feature/extended-note-effects`
   - Choke, rasgueado, roll, brush, dead note, ghost note, tapping (as distinct from hammer-on), tremolo, and vibrato currently have no structured decode — they either fall through to generic bend/harmonic/staccato handling or an unlabeled `"TEF effect2 #{low}"` metadata string.
   - Fully decode the remaining bend variants (currently only 3 of TablEdit's bend/choke/tremolo options are distinguished).
   - TablEdit's manual (`special_effects.htm`) documents two dimensions not yet accounted for — confirm scope covers both before considering this done:
@@ -134,7 +134,9 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
     - Import now also draws brush, combination brush and rasgueado as a strum, muted as an x notehead, and combination ghost in parentheses. It stops drawing combination value 10 as a dead note (not in MuseScore's table). Brush and muted carry `TEF brush`/`TEF muted` so TEF3 export writes the primary effect back; the raw secondary and combination values already round-trip (item 12).
     - Both hands' fingerings (right hand × 6 + left hand) now decode, render (`TEF fingering I/M/A/C`) and export.
     - Staccato (secondary 7) has its own code path, separate from the legato pairing.
-  - Remaining, **blocked on sample files**: the per-effect numbers (roll speed, vibrato frequency/amplitude, tremolo subdivision, choke amount, staccato reduction) are not in the 8-byte note record, and MuseScore does not read them. The note record has only the three bend codes (choke 4, bend 12, bend-release 13). Needs TablEdit files that vary one parameter at a time.
+  - Effect settings (2026-09-26, from the user's TablEdit samples `0378-Effects_Default` / `0379-Effects_Change`): the setting adjusted with `<` / `>` is byte 4 of the note record, the same byte as a grace note's fret. Nothing else in the file changes.
+    - After three `>` presses the roll holds 0x30 (speed in the high half). Two presses on vibrato, tremolo, choke, staccato and brush each gave 0x02. A single `>` on vibrato (amplitude) left no trace.
+    - Import keeps the byte as `TEF effect setting N` on notes without a grace note, and TEF3 export writes it back (the sample round-trips). Mapping each effect's value to playback (roll speed, vibrato rate and depth, tremolo subdivision, choke amount, staccato length) is still to do. It needs samples that step one setting at a time.
 
 - [x] **18. Finish second-voice-per-string support** — `feature/second-voice-support`
   - `voice` is already parsed (`parser.rb:247`) and rendered in MusicXML (`full_musicxml_builder.rb:419,459`), making this the most complete of the unfinished features — but `TableditWriter.note_record` has no voice field at all, and item 11's audit should confirm whether the editor UI supports it.
@@ -211,13 +213,14 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
   - Rename `eventIndex`/`eventTime`/local `event` variables and identifiers to `beat`-based names to match `score.ts`, and reword user-facing error/status strings (e.g. "Select an ordinary event to edit its rhythm" → "Select an ordinary beat to edit its rhythm").
   - Check `app/frontend/App.tsx`/`ContextMenu.tsx` and any other `.tsx` files for the same terminology before considering this complete, not just the `editor/*.ts` files.
 
+- [ ] **31. Play gradual tempo changes** — `feature/gradual-tempo-playback`
+  - TablEdit's tempo dialog has a Duration (item 15): the change happens gradually over that many quarter notes, as an accelerando or rallentando. Import keeps it as `data-playtab-tempo-duration` on the tempo direction, and TEF3 export writes it back. The preview player still jumps to the new tempo at once, because alphaTab reads no gradual change from MusicXML.
+  - Play it: e.g. expand the change into stepped tempo automations across the duration in the alphaTab model after import (ramping from the previous tempo), and check the result against TablEdit's playback of the private samples `0376`/`0377`.
+  - Show it: draw "accel." or "rit." with a dashed line over the duration, and let Score settings or the tempo command edit the duration.
+
+
 ## Project rules
 
 - Work on the matching feature branch and merge through a pull request.
 - Keep private tablature, PDFs, generated MusicXML, credentials, and local artifacts out of the repository.
 - Add focused tests and update this roadmap when an item is complete.
-
-- [ ] **31. Play gradual tempo changes** — `feature/gradual-tempo-playback`
-  - TablEdit's tempo dialog has a Duration (item 15): the change happens gradually over that many quarter notes, as an accelerando or rallentando. Import keeps it as `data-playtab-tempo-duration` on the tempo direction, and TEF3 export writes it back. The preview player still jumps to the new tempo at once, because alphaTab reads no gradual change from MusicXML.
-  - Play it: e.g. expand the change into stepped tempo automations across the duration in the alphaTab model after import (ramping from the previous tempo), and check the result against TablEdit's playback of the private samples `0376`/`0377`.
-  - Show it: draw "accel." or "rit." with a dashed line over the duration, and let Score settings or the tempo command edit the duration.

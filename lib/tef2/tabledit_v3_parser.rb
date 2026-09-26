@@ -236,6 +236,10 @@ module Tef2
             effect3: effect3,
             modern_tabledit: true,
             pitch_shift: byte4 & 0x07,
+            # Without a grace note, byte 4 holds the effect's setting as
+            # adjusted with < and > in TablEdit (roll speed, vibrato,
+            # tremolo, choke, staccato, brush and curvy-line positions).
+            effect_setting: (byte1 & 0x40).zero? ? byte4 : 0,
             grace_note_effect: (byte4 >> 5) & 0x07,
             grace_note_fret: byte4 & 0x1F,
             tef2_duration: duration_ticks(duration_code),

@@ -25,7 +25,7 @@ export function protectedNoteAttachment(note: Element): string | null {
       if (!allowed[parent.localName]?.has(item.localName)) return item.localName;
       // The note's own TEF3 fields (dynamic, pick stroke, raw secondary
       // effects) go with it; other metadata may describe something else.
-      if (item.localName === 'other-technical' && !/^TEF (?:fingering\s+(?:T|Thumb|[IMRP])|dynamic \d+|stroke \d+|effect[23] \d+|brush|muted)$/i.test(text(item).trim())) return item.localName;
+      if (item.localName === 'other-technical' && !/^TEF (?:fingering\s+(?:T|Thumb|[IMRP])|dynamic \d+|stroke \d+|effect setting \d+|effect[23] \d+|brush|muted)$/i.test(text(item).trim())) return item.localName;
       if (allowed[item.localName]) {
         const nested = inspect(item);
         if (nested) return nested;

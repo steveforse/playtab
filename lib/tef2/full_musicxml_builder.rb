@@ -714,6 +714,7 @@ module Tef2
       metadata << "TEF effect3 #{note[:effect3]}" if note[:effect3].to_i.positive?
       metadata << "TEF dynamic #{note[:dynamic]}" if note[:dynamic] && note[:dynamic].to_i != 2
       metadata << "TEF stroke #{note[:stroke]}" if note[:stroke].to_i > 1
+      metadata << "TEF effect setting #{note[:effect_setting]}" if note[:effect_setting].to_i.positive?
       metadata
     end
 
