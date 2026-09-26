@@ -31,7 +31,7 @@ module Tef2
       instrument = instruments.first
       raise Invalid, "TablEdit track must contain five strings" unless instrument[:strings] == 5
 
-      notes, marker_count, chord_markers, text_markers, endings, tempo_changes = parse_contents(bytes, measures, instrument[:strings])
+      notes, marker_count, chord_markers, text_markers, endings, tempo_changes, fingering_marks = parse_contents(bytes, measures, instrument[:strings])
       raise Invalid, "TablEdit file contains no notes" if notes.empty?
 
       text_values = parse_texts(bytes)
@@ -73,6 +73,7 @@ module Tef2
         repeats: [],
         reading_list: parse_reading_list(bytes),
         texts: texts,
+        fingering_marks: fingering_marks,
         percussions: [],
         rhythms: [],
         annotations: {},
@@ -189,6 +190,7 @@ module Tef2
       text_markers = []
       endings = []
       tempo_changes = []
+      fingering_marks = []
       measure_starts = [ 0 ]
       measures.each { |measure| measure_starts << measure_starts.last + measure[:length_units] }
 
@@ -254,6 +256,12 @@ module Tef2
             grace: (byte1 & 0x40) != 0,
             voice: (((byte3 >> 4) & 0x03) == 3 ? 2 : 1)
           }
+        elsif byte1 == 0x3E
+          # A fingering mark placed on a string with no note (TablEdit's
+          # fingering palette inserts one when no note is selected). Byte 7
+          # holds the fingering as on a note.
+          measure, local_units = locate_measure(measure_starts, absolute_units)
+          fingering_marks << { measure: measure, position: local_units * TEF2_TICKS_PER_QUARTER / 16, string: string, combo: byte7 & 0x1F }
         elsif marker == 0x39
           measure, local_units = locate_measure(measure_starts, absolute_units)
           text_markers << {
@@ -298,7 +306,7 @@ module Tef2
         offset = reader.u32
       end
 
-      [ notes, marker_count, chord_markers, text_markers, endings, tempo_changes ]
+      [ notes, marker_count, chord_markers, text_markers, endings, tempo_changes, fingering_marks ]
     rescue IndexError
       raise Invalid, "Truncated TablEdit content section"
     end
@@ -310,17 +318,18 @@ module Tef2
       [ index, absolute_units - starts[index] ]
     end
 
-    RIGHT_HAND = [ nil, "T", "I", "M", "A", "C" ].freeze
+    # TablEdit's right-hand letters, in its TIMRP order.
+    RIGHT_HAND = [ nil, "T", "I", "M", "R", "P" ].freeze
 
     # Byte 7's low five bits combine both hands as right hand * 6 + left
-    # hand, as MuseScore's TablEdit importer reads them. Left hand 2-5 are
-    # fingers 1-4 (the mapping confirmed by the original TefView rendering;
-    # 1 is an open-string 0, which Playtab does not show). Right hand 1-5
-    # are thumb, index, middle, ring and little finger, so 6 alone is the
-    # thumb marker.
+    # hand, as MuseScore's TablEdit importer reads them. Left hand 1-5 are
+    # TablEdit's fingers 0-4, thumb to little finger, shown circled (the
+    # thumb as a circled T when the preference replaces 0). Right hand 1-5
+    # are T, I, M, R, P, shown without a circle, so 6 alone is the plain
+    # right-hand thumb.
     def self.modern_fingerings(combo)
       left = combo % 6
-      [ (left - 1 if left >= 2), RIGHT_HAND[combo / 6] ].compact
+      [ (left - 1 if left >= 1), RIGHT_HAND[combo / 6] ].compact
     end
 
     # Moves each "tied from the previous note" flag to that previous note

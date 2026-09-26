@@ -51,7 +51,7 @@ module Tef2
     end
 
     class Model
-      attr_reader :title, :tempo, :tuning, :measures, :notes, :texts, :chords, :lyrics, :warnings, :instrument, :reading_list, :keys
+      attr_reader :title, :tempo, :tuning, :measures, :notes, :texts, :chords, :lyrics, :warnings, :instrument, :reading_list, :keys, :fingering_marks
 
       def self.from(document)
         unless document.is_a?(Hash)
@@ -136,6 +136,7 @@ module Tef2
         tempo = nil
         seen_texts = {}
         seen_chords = {}
+        fingering_marks = []
         instrument = read_instrument(xml, measure_nodes.first)
         capo = instrument[:capo]
         lost_graces = 0
@@ -168,6 +169,13 @@ module Tef2
               }.compact
               seen_texts[key] = true
             end
+          end
+          measure.xpath("./direction[direction-type/other-direction]").each do |direction|
+            combo = direction.at_xpath("./direction-type/other-direction").text.strip[/\ATEF fingering mark (\d+)\z/, 1]
+            string = metadata_string(direction["data-playtab-string"])
+            next unless combo && string
+
+            fingering_marks << { measure: measure_index, position: xml_ticks(direction.at_xpath("./offset")&.text.to_i, divisions), string: string, combo: combo.to_i & 0x1F }
           end
           measure.xpath("./harmony").each do |harmony|
             name = chord_name(harmony)
@@ -268,7 +276,8 @@ module Tef2
           warnings: warnings.uniq,
           instrument: instrument,
           reading_list: reading_list,
-          keys: keys
+          keys: keys,
+          fingering_marks: fingering_marks
         )
       end
 
@@ -327,7 +336,7 @@ module Tef2
         nil
       end
 
-      def initialize(title:, tempo:, tuning:, measures:, notes:, texts:, chords:, lyrics:, warnings:, instrument: {}, reading_list: [], keys: [])
+      def initialize(title:, tempo:, tuning:, measures:, notes:, texts:, chords:, lyrics:, warnings:, instrument: {}, reading_list: [], keys: [], fingering_marks: [])
         @title = title
         @tempo = tempo
         @tuning = Array(tuning).map(&:to_i)
@@ -340,6 +349,7 @@ module Tef2
         @instrument = DEFAULT_INSTRUMENT.merge(instrument)
         @reading_list = reading_list
         @keys = keys
+        @fingering_marks = fingering_marks
         validate!
       end
 
@@ -397,7 +407,7 @@ module Tef2
         thumb = technical&.xpath("./other-technical").any? do |node|
           [ "TEF fingering T", "TEF fingering code 6" ].include?(node.text.strip)
         end
-        right_hand = technical&.xpath("./other-technical")&.filter_map { |node| node.text.strip[/\ATEF fingering ([IMAC])\z/, 1] }&.first
+        right_hand = technical&.xpath("./other-technical")&.filter_map { |node| node.text.strip[/\ATEF fingering ([IMRP])\z/, 1] }&.first
         technique = element.xpath("./notations/technical/*[self::hammer-on or self::pull-off or self::slide or self::bend]").find do |node|
           node["type"] != "stop"
         end
@@ -430,7 +440,8 @@ module Tef2
           stroke: metadata_value(technical, "stroke").to_i & 0x07,
           annotation: annotation,
           fingering: thumb ? "T" : fingering.to_i.between?(1, 4) ? fingering.to_i : nil,
-          left_finger: (fingering.to_i if fingering.to_i.between?(1, 4)),
+          # Left-hand fingers 1-4, or 0 for the thumb (a circled T).
+          left_finger: %w[T t 0].include?(fingering) ? 0 : (fingering.to_i if fingering.to_i.between?(1, 4)),
           right_hand: thumb ? "T" : right_hand,
           tie: element.xpath("./notations/tied[@type='start' or @type='continue']").any?,
           tuplet: element.at_xpath("./time-modification") != nil
@@ -859,6 +870,7 @@ module Tef2
         entries = model.notes.each_with_index.map { |note, index| [ logical_offset(note, measure_starts), note_record(note, tied_from_previous: continued.include?(index)) ] }
         model.texts.each_with_index { |text, index| entries << [ logical_offset(text, measure_starts), marker_record(0x39, index) ] }
         model.chords.each_with_index { |chord, index| entries << [ logical_offset(chord, measure_starts), marker_record(0x35, index) ] }
+        model.fingering_marks.each { |mark| entries << [ logical_offset(mark, measure_starts), [ 0x3E, 0, 0, 0, 0, 0, mark[:combo], 0 ] ] }
         entries.sort_by!(&:first)
         bytes = []
         first = entries.first&.first || 0
@@ -899,7 +911,7 @@ module Tef2
         # Right hand * 6 + left hand (left hand 2-5 = fingers 1-4).
         left = note.key?(:left_finger) ? note[:left_finger] : (note[:fingering] if note[:fingering].is_a?(Integer))
         right = TableditV3Parser::RIGHT_HAND.index(note.key?(:right_hand) ? note[:right_hand] : ("T" if note[:fingering] == "T")).to_i
-        fingering = right * 6 + (left.to_i.between?(1, 4) ? left.to_i + 1 : 0)
+        fingering = right * 6 + (left && left.to_i.between?(0, 4) ? left.to_i + 1 : 0)
         fingering = right * 6 if fingering > 0x1F
         dynamic = tied_from_previous ? 7 : [ note.fetch(:dynamic, DEFAULT_DYNAMIC).to_i, 6 ].min
         grace = note[:grace] ? ((note[:grace_effect].to_i & 0x07) << 5) | (note[:grace_fret].to_i & 0x1F) : 0

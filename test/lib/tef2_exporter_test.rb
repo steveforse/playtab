@@ -141,14 +141,16 @@ class Tef2ExporterTest < ActiveSupport::TestCase
       { string: 1, fret: 5, effect1: 5, left_finger: 2, right_hand: "I" },
       { string: 2, fret: 1, effect1: 8, effect3: 9 },
       { string: 3, fret: 2, effect3: 5, right_hand: "M" },
-      { string: 1, fret: 6, effect2: 3, left_finger: 4, right_hand: "T", voice: 2 }
+      { string: 1, fret: 6, effect2: 3, left_finger: 4, right_hand: "T", voice: 2 },
+      { string: 2, fret: 3, left_finger: 0, right_hand: "R" }
     ].each_with_index.map do |note, index|
       { measure: index / 8, position: (index % 8) * 128, duration: 128, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false }.merge(note)
     end
     source = Tef2::Exporter::Model.new(
       title: "Fields", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: Array.new(2) { { numerator: 4, denominator: 4 } },
       notes: notes, texts: [], chords: [], lyrics: nil, warnings: [],
-      instrument: { midi_voice: 25, midi_bank: 1, capo: 2, banjo5: 18, clef: 1, middle_c: 3 }
+      instrument: { midi_voice: 25, midi_bank: 1, capo: 2, banjo5: 18, clef: 1, middle_c: 3 },
+      fingering_marks: [ { measure: 0, position: 128, string: 3, combo: 6 }, { measure: 1, position: 768, string: 1, combo: 3 } ]
     )
     original = Tef2::TableditV3Parser.parse(Tef2::Exporter::TableditWriter.build(source))
     imported = Tef2.convert(Tef2::Exporter::TableditWriter.build(source))
@@ -162,7 +164,9 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     assert_equal original[:track_data].first.slice(*instrument), exported[:track_data].first.slice(*instrument)
     assert_equal({ midi_voice: 25, midi_bank: 1, capo: 2, banjo5: 18, clef: 1, middle_c: 3, output: 0x0710 }, exported[:track_data].first.slice(*instrument))
     assert_equal [ 5, 6, 4 ], original[:notes].first.values_at(:dynamic, :stroke, :effect2)
-    assert_equal [ [ 2, "I" ], [ "M" ], [ 4, "T" ] ], original[:notes].last(4).map { |note| note[:fingerings] }.values_at(0, 2, 3)
+    assert_equal [ [ 2, "I" ], [ "M" ], [ 4, "T" ], [ 0, "R" ] ], original[:notes].last(5).map { |note| note[:fingerings] }.values_at(0, 2, 3, 4)
+    assert_equal original[:fingering_marks].map { |mark| mark.slice(:measure, :position, :string, :combo) }, exported[:fingering_marks].map { |mark| mark.slice(:measure, :position, :string, :combo) }
+    assert_equal 2, original[:fingering_marks].length
     document = Nokogiri::XML(imported[:musicxml])
     tab = document.xpath("//note[staff='2' and not(grace)]")
     assert_equal [ 6, 7, 8, 9 ].map { |index| tab[index].at_xpath("./notations/arpeggiate") ? 1 : 0 }, [ 1, 0, 1, 1 ]
