@@ -177,6 +177,7 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
 - [ ] **21. Transitions from an earlier note into a before-grace** — `feature/grace-incoming-transitions`
   - After-graces (#83–#84) cover a note sliding, hammering or pulling into a grace note. The remaining case is a transition from an earlier main note into the grace group *before* a later note; the ordinary Techniques commands and the before-grace dialog still exclude it.
   - Only needed if a real arrangement requires it; musically it matches an after-grace on the earlier note.
+  - Real case: the Ballad of Jed Clampett tabs (raster PDFs, `/mnt/h/Banjo/Ballad of Jed Clampett.pdf` and `Tabs/Ballad of Jed Clampett 2.pdf`; working copies `tmp/ballad-jed-*.pdf`). Deferred until scanned-PDF import (item 10) can bring them in, or until the passage is entered by hand in the editor.
 
 - [ ] **22. Range selection follow-ups** — `feature/range-selection-followups`
   - Clicking an empty area inside the staff still selects a string position; only the zone above the staff selects the whole measure.
