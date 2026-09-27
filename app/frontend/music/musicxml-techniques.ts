@@ -61,7 +61,8 @@ export function extractTechniques(source: string) {
         let number = tag.localName === 'fingering' ? tag.textContent?.trim() || '' : tag.getAttribute('number') || '1';
         if (tag.localName === 'other-technical') {
           const unresolved = tag.textContent?.match(/(?:Unresolved TEF fingering annotation code|TEF fingering code)\s+(\d+)/i);
-          const thumb = tag.textContent?.match(/TEF fingering\s+T(?:humb)?$/i);
+          // TablEdit's thumb stroke (stroke 1) is drawn as the thumb's T.
+          const thumb = tag.textContent?.match(/TEF (?:fingering\s+T(?:humb)?|stroke 1)$/i);
           const rightHand = tag.textContent?.match(/TEF fingering\s+([IMRP])$/i);
           const pdfRightHand = tag.textContent?.match(/TEF right-hand fingering\s+([mpt])$/i);
           const pdfStrum = tag.textContent?.match(/TEF strum\s+(up|down)$/i);

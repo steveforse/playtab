@@ -732,14 +732,16 @@ module Tef2
     # TablEdit 3 note fields that Playtab does not render yet. They ride on
     # the tab note as metadata so TEF3 export writes the same bytes back:
     # the raw secondary effects (their rendered forms above are ambiguous or
-    # lossy), a dynamic other than TablEdit's default level 2, and a pick
-    # stroke other than none or the thumb marker.
+    # lossy), a dynamic other than TablEdit's default level 2, a stroke (the
+    # preview draws the thumb stroke as a T), and where a fingering in the
+    # notation is placed.
     def self.tef3_note_metadata(note)
       metadata = []
       metadata << "TEF effect2 #{note[:effect2]}" if note[:effect2].to_i.positive?
       metadata << "TEF effect3 #{note[:effect3]}" if note[:effect3].to_i.positive?
       metadata << "TEF dynamic #{note[:dynamic]}" if note[:dynamic] && note[:dynamic].to_i != 2
-      metadata << "TEF stroke #{note[:stroke]}" if note[:stroke].to_i > 1
+      metadata << "TEF stroke #{note[:stroke]}" if note[:stroke].to_i.positive?
+      metadata << "TEF fingering placement #{note[:notation_fingering_placement]}" if note[:notation_fingering_placement].to_i.positive?
       metadata << "TEF effect setting #{note[:effect_setting]}" if note[:effect_setting].to_i.positive?
       metadata
     end
@@ -804,8 +806,10 @@ module Tef2
     end
 
     def self.write_modern_fingerings(xml, note)
+      # TablEdit's pick strokes, drawn by alphaTab under the note.
+      xml.send("up-bow") if note[:stroke].to_i == PICK_UP
+      xml.send("down-bow") if note[:stroke].to_i == PICK_DOWN
       fingerings = Array(note[:fingerings]).dup
-      fingerings << "T" if note[:stroke].to_i == 1 && !fingerings.include?("T")
       return if fingerings.empty?
 
       fingerings.each do |fingering|
@@ -817,6 +821,10 @@ module Tef2
         end
       end
     end
+
+    # TablEdit 3 byte 7 stroke values for a flatpick upstroke and downstroke.
+    PICK_UP = 3
+    PICK_DOWN = 4
 
     TICKS_PER_MEASURE = 1024  # TEF2 ticks per measure (256 * 4)
 

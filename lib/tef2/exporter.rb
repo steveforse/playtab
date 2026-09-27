@@ -498,6 +498,7 @@ module Tef2
           effect3: effect3,
           dynamic: (metadata_value(technical, "dynamic") || DEFAULT_DYNAMIC) & 0x07,
           stroke: metadata_value(technical, "stroke").to_i & 0x07,
+          notation_fingering_placement: metadata_value(technical, "fingering placement"),
           effect_setting: metadata_value(technical, "effect setting").to_i & 0xFF,
           annotation: annotation,
           fingering: thumb ? "T" : fingering.to_i.between?(1, 4) ? fingering.to_i : nil,
@@ -974,6 +975,9 @@ module Tef2
         # Right hand * 6 + left hand (left hand 2-5 = fingers 1-4).
         left = note.key?(:left_finger) ? note[:left_finger] : (note[:fingering] if note[:fingering].is_a?(Integer))
         right = TableditV3Parser::RIGHT_HAND.index(note.key?(:right_hand) ? note[:right_hand] : ("T" if note[:fingering] == "T")).to_i
+        # A fingering in the notation keeps its placement where the right
+        # hand would be.
+        right = note[:notation_fingering_placement].to_i if note[:stroke].to_i == 7
         fingering = right * 6 + (left && left.to_i.between?(0, 4) ? left.to_i + 1 : 0)
         fingering = right * 6 if fingering > 0x1F
         dynamic = tied_from_previous ? 7 : [ note.fetch(:dynamic, DEFAULT_DYNAMIC).to_i, 6 ].min

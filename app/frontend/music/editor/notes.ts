@@ -17,7 +17,7 @@ export function protectedNoteAttachment(note: Element): string | null {
     note: new Set(['chord', 'pitch', 'rest', 'duration', 'voice', 'type', 'dot', 'accidental', 'stem', 'beam', 'staff', 'notations', 'grace', 'tie', 'time-modification', 'instrument', 'lyric']),
     pitch: new Set(['step', 'alter', 'octave']),
     notations: new Set(['technical', 'tied', 'slide', 'glissando']),
-    technical: new Set(['string', 'fret', 'fingering', 'other-technical', 'hammer-on', 'pull-off', 'slide', 'bend']),
+    technical: new Set(['string', 'fret', 'fingering', 'other-technical', 'hammer-on', 'pull-off', 'slide', 'bend', 'up-bow', 'down-bow']),
     'time-modification': new Set(['actual-notes', 'normal-notes', 'normal-type', 'normal-dot']),
   };
   const inspect = (parent: Element): string | null => {
@@ -25,7 +25,7 @@ export function protectedNoteAttachment(note: Element): string | null {
       if (!allowed[parent.localName]?.has(item.localName)) return item.localName;
       // The note's own TEF3 fields (dynamic, pick stroke, raw secondary
       // effects) go with it; other metadata may describe something else.
-      if (item.localName === 'other-technical' && !/^(?:TEF (?:fingering\s+(?:T|Thumb|[IMRP])|dynamic \d+|stroke \d+|effect setting \d+|held \d+|effect[23] \d+|brush|muted)|Playtab check fret)$/i.test(text(item).trim())) return item.localName;
+      if (item.localName === 'other-technical' && !/^(?:TEF (?:fingering\s+(?:T|Thumb|[IMRP]|placement \d+)|dynamic \d+|stroke \d+|effect setting \d+|held \d+|effect[23] \d+|brush|muted)|Playtab check fret)$/i.test(text(item).trim())) return item.localName;
       if (allowed[item.localName]) {
         const nested = inspect(item);
         if (nested) return nested;
