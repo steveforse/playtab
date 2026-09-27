@@ -405,7 +405,10 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
     // DOM, so relying only on alphaTab's noteMouseDown event leaves real mouse
     // clicks unable to select an otherwise valid note.
     dragStart = { x: event.clientX, y: event.clientY };
-    onSelection(hit.selection, event.shiftKey, hit.scope);
+    // A double-click on an empty spot inside the staff selects the whole
+    // measure; a single click there still picks a string position.
+    const scope = event.detail >= 2 && hit.selection.kind !== 'note' ? 'measure' : hit.scope;
+    onSelection(hit.selection, event.shiftKey, scope);
   };
   const onMouseMove = (event: MouseEvent) => {
     if (!dragStart || (event.buttons & 1) === 0 || Math.hypot(event.clientX - dragStart.x, event.clientY - dragStart.y) < 6) return;

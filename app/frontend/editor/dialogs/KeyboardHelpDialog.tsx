@@ -22,6 +22,7 @@ export function KeyboardHelpDialog({ open, onClose, returnFocus }: { open: boole
         <dt>Ctrl/Cmd+C, X, V</dt><dd>Copy, cut or paste whole measures of the selected range.</dd>
         <dt>Delete with a range</dt><dd>Clear the range to rests after confirming.</dd>
         <dt>Click above the staff</dt><dd>Select the whole measure; Shift-click there extends by measures.</dd>
+        <dt>Double-click an empty spot</dt><dd>Select the whole measure the spot is in.</dd>
       <dt>Ctrl/Cmd+Z</dt><dd>Undo. Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y: redo.</dd>
       <dt>Ctrl/Cmd+S</dt><dd>Save the score.</dd>
     </dl>

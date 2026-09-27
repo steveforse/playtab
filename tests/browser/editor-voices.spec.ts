@@ -25,6 +25,8 @@ test('adds a second voice to a measure, enters a note in it, and removes it agai
   await page.getByRole('button', { name: 'Add note' }).click();
   await expect(notation.locator('svg text').filter({ hasText: /^7$/ })).toHaveCount(frets + 1);
   await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Select measure' }).click();
+  await expect(page.locator('.editor-range-summary')).toHaveText('Measure 1 selected, all voices');
 
   await page.getByRole('button', { name: 'Remove second voice' }).click();
   await expect(page.getByRole('alert')).toContainText('Clear the second voice to rests');
