@@ -174,7 +174,8 @@ module Tef2
                 measure: measure_index,
                 position: position,
                 text: text,
-                string: string
+                string: string,
+                below: direction["placement"] == "below"
               }.compact
               seen_texts[key] = true
             end
@@ -758,9 +759,11 @@ module Tef2
         [ b0, b1, b2, b3, note[:effect1].to_i & 0xFF, annotation || note[:effect2].to_i & 0xFF ]
       end
 
+      # Byte 4 holds TablEdit's text style (3 in every corpus file) and,
+      # in bit 5, the anchor below the tablature.
       def self.text_component(text, index)
         b0, b1 = logical_position(text)
-        [ b0, b1, FullParser::TYPE_TEXT, index, 0, 0 ]
+        [ b0, b1, FullParser::TYPE_TEXT, index, text[:below] ? 0x23 : 0x03, 0 ]
       end
 
       def self.chord_component(chord, index)
@@ -946,7 +949,14 @@ module Tef2
         model.measures.each { |signature| measure_starts << measure_starts.last + signature[:numerator] * 64 / signature[:denominator] }
         continued = tied_continuations(model.notes)
         entries = model.notes.each_with_index.map { |note, index| [ logical_offset(note, measure_starts), note_record(note, tied_from_previous: continued.include?(index)) ] }
-        model.texts.each_with_index { |text, index| entries << [ logical_offset(text, measure_starts), marker_record(0x39, index) ] }
+        # A text record ends with its style (3) and its anchor: 1 below the
+        # tablature, 0 above.
+        model.texts.each_with_index do |text, index|
+          record = marker_record(0x39, index)
+          record[5] = 0x03
+          record[7] = text[:below] ? 1 : 0
+          entries << [ logical_offset(text, measure_starts), record ]
+        end
         model.chords.each_with_index { |chord, index| entries << [ logical_offset(chord, measure_starts), marker_record(0x35, index) ] }
         model.fingering_marks.each { |mark| entries << [ logical_offset(mark, measure_starts), [ 0x3E, 0, 0, 0, 0, 0, mark[:combo], 0 ] ] }
         model.score_marks.each { |mark| entries << [ logical_offset(mark, measure_starts), mark[:bytes] ] }

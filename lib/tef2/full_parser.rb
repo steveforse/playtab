@@ -214,7 +214,9 @@ module Tef2
         elsif (b2 & 0x1F) == TYPE_CHORD
           chords << { measure: measure, position: position, string: string, chord_id: b3, type: :chord }
         elsif (b2 & 0x1F) == TYPE_TEXT
-          texts << { measure: measure, position: position, string: string, text_id: b3, type: :text }
+          # Byte 4 bit 5 anchors the text below the tablature; without it
+          # TablEdit prints the text above (checked on 300 corpus texts).
+          texts << { measure: measure, position: position, string: string, text_id: b3, type: :text, below: (b4 & 0x20) != 0 }
         elsif b2 == TYPE_TEMPO_CHANGE
           tempo_changes << { measure: measure, position: position, tempo: (b4 << 8) | b3, type: :tempo_change }
         elsif b2 == TYPE_ENDING_ALT || (b2 & 0x1F) == TYPE_ENDING

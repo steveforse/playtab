@@ -54,13 +54,14 @@ class Tef2FullParserTest < ActiveSupport::TestCase
     }
     bytes = Array.new(Tef2::FullParser::HEADER_SIZE + (header[:component_count] * Tef2::FullParser::COMPONENT_SIZE), 0)
     bytes[258, 6] = [ 0, 0, 29, 0, 0, 0 ]
-    bytes[264, 6] = [ 0, 5, 29, 3, 0, 0 ]
+    # Byte 4 bit 5 anchors the second text below the tablature.
+    bytes[264, 6] = [ 0, 5, 29, 3, 0x23, 0 ]
 
     components = Tef2::FullParser.parse_components(bytes, header)
 
     assert_equal [
-      { measure: 0, position: 0, string: 0, text_id: 0, type: :text },
-      { measure: 1, position: 0, string: 0, text_id: 3, type: :text }
+      { measure: 0, position: 0, string: 0, text_id: 0, type: :text, below: false },
+      { measure: 1, position: 0, string: 0, text_id: 3, type: :text, below: true }
     ], components[:texts]
   end
 end

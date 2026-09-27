@@ -301,7 +301,10 @@ module Tef2
             measure: measure,
             position: local_units * TEF2_TICKS_PER_QUARTER / 16,
             string: string,
-            text_index: byte2 | (byte3 << 8)
+            text_index: byte2 | (byte3 << 8),
+            # Byte 8 is 1 for a text anchored below the tablature, 0 above
+            # (checked on 117 corpus texts against the printed PDFs).
+            below: byte8 == 1
           }
         elsif byte1 == 0x35
           measure, local_units = locate_measure(measure_starts, absolute_units)
