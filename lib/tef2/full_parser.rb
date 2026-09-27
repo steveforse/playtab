@@ -186,7 +186,10 @@ module Tef2
             position: position,
             string: string,
             fret: fret_code - 1,
-            technique: effect1,
+            # A few files set bit 6 or 7 on top of the effect (66 = 64 + 2 on
+            # Belle of Lexington's printed hammer-ons); the technique is the
+            # effect without them. The full value stays in effect1.
+            technique: effect1 & 0x3F,
             effect1: effect1,
             effect2: effect2,
             tef2_duration: duration_ticks(duration_code),
