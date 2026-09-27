@@ -30,6 +30,8 @@ module Tef2
     MAX_COMPONENT_HEIGHT = 42
     MIN_COMPONENT_AREA = 8
     MIN_OCR_CONFIDENCE = 45
+    # Digits read with less confidence than this are flagged for review.
+    CONFIDENT_OCR = 85
     MAX_FRET = 24
 
     def self.recognize(data, filename: "")
@@ -469,7 +471,7 @@ module Tef2
         x = (crop_x + component[:x]) * scale_x
         y = page.height - (crop_y + component[:y] + component[:height] / 2.0) * scale_y
         { x: x, y: y, text: value, end_x: (crop_x + component[:x] + component[:width]) * scale_x,
-          source: :component, fallback_zero: fallback_zero, grace: false, component: component }
+          source: :component, fallback_zero: fallback_zero, grace: false, component: component, read_as: raw_value }
       end
       items.reject! { |item| item[:x] <= (crop_x + 70) * scale_x if signature_zone?(raw_components, crop_x, crop_y, line_pixels) }
       items.concat(gray_grace_items(
@@ -495,7 +497,7 @@ module Tef2
 
         { x: item[:x], y: item[:y], string: nearest, fret: item[:text].to_i, dead: false, ghost: false, dotted: false,
           source: item[:source], fallback_zero: item[:fallback_zero], grace: item[:grace],
-          grace_technique: item[:grace_technique], component: item[:component] }
+          grace_technique: item[:grace_technique], component: item[:component], uncertain: uncertain_digit?(item) }
       end
       notes.concat(raster_glyph_notes(
         raw_components, pixels, width, crop_x, crop_y, line_pixels, page, scale_x, scale_y, directory,
@@ -783,6 +785,20 @@ module Tef2
         }
       end
       result
+    end
+
+    # A fret digit worth checking: not read by Tesseract with confidence
+    # (a zero or digit inferred from its shape instead, or a low score).
+    def uncertain_digit?(item)
+      return false unless item[:source] == :component
+
+      read = item[:read_as]
+      # A zero found by its ring shape where Tesseract read nothing is
+      # reliable; one that overrides a digit Tesseract did read is not.
+      return !read.nil? && read != item[:text] if item[:fallback_zero] || read.nil?
+
+      confidence = item[:component]&.dig(:ocr_confidence)
+      read != item[:text] || confidence.nil? || confidence < CONFIDENT_OCR
     end
 
     def raster_component_value(value, component, crop_y, line_pixels)
@@ -1259,7 +1275,10 @@ module Tef2
         tile_column = ((x + box_width / 2) / 2 / tile_width).floor
         tile_row = ((y + box_height / 2) / 2 / tile_height).floor
         index = tile_row * columns + tile_column
-        values[index] = text if index.between?(0, components.length - 1)
+        next unless index.between?(0, components.length - 1)
+
+        values[index] = text
+        components[index][:ocr_confidence] = fields[10].to_f
       end
       values
     end

@@ -367,6 +367,8 @@ export function applyMusicXmlEdits(source: string, state: MusicXmlEditorState, n
       const technical = child(notations, 'technical') ?? (() => { const created = document.createElement('technical'); notations.appendChild(created); return created; })();
       setText(technical, 'string', String(edit.string));
       setText(technical, 'fret', String(edit.fret));
+      // Editing a scanned fret settles its review.
+      children(technical).filter(item => item.localName === 'other-technical' && text(item).trim() === 'Playtab check fret').forEach(item => technical.removeChild(item));
       setPitch(note, tuning[edit.string - 1] + edit.fret);
       paired.forEach(partner => setPitch(partner, tuning[edit.string - 1] + edit.fret));
     }
@@ -389,5 +391,20 @@ export function applyMusicXmlEdits(source: string, state: MusicXmlEditorState, n
     if (!original || JSON.stringify(state.chords) !== JSON.stringify(original.chords)) setChords(document, state.chords);
     if (!original || state.measureCount !== original.measureCount) setMeasureCount(document, Math.max(1, Math.min(256, Math.round(state.measureCount))));
   }
+  return new XMLSerializer().serializeToString(document);
+}
+
+// Marks a scanned fret as checked (it stays as written): removes the note's
+// "Playtab check fret" review mark. modelNoteId is the rendered note's id.
+export function confirmMusicXmlFret(source: string, score: model.Score, modelNoteId: number): string {
+  const state = musicXmlEditorState(source, score);
+  const edit = state.notes.find(note => note.modelNoteId === modelNoteId);
+  if (!edit) throw new Error('The selected note cannot be matched to the source.');
+  const document = parseDocument(source);
+  const note = sourceTabNoteRecords(document)[edit.index]?.note;
+  const technical = note && child(child(note, 'notations') ?? note, 'technical');
+  const marks = technical ? children(technical).filter(item => item.localName === 'other-technical' && text(item).trim() === 'Playtab check fret') : [];
+  if (!marks.length) return source;
+  marks.forEach(item => technical!.removeChild(item));
   return new XMLSerializer().serializeToString(document);
 }

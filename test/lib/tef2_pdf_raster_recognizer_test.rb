@@ -145,6 +145,19 @@ class Tef2PdfRasterRecognizerTest < ActiveSupport::TestCase
     assert_equal grace, recognizer.send(:grace_note_for, [ destination, { x: 116, notes: [ grace ] } ], 0, destination[:notes].first)
   end
 
+  test "flags scanned frets that were not read with confidence" do
+    recognizer = Tef2::PdfRasterRecognizer.new
+    read = ->(text, read_as, confidence, fallback_zero: false) {
+      recognizer.send(:uncertain_digit?, { source: :component, text: text, read_as: read_as, fallback_zero: fallback_zero, component: { ocr_confidence: confidence } })
+    }
+    assert_equal false, read.("3", "3", 96)
+    assert_equal true, read.("3", "3", 60)
+    assert_equal false, read.("0", nil, nil, fallback_zero: true), "a zero found by its shape"
+    assert_equal true, read.("0", "8", 70, fallback_zero: true), "a zero that overrides a read 8"
+    assert_equal true, read.("0", "6", 90), "a digit changed after reading"
+    assert_equal false, recognizer.send(:uncertain_digit?, { source: :glyph, text: "4" })
+  end
+
   test "straightens a tilted scan so its staff lines are found" do
     skip "ImageMagick is not installed." unless system("which magick > /dev/null 2>&1")
     recognizer = Tef2::PdfRasterRecognizer.new

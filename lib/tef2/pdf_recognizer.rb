@@ -306,7 +306,8 @@ module Tef2
                 grace_note_fret: grace_note&.fetch(:fret, nil),
                 grace_note_technique: grace_note&.fetch(:grace_technique, nil),
                 raster_slide: note[:raster_slide],
-                raster_pull_off: note[:raster_pull_off]
+                raster_pull_off: note[:raster_pull_off],
+                uncertain: note[:uncertain] || nil
               }
               if grace_note
                 notes.last[:grace_note_fret] = grace_note[:fret]
@@ -357,6 +358,12 @@ module Tef2
         ]
       end
       warnings << "The PDF tuning label was not recognized; review the imported tuning." if header_data[:tuning].empty?
+      unclear = notes.select { |note| note[:uncertain] }
+      unless unclear.empty?
+        measures = unclear.map { |note| note[:measure] + 1 }.uniq.sort
+        listed = measures.first(12).join(", ") + (measures.length > 12 ? ", …" : "")
+        warnings << "#{unclear.length} scanned fret#{unclear.length == 1 ? " was" : "s were"} hard to read (measure#{measures.length == 1 ? "" : "s"} #{listed}); they are shown in red until you edit or confirm them."
+      end
       warnings << "No section labels were confidently associated with tablature measures." if metadata[:sections].empty?
       warnings << "No chord names were confidently associated with tablature measures." if metadata[:chords].empty?
       warnings << "No standalone lyric page was recognized." unless metadata[:lyrics]

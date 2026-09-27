@@ -17,6 +17,8 @@ import { type Dispatch, type RefObject, type SetStateAction } from 'react';
 export type RemovalMode = 'note' | 'rest' | 'grace';
 
 export type EditorCommandContext = {
+  checkFret: boolean;
+  confirmSelectedFret: () => void;
   beginTransition: (kind: TransitionKind) => void;
   changeSelectedDuration: (denominator: DurationDenominator, dotted: boolean) => void;
   changeSelectedTriplet: (remove: boolean) => void;
@@ -75,7 +77,7 @@ export type EditorCommandContext = {
 };
 
 export function buildEditorCommands(context: EditorCommandContext): EditorCommands {
-  const { beginTransition, changeSelectedDuration, changeSelectedTriplet, clipboard, copyPassage, focusFretEntry, fretDraft, graceReason, history,
+  const { beginTransition, changeSelectedDuration, changeSelectedTriplet, checkFret, clipboard, confirmSelectedFret, copyPassage, focusFretEntry, fretDraft, graceReason, history,
     insertSelectedMeasure, measureCount, moveHistory, moveOutcome, moveSelectedString, noteSelected, onSelection, openAnchorDialog, openBendDialog,
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
@@ -94,6 +96,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     'fret-higher': { label: 'Raise fret', icon: 'add-note', iconOnly: true, disabled: selection?.string == null || (selection.fret ?? -1) >= 36,
       run: onSelection(current => updateSelectionFret(current, (current.fret ?? -1) + 1)) },
     'move-string': { label: 'Move', disabled: !moveOutcome || Boolean(moveOutcome.reason), run: () => moveSelectedString() },
+    'confirm-fret': { label: 'Fret is correct', hidden: !checkFret, title: 'This fret was hard to read in the scan; keep it as written', run: () => confirmSelectedFret() },
     'remove-note': { label: 'Remove note', shortcut: 'Delete', className: 'editor-remove-note', disabled: !noteSelected, run: onSelection(current => requestRemoval(current)) },
     'make-rest': { label: 'Make rest', hidden: !noteSelected || selection?.graceIndex !== null, reason: 'Select a note first', run: onSelection(current => requestRemoval(current, 'rest')) },
     ...Object.fromEntries(DURATION_DENOMINATORS.map(value => [`duration-${value}`, {
