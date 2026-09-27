@@ -141,6 +141,7 @@ module Tef2
       measure_base = 0
       previous_measure = 0
       position_offset = 0
+      offset_measure = nil
 
       (0...count).each do |index|
         offset = HEADER_SIZE + index * COMPONENT_SIZE
@@ -159,7 +160,10 @@ module Tef2
         raw_position = candidate_position % ticks_per_beat
         string = (candidate_position / ticks_per_beat) % strings
         measure = candidate_position / ticks_per_beat / strings
-        position = raw_position - (measure == previous_measure ? position_offset : 0)
+        # A time signature change shortens only its own measure; later
+        # measures keep their full layout (the offset used to carry on and
+        # pull their notes to negative positions).
+        position = raw_position - (measure == offset_measure ? position_offset : 0)
         position *= TEF2_TICKS_PER_QUARTER / TEF2_POSITION_UNITS_PER_QUARTER
         previous_measure = measure
 
@@ -203,6 +207,7 @@ module Tef2
             type: :time_sig_change
           }
           position_offset = (b3 & 0xFF) * 4
+          offset_measure = measure
         elsif (b2 & 0x1F) == TYPE_CHORD
           chords << { measure: measure, position: position, string: string, chord_id: b3, type: :chord }
         elsif (b2 & 0x1F) == TYPE_TEXT

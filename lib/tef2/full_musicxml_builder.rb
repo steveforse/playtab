@@ -291,8 +291,20 @@ module Tef2
       slide_pairs = build_slide_pairs(all_notes_by_string)
       tie_pairs = build_tie_pairs(all_notes_by_string)
 
-      # Sort notes by position
-      sorted_notes = measure_notes.sort_by { |n| n[:position] }
+      # Sort notes by position. A note held past the next note's start is
+      # written up to that start: MusicXML cannot overlap notes in one voice
+      # (alphaTab then shifts the rest of the staff). Its TablEdit length is
+      # kept as "TEF held" metadata for TEF3 export.
+      onsets = measure_notes.map { |n| n[:position] }.uniq.sort
+      # A chord's main note comes first; members written before it would
+      # attach to the previous beat. (sort_by is not stable, so the order is
+      # spelled out.)
+      sorted_notes = measure_notes.each_with_index.sort_by { |n, index| [ n[:position], n[:is_chord] ? 1 : 0, index ] }.map(&:first).map do |note|
+        following = onsets.find { |onset| onset > note[:position] }
+        next note unless following && note[:position] + note[:tef2_duration].to_i > following
+
+        note.merge(tef2_duration: following - note[:position], held_ticks: note[:tef2_duration])
+      end
 
       # Track cursor for rest insertion (in TEF2 ticks)
       ticks_per_measure = tef2_ticks_per_measure(time_sig)
@@ -301,6 +313,9 @@ module Tef2
       metadata_index = 0
 
       # === STAFF 1: Standard notation ===
+      # The divisions staff 1 actually wrote: durations are rounded note by
+      # note, so staff 2 must back up by their sum, not the measure length.
+      written = 0
       sorted_notes.each do |note|
         tef2_pos = note[:position]
         tef2_dur = note[:tef2_duration]
@@ -321,11 +336,14 @@ module Tef2
           rest_dur_tef2 = tef2_pos - cursor
           rest_dur_xml = tef2_to_xml_duration(rest_dur_tef2)
           write_rest(xml, rest_dur_xml, staff: 1)
+          written += rest_dur_xml
         elsif tef2_pos < cursor && !note[:is_chord]
           xml.backup { xml.duration tef2_to_xml_duration(cursor - tef2_pos) }
+          written -= tef2_to_xml_duration(cursor - tef2_pos)
         end
 
         write_note_notation(xml, note, technique_pairs, slide_pairs, tie_pairs, tuning, capo: capo)
+        written += tef2_to_xml_duration(tef2_dur) unless note[:is_chord]
         cursor = tef2_pos + tef2_dur
       end
 
@@ -345,10 +363,14 @@ module Tef2
         rest_dur_tef2 = ticks_per_measure - cursor
         rest_dur_xml = tef2_to_xml_duration(rest_dur_tef2)
         write_rest(xml, rest_dur_xml, staff: 1)
+        written += rest_dur_xml
       end
 
       # === STAFF 2: Tablature (use backup to go back to measure start) ===
-      xml.backup { xml.duration ticks_per_measure * DIVISIONS / TEF2_TICKS_PER_QUARTER }
+      # Back up exactly as far as staff 1 went: a last note held past the
+      # barline, or rounded durations, would otherwise start the tablature
+      # early or late.
+      xml.backup { xml.duration written }
       cursor = 0
       metadata_index = 0
 
@@ -497,7 +519,6 @@ module Tef2
       pair = technique_pairs[pair_key]
       slide = slide_pairs[pair_key]
       tie = tie_pairs[pair_key]
-      technique_number = pair ? pair[:number] : nil
 
       write_grace_note(xml, note, tuning, staff: 1, capo: capo) if note[:grace]
 
@@ -516,7 +537,7 @@ module Tef2
         xml.staff 1
         write_notehead(xml, note)
 
-        write_note_notations(xml, note, pair, slide, tie, technique_number, tab: false)
+        write_note_notations(xml, note, pair, slide, tie, tab: false)
       end
     end
 
@@ -533,7 +554,6 @@ module Tef2
       pair = technique_pairs[pair_key]
       slide = slide_pairs[pair_key]
       tie = tie_pairs[pair_key]
-      technique_number = pair ? pair[:number] : nil
 
       write_grace_note(xml, note, tuning, staff: 2, capo: capo) if note[:grace]
 
@@ -556,7 +576,7 @@ module Tef2
         xml.staff 2
         write_notehead(xml, note)
 
-        write_note_notations(xml, note, pair, slide, tie, technique_number, tab: true, annotations: annotations, capo: capo)
+        write_note_notations(xml, note, pair, slide, tie, tab: true, annotations: annotations, capo: capo)
       end
     end
 
@@ -595,7 +615,7 @@ module Tef2
       end
     end
 
-    def self.write_note_notations(xml, note, pair, slide, tie, technique_number, tab:, annotations: {}, capo: 0)
+    def self.write_note_notations(xml, note, pair, slide, tie, tab:, annotations: {}, capo: 0)
       xml.notations do
         xml.tied(type: tie[:is_start] ? "start" : "stop", number: tie[:number]) if tie
         if note[:effect1].to_i == 14 || note[:effect2].to_i >> 4 == 3 || note[:effect3].to_i == 3 || tef3_strum?(note)
@@ -615,10 +635,8 @@ module Tef2
             xml.fret display_fret(note[:string], note[:fret], capo)
           end
 
-          if pair
-            tag = pair[:kind]
-            type = pair[:is_start] ? "start" : "stop"
-            xml.send(tag, type: type, number: technique_number)
+          Array(pair).sort_by { |item| item[:is_start] ? 1 : 0 }.each do |item|
+            xml.send(item[:kind], type: item[:is_start] ? "start" : "stop", number: item[:number])
           end
           if slide
             type = slide[:is_start] ? "start" : "stop"
@@ -701,6 +719,7 @@ module Tef2
       metadata << "TEF effect2 #{low}" unless [ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15 ].include?(low)
       metadata << "TEF effect3 #{effect3}" if note[:effect3] && !(0..11).cover?(effect3)
       metadata.concat(tef3_note_metadata(note)) if tab && note[:modern_tabledit]
+      metadata << "TEF held #{note[:held_ticks]}" if tab && note[:held_ticks]
       metadata.uniq.each { |value| xml.send("other-technical") { xml.text value } }
     end
 
@@ -800,16 +819,9 @@ module Tef2
           next unless kind
           pair_num = note[:component_index]
 
-          pairs[[ string, note[:component_index] ]] = {
-            kind: kind,
-            number: pair_num,
-            is_start: true
-          }
-          pairs[[ string, dest[:component_index] ]] = {
-            kind: kind,
-            number: pair_num,
-            is_start: false
-          }
+          # A note in a chain (0 h 2 p 0) ends one span and starts the next.
+          (pairs[[ string, note[:component_index] ]] ||= []) << { kind: kind, number: pair_num, is_start: true }
+          (pairs[[ string, dest[:component_index] ]] ||= []) << { kind: kind, number: pair_num, is_start: false }
         end
       end
 

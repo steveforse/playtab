@@ -40,7 +40,10 @@ class Tef2FullMusicxmlCoverageTest < ActiveSupport::TestCase
       texts: [], chords: [], measure_signatures: [ { numerator: 4, denominator: 4 } ]
     )
     overlap_document = Nokogiri::XML(Tef2::FullMusicxmlBuilder.build(overlap))
-    assert_includes overlap_document.xpath("//backup/duration").map(&:text), "480"
+    # A note held past the next one is written up to it, keeping its length.
+    assert_equal [ "480", "240" ], overlap_document.xpath("//note[staff='2' and not(rest)]/duration").map(&:text)
+    assert_includes overlap_document.xpath("//other-technical").map(&:text), "TEF held 256"
+    refute_includes overlap_document.xpath("//backup/duration").map(&:text), "480"
   end
 
   test "covers full MusicXML scalar helpers and pair directions" do
@@ -59,14 +62,14 @@ class Tef2FullMusicxmlCoverageTest < ActiveSupport::TestCase
       1 => [ native_note(2, 0, 0, 1, 4, 2, 0, [], 0), native_note(3, 0, 64, 1, 2, 0, 0, [], 0) ]
     }
     pairs = Tef2::FullMusicxmlBuilder.send(:build_technique_pairs, notes)
-    assert_equal "hammer-on", pairs[[ 0, 0 ]][:kind]
-    assert_equal "pull-off", pairs[[ 1, 2 ]][:kind]
+    assert_equal "hammer-on", pairs[[ 0, 0 ]].first[:kind]
+    assert_equal "pull-off", pairs[[ 1, 2 ]].first[:kind]
 
     modern_effect3 = {
       0 => [ native_note(4, 0, 0, 2, 2, 0, 0, [], 0, modern: true).merge(effect3: 1),
              native_note(5, 0, 64, 2, 4, 0, 0, [], 0, modern: true) ]
     }
-    assert_equal "hammer-on", Tef2::FullMusicxmlBuilder.send(:build_technique_pairs, modern_effect3)[[ 0, 4 ]][:kind]
+    assert_equal "hammer-on", Tef2::FullMusicxmlBuilder.send(:build_technique_pairs, modern_effect3)[[ 0, 4 ]].first[:kind]
 
     assert_equal "C", Tef2::FullMusicxmlBuilder.send(:pitch_step, 60)
     assert_equal [ "quarter", "quarter" ], [ Tef2::FullMusicxmlBuilder.send(:note_type, 0), Tef2::FullMusicxmlBuilder.send(:note_type, 100) ]

@@ -223,10 +223,16 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
   - Play it: e.g. expand the change into stepped tempo automations across the duration in the alphaTab model after import (ramping from the previous tempo), and check the result against TablEdit's playback of the private samples `0376`/`0377`.
   - Show it: draw "accel." or "rit." with a dashed line over the duration, and let Score settings or the tempo command edit the duration.
 
-- [ ] **32. Fix TEF imports the preview rejects as "independent staff music"** — `fix/tef-staff-timing`
+- [x] **32. Fix TEF imports the preview rejects as "independent staff music"** — `fix/tef-staff-timing`
   - 106 of 379 private TEF files (28%) fail to open in the preview with "This score contains independent staff music that this preview cannot combine safely." The commit before 2026-09-26 failed 112, so this is long-standing.
   - Cause seen in three capo files: in a bar with a gap (e.g. Jolie Louise's first bar starts with half a measure of silence), the notation staff places the notes earlier than the TAB staff. Rest insertion differs between the two staves in `FullMusicxmlBuilder.write_measure_notes`.
   - Fix the builder so both staves carry identical timing, and add a corpus check that every private TEF file opens in the preview.
+  - Done (2026-09-26): all 379 private TEF files now open in the preview (was 273). Four causes:
+    1. Staff 2 backed up one measure length, not what staff 1 wrote. A last note held past the barline, or per-note duration rounding, started the TAB off.
+    2. A note held past the next note forced a backup inside the voice, which alphaTab misplaces. It's now written up to the next note, and its TablEdit length is kept as `TEF held N`; TEF3 export restores it exactly. That's 155 of 70,124 notes, which now stop ringing when the next note starts.
+    3. Chord members could be sorted before their main note (`sort_by` isn't stable), attaching them to the previous beat.
+    4. A chained hammer-on/pull-off (0 h 2 p 0) kept only one mark on the middle note. Also, in the TEF2 parser a time-signature change's position offset carried on past its measure, giving later notes negative positions.
+  - `tests/unit/tef-corpus-preview.test.ts` runs the corpus check when `PLAYTAB_TEF_PREVIEW_DIR` is set.
 
 
 ## Project rules
