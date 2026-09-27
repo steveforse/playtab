@@ -63,3 +63,35 @@ test('edits, removes and adds a grace group after the last chord of a measure', 
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveAttribute('title', /Remove grace group/);
 });
+
+test('hammers on from an earlier note into a grace before the next beat', async ({ page }, testInfo) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-after-grace.musicxml');
+  const notation = page.getByTestId('notation');
+  const text = (value: RegExp) => notation.locator('svg text').filter({ hasText: value });
+  await expect(text(/^3$/)).toHaveCount(1, { timeout: 45000 });
+  await page.getByRole('button', { name: 'Edit score' }).click();
+  const chordTop = (await text(/^1$/).last().boundingBox())!;
+  await page.mouse.click(chordTop.x + chordTop.width / 2, chordTop.y + chordTop.height / 2);
+  const panel = page.getByRole('complementary', { name: 'Properties' });
+  await panel.getByRole('button', { name: 'Edit grace…' }).click();
+  await page.getByRole('dialog', { name: 'Edit grace group after' }).getByLabel('Grace position').selectOption('before');
+  const dialog = page.getByRole('dialog', { name: 'Add grace group' });
+  await dialog.getByRole('button', { name: 'Add grace note' }).click();
+  await dialog.getByLabel('Grace note 1 string 1', { exact: true }).selectOption('4');
+  await dialog.getByLabel('Grace note 1 fret 1', { exact: true }).fill('2');
+  await dialog.getByLabel('Grace note 1 from earlier note 1', { exact: true }).selectOption('pull-off');
+  await expect(dialog.getByRole('alert')).toContainText('a pull-off needs a lower fret than the earlier note (fret 0)');
+  await dialog.getByLabel('Grace note 1 from earlier note 1', { exact: true }).selectOption('hammer-on');
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await dialog.screenshot({ path: testInfo.outputPath('grace-from-earlier-dialog.png') });
+  await dialog.getByRole('button', { name: 'Apply grace group' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Grace group added' })).toBeVisible();
+  await expect(text(/^H$/)).toHaveCount(1);
+  await notation.screenshot({ path: testInfo.outputPath('grace-from-earlier-score.png') });
+  await page.getByRole('button', { name: 'Edit grace…' }).first().click();
+  const reopened = page.getByRole('dialog', { name: /Edit grace group/ });
+  await reopened.getByLabel('Grace position').selectOption('before');
+  await expect(reopened.getByLabel('Grace note 1 from earlier note 1', { exact: true })).toHaveValue('hammer-on');
+});

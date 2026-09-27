@@ -80,6 +80,10 @@ export function GraceDialog({ target, onApply, onRemove, onClose, returnFocus }:
             onChange={change => updateGraceBeat(beatIndex, current => ({ ...current, notes: current.notes.map((item, at) =>
               at === noteIndex ? { ...item, transition: change.target.value as GraceTransition } : item) }))}>
             <option value="none">None</option><option value="hammer-on">Hammer-on</option><option value="pull-off">Pull-off</option><option value="slide">Slide</option></select></label>
+          {!after && <label>From earlier note<select aria-label={`Grace note ${beatIndex + 1} from earlier note ${noteIndex + 1}`} value={note.from ?? 'none'}
+            onChange={change => updateGraceBeat(beatIndex, current => ({ ...current, notes: current.notes.map((item, at) =>
+              at === noteIndex ? { ...item, from: change.target.value as GraceTransition } : item) }))}>
+            <option value="none">None</option><option value="hammer-on">Hammer-on</option><option value="pull-off">Pull-off</option><option value="slide">Slide</option></select></label>}
           {graceBeat.notes.length > 1 && <button type="button" aria-label={`Remove grace note ${beatIndex + 1} string ${noteIndex + 1}`}
             onClick={() => updateGraceBeat(beatIndex, current => ({ ...current, notes: current.notes.filter((_, at) => at !== noteIndex) }))}>Remove string</button>}
         </div>)}

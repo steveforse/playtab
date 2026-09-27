@@ -294,8 +294,11 @@ describe('ED-16 grace group dialog commands', () => {
     expect(incoming.match(/<hammer-on type="stop"\/>/g)).toHaveLength(2);
     const first = target(incoming);
     const incomingBeat = first.beats.findIndex(beat => beat.graceType && beat.notes[0].fret === 2);
-    expect(inspectMusicXmlGraceGroup(incoming, first.score, { measure: 0, beat: incomingBeat, voice: first.voice }).readOnly)
-      .toEqual(['Grace note 1, string 4 ends a hammer-on that starts outside the grace group.']);
+    // The hammer-on starts on the earlier ordinary note on string 4, so it
+    // reads back as the grace's transition from an earlier note.
+    expect(inspectMusicXmlGraceGroup(incoming, first.score, { measure: 0, beat: incomingBeat, voice: first.voice }))
+      .toMatchObject({ readOnly: [], graceBeats: [{ notes: [{ string: 4, fret: 2, transition: 'none', from: 'hammer-on' }] }] });
+
     const styled = rich.replace('<note><grace slash="yes"/><pitch><step>D</step><octave>3</octave></pitch><voice>1</voice>',
       '<note default-x="12"><grace slash="yes"/><pitch><step>D</step><octave>3</octave></pitch><voice>1</voice>')
       .replace('<grace slash="yes"/><pitch><step>D</step><octave>3</octave></pitch><voice>2</voice>',
@@ -375,6 +378,42 @@ describe('after-graces', () => {
       { denominator: 16, notes: [{ string: 1, fret: 4, transition: 'slide' }] }], 'after');
     expect(inspectMusicXmlGraceGroup(chained, load(chained).score, at, 'after').graceBeats.map(graceBeat => graceBeat.notes[0].transition)).toEqual(['none', 'slide']);
     expect(() => applyMusicXmlGraceGroup(plain, score, { measure: 1, beat: 5, voice: 0 }, slideInto, 'after')).toThrow();
+  });
+
+  it('leads into a before-grace from an earlier note on its string', () => {
+    const score = load(plain).score;
+    const at = { measure: 0, beat: 1, voice: 0 };
+    const hammered = [{ denominator: 16 as const, notes: [{ string: 4, fret: 2, transition: 'none' as const, from: 'hammer-on' as const }] }];
+    const changed = applyMusicXmlGraceGroup(plain, score, at, hammered);
+    expect(changed.match(/<hammer-on type="start">H<\/hammer-on>/g)).toHaveLength(1);
+    expect(changed.match(/<hammer-on type="stop"\/>/g)).toHaveLength(1);
+    const beats = load(changed).score.tracks[0].staves[0].bars[0].voices[0].beats;
+    expect(beats[0].notes[0].isHammerPullOrigin).toBe(true);
+    expect(beats[0].notes[0].hammerPullDestination?.beat.graceType).toBeTruthy();
+    const graceAt = { measure: 0, beat: 1, voice: 0 };
+    expect(inspectMusicXmlGraceGroup(changed, load(changed).score, graceAt)).toMatchObject({ readOnly: [], graceBeats: hammered });
+    expect(applyMusicXmlGraceGroup(changed, load(changed).score, graceAt, hammered)).toBe(changed);
+    // Editing the group without it removes the earlier note's start.
+    const cleared = applyMusicXmlGraceGroup(changed, load(changed).score, graceAt, [{ denominator: 16, notes: [{ string: 4, fret: 2, transition: 'none' }] }]);
+    expect(cleared).not.toContain('hammer-on');
+  });
+
+  it('checks a transition from an earlier note', () => {
+    const score = load(plain).score;
+    const at = { measure: 0, beat: 1, voice: 0 };
+    const grace = (string: number, fret: number, from: 'hammer-on' | 'pull-off' | 'slide') => [{ denominator: 16 as const, notes: [{ string, fret, transition: 'none' as const, from }] }];
+    expect(() => applyMusicXmlGraceGroup(plain, score, at, grace(4, 2, 'pull-off'))).toThrow('a pull-off needs a lower fret than the earlier note (fret 0)');
+    expect(() => applyMusicXmlGraceGroup(plain, score, at, grace(4, 0, 'slide'))).toThrow('a slide needs a different fret from the earlier note');
+    expect(() => applyMusicXmlGraceGroup(plain, score, at, grace(1, 3, 'hammer-on'))).toThrow('needs an earlier ordinary note on string 1 in this measure');
+    expect(() => applyMusicXmlGraceGroup(plain, score, at, [{ denominator: 16, notes: [{ string: 4, fret: 1, transition: 'none' }] },
+      { denominator: 16, notes: [{ string: 4, fret: 2, transition: 'none', from: 'hammer-on' }] }])).toThrow('only the first grace note on string 4');
+    expect(() => applyMusicXmlGraceGroup(plain, score, at, grace(4, 2, 'hammer-on'), 'after')).toThrow('only a grace group before a note');
+    expect(() => applyMusicXmlGraceGroup(plain, score, at, [{ denominator: 16, notes: [{ string: 4, fret: 2, transition: 'none', from: 'bend' as 'slide' }] }]))
+      .toThrow('Choose None, Hammer-on, Pull-off, or Slide');
+    const slid = applyMusicXmlGraceGroup(plain, score, at, grace(4, 3, 'slide'));
+    expect(slid.match(/<slide type="(start|stop)" number="\d"\/>/g)).toHaveLength(2);
+    expect(() => applyMusicXmlGraceGroup(slid, load(slid).score, { measure: 0, beat: 2, voice: 0 }, [{ denominator: 16, notes: [{ string: 4, fret: 2, transition: 'none' }] }], 'after'))
+      .not.toThrow();
   });
 
   it('keeps a mid-measure after-grace apart from the next beat’s own grace group', () => {

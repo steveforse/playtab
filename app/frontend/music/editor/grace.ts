@@ -55,7 +55,11 @@ export function removeMusicXmlGrace(source: string, score: model.Score, position
 
 export type GraceMember = { string: number; fret: number };
 
-export type GraceNoteSpec = GraceMember & { transition: GraceTransition };
+// `transition` leads out of a grace before a beat, or into a grace after
+// one. `from` (before-groups only) leads into the grace from the nearest
+// earlier ordinary note on its string in the measure: a note hammering on
+// to a grace that then pulls off to the beat.
+export type GraceNoteSpec = GraceMember & { transition: GraceTransition; from?: GraceTransition };
 
 // A null denominator is an imported grace note without a <type>; it stays
 // unwritten so opening and applying the dialog never normalizes it.
@@ -180,6 +184,7 @@ export function readGraceBeats(located: ReturnType<typeof locateGraceGroup>) {
     }
     return null;
   };
+  const earlierOrdinary = (string: number) => placement === 'before' ? earlierOrdinaryOnString(tabGroups, first, string) : null;
   for (let index = first; index < end; index++) {
     const label = `Grace note ${index - first + 1}`;
     const group = tabGroups[index];
@@ -199,6 +204,7 @@ export function readGraceBeats(located: ReturnType<typeof locateGraceGroup>) {
     const notes = group.map(note => {
       const string = tabStringOf(note);
       let transition: GraceTransition = 'none';
+      let from: GraceTransition = 'none';
       const markers = transitionMarkersOf(note);
       const starts = markers.filter(marker => marker.getAttribute('type') === 'start');
       const stops = markers.filter(marker => marker.getAttribute('type') === 'stop');
@@ -215,8 +221,11 @@ export function readGraceBeats(located: ReturnType<typeof locateGraceGroup>) {
             readOnly.push(`${label}, string ${string} has a ${TRANSITION_LABELS[transition as Exclude<GraceTransition, 'none'>]} without its next-note endpoint.`);
           }
         }
+        const firstOnString = !previousOnString(index, string);
         for (const stop of stops) {
-          if (!connects(previousOnString(index, string), stop.localName, 'start')) readOnly.push(`${label}, string ${string} ends a ${stop.localName} that starts outside the grace group.`);
+          if (connects(previousOnString(index, string), stop.localName, 'start')) continue;
+          if (firstOnString && from === 'none' && connects(earlierOrdinary(string), stop.localName, 'start')) from = stop.localName as GraceTransition;
+          else readOnly.push(`${label}, string ${string} ends a ${stop.localName} that starts outside the grace group.`);
         }
       } else {
         if (stops.length > 1) readOnly.push(`${label}, string ${string} ends more than one transition.`);
@@ -230,11 +239,21 @@ export function readGraceBeats(located: ReturnType<typeof locateGraceGroup>) {
           if (!connects(nextOnString(index, string), start.localName, 'stop')) readOnly.push(`${label}, string ${string} starts a ${start.localName} that leaves the grace group.`);
         }
       }
-      return { string, fret: tabFretOf(note), transition };
+      return { string, fret: tabFretOf(note), transition, ...(from === 'none' ? {} : { from }) };
     });
     graceBeats.push({ denominator, notes });
   }
   return { graceBeats, readOnly: [...new Set(readOnly)] };
+}
+
+// The nearest note on a string before a grace group in the measure, if it
+// is an ordinary note (a grace or nothing in between returns null).
+function earlierOrdinaryOnString(tabGroups: Element[][], first: number, string: number) {
+  for (let index = first - 1; index >= 0; index--) {
+    const match = tabGroups[index].find(note => tabStringOf(note) === string);
+    if (match) return child(match, 'grace') ? null : match;
+  }
+  return null;
 }
 
 export function inspectMusicXmlGraceGroup(source: string, score: model.Score, position: RhythmPosition, placement: GracePlacement = 'before'): GraceGroupInfo {
@@ -253,7 +272,9 @@ export function validateGraceBeats(graceBeats: GraceBeatSpec[]) {
       || new Set(graceBeat.notes.map(member => member.string)).size !== graceBeat.notes.length) {
       throw new Error('A grace note needs one to five distinct strings with frets from 0 to 36.');
     }
-    if (graceBeat.notes.some(member => !GRACE_TRANSITIONS.includes(member.transition))) throw new Error('Choose None, Hammer-on, Pull-off, or Slide for each grace transition.');
+    if (graceBeat.notes.some(member => !GRACE_TRANSITIONS.includes(member.transition) || (member.from !== undefined && !GRACE_TRANSITIONS.includes(member.from)))) {
+      throw new Error('Choose None, Hammer-on, Pull-off, or Slide for each grace transition.');
+    }
   }
 }
 
@@ -344,6 +365,28 @@ export function applyMusicXmlGraceGroup(source: string, score: model.Score, posi
     const [origins, targets] = placement === 'before' ? [grace, other] : [other, grace];
     origins.forEach(note => addTransitionMarker(note, member.transition as Exclude<GraceTransition, 'none'>, 'start', slideNumber));
     targets.forEach(note => addTransitionMarker(note, member.transition as Exclude<GraceTransition, 'none'>, 'stop', slideNumber));
+  }));
+  graceBeats.forEach((graceBeat, beatIndex) => graceBeat.notes.forEach((member, memberIndex) => {
+    if (!member.from || member.from === 'none') return;
+    const where = `Grace note ${beatIndex + 1}, string ${member.string}`;
+    const label = TRANSITION_LABELS[member.from];
+    if (placement !== 'before') throw new Error(`${where}: only a grace group before a note can take a transition from an earlier note.`);
+    if (graceBeats.slice(0, beatIndex).some(earlier => earlier.notes.some(candidate => candidate.string === member.string))) {
+      throw new Error(`${where}: only the first grace note on string ${member.string} can take a ${label} from an earlier note.`);
+    }
+    const main = earlierOrdinaryOnString(lanes[0].groups, first, member.string);
+    if (!main) throw new Error(`${where}: the ${label} needs an earlier ordinary note on string ${member.string} in this measure.`);
+    if (spanNames.some(name => descendants(main, name).some(marker => marker.getAttribute('type') === 'start'))) {
+      throw new Error(`${where}: the earlier note on string ${member.string} already starts a technique. Remove it first.`);
+    }
+    const fromFret = tabFretOf(main);
+    if (member.from === 'hammer-on' && !(member.fret > fromFret)) throw new Error(`${where}: a hammer-on needs a higher fret than the earlier note (fret ${fromFret}).`);
+    if (member.from === 'pull-off' && !(member.fret < fromFret)) throw new Error(`${where}: a pull-off needs a lower fret than the earlier note (fret ${fromFret}).`);
+    if (member.from === 'slide' && member.fret === fromFret) throw new Error(`${where}: a slide needs a different fret from the earlier note.`);
+    let slideNumber = 1;
+    if (member.from === 'slide') { while (usedSlides.has(slideNumber)) slideNumber++; usedSlides.add(slideNumber); }
+    withPartners(main, where).forEach(note => addTransitionMarker(note, member.from as Exclude<GraceTransition, 'none'>, 'start', slideNumber));
+    created.forEach(lane => addTransitionMarker(lane[beatIndex][memberIndex], member.from as Exclude<GraceTransition, 'none'>, 'stop', slideNumber));
   }));
   return new XMLSerializer().serializeToString(document);
 }
