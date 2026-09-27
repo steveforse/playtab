@@ -192,6 +192,12 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
 - [ ] **24. Editor accessibility and device pass** — `chore/editor-a11y-device-pass`
   - Screen-reader pass over the edit title bar, ribbon menus, context menu, Properties panel and status bar; touch long-press on a real device; printing from edit mode.
   - Known timing-flaky browser tests under 2-worker load (editor-add-note 200% zoom, ED-02 selection, ED-23 phone sheet) should be made deterministic.
+  - Done (2026-09-26):
+    - `tests/browser/editor-a11y.spec.ts` runs axe over edit mode, a ribbon menu, the context menu, Score settings, and the phone layout with its Properties sheet.
+    - Fixes: muted text colours raised to at least 4.5:1 (`--muted`, `--faint`, `--label` and literal greys); the score context menu now sits inside `<main>`; the song title stays an `<h1>` for screen readers on phones.
+    - Printing: a print stylesheet prints only the score paper and lyrics from practice or edit mode, without app chrome, cursors or selection highlights (`editor-print.spec.ts`).
+    - Flaky tests: the ED-02 failure was a real race. alphaTab rebuilds its bounds lookup only at `postRenderFinished`, so the selection highlight is now also redrawn then. 70 of 70 stress runs (4 workers) of the three named tests pass, and the full suite passes with 2 workers.
+  - Still owed (manual, needs the user): a real screen reader (NVDA/VoiceOver) pass and touch long-press on a real phone.
 
 - [ ] **25. Finish splitting App.tsx** — `refactor/app-commands-session`
   - App is still about 1,800 lines. Move the editor command table (`useEditorCommands`) and the save / leave / conflict session logic (`useScoreSession`) into their own modules, as R-03–R-05 did for dialogs, selection info and shortcuts.

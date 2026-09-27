@@ -850,6 +850,13 @@ export function Player({ score, preview, preferences, onPreferencesChange, editi
       if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(finishLayout);
       else finishLayout();
     });
+    // alphaTab rebuilds its bounds lookup only after rendering finishes, so
+    // a selection drawn at renderFinished can miss a layout change; draw it
+    // again once the new bounds exist.
+    instance.postRenderFinished.on(() => {
+      if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(renderSelectionOverlay);
+      else renderSelectionOverlay();
+    });
     instance.error.on(error => {
       const message = error.message || 'Notation or audio could not load.';
       setError(message);

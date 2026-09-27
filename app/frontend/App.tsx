@@ -1872,6 +1872,8 @@ export function App() {
         </div>}
         {!editMode && <div className="workspace-footer"><span>Made for five strings and a little patience.</span><span>Sound powered by alphaTab · MuseScore General Lite</span></div>}
       </div>
+      <ContextMenu at={editMode ? contextMenu : null} entries={contextEntries} commands={commands} label="Score actions"
+        onClose={() => { setContextMenu(null); documentRefocus(); }} />
     </main>
     {editMode && (!narrow || toolsOpen) && <aside id="edit-properties" className={narrow ? 'edit-properties edit-properties-sheet' : 'edit-properties'} aria-label="Properties">
       {narrow && <div className="edit-sheet-header"><strong>Properties</strong>
@@ -1898,8 +1900,7 @@ export function App() {
     <BendDialog target={bendTarget} onApply={applyBend} onClose={() => setBendTarget(null)} returnFocus={bendOpener} />
     <PickupDialog target={pickupTarget} onApply={confirmPickupChange} onClose={() => setPickupTarget(null)} returnFocus={pickupOpener} />
     <DuplicateMeasureDialog pending={pendingDuplication} onConfirm={confirmDuplicateMeasure} onClose={() => setPendingDuplication(null)} returnFocus={duplicateOpener} />
-    <ContextMenu at={editMode ? contextMenu : null} entries={contextEntries} commands={commands} label="Score actions"
-      onClose={() => { setContextMenu(null); documentRefocus(); }} />
+
     <InsertBeatDialog open={insertOpen} initialString={selection?.string ?? 1} error={error} onInsert={confirmInsertBeat}
       onClose={() => setInsertOpen(false)} returnFocus={insertOpener} />
     <RemovalDialog pending={pendingRemoval} onConfirm={confirmRemoval} onClose={() => setPendingRemoval(null)} returnFocus={removalOpener} onFocusFallback={documentRefocus} />
