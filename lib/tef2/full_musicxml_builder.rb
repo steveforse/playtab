@@ -49,7 +49,7 @@ module Tef2
       banjo5 = ((parsed[:track_data] || []).first || {})[:banjo5]
       fifth_offset = banjo5.nil? ? capo : banjo5.to_i & 0x0F
       lyrics_text = parsed[:lyrics_text].to_s
-      instrument = (parsed[:track_data] || []).first || {}
+      instrument = ((parsed[:track_data] || []).first || {}).merge(aligned_lyrics: parsed[:aligned_lyrics].to_s.delete("\0"))
       guides = parsed[:reading_guides]
       fingering_marks = parsed[:fingering_marks] || []
       score_marks = parsed[:score_marks] || []
@@ -752,6 +752,7 @@ module Tef2
     def self.write_identification(xml, lyrics_text, instrument)
       fields = {}
       fields["playtab-lyrics"] = lyrics_text.delete("\0") unless lyrics_text.empty?
+      fields["playtab-tef-aligned-lyrics"] = instrument[:aligned_lyrics] unless instrument[:aligned_lyrics].to_s.empty?
       fields["playtab-tef-clef"] = instrument[:clef].to_s if instrument[:clef].to_i.positive?
       fields["playtab-tef-middle-c"] = instrument[:middle_c].to_s if instrument[:middle_c].to_i.positive?
       # The 5th-string capo byte normally equals the capo; a few files set

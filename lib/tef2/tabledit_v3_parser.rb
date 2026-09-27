@@ -81,7 +81,11 @@ module Tef2
         title: indirect_text(bytes, 0x40),
         subtitle: indirect_text(bytes, 0x44),
         comment: indirect_text(bytes, 0x48),
-        lyrics_text: indirect_text(bytes, 0x4C)
+        lyrics_text: indirect_text(bytes, 0x4C),
+        # TablEdit's lyrics aligned to notes (Score > Lyrics): verse numbers,
+        # syllables and [C] chord names in one text. Empty in every private
+        # file, so it is kept as written rather than parsed.
+        aligned_lyrics: indirect_text(bytes, 0x50)
       }
     end
 

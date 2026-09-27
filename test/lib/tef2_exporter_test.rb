@@ -281,6 +281,22 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     end
   end
 
+  test "keeps TablEdit lyrics aligned to notes through import and export" do
+    lyrics = "1.[C]Twin-kle, twin-kle, [F]lit-tle [C]star\n2.Up a-bove the world so high"
+    model = Tef2::Exporter::Model.new(title: "Lyrics", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: [ { numerator: 4, denominator: 4 } ],
+      notes: [ { measure: 0, position: 0, duration: 256, string: 0, fret: 0, effect1: 0, effect2: 0, effect3: 0, tie: false, grace: false } ],
+      texts: [ { measure: 0, position: 0, text: "Verse" } ], chords: [], lyrics: "LYRICS & CHORDS", warnings: [], aligned_lyrics: lyrics)
+    bytes = Tef2::Exporter::TableditWriter.build(model)
+    parsed = Tef2::TableditV3Parser.parse(bytes)
+    assert_equal lyrics, parsed[:aligned_lyrics]
+    assert_equal [ "Verse" ], parsed[:texts].map { |text| text[:text] }
+    imported = Tef2.convert(bytes)
+    assert_includes imported[:warnings], "TablEdit lyrics aligned to notes are kept for TEF export but not shown under the notes."
+    exported = Tef2::Exporter.export({ "version" => 2, "title" => "Lyrics", "source" => imported[:musicxml] }, version: "tef3")
+    again = Tef2::TableditV3Parser.parse(exported[:bytes])
+    assert_equal [ lyrics, "LYRICS & CHORDS", [ "Verse" ] ], [ again[:aligned_lyrics], again[:lyrics_text], again[:texts].map { |text| text[:text] } ]
+  end
+
   test "reports malformed documents and TEF2 limits" do
     assert_raises(Tef2::Exporter::Invalid) { Tef2::Exporter::Model.from(nil) }
     assert_raises(Tef2::Exporter::Invalid) { Tef2::Exporter::Model.from_native({ "version" => 2 }) }

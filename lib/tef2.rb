@@ -57,6 +57,9 @@ module Tef2
       warnings << "Unsupported TEF effect codes are preserved as TEF technical metadata: #{unsupported_effects.join(', ')}."
     end
     capo = (parsed[:track_data] || []).map { |track| track[:capo].to_i }.max.to_i
+    unless parsed[:aligned_lyrics].to_s.delete("\0").empty?
+      warnings << "TablEdit lyrics aligned to notes are kept for TEF export but not shown under the notes."
+    end
     if capo.positive?
       warnings << "Capo #{capo}: 5th-string fret numbers are displayed relative to the capo, matching the printed tab; other strings are unchanged."
     end
