@@ -456,4 +456,11 @@ class Tef2PdfMusicxmlBuilderTest < ActiveSupport::TestCase
 
     expected.each { |suffix, kind| assert_equal kind, builder.send(:chord_kind, suffix) }
   end
+
+  test "marks scanned frets that need checking" do
+    xml = Tef2::PdfMusicxmlBuilder.build(title: "Check", measures: 1, time_signature: { numerator: 4, denominator: 4 }, tempo: 100,
+      notes: [ { measure: 0, position: 0, string: 0, fret: 3, dead: false, uncertain: true }, { measure: 0, position: 256, string: 1, fret: 0, dead: false } ])
+    marks = Nokogiri::XML(xml).xpath("//note[staff='2' or not(staff)]/notations/technical/other-technical[.='Playtab check fret']")
+    assert_equal [ "3" ], marks.map { |mark| mark.parent.at_xpath("./fret").text }
+  end
 end

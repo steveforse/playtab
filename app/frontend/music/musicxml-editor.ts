@@ -3,7 +3,7 @@
 export { sourceTabNoteRecords } from './editor/records';
 export { musicXmlTimingBoundary } from './editor/time';
 export type { RhythmPosition } from './editor/time';
-export { musicXmlEditorState, replaceTechnique, applyMusicXmlEdits } from './editor/state';
+export { musicXmlEditorState, replaceTechnique, applyMusicXmlEdits, confirmMusicXmlFret } from './editor/state';
 export type { TechniqueChoice, EditableMusicXmlNote, SourceNoteIdentity, MusicXmlEditorState } from './editor/state';
 export { removeMusicXmlNotes, addMusicXmlNote } from './editor/notes';
 export { inspectMusicXmlDuration, changeMusicXmlDuration, insertMusicXmlBeat, createMusicXmlTriplet, inspectMusicXmlTriplet, removeMusicXmlTriplet } from './editor/durations';

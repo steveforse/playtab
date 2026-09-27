@@ -321,6 +321,9 @@ module Tef2
 
               xml.send("other-technical", "TEF slide #{marker[:label]}") if marker[:type] == "slide-in"
             end
+            # A scanned fret Tesseract could not read clearly; the preview shows
+            # it in red until it is edited or confirmed.
+            xml.send("other-technical", "Playtab check fret") if source[:uncertain]
             xml.send("other-technical", "TEF rake") if rake
             xml.send("other-technical", "TEF strum #{strum}") if strum
           end

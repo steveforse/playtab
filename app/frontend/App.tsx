@@ -5,7 +5,7 @@ import { demo, isImportedScoreDocument, validateScore, type Score } from './musi
 import { exportAscii, parseAscii } from './music/ascii';
 import { createBlankMusicXml, promoteNativeScore, readMusicXml, toImportedScoreDocument, type MusicXmlPreview } from './music/musicxml';
 import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, inspectMusicXmlTransitions, removeMusicXmlTransition, inspectMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo, inspectMusicXmlLyrics, setMusicXmlLyric, setMusicXmlStandaloneLyrics, changeMusicXmlAnchor, chordSpellingName, inspectMusicXmlAnchor, setMusicXmlBend, setMusicXmlHand, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, graceBeatPlacement, addMusicXmlNote, applyMusicXmlEdits, removeMusicXmlGrace, changeMusicXmlDuration, createMusicXmlTriplet, insertMusicXmlBeat,
-  addMusicXmlVoice, removeMusicXmlVoice, measureTabVoices, inspectMusicXmlFeel, setMusicXmlFeel, deleteMusicXmlMeasure, duplicateMusicXmlMeasure, inspectMusicXmlRepeatEndings, inspectMusicXmlTie, inspectMusicXmlTriplet, insertMusicXmlMeasure, musicXmlEditorState,
+  addMusicXmlVoice, removeMusicXmlVoice, measureTabVoices, confirmMusicXmlFret, inspectMusicXmlFeel, setMusicXmlFeel, deleteMusicXmlMeasure, duplicateMusicXmlMeasure, inspectMusicXmlRepeatEndings, inspectMusicXmlTie, inspectMusicXmlTriplet, insertMusicXmlMeasure, musicXmlEditorState,
   removeMusicXmlNotes, removeMusicXmlRepeat, removeMusicXmlTie, removeMusicXmlTriplet, sourceTabNoteRecords,
   type Feel, type MeasureClipboard, type MeasureCut, type NoteTransition, type TransitionKind, type LocalTempoInfo, type ScoreSettingsInfo, type BeatLyric, type LyricSyllabic, type AnchorItem, type AnchorKind, type ChordSpelling, type FrettingHand, type NoteBend, type PickingHand, type GraceBeatSpec, type GracePlacement, type RepeatEndings, type RepeatRegion, type TiePosition } from './music/musicxml-editor';
 import { documentKey, emptyHistory, record, travel, type Snapshot } from './editor/history';
@@ -592,6 +592,13 @@ export function App() {
       setPreview(nextPreview); setSelection(after);
       if (passage) { setPassage(null); setMessage('Playback selection cleared after inserting a measure.'); }
       setError('');
+    } catch (failure) { setError((failure as Error).message); }
+  }
+  function confirmSelectedFret() {
+    if (!selection || selection.noteId === null || !preview) return;
+    try {
+      const nextSource = confirmMusicXmlFret(preview.source, preview.score, selection.noteId);
+      commitText(preview, selection, nextSource, `Confirm fret at measure ${selection.measure}, beat ${selection.beat}`, `Fret ${selection.fret} confirmed.`);
     } catch (failure) { setError((failure as Error).message); }
   }
   function toggleSecondVoice() {
@@ -1475,6 +1482,10 @@ export function App() {
   const measureCount = preview?.score.masterBars.length ?? score.measures.length;
   const onSelection = (run: (current: ScoreSelection) => void) => (_opener: HTMLElement) => { if (selection) run(selection); };
   const noteSelected = selection?.kind === 'note';
+  // A scanned fret flagged for review (drawn in red).
+  const selectedModelNote = noteSelected && preview ? preview.score.tracks?.[0]?.staves?.[0]?.bars?.flatMap(bar => bar.voices?.flatMap(voice => voice.beats?.flatMap(beat => beat.notes ?? []) ?? []) ?? [])
+    .find(note => note.id === selection?.noteId) : undefined;
+  const checkFret = Boolean((selectedModelNote as { playtabCheckFret?: boolean } | undefined)?.playtabCheckFret);
   const secondVoice = Boolean(preview && selection && measureTabVoices(preview.source, selection.measure - 1).length > 1);
   const graceReason = selection?.graceIndex !== null && selection ? 'Not available on a grace note' : undefined;
   const tupletReason = !selectedRhythm ? 'Select a beat first' : selectedTupletLocked ? selectedTriplet?.reason ?? 'Change the triplet as a whole' : undefined;
@@ -1496,7 +1507,7 @@ export function App() {
       : selection?.string != null ? '0–9 fret · ←/→ move · ↑/↓ string · Del remove · right-click for more'
         : selection ? '←/→ move · ↑/↓ string · right-click for more' : 'Click a note to select · Shift-click extends · ? shortcuts';
   const commands = buildEditorCommands({
-    beginTransition, changeSelectedDuration, changeSelectedTriplet, clipboard, copyPassage, focusFretEntry, fretDraft, graceReason, history,
+    beginTransition, changeSelectedDuration, changeSelectedTriplet, checkFret, clipboard, confirmSelectedFret, copyPassage, focusFretEntry, fretDraft, graceReason, history,
     insertSelectedMeasure, measureCount, moveHistory, moveOutcome, moveSelectedString, noteSelected, onSelection, openAnchorDialog, openBendDialog,
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
@@ -1510,7 +1521,7 @@ export function App() {
   const contextEntries: MenuEntry[] = contextMenu?.scope === 'range' || contextMenu?.scope === 'measure'
     ? ['copy-passage', 'cut-passage', 'paste-passage', 'clear-range', '-', 'play-selection', 'clear-passage', '-', ...measureEntries]
     : noteSelected
-      ? ['edit-fret', 'remove-note', 'make-rest', '-', durationEntries,
+      ? ['edit-fret', 'confirm-fret', 'remove-note', 'make-rest', '-', durationEntries,
         { label: 'Techniques', items: ['tie', 'hammer-on', 'pull-off', 'slide', 'bend', 'grace', 'remove-grace', 'remove-tie'] }, textEntries,
         '-', 'paste-passage', '-', { label: 'Measure', items: measureEntries }, '-', 'play-from-here', 'play-selection']
       : ['edit-fret', 'insert-beat', '-', durationEntries, textEntries, '-', 'paste-passage', '-', { label: 'Measure', items: measureEntries }, '-', 'play-from-here', 'play-selection'];

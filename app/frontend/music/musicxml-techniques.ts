@@ -66,8 +66,12 @@ export function extractTechniques(source: string) {
           const pdfRightHand = tag.textContent?.match(/TEF right-hand fingering\s+([mpt])$/i);
           const pdfStrum = tag.textContent?.match(/TEF strum\s+(up|down)$/i);
           const rake = tag.textContent?.match(/TEF rake/i);
+          const checkFret = tag.textContent?.trim() === 'Playtab check fret';
           const printedTechnique = tag.textContent?.match(/TEF (slide|bend)\s+(.+)/i);
-          if (rake) {
+          if (checkFret) {
+            kind = 'check-fret';
+            number = '';
+          } else if (rake) {
             kind = 'rake';
             number = 'R';
           } else if (pdfStrum) {
@@ -82,7 +86,7 @@ export function extractTechniques(source: string) {
             number = unresolved?.[1] ?? (thumb ? 'T' : rightHand ? rightHand[1].toUpperCase() : pdfRightHand![1].toLowerCase());
           }
         }
-        if (kind !== 'hammer-on' && kind !== 'pull-off' && kind !== 'fingering' && kind !== 'tef-fingering' && kind !== 'tef-right-hand' && kind !== 'rake' && kind !== 'tef-strum' && kind !== 'tef-slide' && kind !== 'tef-bend') continue;
+        if (kind !== 'hammer-on' && kind !== 'pull-off' && kind !== 'fingering' && kind !== 'tef-fingering' && kind !== 'tef-right-hand' && kind !== 'rake' && kind !== 'check-fret' && kind !== 'tef-strum' && kind !== 'tef-slide' && kind !== 'tef-bend') continue;
         markers.push({ bar, tick: onset, staff: Number(value(item, 'staff') || 1) - 1, voice: value(item, 'voice') || '1',
           string: Number(value(technical, 'string')), fret: Number(value(technical, 'fret')),
           ghost: child(item, 'notehead')?.getAttribute('parentheses') === 'yes', grace: Boolean(child(item, 'grace')),
@@ -245,6 +249,13 @@ export function applyTechniques(score: model.Score, tab: model.Staff, staffIndex
     if (marker.kind === 'rake') {
       note.beat.text = [note.beat.text, 'R'].filter(Boolean).join(' ');
       note.beat.brushType = model.BrushType.ArpeggioDown;
+      continue;
+    }
+    if (marker.kind === 'check-fret') {
+      // A scanned fret to review: drawn in red until edited or confirmed.
+      note.style = new model.NoteStyle();
+      note.style.colors.set(model.NoteSubElement.GuitarTabFretNumber, model.Color.fromJson('#C62828'));
+      (note as model.Note & { playtabCheckFret?: boolean }).playtabCheckFret = true;
       continue;
     }
     if (marker.kind === 'tef-strum') {
