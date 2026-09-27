@@ -1,5 +1,5 @@
 diff --git a/node_modules/@coderline/alphatab/dist/alphaTab.core.mjs b/node_modules/@coderline/alphatab/dist/alphaTab.core.mjs
-index b6203da..bbf2cd2
+index b6203da..155d51d
 --- a/node_modules/@coderline/alphatab/dist/alphaTab.core.mjs
 +++ b/node_modules/@coderline/alphatab/dist/alphaTab.core.mjs
 @@ -3162,6 +3162,30 @@ class Voice$1 {
@@ -429,7 +429,7 @@ index b6203da..bbf2cd2
  	}
  	canExpand(_from, _to) {
  		return true;
-@@ -52641,13 +52787,69 @@ class EffectBand extends Glyph {
+@@ -52641,13 +52787,71 @@ class EffectBand extends Glyph {
  				const g = v[k];
  				const _ = ElementStyleHelper.beat(canvas, BeatSubElement.Effects, g.beat, false);
  				try {
@@ -465,7 +465,9 @@ index b6203da..bbf2cd2
 +						continue;
 +					}
 +					const beat = beatGlyph.beat;
-+					if (!beat?.text || !/^[IMT](?:[ \n][IMT])*$/.test(beat.text)) continue;
++					// Playtab: every fingering drawn as beat text (letters and
++					// circled finger numbers) stays clear of a text annotation.
++					if (!beat?.text || !/^[IMT①②③④Ⓣ](?:[ \n][IMT①②③④Ⓣ])*$/.test(beat.text)) continue;
 +					const textBand = barRenderer.bottomEffects.getBand(beat.voice, NotationElement.EffectText);
 +					const textGlyph = textBand?._effectGlyphs?.[beat.voice.index]?.get(beat.index);
 +					if (!textBand || !textGlyph) continue;
@@ -500,7 +502,7 @@ index b6203da..bbf2cd2
  	alignGlyphs() {
  		for (let v = 0; v < this._effectGlyphs.length; v++) for (const beatIndex of this._effectGlyphs[v].keys()) {
  			const g = this.renderer.bar.voices[v].beats[beatIndex];
-@@ -52962,11 +53164,15 @@ class MultiVoiceContainerGlyph extends Glyph {
+@@ -52962,11 +53166,15 @@ class MultiVoiceContainerGlyph extends Glyph {
  						const lastGraceSpring = graceSprings[currentBeatGlyph.graceGroup.beats.length - 1];
  						currentBeatGlyph.x -= lastGraceSpring.graceBeatWidth;
  					} else {
@@ -520,13 +522,13 @@ index b6203da..bbf2cd2
  					}
  					break;
  			}
-@@ -55698,7 +55904,15 @@ class TextEffectInfo extends EffectInfo {
+@@ -55698,7 +55906,15 @@ class TextEffectInfo extends EffectInfo {
  		return !!beat.text;
  	}
  	createNewGlyph(renderer, beat) {
 -		return new TextGlyph(0, 0, beat.text, renderer.resources.elementFonts.get(NotationElement.EffectText), TextAlign.Left);
 +		const effectFont = renderer.resources.elementFonts.get(NotationElement.EffectText);
-+		const isPlaytabFingering = beat.playtabFingerings?.length > 0 || /^[IMT](?:[ \n][IMT])*$/.test(beat.text.trim());
++		const isPlaytabFingering = beat.playtabFingerings?.length > 0 || /^[IMT①②③④Ⓣ](?:[ \n][IMT①②③④Ⓣ])*$/.test(beat.text.trim());
 +		const isPlaytabSlide = beat.playtabSlideAnnotation === true || /^(?:sl\.?|slide)$/i.test(beat.text.trim());
 +		const font = isPlaytabFingering ? Font.withFamilyList(effectFont.families, effectFont.size, FontStyle.Plain, effectFont.weight) : effectFont;
 +		const glyph = new TextGlyph(0, 0, beat.text, font, isPlaytabFingering || isPlaytabSlide ? TextAlign.Center : TextAlign.Left);
@@ -537,7 +539,7 @@ index b6203da..bbf2cd2
  	}
  	canExpand(_from, _to) {
  		return true;
-@@ -59240,11 +59454,17 @@ class TieGlyphLabels {
+@@ -59240,11 +59456,17 @@ class TieGlyphLabels {
  * @internal
  */
  class TabSlurGlyph extends TabTieGlyph {
@@ -556,7 +558,7 @@ index b6203da..bbf2cd2
  	}
  	getTieHeight(startX, _startY, endX, _endY) {
  		return Math.log(endX - startX + 1) * this.renderer.settings.notation.slurHeight / 2;
-@@ -59253,9 +59473,9 @@ class TabSlurGlyph extends TabTieGlyph {
+@@ -59253,9 +59475,9 @@ class TabSlurGlyph extends TabTieGlyph {
  		if (this._labels === null) {
  			this._labels = [];
  			const slur = this.startNote.effectSlur;
@@ -568,7 +570,7 @@ index b6203da..bbf2cd2
  					const label = TieGlyphLabels.build(s, s.toNote.fret >= s.fromNote.fret);
  					if (notationSettings.isNotationElementVisible(label.element)) this._labels.push(label);
  				}
-@@ -63810,6 +64030,7 @@ class TabNoteChordGlyph extends Glyph {
+@@ -63810,6 +64032,7 @@ class TabNoteChordGlyph extends Glyph {
  	_deadSlapped = null;
  	_isGrace;
  	beat;
@@ -576,7 +578,7 @@ index b6203da..bbf2cd2
  	maxStringNote = null;
  	minStringNote = null;
  	beatEffects = /* @__PURE__ */ new Map();
-@@ -63907,7 +64128,9 @@ class TabNoteChordGlyph extends Glyph {
+@@ -63907,7 +64130,9 @@ class TabNoteChordGlyph extends Glyph {
  			let maxEffectY = NaN;
  			let effectY = this.getNoteY(this.minStringNote, NoteYPosition.Center) + tabHeight / 2;
  			const effectSpacing = this.renderer.smuflMetrics.onNoteEffectPadding;
@@ -586,7 +588,7 @@ index b6203da..bbf2cd2
  				g.y += effectY;
  				g.x += this.width / 2;
  				g.renderer = this.renderer;
-@@ -63916,6 +64139,17 @@ class TabNoteChordGlyph extends Glyph {
+@@ -63916,6 +64141,17 @@ class TabNoteChordGlyph extends Glyph {
  				if (Number.isNaN(minEffectY) || minEffectY > effectY) minEffectY = effectY;
  				if (Number.isNaN(maxEffectY) || maxEffectY < effectY) maxEffectY = effectY;
  			}
@@ -604,7 +606,7 @@ index b6203da..bbf2cd2
  			if (!Number.isNaN(minEffectY)) this.renderer.registerBeatEffectOverflows(minEffectY, maxEffectY);
  		}
  		this.width = w;
-@@ -63923,6 +64157,12 @@ class TabNoteChordGlyph extends Glyph {
+@@ -63923,6 +64159,12 @@ class TabNoteChordGlyph extends Glyph {
  	addNoteGlyph(noteGlyph, note) {
  		this._notes.push(noteGlyph);
  		this.notesPerString.set(note.string, noteGlyph);
@@ -617,7 +619,7 @@ index b6203da..bbf2cd2
  		if (!this.minStringNote || note.string < this.minStringNote.string) this.minStringNote = note;
  		if (!this.maxStringNote || note.string > this.maxStringNote.string) this.maxStringNote = note;
  	}
-@@ -64060,7 +64300,7 @@ class TabBeatGlyph extends BeatOnNoteGlyphBase {
+@@ -64060,7 +64302,7 @@ class TabBeatGlyph extends BeatOnNoteGlyphBase {
  				centeredEffectGlyphs.push(glyph);
  			}
  			if (this.container.beat.dots > 0 && tabRenderer.rhythmMode !== TabRhythmMode.Hidden) {
@@ -626,7 +628,7 @@ index b6203da..bbf2cd2
  				for (let i = 0; i < this.container.beat.dots; i++) this.addEffect(new AugmentationDotGlyph(0, y));
  			}
  		} else {
-@@ -64379,7 +64619,14 @@ class TabBeatContainerGlyph extends BeatContainerGlyph {
+@@ -64379,7 +64621,14 @@ class TabBeatContainerGlyph extends BeatContainerGlyph {
  			const tapSlur = new TabTieGlyph(`tab.tie.leftHandTap.${n.id}`, n, n, false);
  			this.addTie(tapSlur);
  		}
@@ -642,7 +644,7 @@ index b6203da..bbf2cd2
  			let expanded = false;
  			for (const slur of this._effectSlurs) if (slur.tryExpand(n, n.effectSlurDestination, false, false)) {
  				expanded = true;
-@@ -64391,7 +64638,13 @@ class TabBeatContainerGlyph extends BeatContainerGlyph {
+@@ -64391,7 +64640,13 @@ class TabBeatContainerGlyph extends BeatContainerGlyph {
  				this.addTie(effectSlur);
  			}
  		}
@@ -657,7 +659,7 @@ index b6203da..bbf2cd2
  			let expanded = false;
  			for (const slur of this._effectSlurs) if (slur.tryExpand(n.effectSlurOrigin, n, false, true)) {
  				expanded = true;
-@@ -64530,8 +64783,10 @@ class TabBarRenderer extends LineBarRenderer {
+@@ -64530,8 +64785,10 @@ class TabBarRenderer extends LineBarRenderer {
  	createLinePreBeatGlyphs() {
  		if (this.isFirstOfStaff) {
  			const center = (this.bar.staff.tuning.length - 1) / 2;
@@ -670,7 +672,7 @@ index b6203da..bbf2cd2
  		}
  		if (this.showTimeSignature && (!this.bar.previousBar || this.bar.previousBar && this.bar.masterBar.timeSignatureNumerator !== this.bar.previousBar.masterBar.timeSignatureNumerator || this.bar.previousBar && this.bar.masterBar.timeSignatureDenominator !== this.bar.previousBar.masterBar.timeSignatureDenominator || this.bar.previousBar && this.bar.masterBar.isFreeTime && this.bar.masterBar.isFreeTime !== this.bar.previousBar.masterBar.isFreeTime)) {
  			this.createStartSpacing();
-@@ -64923,7 +65178,7 @@ class Environment {
+@@ -64923,7 +65180,7 @@ class Environment {
  			},
  			{
  				effect: new MarkerEffectInfo(),
@@ -679,7 +681,7 @@ index b6203da..bbf2cd2
  			},
  			{
  				effect: new DirectionsEffectInfo(),
-@@ -64935,7 +65190,7 @@ class Environment {
+@@ -64935,7 +65192,7 @@ class Environment {
  			},
  			{
  				effect: new TextEffectInfo(),
