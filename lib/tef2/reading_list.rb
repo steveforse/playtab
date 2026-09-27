@@ -61,6 +61,23 @@ module Tef2
             repeats << [ from2, to1 ]
             explained[[ to1, from2 ]] = true
             i = j
+          elsif fits && after && after[0] == to1 + 1 && (chain = ending_chain(seqs, i, from2, to2)).length > 1
+            # Numbered endings, each but the last with its own repeat sign,
+            # as TablEdit prints a part played three or more times (Frosty
+            # the Snowman: 1-8, 1-7 9-17, 1-7 18 is 1. :|| 2. :|| 3.). The
+            # last ending is one measure, as with a second ending.
+            bars[from2][:forward] = true
+            chain.each_with_index do |(first, last), number|
+              (first..last).each { |index| bars[index][:endings] = [ number + 1 ] }
+              bars[last][:backward] = number + 2
+              explained[[ last, from2 ]] = true
+              explained[[ to2, first ]] = true
+            end
+            final = chain.last[1] + 1
+            bars[final][:endings] = [ chain.length + 1 ]
+            explained[[ to2, final ]] = true
+            repeats << [ from2, final ]
+            i += 2 * chain.length
           elsif fits && after && after[0] == to1 + 1
             # First and second endings: the second pass stops before the
             # first ending and continues after it. As in TablEdit's printed
@@ -128,6 +145,20 @@ module Tef2
       [ listed, lead + listed, listed + tail, lead + listed + tail ].include?(order)
     end
 
+    # The endings of a repeat whose later passes each skip the earlier
+    # endings: [[first, last], ...] (0-based) for every ending that has its
+    # own repeat sign. seqs[i] ends the first ending; each return replays
+    # from..stem, then continues after the ending before it.
+    def self.ending_chain(seqs, i, from, stem)
+      chain = [ [ stem + 1, seqs[i][1] ] ]
+      k = i + 2
+      while seqs[k] && seqs[k][0] == chain.last[1] + 1 && seqs[k + 1] == [ from, stem ] && seqs[k + 2] && seqs[k + 2][0] == seqs[k][1] + 1
+        chain << seqs[k]
+        k += 2
+      end
+      chain
+    end
+
     def self.blank_bar
       { forward: false, backward: 0, endings: [], segno: false, coda: false, to_coda: false, dacapo: false, dalsegno: false, fine: false }
     end
@@ -148,9 +179,12 @@ module Tef2
         if mode == :normal
           endings = bar[:endings].empty? ? carried : bar[:endings]
           if bar[:forward] && repeat&.dig(:start) != index
-            close = (index...bars.length).find { |candidate| bars[candidate][:backward].positive? }
-            if close && (index + 1...close).none? { |candidate| bars[candidate][:forward] }
-              repeat = { start: index, close: close, pass: 0 }
+            # A repeat closes at each backward sign before the next forward
+            # one: 1. :|| 2. :|| 3. has two, taken on passes 1 and 2.
+            following = (index + 1...bars.length).find { |candidate| bars[candidate][:forward] } || bars.length
+            closings = (index...following).select { |candidate| bars[candidate][:backward].positive? }
+            if closings.any?
+              repeat = { start: index, closings: closings, pass: 0 }
               carried = []
               endings = bar[:endings]
             end
@@ -199,12 +233,14 @@ module Tef2
           next
         end
 
-        if repeat && index == repeat[:close] && repeat[:pass] < bar[:backward] - 1
+        # A backward sign in an ending not played on this pass does not
+        # send playback back.
+        if repeat && play && repeat[:closings].include?(index) && repeat[:pass] < bar[:backward] - 1
           repeat[:pass] += 1
           carried = []
           index = repeat[:start]
         else
-          repeat = nil if repeat && index == repeat[:close]
+          repeat = nil if repeat && index == repeat[:closings].last && bars[index + 1].to_h[:endings].to_a.empty?
           index += 1
         end
       end
