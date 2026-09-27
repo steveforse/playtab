@@ -146,15 +146,20 @@ describe('ED-19 score settings and local tempo', () => {
 
   it('sets and removes a local tempo at the selected beat without touching other tempos', () => {
     const m2e2 = { measure: 1, beat: 1, voice: 1 };
-    expect(inspectMusicXmlTempo(rich, score(), m2e2)).toEqual({ local: null, inherited: 108, opening: false });
-    expect(inspectMusicXmlTempo(rich, score(), { measure: 1, beat: 0, voice: 1 })).toEqual({ local: 108, inherited: 96, opening: false });
+    expect(inspectMusicXmlTempo(rich, score(), m2e2)).toEqual({ local: null, inherited: 108, opening: false, duration: 0 });
+    expect(inspectMusicXmlTempo(rich, score(), { measure: 1, beat: 0, voice: 1 })).toEqual({ local: 108, inherited: 96, opening: false, duration: 0 });
     expect(inspectMusicXmlTempo(rich, score(), { measure: 0, beat: 1, voice: 1 })).toMatchObject({ local: 96, opening: true });
     const slower = setMusicXmlLocalTempo(rich, score(), m2e2, 80);
     const slowScore = readMusicXml(slower, 'rich.musicxml').score;
     expect(slowScore.masterBars[1].tempoAutomations.map(item => item.value)).toEqual([108, 80]);
-    expect(inspectMusicXmlTempo(slower, slowScore, m2e2)).toEqual({ local: 80, inherited: 108, opening: false });
-    const changed = setMusicXmlLocalTempo(slower, slowScore, m2e2, 90);
+    expect(inspectMusicXmlTempo(slower, slowScore, m2e2)).toEqual({ local: 80, inherited: 108, opening: false, duration: 0 });
+    const gradual = setMusicXmlLocalTempo(slower, slowScore, m2e2, 80, 4);
+    expect(inspectMusicXmlTempo(gradual, score(gradual), m2e2)).toMatchObject({ local: 80, duration: 4 });
+    expect(readMusicXml(gradual, 'rich.musicxml').score.masterBars.flatMap(bar => bar.tempoAutomations).length).toBeGreaterThan(4);
+    expect(() => setMusicXmlLocalTempo(slower, slowScore, m2e2, 80, 65)).toThrow('from 0 to 64');
+    const changed = setMusicXmlLocalTempo(gradual, score(gradual), m2e2, 90);
     expect(changed.match(/tempo="90"/g)).toHaveLength(1);
+    expect(changed).not.toContain('data-playtab-tempo-duration');
     expect(setMusicXmlLocalTempo(changed, score(changed), m2e2, null)).toBe(new XMLSerializer().serializeToString(new DOMParser().parseFromString(rich, 'application/xml')));
     const noSection = setMusicXmlLocalTempo(rich, score(), { measure: 1, beat: 0, voice: 1 }, null);
     expect(noSection).toContain('<words>Section B</words>');

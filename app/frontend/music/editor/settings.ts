@@ -387,7 +387,10 @@ export function previewTuningConflicts(document: Document, fallback: number[]) {
   return Object.assign([...conflicts.values()], { has: (key: string) => conflicts.has(key) });
 }
 
-export type LocalTempoInfo = { local: number | null; inherited: number; opening: boolean };
+// duration: quarter notes over which the change is reached gradually
+// (TablEdit's tempo Duration); 0 changes at once.
+export type LocalTempoInfo = { local: number | null; inherited: number; opening: boolean; duration: number };
+export const TEMPO_DURATION_LIMIT = 64;
 
 export function tempoBefore(part: Element, measureIndex: number, onset: Rational, fallback: number) {
   let tempo = fallback;
@@ -406,14 +409,19 @@ export function inspectMusicXmlTempo(source: string, score: model.Score, positio
   const document = readDocument(source);
   const { part, measure, onset } = anchorBeat(document, score, position);
   const onsets = measureTimeline(part, position.measure).onsets;
-  const local = tempoDirectives(measure, onsets, onset).map(directiveTempo).find(value => value !== null) ?? null;
-  return { local, inherited: tempoBefore(part, position.measure, onset, Math.round(score.tempo || 120)), opening: position.measure === 0 && onset[0] === 0n };
+  const directives = tempoDirectives(measure, onsets, onset);
+  const local = directives.map(directiveTempo).find(value => value !== null) ?? null;
+  const duration = Number(directives.map(direction => direction.getAttribute('data-playtab-tempo-duration')).find(Boolean) ?? 0) || 0;
+  return { local, inherited: tempoBefore(part, position.measure, onset, Math.round(score.tempo || 120)), opening: position.measure === 0 && onset[0] === 0n, duration };
 }
 
 // Sets (or removes, with null) the tempo that starts at the selected beat.
-export function setMusicXmlLocalTempo(source: string, score: model.Score, position: RhythmPosition, tempo: number | null): string {
+export function setMusicXmlLocalTempo(source: string, score: model.Score, position: RhythmPosition, tempo: number | null, duration = 0): string {
   if (tempo !== null && (!Number.isInteger(tempo) || tempo < TEMPO_LIMITS.min || tempo > TEMPO_LIMITS.max)) {
     throw new Error(`Tempo must be a whole number from ${TEMPO_LIMITS.min} to ${TEMPO_LIMITS.max} BPM.`);
+  }
+  if (!Number.isInteger(duration) || duration < 0 || duration > TEMPO_DURATION_LIMIT) {
+    throw new Error(`A gradual change lasts a whole number of quarter notes from 0 to ${TEMPO_DURATION_LIMIT}.`);
   }
   const document = parseDocument(source);
   const { part, measure, anchors, onset, tabStaff } = anchorBeat(document, score, position);
@@ -436,7 +444,11 @@ export function setMusicXmlLocalTempo(source: string, score: model.Score, positi
     }
     return new XMLSerializer().serializeToString(document);
   }
-  if (directives.length) directives.forEach(direction => setDirectiveTempo(direction, tempo));
-  else measure.insertBefore(newTempoDirection(document, tempo, tabStaff), anchors[0].note);
+  const written = directives.length ? directives : [measure.insertBefore(newTempoDirection(document, tempo, tabStaff), anchors[0].note)];
+  written.forEach(direction => {
+    setDirectiveTempo(direction, tempo);
+    if (duration) direction.setAttribute('data-playtab-tempo-duration', String(duration));
+    else direction.removeAttribute('data-playtab-tempo-duration');
+  });
   return new XMLSerializer().serializeToString(document);
 }

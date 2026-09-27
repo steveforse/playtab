@@ -248,10 +248,15 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
   - Rename `eventIndex`/`eventTime`/local `event` variables and identifiers to `beat`-based names to match `score.ts`, and reword user-facing error/status strings (e.g. "Select an ordinary event to edit its rhythm" → "Select an ordinary beat to edit its rhythm").
   - Check `app/frontend/App.tsx`/`ContextMenu.tsx` and any other `.tsx` files for the same terminology before considering this complete, not just the `editor/*.ts` files.
 
-- [ ] **31. Play gradual tempo changes** — `feature/gradual-tempo-playback`
+- [x] **31. Play gradual tempo changes** — `feature/gradual-tempo-playback`
   - TablEdit's tempo dialog has a Duration (item 15): the change happens gradually over that many quarter notes, as an accelerando or rallentando. Import keeps it as `data-playtab-tempo-duration` on the tempo direction, and TEF3 export writes it back. The preview player still jumps to the new tempo at once, because alphaTab reads no gradual change from MusicXML.
   - Play it: e.g. expand the change into stepped tempo automations across the duration in the alphaTab model after import (ramping from the previous tempo), and check the result against TablEdit's playback of the private samples `0376`/`0377`.
   - Show it: draw "accel." or "rit." with a dashed line over the duration, and let Score settings or the tempo command edit the duration.
+  - Done (2026-09-26):
+    - **Playback.** After import, each gradual change becomes tempo steps every sixteenth, ramping from the tempo before it (alphaTab ignores `isLinear` for tempo).
+    - **Display.** The change shows "accel." or "rit." with the starting tempo where it begins, and the new tempo where it arrives. The steps in between are hidden. alphaTab can't draw a dashed continuation line.
+    - **Editing.** Set tempo here… has "Reach it over (quarter notes; 0 = at once)", stored as `data-playtab-tempo-duration`, which TEF3 export writes back (item 15).
+    - **alphaTab quirk.** It reads a direction's `<offset>` in its own ticks, not divisions. Playtab's TEF imports use 960 divisions, which match, so this doesn't affect them.
 
 - [x] **32. Fix TEF imports the preview rejects as "independent staff music"** — `fix/tef-staff-timing`
   - 106 of 379 private TEF files (28%) fail to open in the preview with "This score contains independent staff music that this preview cannot combine safely." The commit before 2026-09-26 failed 112, so this is long-standing.
