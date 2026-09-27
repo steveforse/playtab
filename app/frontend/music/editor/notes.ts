@@ -3,7 +3,7 @@ import type { model } from '@coderline/alphatab';
 import { child, children, descendants, directMeasures, ensure, parseDocument, placeLyric, removeChildren, scorePart, setPitch, setText, sourceTabStaff, text } from './xml';
 import { linkedStaffNotes, sourceBeatGroups } from './records';
 import { timingBoundary } from './time';
-import { openTabTuning } from './tuning';
+import { documentFifthStringNeck, neckFretError, openTabTuning, writtenFretPitch } from './tuning';
 import { staffVoices } from './voices';
 
 export type NotePosition = { measure: number; beat: number; voice: number; string: number; fret: number };
@@ -213,7 +213,10 @@ export function addMusicXmlNote(source: string, score: model.Score, position: No
   if (!group || group.some(note => child(note, 'grace'))) throw new Error('This source beat cannot be mapped safely for note insertion.');
   const boundary = timingBoundary(document, position.measure, tabStaff, text(child(group[0], 'voice')) || '1', group);
   if (boundary) throw new Error(boundary);
-  const midi = openTabTuning(score)[position.string - 1] + position.fret;
+  const neck = documentFifthStringNeck(document);
+  const fretError = neckFretError(position.string, position.fret, neck);
+  if (fretError) throw new Error(fretError);
+  const midi = writtenFretPitch(openTabTuning(score), position.string, position.fret, neck);
   if (!Number.isInteger(midi)) throw new Error('The selected string has no valid source tuning.');
   const otherStaves = new Set(children(measure).filter(item => item.localName === 'note').map(note => Number(text(child(note, 'staff')) || '1')));
   otherStaves.delete(tabStaff);

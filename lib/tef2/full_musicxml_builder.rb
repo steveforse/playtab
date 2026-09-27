@@ -483,9 +483,19 @@ module Tef2
     # the printed Brainjo corpus on every capo file: subtracting the
     # capo from 5th-string frets makes all six mismatched files exact
     # and leaves the other eleven capo files unchanged.
-    def self.display_fret(string_index, fret, capo)
+    def self.pitch_fret(string_index, fret, capo)
       return fret unless capo.positive? && string_index == 4
       fret >= capo ? fret - capo : fret
+    end
+
+    # The fret number shown. Without a 5th-string capo, a fretted 5th-string
+    # note shows its neck fret, as TablEdit prints it (2 frets above the
+    # 5th string's nut is 7); every mismatched no-capo file in the printed
+    # corpus differs by exactly this. Its pitch still comes from pitch_fret.
+    def self.display_fret(string_index, fret, capo)
+      return pitch_fret(string_index, fret, capo) if capo.positive? || string_index != 4
+
+      fret.positive? ? fret + FIFTH_STRING_NUT : fret
     end
 
     def self.tef2_to_xml_duration(tef2_ticks)
@@ -519,7 +529,7 @@ module Tef2
       # Written pitches follow the frets shown in the tablature: relative to
       # the capo (which alphaTab adds from the TAB staff details), so the
       # notation matches the tablature note for note.
-      note_pitch = tuning[string] + display_fret(string, fret, capo)
+      note_pitch = tuning[string] + pitch_fret(string, fret, capo)
 
       pair_key = [ string, component_idx ]
       pair = technique_pairs[pair_key]
@@ -567,7 +577,7 @@ module Tef2
         xml.chord if is_chord
         # Tablature staff: pitch is not used, but some importers expect it
         # Use the same pitch as notation staff
-        note_pitch = tuning[string] + display_fret(string, fret, capo)
+        note_pitch = tuning[string] + pitch_fret(string, fret, capo)
         xml.pitch do
           xml.step pitch_step(note_pitch)
           xml.octave pitch_octave(note_pitch)
@@ -589,7 +599,7 @@ module Tef2
     def self.write_grace_note(xml, note, tuning, staff:, capo: 0)
       string = note[:string]
       fret = note[:grace_note_fret].to_i
-      note_pitch = tuning[string] + display_fret(string, fret, capo)
+      note_pitch = tuning[string] + pitch_fret(string, fret, capo)
 
       xml.note do
         xml.grace(slash: "yes")
@@ -825,6 +835,9 @@ module Tef2
     # TablEdit 3 byte 7 stroke values for a flatpick upstroke and downstroke.
     PICK_UP = 3
     PICK_DOWN = 4
+
+    # The neck fret at the 5th string's nut.
+    FIFTH_STRING_NUT = 5
 
     TICKS_PER_MEASURE = 1024  # TEF2 ticks per measure (256 * 4)
 

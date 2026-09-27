@@ -4,6 +4,8 @@ require "nokogiri"
 
 module Tef2
   class PdfMusicxmlBuilder
+    # The neck fret at the 5th string's nut.
+    FIFTH_STRING_NUT = 5
     DIVISIONS = 960
     MEASURE_TICKS = 3840
     PDF_MEASURE_TICKS = 1024
@@ -67,6 +69,9 @@ module Tef2
       rests = metadata_by_measure(score[:rests] || [])
       chord_diagrams = (score[:chord_diagrams] || []).to_h { |diagram| [ diagram[:name].to_s, diagram ] }
 
+      # Without a capo, a fretted 5th-string note is printed at its neck
+      # fret (7 for 2 frets above the 5th string's nut).
+      @fifth_string_neck = score[:capo].to_i.zero?
       previous_measure_signature = nil
       score.fetch(:measures, 0).times do |measure_index|
         measure_signature = measure_signatures[measure_index] || time_signature
@@ -273,7 +278,7 @@ module Tef2
         xml.chord if chord
         xml.pitch do
           open_pitch = tuning.fetch(tuning.length - source[:string] - 1)
-          step, alter, octave = midi_pitch(open_pitch + source[:fret])
+          step, alter, octave = midi_pitch(open_pitch + sounding_fret(source[:string], source[:fret]))
           xml.step(step)
           xml.alter(alter.to_s) unless alter.zero?
           xml.octave(octave.to_s)
@@ -331,11 +336,16 @@ module Tef2
       end
     end
 
+    # Frets above the 5th string's own nut, for its pitch.
+    def sounding_fret(string, fret)
+      string.to_i == 4 && @fifth_string_neck && fret.to_i > FIFTH_STRING_NUT ? fret.to_i - FIFTH_STRING_NUT : fret.to_i
+    end
+
     def write_grace_note(xml, source, tuning, chord: false)
       string = source.fetch(:string).to_i
       fret = source.fetch(:grace_note_fret).to_i
       open_pitch = tuning.fetch(tuning.length - string - 1)
-      step, alter, octave = midi_pitch(open_pitch + fret)
+      step, alter, octave = midi_pitch(open_pitch + sounding_fret(string, fret))
       xml.note do
         xml.chord if chord
         xml.grace(slash: "yes")

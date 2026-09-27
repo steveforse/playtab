@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type
 import { ApiError, apiRequest, type LibraryItem } from '../api';
 import type { ScoreSelection } from '../Player';
 import { withPreviewTitle, readImportedDocument } from '../music/previewDocument';
-import { demo, isImportedScoreDocument, validateStoredScore, type Score, type StoredScore } from '../music/score';
+import { demo, isImportedScoreDocument, normalizeScore, validateStoredScore, type Score, type StoredScore } from '../music/score';
 import type { MusicXmlPreview } from '../music/musicxml';
 import { documentKey } from './history';
 
@@ -137,6 +137,7 @@ export function useScoreSession(inputs: SessionInputs) {
     try {
       const song = await apiRequest(`/api/songs/${id}`);
       validateStoredScore(song.score);
+      song.score = normalizeScore(song.score);
       const candidate = isImportedScoreDocument(song.score) ? readImportedDocument(song.score) : null;
       requestLeave(() => {
         if (candidate) latest.current.loadPreview(candidate, song.score.warnings, id, song.revision, song.source_text);
@@ -149,6 +150,7 @@ export function useScoreSession(inputs: SessionInputs) {
     try {
       const song = await apiRequest(`/api/songs/${savedId}`);
       validateStoredScore(song.score);
+      song.score = normalizeScore(song.score);
       if (isImportedScoreDocument(song.score)) latest.current.restoreSnapshot({ document: song.score, original: song.source_text, diagnostics: song.score.warnings, id: savedId, revision: song.revision });
       else latest.current.restoreSnapshot({ document: song.score, original: song.source_text, diagnostics: song.source_text ? ['Imported from plaintext using equal-note rhythm. Original text is preserved with this score.'] : [], id: savedId, revision: song.revision });
     } catch (failure) { latest.current.setError((failure as Error).message); }

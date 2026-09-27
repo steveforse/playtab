@@ -5,9 +5,16 @@ export type Score = {
   title: string;
   tempo: number;
   tuning: number[];
-  fretConvention: 'relative-to-string-nut';
+  // 'fifth-string-neck': a fretted 5th-string note is written at its neck
+  // fret, as printed banjo tab shows it (2 frets above the 5th string's
+  // nut is 7). Scores saved before that counted from the 5th string's own
+  // nut ('relative-to-string-nut'); normalizeScore converts them.
+  fretConvention: 'fifth-string-neck' | 'relative-to-string-nut';
   measures: { beats: Beat[] }[];
 };
+
+// The neck fret at the 5th string's nut.
+export const FIFTH_STRING_NUT = 5;
 
 export type ImportedScoreDocument = {
   version: 2;
@@ -32,7 +39,8 @@ export function validateScore(value: unknown): asserts value is Score {
   if (typeof score.title !== 'string' || !score.title.trim() || score.title.length > 160) fail('Title must contain 1–160 characters.');
   if (!Number.isInteger(score.tempo) || score.tempo < 30 || score.tempo > 240) fail('Tempo must be 30–240 BPM.');
   if (JSON.stringify(score.tuning) !== JSON.stringify(OPEN_G)) fail('This first version supports open G tuning only.');
-  if (score.fretConvention !== 'relative-to-string-nut') fail('Frets must be relative to each string’s nut.');
+  if (score.fretConvention !== 'fifth-string-neck' && score.fretConvention !== 'relative-to-string-nut') fail('Frets must use a known numbering.');
+  const neck = score.fretConvention === 'fifth-string-neck';
   if (!Array.isArray(score.measures) || score.measures.length < 1 || score.measures.length > 256) fail('Use 1–256 measures.');
   for (const measure of score.measures) {
     if (!measure || !Array.isArray(measure.beats) || ![4, 8, 16].includes(measure.beats.length)) fail('Each 4/4 measure needs 4, 8, or 16 equal beats.');
@@ -42,6 +50,7 @@ export function validateScore(value: unknown): asserts value is Score {
       const strings = new Set<number>();
       for (const note of beat.notes) {
         if (!note || !Number.isInteger(note.string) || note.string < 1 || note.string > 5 || !Number.isInteger(note.fret) || note.fret < 0 || note.fret > 22) fail('Notes need a string from 1–5 and a fret from 0–22.');
+        if (neck && note.string === 5 && note.fret >= 1 && note.fret <= FIFTH_STRING_NUT) fail('The 5th string starts at the 5th fret, so its fretted notes are 6 or higher (0 is open).');
         if (strings.has(note.string)) fail('A chord cannot play a string twice.');
         strings.add(note.string);
       }
@@ -71,12 +80,22 @@ export function isImportedScoreDocument(value: unknown): value is ImportedScoreD
 }
 
 export function pitch(note: TabNote, score: Score): number {
-  return score.tuning[note.string - 1] + note.fret;
+  const neck = score.fretConvention === 'fifth-string-neck' && note.string === 5 && note.fret > FIFTH_STRING_NUT;
+  return score.tuning[note.string - 1] + note.fret - (neck ? FIFTH_STRING_NUT : 0);
+}
+
+// A score saved with 5th-string frets counted from that string's nut, in
+// neck frets (2 becomes 7). Other scores are returned as they are.
+export function normalizeScore<T extends StoredScore>(score: T): T {
+  if (score.version !== 1 || score.fretConvention !== 'relative-to-string-nut') return score;
+  return { ...score, fretConvention: 'fifth-string-neck', measures: score.measures.map(measure => ({ ...measure,
+    beats: measure.beats.map(beat => ({ ...beat, notes: beat.notes.map(note =>
+      note.string === 5 && note.fret > 0 ? { ...note, fret: note.fret + FIFTH_STRING_NUT } : note) })) })) };
 }
 
 export const demo: Score = {
   version: 1, title: 'An open-G kind of morning', tempo: 96,
-  tuning: OPEN_G, fretConvention: 'relative-to-string-nut',
+  tuning: OPEN_G, fretConvention: 'fifth-string-neck',
   measures: [
     [3, 2, 1, 5, 2, 1, 3, 1],
     [4, 2, 1, 5, 2, 1, 4, 1],

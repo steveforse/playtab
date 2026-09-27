@@ -294,6 +294,17 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     assert_includes tef2[:warnings], "TEF2 export writes the second voice's notes into the first voice."
   end
 
+  test "exports a native score's neck-fret 5th-string notes from the string's own nut" do
+    native = ->(convention, fret) do
+      { "version" => 1, "title" => "Fifth", "tempo" => 96, "tuning" => [ 62, 59, 55, 50, 67 ], "fretConvention" => convention,
+        "measures" => [ { "beats" => Array.new(4) { |index| { "duration" => 4, "notes" => [ { "string" => 5, "fret" => index.zero? ? fret : 0 } ] } } } ] }
+    end
+    fifth = ->(document) { Tef2::TableditV3Parser.parse(Tef2::Exporter.export(document, version: "tef3")[:bytes])[:notes].first[:fret] }
+
+    assert_equal 2, fifth.(native.("fifth-string-neck", 7))
+    assert_equal 2, fifth.(native.("relative-to-string-nut", 2))
+  end
+
   test "converts the TablEdit 5th-string capo to and from Playtab's capo-relative frets" do
     note = ->(string, fret, position) { { measure: 0, position: position, duration: 256, string: string, fret: fret, effect1: 0, effect2: 0, effect3: 0, tie: false, grace: false } }
     build = ->(capo, banjo5, fifth_fret) do
@@ -304,7 +315,7 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     {
       # [capo, banjo5, stored 5th-string fret] => [Playtab 5th-string fret, 5th-string capo field]
       [ 2, 2, 9 ] => [ "7", nil ],   # aligned: 5th-string capo at 7
-      [ 2, 0, 3 ] => [ "3", "none" ], # no 5th-string capo under a capo
+      [ 2, 0, 3 ] => [ "8", "none" ], # no 5th-string capo under a capo: its neck fret
       [ 0, 2, 9 ] => [ "7", "7" ]     # only the 5th string capoed, at 7
     }.each do |(capo, banjo5, fret), (shown, field)|
       bytes = build.(capo, banjo5, fret)

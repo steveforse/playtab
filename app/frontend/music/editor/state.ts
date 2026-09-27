@@ -4,6 +4,7 @@ import type { SourceIdentityMap } from '../source-identity';
 import { child, children, descendants, directMeasures, ensure, midiToPitch, parseDocument, readDocument, removeChildren, scorePart, setPitch, setText, text } from './xml';
 import { linkedStaffNotes, modelNotes, sourceTabNoteRecords } from './records';
 import { deleteSourceNotes } from './notes';
+import { documentFifthStringNeck, neckFretError, writtenFretPitch } from './tuning';
 
 export type TechniqueChoice = 'keep' | 'none' | 'thumb' | 'finger-1' | 'finger-2' | 'finger-3' | 'finger-4' |
   'hammer-on-start' | 'hammer-on-stop' | 'pull-off-start' | 'pull-off-stop' | 'slide' | 'bend';
@@ -329,6 +330,7 @@ export function applyMusicXmlEdits(source: string, state: MusicXmlEditorState, n
   const original: EditorValues | null = state.origin ? JSON.parse(state.origin.values) as EditorValues : null;
   if (original && JSON.stringify(editorValues(state)) === state.origin!.values) return source;
   const document = parseDocument(source);
+  const neck = documentFifthStringNeck(document);
   const linkedNotes = linkedStaffNotes(document);
   if (!noteIndexes && (!original || state.title !== original.title || state.tempo !== original.tempo || JSON.stringify(state.tuning) !== JSON.stringify(original.tuning))) {
     applyScoreSettings(document, state, original);
@@ -369,8 +371,11 @@ export function applyMusicXmlEdits(source: string, state: MusicXmlEditorState, n
       setText(technical, 'fret', String(edit.fret));
       // Editing a scanned fret settles its review.
       children(technical).filter(item => item.localName === 'other-technical' && text(item).trim() === 'Playtab check fret').forEach(item => technical.removeChild(item));
-      setPitch(note, tuning[edit.string - 1] + edit.fret);
-      paired.forEach(partner => setPitch(partner, tuning[edit.string - 1] + edit.fret));
+      const fretError = neckFretError(edit.string, edit.fret, neck);
+      if (fretError) throw new Error(fretError);
+      const midi = writtenFretPitch(tuning, edit.string, edit.fret, neck);
+      setPitch(note, midi);
+      paired.forEach(partner => setPitch(partner, midi));
     }
     // The inspector exposes one choice, but a source note can carry several
     // independent markings (including a stop followed by another start).
