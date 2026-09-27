@@ -28,14 +28,36 @@ class Tef2ReadingListTest < ActiveSupport::TestCase
     assert_equal [ 2, 5, 11, 12 ], [ :segno, :to_coda, :dalsegno, :coda ].map { |mark| coda.index { |bar| bar[mark] } }
   end
 
+  test "decodes a part played three times, spacer measures and a D.C. before closing measures" do
+    # Squirrel Hunters: the B part plays three times, twice through the
+    # first ending.
+    list = [ [ 1, 8 ], [ 1, 16 ], [ 9, 16 ], [ 9, 15 ], [ 17, 17 ] ]
+    bars, warnings = Tef2::ReadingList.decode(list, 17)
+    assert_empty warnings
+    assert_equal [ 3, [ 1, 2 ], [ 3 ] ], [ bars[15][:backward], bars[15][:endings], bars[16][:endings] ]
+    assert Tef2::ReadingList.follows?(bars, list, 17)
+
+    # Music for a Found Harmonium skips an empty spacer measure.
+    _, warnings = Tef2::ReadingList.decode([ [ 1, 4 ], [ 6, 8 ] ], 8, empty: [ 4 ])
+    assert_empty warnings
+
+    # Frosty the Snowman: a D.C. al Coda, then printed measures after the list.
+    list = [ [ 1, 8 ], [ 1, 7 ], [ 9, 17 ], [ 1, 7 ], [ 18, 18 ] ]
+    bars, warnings = Tef2::ReadingList.decode(list, 27, empty: [ 18 ])
+    assert_empty warnings
+    assert bars[16][:dacapo]
+    assert Tef2::ReadingList.follows?(bars, list, 27, empty: [ 18 ])
+  end
+
   test "warns about reading lists it cannot play as written" do
     assert_equal [ nil, [] ], Tef2::ReadingList.decode([], 4)
     bars, warnings = Tef2::ReadingList.decode([ [ 1, 9 ] ], 4)
     assert_nil bars
     assert_match(/outside the score/, warnings.first)
 
+    # Measures after the list's end are printed, and the score plays them.
     _, warnings = Tef2::ReadingList.decode([ [ 1, 16 ], [ 9, 16 ] ], 21)
-    assert_equal [ "The TablEdit reading list ends at measure 16; the score plays the remaining measures." ], warnings
+    assert_empty warnings
     _, warnings = Tef2::ReadingList.decode([ [ 1, 4 ], [ 7, 8 ] ], 8)
     assert_match(/skips from measure 4 to 7/, warnings.first)
     _, warnings = Tef2::ReadingList.decode([ [ 1, 4 ], [ 1, 4 ], [ 5, 8 ], [ 1, 2 ], [ 9, 10 ], [ 1, 2 ] ], 10)

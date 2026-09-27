@@ -13,10 +13,12 @@ module Tef2
   module ReadingList
     MAX_SEQUENCES = 96
 
-    # sequences: [[from, to], ...] with 1-based measure numbers.
+    # sequences: [[from, to], ...] with 1-based measure numbers. empty:
+    # 0-based indexes of measures with no notes (a spacer bar the list skips
+    # needs no warning).
     # Returns [bars, warnings]: one hash per measure (0-based), or nil when
     # the list is only the written order.
-    def self.decode(sequences, measure_count)
+    def self.decode(sequences, measure_count, empty: [])
       return [ nil, [] ] if sequences.empty?
       unless sequences.all? { |from, to| from.between?(1, to) && to <= measure_count }
         return [ nil, [ "The TablEdit reading list refers to measures outside the score; the score plays in written order." ] ]
@@ -47,6 +49,15 @@ module Tef2
             end
             bars[from2][:forward] = true
             bars[to1][:backward] = times
+            last_pass = seqs[j]
+            if times > 2 && last_pass[0] == from2 && last_pass[1] < to1 && seqs[j + 1]&.first == to1 + 1
+              # The last pass stops short and continues after the repeat
+              # (Squirrel Hunters plays its B part three times): the earlier
+              # passes take the first ending, the last one the next measure.
+              (last_pass[1] + 1..to1).each { |index| bars[index][:endings] = (1...times).to_a }
+              bars[to1 + 1][:endings] = [ times ]
+              explained[[ last_pass[1], to1 + 1 ]] = true
+            end
             repeats << [ from2, to1 ]
             explained[[ to1, from2 ]] = true
             i = j
@@ -84,22 +95,19 @@ module Tef2
           explained[[ to1, from2 ]] = true
           i += 1
         else
-          warnings << "The TablEdit reading list skips from measure #{to1 + 1} to #{from2 + 1}; the score plays the skipped measures."
+          unless (to1 + 1...from2).all? { |index| empty.include?(index) }
+            warnings << "The TablEdit reading list skips from measure #{to1 + 1} to #{from2 + 1}; the score plays the skipped measures."
+          end
           i += 1
         end
       end
 
+      # Measures after the list's end are printed in TablEdit's PDFs, so the
+      # score plays them after it (no warning).
       last = seqs.last[1]
-      if last < measure_count - 1
-        if jumped && bars.none? { |bar| bar[:coda] }
-          bars[last][:fine] = true
-        else
-          warnings << "The TablEdit reading list ends at measure #{last + 1}; the score plays the remaining measures."
-        end
-      end
+      bars[last][:fine] = true if last < measure_count - 1 && jumped && bars.none? { |bar| bar[:coda] }
       if bars.any? { |bar| bar[:dalsegno] || bar[:dacapo] } && repeats.any?
-        expected = seqs.flat_map { |from, to| (from..to).to_a }
-        if playback_order(bars) != expected
+        unless follows?(bars, sequences, measure_count, empty: empty)
           warnings << "After a D.C. or D.S., repeats play once, so the playing order differs from TablEdit's reading list."
         end
       end
@@ -108,14 +116,15 @@ module Tef2
 
     # Whether decoded bars play the reading list's order. Measures before
     # its first range (a pickup) or after its last one (a closing section)
-    # may play once outside it.
-    def self.follows?(bars, sequences, measure_count)
+    # may play once outside it, and so may empty spacer measures it skips.
+    def self.follows?(bars, sequences, measure_count, empty: [])
       return false unless bars && sequences.any?
 
       listed = sequences.flat_map { |from, to| (from..to).to_a }
-      lead = (1...sequences.first[0]).to_a
-      tail = ((listed.last + 1)..measure_count).to_a
-      order = playback_order(bars).map { |index| index + 1 }
+      spacer = ->(measure) { empty.include?(measure - 1) && !listed.include?(measure) }
+      lead = (1...sequences.first[0]).reject(&spacer)
+      tail = ((listed.last + 1)..measure_count).reject(&spacer)
+      order = playback_order(bars).map { |index| index + 1 }.reject(&spacer)
       [ listed, lead + listed, listed + tail, lead + listed + tail ].include?(order)
     end
 

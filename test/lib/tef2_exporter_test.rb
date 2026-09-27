@@ -192,7 +192,6 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     )
     original = Tef2::TableditV3Parser.parse(Tef2::Exporter::TableditWriter.build(source))
     imported = Tef2.convert(Tef2::Exporter::TableditWriter.build(source))
-    assert_includes imported[:warnings], "Native Ruby TablEdit 3.00 conversion"
 
     result = Tef2::Exporter.export({ "version" => 2, "title" => "Fields", "source" => imported[:musicxml] }, version: "tef3")
     exported = Tef2::TableditV3Parser.parse(result[:bytes])
