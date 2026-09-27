@@ -124,6 +124,49 @@ class Tef2PdfRasterRecognizerTest < ActiveSupport::TestCase
     assert result[:warnings].any? { |warning| warning.include?("not imported yet") }
   end
 
+  test "classifies bold time signature digits by shape" do
+    recognizer = Tef2::PdfRasterRecognizer.new
+    grid = ->(rows) { rows.map { |row| row.chars.map { |char| char == "#" } } }
+    two = grid.call([
+      "..######..", ".##....##.", ".......##.", "......##..", ".....##...",
+      "....##....", "...##.....", "..##......", ".##.......", "##########"
+    ])
+    open_four = grid.call([
+      "...##.....", "...##.....", "..##......", "..##..##..", ".##...##..",
+      ".##...##..", "##########", "......##..", "......##..", "....######"
+    ])
+    eight = grid.call([
+      ".########.", ".##....##.", ".##....##.", ".########.", ".##....##.",
+      ".##....##.", ".##....##.", ".########.", "..........", ".........."
+    ])
+    six = grid.call([
+      "..######..", ".##.......", ".##.......", ".##.......", ".########.",
+      ".##....##.", ".##....##.", ".##....##.", ".########.", ".........."
+    ])
+
+    assert_equal 2, recognizer.send(:signature_digit_shape, two)
+    assert_equal 4, recognizer.send(:signature_digit_shape, open_four)
+    assert_equal 8, recognizer.send(:signature_digit_shape, eight)
+    assert_equal 6, recognizer.send(:signature_digit_shape, six)
+  end
+
+  test "finds dense staves whose lines are broken by fret digits" do
+    recognizer = Tef2::PdfRasterRecognizer.new
+    width = 400
+    height = 120
+    pixels = "\xff".b * (width * height)
+    line_ys = [ 20, 40, 60, 80, 100 ]
+    line_ys.each do |y|
+      (10...390).each { |x| pixels.setbyte(y * width + x, 0) unless (x % 60).between?(0, 11) }
+    end
+
+    assert_empty recognizer.send(:staff_groups, recognizer.send(:horizontal_line_candidates, pixels, width, height))
+    threshold, groups = recognizer.send(:staff_groups_for_page, pixels, width, height)
+    assert_equal Tef2::PdfRasterRecognizer::DARK_PIXEL, threshold
+    assert_equal [ line_ys ], groups.map { |group| group.map { |line| line[:y] } }
+    assert_equal [ 12, 389 ], recognizer.send(:horizontal_extent, pixels, width, line_ys)
+  end
+
   test "imports clearly read scanned chord names and section labels" do
     recognizer = Tef2::PdfRasterRecognizer.new
     system = { page: 0, top: 400, bottom: 423, bars: [ 100, 200, 300 ], measure_start: 4,
