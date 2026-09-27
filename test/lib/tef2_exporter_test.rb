@@ -200,10 +200,11 @@ class Tef2ExporterTest < ActiveSupport::TestCase
       .sub("</part-list>", '</part-list><identification><miscellaneous><miscellaneous-field name="playtab-fifth-string-capo">9</miscellaneous-field></miscellaneous></identification>')
     result = Tef2::Exporter.export({ "version" => 2, "title" => "Other", "source" => legacy }, version: "tef3")
     parsed = Tef2::TableditV3Parser.parse(result[:bytes])
-    assert_equal [ 2, 105 ], parsed[:track_data].first.values_at(:capo, :midi_voice)
+    # The 5th-string capo at neck fret 9 is TablEdit's 9 - 5 = 4; 5th-string
+    # frets are written from that string's nut again.
+    assert_equal [ 2, 105, 4 ], parsed[:track_data].first.values_at(:capo, :midi_voice, :banjo5)
     assert_empty parsed[:texts]
-    assert_equal 2, parsed[:notes][1][:fret], "5th-string frets are written absolute"
-    assert_includes result[:warnings], "The 5th-string capo is written at capo + 5; fret 9 is not represented."
+    assert_equal 4, parsed[:notes][1][:fret], "5th-string frets are written absolute"
   end
 
   test "round trips per-measure keys, time signatures, tempo changes and palette marks" do
@@ -254,6 +255,30 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     assert_includes crowded[:warnings], "TEF export keeps two voices per measure; later voices join the first."
     tef2 = Tef2::Exporter.export({ "version" => 2, "title" => "Voices", "source" => xml.(lanes.("1", "2")) }, version: "tef2")
     assert_includes tef2[:warnings], "TEF2 export writes the second voice's notes into the first voice."
+  end
+
+  test "converts the TablEdit 5th-string capo to and from Playtab's capo-relative frets" do
+    note = ->(string, fret, position) { { measure: 0, position: position, duration: 256, string: string, fret: fret, effect1: 0, effect2: 0, effect3: 0, tie: false, grace: false } }
+    build = ->(capo, banjo5, fifth_fret) do
+      model = Tef2::Exporter::Model.new(title: "Fifth", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: [ { numerator: 4, denominator: 4 } ],
+        notes: [ note.(0, 1, 0), note.(4, fifth_fret, 256) ], texts: [], chords: [], lyrics: nil, warnings: [], instrument: { capo: capo, banjo5: banjo5 })
+      Tef2::Exporter::TableditWriter.build(model)
+    end
+    {
+      # [capo, banjo5, stored 5th-string fret] => [Playtab 5th-string fret, 5th-string capo field]
+      [ 2, 2, 9 ] => [ "7", nil ],   # aligned: 5th-string capo at 7
+      [ 2, 0, 3 ] => [ "3", "none" ], # no 5th-string capo under a capo
+      [ 0, 2, 9 ] => [ "7", "7" ]     # only the 5th string capoed, at 7
+    }.each do |(capo, banjo5, fret), (shown, field)|
+      bytes = build.(capo, banjo5, fret)
+      document = Nokogiri::XML(Tef2.convert(bytes)[:musicxml])
+      assert_equal shown, document.at_xpath("//note[staff='2']/notations/technical[string='5']/fret").text, [ capo, banjo5, fret ].inspect
+      written = document.at_xpath("//miscellaneous-field[@name='playtab-fifth-string-capo']")&.text
+      field.nil? ? assert_nil(written) : assert_equal(field, written, [ capo, banjo5, fret ].inspect)
+      exported = Tef2::TableditV3Parser.parse(Tef2::Exporter.export({ "version" => 2, "title" => "Fifth", "source" => document.to_xml }, version: "tef3")[:bytes])
+      assert_equal [ capo, banjo5 ], exported[:track_data].first.values_at(:capo, :banjo5)
+      assert_equal fret, exported[:notes].find { |parsed| parsed[:string] == 4 }[:fret]
+    end
   end
 
   test "reports malformed documents and TEF2 limits" do

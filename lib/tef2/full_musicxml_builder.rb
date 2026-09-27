@@ -42,6 +42,12 @@ module Tef2
       tuning = parsed[:tuning] || DEFAULT_TUNING
       measure_signatures = parsed[:measure_signatures]
       capo = (parsed[:track_data] || []).map { |track| track[:capo].to_i }.max.to_i
+      # TablEdit writes 5th-string frets from that string's own nut and keeps
+      # its capo (as "capo - 5", in the low nibble of the banjo5 byte; equal
+      # to the main capo when the two are aligned). Playtab writes them from
+      # the 5th-string capo, so they are shifted by it (see display_fret).
+      banjo5 = ((parsed[:track_data] || []).first || {})[:banjo5]
+      fifth_offset = banjo5.nil? ? capo : banjo5.to_i & 0x0F
       lyrics_text = parsed[:lyrics_text].to_s
       instrument = (parsed[:track_data] || []).first || {}
       guides = parsed[:reading_guides]
@@ -90,7 +96,7 @@ module Tef2
                 tempo_changes.select { |change| change[:measure] == m }.each do |change|
                   write_tempo_direction(xml, change[:tempo], position: change[:position], duration: change[:duration])
                 end
-                write_measure_notes(xml, m, notes, annotations, texts, chords, [], strings, tuning, measure_time_sig, capo: capo)
+                write_measure_notes(xml, m, notes, annotations, texts, chords, [], strings, tuning, measure_time_sig, capo: fifth_offset)
                 guides ? write_reading_guides(xml, guides, m, location: "right") : write_measure_barlines(xml, m, endings, location: "right")
               end
             end
@@ -752,6 +758,12 @@ module Tef2
       # its 0x10 bit as well (meaning unknown), so keep any other value.
       fields["playtab-tef-output"] = instrument[:output].to_s if instrument[:output] && instrument[:output].to_i != 0x0710
       fields["playtab-tef-banjo5"] = instrument[:banjo5].to_s if instrument[:banjo5] && instrument[:banjo5].to_i != instrument[:capo].to_i
+      # A 5th-string capo not aligned with the main capo (or none under a
+      # capo), as the neck fret Playtab's Score settings uses.
+      if instrument[:banjo5] && (instrument[:banjo5].to_i & 0x0F) != instrument[:capo].to_i
+        fifth = instrument[:banjo5].to_i & 0x0F
+        fields["playtab-fifth-string-capo"] = fifth.zero? ? "none" : (fifth + 5).to_s
+      end
       return if fields.empty?
 
       xml.identification do

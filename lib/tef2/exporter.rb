@@ -249,7 +249,7 @@ module Tef2
                 technical = element.at_xpath("./notations/technical")
                 string = technical&.at_xpath("./string")&.text.to_i
                 fret = technical&.at_xpath("./fret")&.text.to_i
-                fret += capo if string == 5 && capo.positive?
+                fret += instrument[:banjo5] & 0x0F if string == 5
                 if string.between?(1, 5) && fret >= 0 && element.at_xpath("./grace")
                   # An after-grace (it steals time from the note before it)
                   # has no TablEdit equivalent.
@@ -284,8 +284,6 @@ module Tef2
           warnings << "The playing order needs more than #{ReadingList::MAX_SEQUENCES} reading-list ranges; the TEF plays in written order."
           reading_list = []
         end
-        fifth_capo = xml.at_xpath("//miscellaneous-field[@name='playtab-fifth-string-capo']")&.text.to_i
-        warnings << "The 5th-string capo is written at capo + 5; fret #{fifth_capo} is not represented." if fifth_capo.positive? && fifth_capo != capo + 5
 
         new(
           title: document["title"].to_s,
@@ -347,11 +345,25 @@ module Tef2
           midi_voice: program.nil? || legacy ? 105 : (program - 1).clamp(0, 127),
           midi_bank: bank.nil? ? 0 : (bank - 1).clamp(0, 255),
           capo: capo,
-          banjo5: xml.at_xpath("//miscellaneous-field[@name='playtab-tef-banjo5']") ? field.("playtab-tef-banjo5").clamp(0, 255) : capo,
+          banjo5: fifth_capo_byte(xml, capo, field),
           clef: field.("playtab-tef-clef").clamp(0, 255),
           middle_c: field.("playtab-tef-middle-c").clamp(0, 255),
           output: xml.at_xpath("//miscellaneous-field[@name='playtab-tef-output']") ? field.("playtab-tef-output").clamp(0, 0xFFFF) : 0x0710
         }
+      end
+
+      # TablEdit's banjo5 byte: the 5th-string capo as "neck fret - 5" in the
+      # low nibble (0 for none), which equals the main capo when the two are
+      # aligned. Playtab keeps a non-aligned 5th-string capo as a neck fret
+      # field; a raw imported byte keeps its high flag bits when it agrees.
+      def self.fifth_capo_byte(xml, capo, field)
+        written = xml.at_xpath("//miscellaneous-field[@name='playtab-fifth-string-capo']")&.text&.strip
+        fifth = if written.nil? then capo
+        elsif written == "none" then 0
+        else (written.to_i - 5).clamp(0, 15)
+        end
+        raw = xml.at_xpath("//miscellaneous-field[@name='playtab-tef-banjo5']") ? field.("playtab-tef-banjo5").clamp(0, 255) : nil
+        raw && (raw & 0x0F) == fifth ? raw : fifth
       end
 
       def self.metadata_value(technical, name)
