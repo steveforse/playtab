@@ -23,8 +23,12 @@ module Tef2
     STAFF_PIXEL = 220
     OCR_PIXEL = 150
     GRAY_OCR_PIXEL = 130
-    MIN_STAFF_COVERAGE = 0.45
+    MIN_STAFF_COVERAGE = 0.12
     MIN_LINE_RUN_RATIO = 0.30
+    # Fret digits blank the staff line around them, so on a dense line the
+    # longest unbroken stretch can be short. Used when it finds more staves;
+    # five evenly spaced rows are still required.
+    RELAXED_LINE_RUN_RATIO = 0.05
     MAX_COMPONENT_WIDTH = 35
     MIN_COMPONENT_HEIGHT = 7
     MAX_COMPONENT_HEIGHT = 42
@@ -116,14 +120,7 @@ module Tef2
     def page_data(image, page, page_index, scale_x, scale_y, directory)
       gray = image.colourspace(:b_w)
       pixels = gray.write_to_memory
-      staff_threshold = DARK_PIXEL
-      lines = horizontal_line_candidates(pixels, gray.width, gray.height, staff_threshold)
-      groups = staff_groups(lines)
-      if groups.empty?
-        staff_threshold = STAFF_PIXEL
-        lines = horizontal_line_candidates(pixels, gray.width, gray.height, staff_threshold)
-        groups = staff_groups(lines)
-      end
+      staff_threshold, groups = staff_groups_for_page(pixels, gray.width, gray.height)
       texts = page_texts(File.join(directory, "page-#{page_index + 1}.png"), page, scale_x, scale_y)
       systems = groups.filter_map do |line_group|
         build_system(
@@ -144,7 +141,20 @@ module Tef2
       }
     end
 
-    def horizontal_line_candidates(pixels, width, height, threshold = DARK_PIXEL)
+    # Picks the darkness threshold that finds staves with long unbroken
+    # lines, then accepts broken lines at that threshold if they add staves.
+    def staff_groups_for_page(pixels, width, height)
+      [ DARK_PIXEL, STAFF_PIXEL ].each do |threshold|
+        groups = staff_groups(horizontal_line_candidates(pixels, width, height, threshold))
+        next if groups.empty?
+
+        relaxed = staff_groups(horizontal_line_candidates(pixels, width, height, threshold, RELAXED_LINE_RUN_RATIO))
+        return [ threshold, relaxed.length > groups.length ? relaxed : groups ]
+      end
+      [ DARK_PIXEL, staff_groups(horizontal_line_candidates(pixels, width, height, DARK_PIXEL, RELAXED_LINE_RUN_RATIO)) ]
+    end
+
+    def horizontal_line_candidates(pixels, width, height, threshold = DARK_PIXEL, run_ratio = MIN_LINE_RUN_RATIO)
       candidates = []
       (0...height).each do |y|
         base = y * width
@@ -163,7 +173,7 @@ module Tef2
           x += 1
         end
         next unless count >= width * MIN_STAFF_COVERAGE
-        next unless longest >= width * MIN_LINE_RUN_RATIO
+        next unless longest >= width * run_ratio
 
         candidates << { y: y, x0: 0, x1: width - 1 }
       end
@@ -256,11 +266,38 @@ module Tef2
       system
     end
 
+    # The staff's left and right ends. Fret digits blank the line around
+    # them, so each line's longest run is extended across gaps no wider
+    # than two staff spaces.
     def horizontal_extent(pixels, width, line_pixels, threshold = DARK_PIXEL)
+      max_gap = (line_pixels.last - line_pixels.first) / 2
       extents = line_pixels.filter_map do |y|
-        longest_run(pixels, width, y, 0, width - 1, threshold)
+        first, last = longest_run(pixels, width, y, 0, width - 1, threshold)
+        first = extend_line_run(pixels, width, y, first, -1, max_gap, threshold)
+        last = extend_line_run(pixels, width, y, last, 1, max_gap, threshold)
+        [ first, last ]
       end
       [ extents.map(&:first).min, extents.map(&:last).max ]
+    end
+
+    # Walks from a run's end in one direction, stepping over gaps of up to
+    # max_gap pixels onto further ink of the same line.
+    def extend_line_run(pixels, width, y, edge, direction, max_gap, threshold)
+      x = edge
+      gap = 0
+      loop do
+        step = x + direction * (gap + 1)
+        break if step.negative? || step >= width
+
+        if pixels.getbyte(y * width + step) < threshold
+          x = step
+          gap = 0
+        else
+          gap += 1
+          break if gap > max_gap
+        end
+      end
+      x
     end
 
     def longest_run(pixels, width, y, first_x, last_x, threshold)
@@ -1356,20 +1393,134 @@ module Tef2
       line_pixels = system[:pixel_line_pixels].to_a
       return unless line_pixels.length == 5
 
-      x0 = system[:pixel_x0].to_i + 10
-      x1 = system[:pixel_x0].to_i + 75
+      # The search box was measured on a scan with 24-pixel staff spacing;
+      # scale it for larger or smaller staves.
+      scale = (line_pixels.last - line_pixels.first) / 4.0 / 24
+      x0 = system[:pixel_x0].to_i + (10 * scale).round
+      x1 = system[:pixel_x0].to_i + (75 * scale).round
       numerator = raster_signature_digit(
-        pixels, width, x0, line_pixels.first - 18, x1, line_pixels[2] + 2,
+        pixels, width, x0, line_pixels.first - (18 * scale).round, x1, line_pixels[2] + (2 * scale).round,
         directory, "numerator"
       )
       denominator = raster_signature_digit(
-        pixels, width, x0, line_pixels[2] - 9, x1, line_pixels.last + 16,
+        pixels, width, x0, line_pixels[2] - (9 * scale).round, x1, line_pixels.last + (16 * scale).round,
         directory, "denominator"
       )
+      numerator, denominator = stacked_signature_digits(pixels, width, x0, x1, line_pixels, scale, directory) unless
+        numerator && denominator && numerator.between?(2, 8) && [ 4, 8 ].include?(denominator)
       return unless numerator && denominator
       return unless numerator.between?(2, 8) && [ 4, 8 ].include?(denominator)
 
       { numerator: numerator, denominator: denominator }
+    end
+
+    # Reads a time signature as two stacked bands of ink once the staff
+    # lines are cleared. Tesseract misreads bold signature glyphs, so each
+    # band is classified by shape: holes and the width of its foot.
+    def stacked_signature_digits(pixels, width, x0, x1, line_pixels, scale, _directory)
+      spacing = 24 * scale
+      y0 = line_pixels.first - spacing.round
+      y1 = line_pixels.last + spacing.round
+      crop_width = x1 - x0 + 1
+      rows = (y0..y1).map { |y| (x0..x1).map { |x| pixels.getbyte(y * width + x) < 128 } }
+      clear_staff_rows(rows, crop_width)
+      bands = []
+      rows.each_with_index do |ink, index|
+        next unless ink.any?
+
+        bands << [ index, index ] if bands.empty? || bands.last[1] < index - 1
+        bands.last[1] = index
+      end
+      bands.select! { |first, last| last - first >= spacing * 0.8 }
+      bands = split_touching_band(bands, line_pixels[2] - y0) if bands.length == 1
+      return unless bands.length == 2
+
+      bands.map do |first, last|
+        columns = (0...crop_width).select { |column| rows[first..last].any? { |ink| ink[column] } }
+        columns.empty? ? nil : signature_digit_shape(rows[first..last].map { |ink| ink[columns.first..columns.last] })
+      end
+    end
+
+    # Blanks staff-line rows, keeping a glyph's strokes where ink continues
+    # straight through the line from above and below.
+    def clear_staff_rows(rows, crop_width)
+      line_rows = rows.each_index.select { |index| rows[index].count(true) > crop_width * 0.6 }
+      line_rows.slice_when { |a, b| b != a + 1 }.each do |run|
+        above = run.first - 1
+        below = run.last + 1
+        run.each do |index|
+          rows[index] = rows[index].each_index.map do |column|
+            above >= 0 && below < rows.length && rows[above][column] && rows[below][column]
+          end
+        end
+      end
+    end
+
+    # Classifies a bold signature digit (2, 3, 4, 6 or 8) from a grid of ink.
+    def signature_digit_shape(grid)
+      height = grid.length
+      width = grid.first.length
+      return if height < 8 || width < 4
+
+      holes = enclosed_regions(grid)
+      return 8 if holes.length >= 2
+      if holes.length == 1
+        center = holes.first.sum { |row, _column| row }.fdiv(holes.first.length)
+        return center > height / 2.0 ? 6 : 4
+      end
+
+      spans = grid.map { |ink| ink.any? ? ink.rindex(true) - ink.index(true) + 1 : 0 }
+      # An open 4: a full-width crossbar low in the glyph with only the stem
+      # below it.
+      below = [ (height * 0.1).round, 2 ].max
+      crossbar = (height * 0.5).round.upto((height * 0.85).round).any? do |row|
+        row + below < height && spans[row] >= width * 0.9 && spans[row + below] <= width * 0.5
+      end
+      return 4 if crossbar
+
+      foot_width = spans.last([ (height * 0.12).round, 2 ].max).max
+      return 2 if foot_width >= width * 0.75
+      return 4 if foot_width <= width * 0.45
+
+      3
+    end
+
+    # White regions not connected to the grid's edge, ignoring specks.
+    def enclosed_regions(grid)
+      height = grid.length
+      width = grid.first.length
+      seen = Array.new(height) { Array.new(width, false) }
+      regions = []
+      height.times do |row|
+        width.times do |column|
+          next if grid[row][column] || seen[row][column]
+
+          region = []
+          edge = false
+          stack = [ [ row, column ] ]
+          seen[row][column] = true
+          until stack.empty?
+            r, c = stack.pop
+            region << [ r, c ]
+            edge ||= r.zero? || c.zero? || r == height - 1 || c == width - 1
+            [ [ r - 1, c ], [ r + 1, c ], [ r, c - 1 ], [ r, c + 1 ] ].each do |nr, nc|
+              next if nr.negative? || nc.negative? || nr >= height || nc >= width || grid[nr][nc] || seen[nr][nc]
+
+              seen[nr][nc] = true
+              stack << [ nr, nc ]
+            end
+          end
+          regions << region if !edge && region.length >= 4
+        end
+      end
+      regions
+    end
+
+    def split_touching_band(bands, middle)
+      first, last = bands.first
+      return bands unless middle.between?(first + 4, last - 4)
+
+      [ [ first, middle - 1 ], [ middle + 1, last ] ]
     end
 
     def align_first_raster_measure(system)
@@ -1394,6 +1545,12 @@ module Tef2
             value = pixels.getbyte((y0 + row) * width + x0 + column)
             binary.setbyte(row * crop_width + column, 0) if value < threshold
           end
+        end
+        # Staff lines crossing the digit confuse Tesseract; clear rows that
+        # are nearly all ink.
+        crop_height.times do |row|
+          line = binary.byteslice(row * crop_width, crop_width)
+          binary[row * crop_width, crop_width] = "\xff".b * crop_width if line.count("\x00") > crop_width * 0.6
         end
         image_path = File.join(directory, "time-signature-#{label}-#{index}.png")
         Vips::Image.new_from_memory(binary, crop_width, crop_height, 1, :uchar)
