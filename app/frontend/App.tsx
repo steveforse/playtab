@@ -14,10 +14,16 @@ import type { PlaybackEndpoints } from './editor/audition';
 import { sourceBeatCount, type IdentityCarry, type SourceIdentityMap } from './music/source-identity';
 import { readSourceDocument } from './music/xml-cache';
 
-function rangeDescription(passage: PlaybackEndpoints, whole: { first: number; last: number } | null) {
-  if (whole) return whole.first === whole.last ? `Measure ${whole.first} selected` : `Measures ${whole.first}–${whole.last} selected`;
+// Whole measures are edited in every voice; a partial range in one. Where
+// the range's measures hold more than one voice, the description says so.
+function rangeDescription(passage: PlaybackEndpoints, whole: { first: number; last: number } | null, source?: string) {
   const { start, end } = passage;
-  return `M${start.measure} B${start.beat} – M${end.measure} B${end.beat} selected`;
+  const measures = Array.from({ length: end.measure - start.measure + 1 }, (_, index) => start.measure + index);
+  const voices = source ? measures.map(measure => measureTabVoices(source, measure - 1)) : [];
+  const several = voices.some(list => list.length > 1);
+  if (whole) return `${whole.first === whole.last ? `Measure ${whole.first}` : `Measures ${whole.first}–${whole.last}`} selected${several ? ', all voices' : ''}`;
+  const rank = voices.find(list => list.length > 1)?.indexOf(String(start.voice)) ?? -1;
+  return `M${start.measure} B${start.beat} – M${end.measure} B${end.beat} selected${several && rank >= 0 ? `, voice ${rank + 1}` : ''}`;
 }
 
 type LibraryItem = { id: number; title: string; revision?: number };
@@ -1633,7 +1639,7 @@ export function App() {
   // notation editors use, e.g. "M3 B2 S4 · fret 5 · G3 · 1/8".
   const durationText = selectedRhythm?.denominator
     ? `${selectedRhythm.denominator === 1 ? 'whole' : `1/${selectedRhythm.denominator}`}${'.'.repeat(selectedRhythm.dots)}${selectedRhythm.rest ? ' rest' : ''}` : null;
-  const statusSelection = passage ? rangeDescription(passage, wholeRange) : selection
+  const statusSelection = passage ? rangeDescription(passage, wholeRange, preview?.source) : selection
     ? [`M${selection.measure} B${selection.beat}${selection.string !== null ? ` S${selection.string}` : ''}`,
       selection.fret !== null ? `fret ${selection.fret}` : null, selectedDetails?.pitchValue != null ? selectedDetails.pitch : null, durationText]
       .filter(Boolean).join(' · ')
@@ -1730,7 +1736,7 @@ export function App() {
         <div className="editor-selection" aria-label="Selection inspector">
           {passage && <div className="properties-range">
             <span className="properties-kind">Range</span>
-            <p className="editor-range-summary" role="status">{rangeDescription(passage, wholeRange)}</p>
+            <p className="editor-range-summary" role="status">{rangeDescription(passage, wholeRange, preview?.source)}</p>
             <div className="properties-actions"><CommandButtons commands={commands} ids={['copy-passage', 'cut-passage', 'clear-range']} /></div>
           </div>}
           {!selection ? <div className="properties-empty">
@@ -1738,7 +1744,7 @@ export function App() {
             <p className="properties-where">{scoreTitle}</p>
             <p className="editor-selection-empty">No note, rest, or staff position selected.</p>
             <p className="properties-hint">Select a note or empty string position to begin editing.</p>
-            <p className="properties-hint">Click above the staff to select a measure; Shift-click extends.</p>
+            <p className="properties-hint">Click above the staff or double-click an empty spot to select a measure; Shift-click extends.</p>
           </div> : <>
             <SelectionInspector selection={selection} details={selectedDetails} measureCount={measureCount} beatCount={selectedBeatCount}
               onNavigate={navigateInspector} fretDraft={fretDraft} onFretDraft={setFretDraft}

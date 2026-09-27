@@ -323,6 +323,10 @@ describe('notation player', () => {
     fireEvent.mouseMove(window, { clientX: 35, clientY: 20, buttons: 1 });
     expect(onSelection).toHaveBeenLastCalledWith(expect.objectContaining({ measure: 1, beat: 1, string: 3, kind: 'empty' }), true, 'beat');
     fireEvent.mouseUp(window);
+    // A double-click on the same empty spot selects the whole measure.
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: 20, detail: 2 });
+    expect(onSelection).toHaveBeenLastCalledWith(expect.objectContaining({ measure: 1, kind: 'empty' }), false, 'measure');
+    fireEvent.mouseUp(window);
     const count = onSelection.mock.calls.length;
     detach();
     fireEvent.mouseMove(window, { clientX: 50, clientY: 20, buttons: 1 });

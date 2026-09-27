@@ -179,9 +179,11 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
   - Only needed if a real arrangement requires it; musically it matches an after-grace on the earlier note.
   - Real case: the Ballad of Jed Clampett tabs (raster PDFs, `/mnt/h/Banjo/Ballad of Jed Clampett.pdf` and `Tabs/Ballad of Jed Clampett 2.pdf`; working copies `tmp/ballad-jed-*.pdf`). Deferred until scanned-PDF import (item 10) can bring them in, or until the passage is entered by hand in the editor.
 
-- [ ] **22. Range selection follow-ups** — `feature/range-selection-followups`
+- [x] **22. Range selection follow-ups** — `feature/range-selection-followups`
   - Clicking an empty area inside the staff still selects a string position; only the zone above the staff selects the whole measure.
   - Ranges are per voice; support and describe all-voice ranges ("Measures 2–4, all voices").
+  - Done (2026-09-26). A double-click on an empty spot inside the staff selects the whole measure; a single click still picks a string position for adding notes. This is also in Keyboard help and the Properties hint.
+  - Whole-measure ranges already act on every voice (copy, cut, clear and paste work on whole measures). Where the measures hold more than one voice, the status now says so ("Measure 1 selected, all voices"). A partial range acts on one voice and names it ("M1 B1 – M1 B3 selected, voice 2").
 
 - [ ] **23. Feel changes within a score** — `feature/feel-changes`
   - Score settings sets one feel (straight, swung 2:1, dotted 3:1) for the whole score; allow a feel change at a chosen measure via `<sound><swing>`, which alphaTab already plays and marks.
