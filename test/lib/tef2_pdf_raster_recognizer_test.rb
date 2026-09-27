@@ -169,6 +169,22 @@ class Tef2PdfRasterRecognizerTest < ActiveSupport::TestCase
     refute recognizer.send(:ring_zero_shape?, component, binary_for.call(nine), 10, [ 6 ])
   end
 
+  test "tells technique letters from unread zeros" do
+    recognizer = Tef2::PdfRasterRecognizer.new
+    binary_for = ->(glyph) { glyph.join.bytes.map { |byte| byte == 35 ? 0 : 255 }.pack("C*") }
+    component = { x: 0, y: 0, width: 8, height: 10 }
+    letter_h = [ "##....##", "##....##", "##....##", "##....##", "########",
+                 "##....##", "##....##", "##....##", "##....##", "##....##" ]
+    letter_p = [ "######..", "##...##.", "##...##.", "##...##.", "######..",
+                 "##......", "##......", "##......", "##......", "##......" ]
+    zero = [ "..####..", ".##..##.", "##....##", "##....##", "##....##",
+             "##....##", "##....##", "##....##", ".##..##.", "..####.." ]
+
+    assert recognizer.send(:technique_letter_shape?, component, binary_for.call(letter_h), 8, [])
+    assert recognizer.send(:technique_letter_shape?, component, binary_for.call(letter_p), 8, [])
+    refute recognizer.send(:technique_letter_shape?, component, binary_for.call(zero), 8, [])
+  end
+
   test "finds dense staves whose lines are broken by fret digits" do
     recognizer = Tef2::PdfRasterRecognizer.new
     width = 400
