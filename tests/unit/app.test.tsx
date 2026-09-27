@@ -54,13 +54,21 @@ vi.mock('../../app/frontend/music/musicxml', () => ({
     sourceFormat: preview.sourceFormat, source: preview.source, warnings,
   }),
 }));
+const feelMocks = vi.hoisted(() => ({
+  inspectMusicXmlFeel: vi.fn(() => ({ feel: 'straight', inherited: 'straight', local: false, opening: false })),
+  setMusicXmlFeel: vi.fn((source: string) => source),
+  measureTabVoices: vi.fn(() => ['1']),
+  addMusicXmlVoice: vi.fn((): { source: string; voice: string } => { throw new Error('This measure uses other voices, which Playtab does not edit.'); }),
+  removeMusicXmlVoice: vi.fn((source: string) => source),
+}));
 vi.mock('../../app/frontend/music/musicxml-editor', () => ({ musicXmlEditorState, applyMusicXmlEdits, addMusicXmlNote, copyMusicXmlMeasures, pasteMusicXmlMeasures, cutMusicXmlMeasures, inspectMusicXmlTransitions, removeMusicXmlTransition,
   connectMusicXmlTransition: (source: string, score: unknown, kind: string, origin: unknown, destination: unknown) =>
     kind === 'tie' ? connectMusicXmlTie(source, score, origin, destination) : connectMusicXmlTransition(source, score, kind, origin, destination),
   inspectMusicXmlScoreSettings, applyMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo,
   TEMPO_LIMITS: { min: 30, max: 240 }, TUNING_LIMITS: { min: 36, max: 96 }, CAPO_LIMIT: 12, graceBeatPlacement: () => null, defaultFifthCapo: (capo: number) => capo > 0 ? capo + 5 : null, inspectMusicXmlAnchor, changeMusicXmlAnchor, ANCHOR_TEXT_LIMIT: 160, LYRIC_VERSES: 8, STANDALONE_LYRICS_LIMIT: 20000,
   inspectMusicXmlLyrics, setMusicXmlLyric, setMusicXmlStandaloneLyrics,
-  measureTabVoices: () => ['1'], addMusicXmlVoice: () => { throw new Error('This measure uses other voices, which Playtab does not edit.'); }, removeMusicXmlVoice: vi.fn(),
+  inspectMusicXmlFeel: feelMocks.inspectMusicXmlFeel, setMusicXmlFeel: feelMocks.setMusicXmlFeel,
+  measureTabVoices: feelMocks.measureTabVoices, addMusicXmlVoice: feelMocks.addMusicXmlVoice, removeMusicXmlVoice: feelMocks.removeMusicXmlVoice,
   chordSpellingName: (chord: { step: string; alter: number; quality: string; bass: { step: string } | null }) => `${chord.step}${chord.alter === -1 ? '♭' : chord.alter === 1 ? '♯' : ''}${chord.quality === 'minor' ? 'm' : chord.quality === 'major' ? '' : chord.quality}${chord.bass ? `/${chord.bass.step}` : ''}`,
   inspectMusicXmlNoteTechniques, setMusicXmlBend, setMusicXmlHand, applyMusicXmlGraceGroup, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, removeMusicXmlGrace, addMusicXmlRepeat, addMusicXmlEndings, inspectMusicXmlRepeats, inspectMusicXmlRepeatEndings, removeMusicXmlRepeat, removeMusicXmlNotes, changeMusicXmlDuration, changeMusicXmlMeter, changeMusicXmlPickup, connectMusicXmlTie, inspectMusicXmlTie, removeMusicXmlTie, inspectMusicXmlDuration, inspectMusicXmlMeterRange, insertMusicXmlBeat, createMusicXmlTriplet, removeMusicXmlTriplet, inspectMusicXmlTriplet, insertMusicXmlMeasure, duplicateMusicXmlMeasure, deleteMusicXmlMeasure, sourceTabNoteRecords }));
 
@@ -1691,6 +1699,52 @@ describe('workspace application', () => {
     inspectMusicXmlScoreSettings.mockImplementationOnce(() => { throw new Error('This score has no part to configure.'); });
     fireEvent.click(screen.getByRole('button', { name: 'Score settings…' }));
     expect(screen.getByRole('alert').textContent).toContain('no part to configure');
+  });
+
+  it('changes the feel from a measure and adds or removes a second voice', async () => {
+    const source = '<score-partwise version="4.0"><part/></score-partwise>';
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score,
+      tracks: [{ staves: [{ bars: [{ voices: [{ beats: [{ notes: [{ string: 3, fret: 0, id: 1 }], playbackStart: 0, graceType: 0, isRest: false }] }] }] }] }] } }));
+    feelMocks.setMusicXmlFeel.mockImplementation((_source: string, _measure: number, feel: string | null) => `<score-partwise feel="${feel}"/>`);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('import.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Feel…' })[0]);
+    const dialog = screen.getByRole('dialog', { name: 'Change feel' });
+    fireEvent.change(within(dialog).getByLabelText('Feel from this measure'), { target: { value: 'swing' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply feel' }));
+    expect(feelMocks.setMusicXmlFeel).toHaveBeenLastCalledWith(source, 0, 'swing');
+    expect(screen.getByText('Swung eighths from measure 1.')).toBeTruthy();
+    feelMocks.inspectMusicXmlFeel.mockReturnValue({ feel: 'swing', inherited: 'straight', local: true, opening: false });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Feel…' })[0]);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove feel change' }));
+    expect(screen.getByText('Feel change removed at measure 1; straight eighths continue.')).toBeTruthy();
+    feelMocks.setMusicXmlFeel.mockImplementationOnce(() => { throw new Error('Set the opening feel in Score settings.'); });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Feel…' })[0]);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply feel' }));
+    expect(within(dialog).getByRole('alert').textContent).toContain('Score settings');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    feelMocks.inspectMusicXmlFeel.mockImplementationOnce(() => { throw new Error('The selected measure cannot be identified safely.'); });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Feel…' })[0]);
+    expect(screen.getByRole('alert').textContent).toContain('cannot be identified');
+
+    feelMocks.addMusicXmlVoice.mockImplementationOnce((value: string) => ({ source: `${value}<!--voice-->`, voice: '2' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add second voice', hidden: true })[0]);
+    expect(screen.getByText('Measure 1 has a second voice; its rests are selected.')).toBeTruthy();
+    feelMocks.measureTabVoices.mockReturnValue(['1', '2']);
+    fireEvent.click(screen.getByTestId('choose-note'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove second voice', hidden: true })[0]);
+    expect(feelMocks.removeMusicXmlVoice).toHaveBeenCalled();
+    expect(screen.getByText('Removed the second voice from measure 1.')).toBeTruthy();
+    feelMocks.measureTabVoices.mockReturnValue(['1']);
+    fireEvent.click(screen.getByTestId('choose-note'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add second voice', hidden: true })[0]);
+    expect(screen.getByRole('alert').textContent).toContain('other voices');
   });
 
   it('sets and removes a local tempo, and points the first beat at Score settings', async () => {

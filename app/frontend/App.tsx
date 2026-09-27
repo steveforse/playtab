@@ -5,9 +5,9 @@ import { demo, isImportedScoreDocument, validateScore, validateStoredScore, type
 import { exportAscii, parseAscii } from './music/ascii';
 import { createBlankMusicXml, OPEN_G_TUNING, promoteNativeScore, readMusicXml, toImportedScoreDocument, type MusicXmlPreview } from './music/musicxml';
 import { addMusicXmlEndings, cutMusicXmlMeasures, copyMusicXmlMeasures, pasteMusicXmlMeasures, connectMusicXmlTransition, inspectMusicXmlTransitions, removeMusicXmlTransition, applyMusicXmlScoreSettings, inspectMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo, TEMPO_LIMITS, TUNING_LIMITS, inspectMusicXmlLyrics, LYRIC_VERSES, setMusicXmlLyric, setMusicXmlStandaloneLyrics, STANDALONE_LYRICS_LIMIT, ANCHOR_TEXT_LIMIT, changeMusicXmlAnchor, chordSpellingName, inspectMusicXmlAnchor, setMusicXmlBend, setMusicXmlHand, applyMusicXmlGraceGroup, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, graceBeatPlacement, addMusicXmlNote, addMusicXmlRepeat, applyMusicXmlEdits, removeMusicXmlGrace, changeMusicXmlDuration, changeMusicXmlMeter, changeMusicXmlPickup, connectMusicXmlTie, createMusicXmlTriplet, insertMusicXmlBeat,
-  addMusicXmlVoice, removeMusicXmlVoice, measureTabVoices, deleteMusicXmlMeasure, duplicateMusicXmlMeasure, inspectMusicXmlMeterRange, inspectMusicXmlRepeatEndings, inspectMusicXmlRepeats, inspectMusicXmlTie, inspectMusicXmlTriplet, insertMusicXmlMeasure, musicXmlEditorState,
+  addMusicXmlVoice, removeMusicXmlVoice, measureTabVoices, inspectMusicXmlFeel, setMusicXmlFeel, deleteMusicXmlMeasure, duplicateMusicXmlMeasure, inspectMusicXmlMeterRange, inspectMusicXmlRepeatEndings, inspectMusicXmlRepeats, inspectMusicXmlTie, inspectMusicXmlTriplet, insertMusicXmlMeasure, musicXmlEditorState,
   removeMusicXmlNotes, removeMusicXmlRepeat, removeMusicXmlTie, removeMusicXmlTriplet, sourceTabNoteRecords,
-  type MeasureClipboard, type MeasureCut, type PasteMode, type NoteTransition, type TransitionKind, type LocalTempoInfo, type ScoreSettingsInfo, type TuningMode, type BeatLyric, type LyricSyllabic, type AnchorItem, type AnchorKind, type ChordQuality, type ChordRoot, type ChordSpelling, type BendAmount, type FrettingHand, type NoteBend, type PickingHand, type GraceBeatSpec, type GraceTransition, type GracePlacement, type RepeatEndings, type RepeatRegion, type TiePosition } from './music/musicxml-editor';
+  type Feel, type MeasureClipboard, type MeasureCut, type PasteMode, type NoteTransition, type TransitionKind, type LocalTempoInfo, type ScoreSettingsInfo, type TuningMode, type BeatLyric, type LyricSyllabic, type AnchorItem, type AnchorKind, type ChordQuality, type ChordRoot, type ChordSpelling, type BendAmount, type FrettingHand, type NoteBend, type PickingHand, type GraceBeatSpec, type GraceTransition, type GracePlacement, type RepeatEndings, type RepeatRegion, type TiePosition } from './music/musicxml-editor';
 import { documentKey, emptyHistory, record, travel, type Snapshot } from './editor/history';
 import { DURATION_DENOMINATORS, type DurationDenominator } from './editor/rhythm';
 import type { PlaybackEndpoints } from './editor/audition';
@@ -44,6 +44,7 @@ type LyricTarget = { originalKey: string; base: MusicXmlPreview; selection: Scor
 type StandaloneTarget = { originalKey: string; base: MusicXmlPreview };
 type SettingsTarget = { originalKey: string; base: MusicXmlPreview; info: ScoreSettingsInfo };
 type TempoTarget = { originalKey: string; base: MusicXmlPreview; selection: ScoreSelection; info: LocalTempoInfo };
+type FeelTarget = FeelDialogTarget & { originalKey: string; base: MusicXmlPreview; selection: ScoreSelection };
 type PasteTarget = { originalKey: string; base: MusicXmlPreview; measure: number; replaceFrom: number | null; replaceCount: number };
 type CutTarget = { originalKey: string; base: MusicXmlPreview; first: number; last: number; cut: Pick<MeasureCut, 'source' | 'notes' | 'labels' | 'lyrics' | 'spans'> & { clipboard?: MeasureClipboard };
   mode?: 'cut' | 'clear'; label?: string };
@@ -64,6 +65,7 @@ import { CutDialog } from './editor/dialogs/CutDialog';
 import { KeyboardHelpDialog } from './editor/dialogs/KeyboardHelpDialog';
 import { StandaloneTextDialog } from './editor/dialogs/StandaloneTextDialog';
 import { TempoDialog } from './editor/dialogs/TempoDialog';
+import { FeelDialog, type FeelDialogTarget } from './editor/dialogs/FeelDialog';
 import { CommandButton, CommandButtons, CommandGroup, type EditorCommand, type EditorCommands } from './editor/commands';
 import { SelectionInspector } from './editor/sidebar/SelectionInspector';
 import { inspectSelection, tiePosition } from './editor/selectionInfo';
@@ -230,6 +232,7 @@ export function App() {
   const [cutTarget, setCutTarget] = useState<CutTarget | null>(null);
   const [settingsTarget, setSettingsTarget] = useState<SettingsTarget | null>(null);
   const [tempoTarget, setTempoTarget] = useState<TempoTarget | null>(null);
+  const [feelTarget, setFeelTarget] = useState<FeelTarget | null>(null);
   const [bendTarget, setBendTarget] = useState<BendTarget | null>(null);
   const bendOpener = useRef<HTMLElement | null>(null);
   const graceOpener = useRef<HTMLElement | null>(null);
@@ -1059,6 +1062,29 @@ export function App() {
       return null;
     } catch (failure) { return (failure as Error).message; }
   }
+  function openFeelDialog(opener: HTMLElement) {
+    if (!selection) return;
+    if (pendingFret) { setError('Apply the pending fret before changing the feel.'); return; }
+    try {
+      const base = textBase();
+      textOpener.current = opener;
+      setFeelTarget({ originalKey: documentKey(currentDocument), base, selection, measure: selection.measure, info: inspectMusicXmlFeel(base.source, selection.measure - 1) });
+      setError('');
+    } catch (failure) { setError((failure as Error).message); }
+  }
+  function applyFeel(feel: Feel | null): string | null {
+    if (!feelTarget) return null;
+    const { base, selection: target, measure } = feelTarget;
+    if (feelTarget.originalKey !== documentKey(currentDocument)) { setFeelTarget(null); setError('The score changed since this feel was opened. Open it again.'); return null; }
+    try {
+      const nextSource = setMusicXmlFeel(base.source, measure - 1, feel);
+      const name = { straight: 'straight', swing: 'swung', dotted: 'dotted' };
+      commitText(base, target, nextSource, feel === null ? `Remove feel change at measure ${measure}` : `Set ${name[feel]} feel from measure ${measure}`,
+        feel === null ? `Feel change removed at measure ${measure}; ${name[feelTarget.info.inherited]} eighths continue.` : `${name[feel][0].toUpperCase()}${name[feel].slice(1)} eighths from measure ${measure}.`);
+      setFeelTarget(null);
+      return null;
+    } catch (failure) { return (failure as Error).message; }
+  }
   function openTempoDialog(opener: HTMLElement) {
     if (!selection || selection.graceIndex !== null) { setError('Select an ordinary beat to set its tempo.'); return; }
     if (pendingFret) { setError('Apply the pending fret before changing the tempo.'); return; }
@@ -1709,6 +1735,7 @@ export function App() {
     'insert-measure-before': { label: 'Insert measure before', disabled: !selection, run: () => insertSelectedMeasure('before') },
     'insert-measure-after': { label: 'Insert measure after', disabled: !selection, run: () => insertSelectedMeasure('after') },
     'duplicate-measure': { label: 'Duplicate measure…', disabled: !selection, run: opener => previewDuplicateMeasure(opener) },
+    feel: { label: 'Feel…', disabled: !selection, run: opener => openFeelDialog(opener) },
     'second-voice': { label: secondVoice ? 'Remove second voice' : 'Add second voice', disabled: !selection, run: () => toggleSecondVoice() },
     'delete-measure': { label: 'Delete measure…', disabled: !selection || measureCount <= 1, reason: 'The last remaining measure cannot be deleted', run: opener => previewDeleteMeasure(opener) },
     'time-signature': { label: 'Time signature…', disabled: !selection, run: opener => openMeterDialog(opener) },
@@ -1721,7 +1748,7 @@ export function App() {
     'score-settings': { label: 'Score settings…', run: opener => openSettingsDialog(opener) },
     'keyboard-help': { label: 'Keyboard help…', shortcut: '?', run: () => setHelpOpen(true) },
   };
-  const measureEntries: MenuEntry[] = ['select-measure', 'insert-measure-before', 'insert-measure-after', 'duplicate-measure', 'delete-measure', 'time-signature', 'repeat', 'second-voice'];
+  const measureEntries: MenuEntry[] = ['select-measure', 'insert-measure-before', 'insert-measure-after', 'duplicate-measure', 'delete-measure', 'time-signature', 'feel', 'repeat', 'second-voice'];
   const durationEntries: MenuEntry = { label: 'Duration', items: [...DURATION_COMMANDS, 'dotted', 'split-rest', 'triplet', 'remove-triplet'] };
   const textEntries: MenuEntry = { label: 'Text', items: ['chord', 'section', 'words', 'lyric'] };
   const contextEntries: MenuEntry[] = contextMenu?.scope === 'range' || contextMenu?.scope === 'measure'
@@ -1760,7 +1787,7 @@ export function App() {
               {clipboard && <p className="editor-rhythm-reason">Clipboard: {clipboard.measures.length} measure{clipboard.measures.length === 1 ? '' : 's'} from “{clipboard.title}”.</p>}
             </CommandGroup>
             <CommandGroup className="editor-measure-tools" summary="Measure" commands={commands} ids={['select-measure', 'insert-measure-before', 'insert-measure-after',
-              'duplicate-measure', 'delete-measure', 'time-signature', 'repeat', 'pickup', 'second-voice']}>
+              'duplicate-measure', 'delete-measure', 'time-signature', 'feel', 'repeat', 'pickup', 'second-voice']}>
               {measureCount <= 1 && <p>The last remaining measure cannot be deleted.</p>}
               {selection.measure !== 1 && <p>Pickup length is available only in the first measure.</p>}
             </CommandGroup>
@@ -1867,6 +1894,7 @@ export function App() {
     <KeyboardHelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
     <SettingsDialog target={settingsTarget} onApply={applySettings} onClose={() => setSettingsTarget(null)} returnFocus={textOpener} />
     <TempoDialog target={tempoTarget} onApply={applyTempo} onClose={() => setTempoTarget(null)} returnFocus={textOpener} />
+    <FeelDialog target={feelTarget} onApply={applyFeel} onClose={() => setFeelTarget(null)} returnFocus={textOpener} />
     <BendDialog target={bendTarget} onApply={applyBend} onClose={() => setBendTarget(null)} returnFocus={bendOpener} />
     <PickupDialog target={pickupTarget} onApply={confirmPickupChange} onClose={() => setPickupTarget(null)} returnFocus={pickupOpener} />
     <DuplicateMeasureDialog pending={pendingDuplication} onConfirm={confirmDuplicateMeasure} onClose={() => setPendingDuplication(null)} returnFocus={duplicateOpener} />
