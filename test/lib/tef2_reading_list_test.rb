@@ -41,12 +41,26 @@ class Tef2ReadingListTest < ActiveSupport::TestCase
     _, warnings = Tef2::ReadingList.decode([ [ 1, 4 ], [ 6, 8 ] ], 8, empty: [ 4 ])
     assert_empty warnings
 
-    # Frosty the Snowman: a D.C. al Coda, then printed measures after the list.
+    # Frosty the Snowman: numbered endings, then printed measures after the list.
     list = [ [ 1, 8 ], [ 1, 7 ], [ 9, 17 ], [ 1, 7 ], [ 18, 18 ] ]
     bars, warnings = Tef2::ReadingList.decode(list, 27, empty: [ 18 ])
     assert_empty warnings
-    assert bars[16][:dacapo]
+    assert_equal [ 3 ], bars[17][:endings]
     assert Tef2::ReadingList.follows?(bars, list, 27, empty: [ 18 ])
+  end
+
+  test "decodes numbered endings that each repeat back" do
+    # Frosty the Snowman: 1-8, 1-7 9-17, 1-7 18 prints as 1. :|| 2. :|| 3.
+    list = [ [ 1, 8 ], [ 1, 7 ], [ 9, 17 ], [ 1, 7 ], [ 18, 18 ] ]
+    bars, warnings = Tef2::ReadingList.decode(list, 18)
+    assert_empty warnings
+    assert bars[0][:forward]
+    assert_equal [ [ 1 ], 2 ], bars[7].values_at(:endings, :backward)
+    assert_equal [ [ 2 ], 0 ], bars[8].values_at(:endings, :backward)
+    assert_equal [ [ 2 ], 3 ], bars[16].values_at(:endings, :backward)
+    assert_equal [ 3 ], bars[17][:endings]
+    assert bars.none? { |bar| bar[:dacapo] || bar[:coda] }
+    assert_equal list.flat_map { |from, to| (from..to).to_a }, Tef2::ReadingList.playback_order(bars).map { |index| index + 1 }
   end
 
   test "skips a first ending after a D.S. on the way to the coda" do

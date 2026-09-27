@@ -1,5 +1,5 @@
 diff --git a/node_modules/@coderline/alphatab/dist/alphaTab.core.mjs b/node_modules/@coderline/alphatab/dist/alphaTab.core.mjs
-index b6203da..b0d6bd5
+index b6203da..bbf2cd2
 --- a/node_modules/@coderline/alphatab/dist/alphaTab.core.mjs
 +++ b/node_modules/@coderline/alphatab/dist/alphaTab.core.mjs
 @@ -3162,6 +3162,30 @@ class Voice$1 {
@@ -256,7 +256,32 @@ index b6203da..b0d6bd5
  		}
  	}
  	finishTrack(track, tick) {
-@@ -41994,7 +42068,17 @@ class MidiPlaybackController {
+@@ -41947,11 +42021,18 @@ class Repeat {
+ 	opening;
+ 	iterations;
+ 	closingIndex = 0;
++	// Playtab: a repeat with numbered endings counts passes for the whole
++	// group, so ending N plays on pass N even when an earlier ending carries
++	// its own repeat sign (1. :|| 2. :|| 3.).
++	pass = 0;
++	usesPasses = false;
+ 	constructor(group, opening) {
+ 		this.group = group;
+ 		this.opening = opening;
+ 		group.closings = group.closings.sort((a, b) => a.index - b.index);
+ 		this.iterations = group.closings.map((_) => 0);
++		const last = group.closings[group.closings.length - 1];
++		for (let bar = opening; bar && last && bar.index <= last.index + 1; bar = bar.nextMasterBar) if (bar.alternateEndings !== 0) this.usesPasses = true;
+ 	}
+ }
+ /**
+@@ -41989,12 +42070,22 @@ class MidiPlaybackController {
+ 			if (this._repeatStack.length === 0 || masterBarAlternateEndings === 0) this.shouldPlay = true;
+ 			else {
+ 				const repeat = this._repeatStack[this._repeatStack.length - 1];
+-				const iteration = repeat.iterations[repeat.closingIndex];
++				const iteration = repeat.usesPasses ? repeat.pass : repeat.iterations[repeat.closingIndex];
+ 				this._previousAlternateEndings = masterBarAlternateEndings;
  				if ((masterBarAlternateEndings & 1 << iteration) === 0) this.shouldPlay = false;
  				else this.shouldPlay = true;
  			}
@@ -275,7 +300,42 @@ index b6203da..b0d6bd5
  		if (this.shouldPlay) this.currentTick += masterBar.calculateDuration();
  	}
  	moveNext() {
-@@ -43390,7 +43474,7 @@ class MidiFileGenerator {
+@@ -42114,6 +42205,26 @@ class MidiPlaybackController {
+ 	}
+ 	_moveNextWithNormalRepeats() {
+ 		const masterBarRepeatCount = this._score.masterBars[this.index].repeatCount - 1;
++		const top = this._repeatStack[this._repeatStack.length - 1];
++		if (top && top.usesPasses) {
++			// Playtab: a repeat with numbered endings counts passes for the
++			// whole group. A repeat sign sends playback back only when its bar
++			// was played on this pass; the group ends after its last ending.
++			if (masterBarRepeatCount > 0 && this.shouldPlay && top.pass < masterBarRepeatCount) {
++				this.index = top.opening.index;
++				top.pass++;
++				this._previousAlternateEndings = 0;
++				return;
++			}
++			const last = top.group.closings[top.group.closings.length - 1];
++			const next = this._score.masterBars[this.index + 1];
++			if (this.index >= last.index && (!next || next.alternateEndings === 0)) {
++				this._repeatStack.pop();
++				this._groupsOnStack.delete(top.group);
++			}
++			this.index++;
++			return;
++		}
+ 		if (this._repeatStack.length > 0 && masterBarRepeatCount > 0) {
+ 			const repeat = this._repeatStack[this._repeatStack.length - 1];
+ 			if (repeat.iterations[repeat.closingIndex] < masterBarRepeatCount) {
+@@ -42132,6 +42243,7 @@ class MidiPlaybackController {
+ 			}
+ 		} else this.index++;
+ 	}
++
+ }
+ //#endregion
+ //#region src/midi/BeatTickLookup.ts
+@@ -43390,7 +43502,7 @@ class MidiFileGenerator {
  		if (staff.tuning.length > 0) for (const t of staff.tuning) this._handler.addNote(staff.track.index, beatStart, deadSlapDuration, t, MidiUtils.dynamicToVelocity(DynamicValue.F), staff.track.playbackInfo.primaryChannel);
  	}
  	_needsSecondaryChannel(note) {
@@ -284,7 +344,7 @@ index b6203da..b0d6bd5
  	}
  	_determineChannel(track, note) {
  		if (this._needsSecondaryChannel(note)) return track.playbackInfo.secondaryChannel;
-@@ -43422,6 +43506,13 @@ class MidiFileGenerator {
+@@ -43422,6 +43534,13 @@ class MidiFileGenerator {
  		noteDuration.letRingEnd -= brushOffset;
  		const velocity = MidiFileGenerator._getNoteVelocity(note);
  		const channel = this._determineChannel(track, note);
@@ -298,7 +358,7 @@ index b6203da..b0d6bd5
  		let initialBend = 0;
  		const noteSoundDuration = Math.max(noteDuration.untilTieOrSlideEnd, noteDuration.letRingEnd);
  		if (note.hasBend) initialBend = MidiFileGenerator.getPitchWheel(note.bendPoints[0].value);
-@@ -43446,10 +43537,11 @@ class MidiFileGenerator {
+@@ -43446,10 +43565,11 @@ class MidiFileGenerator {
  			return;
  		}
  		if (note.hasBend) this._generateBend(note, noteStart, noteDuration, noteKey, channel, tempoOnBeatStart);
@@ -311,7 +371,7 @@ index b6203da..b0d6bd5
  	}
  	/**
  	* For every note within the octave, the number of keys to go up when playing ornaments.
-@@ -43576,6 +43668,14 @@ class MidiFileGenerator {
+@@ -43576,6 +43696,14 @@ class MidiFileGenerator {
  				const tieDestinationDuration = this._getNoteDuration(endNote, endNote.beat.playbackDuration, tempoOnBeatStart);
  				durationWithEffects.untilTieOrSlideEnd = endNote.beat.absolutePlaybackStart + tieDestinationDuration.untilTieOrSlideEnd - startTick;
  			} else durationWithEffects.untilTieOrSlideEnd = beatPlayDuration + this._getNoteDuration(endNote, endNote.beat.playbackDuration, tempoOnBeatStart).untilTieOrSlideEnd;
@@ -326,7 +386,7 @@ index b6203da..b0d6bd5
  		} else if (note.slideOutType === SlideOutType.Legato) {
  			const endNote = note.slideTarget;
  			if (endNote) {
-@@ -43716,6 +43816,22 @@ class MidiFileGenerator {
+@@ -43716,6 +43844,22 @@ class MidiFileGenerator {
  	static getPitchWheel(bendValue) {
  		return SynthConstants.DefaultPitchWheel + bendValue / 2 * MidiFileGenerator._pitchValuePerSemitone;
  	}
@@ -349,7 +409,7 @@ index b6203da..b0d6bd5
  	_generateSlide(note, noteStart, noteDuration, noteKey, channel, tempoOnBeatStart) {
  		const duration = note.slideOutType === SlideOutType.Legato ? noteDuration.noteOnly : noteDuration.untilTieOrSlideEnd;
  		const playedBendPoints = [];
-@@ -50739,7 +50855,7 @@ class CapoEffectInfo extends EffectInfo {
+@@ -50739,7 +50883,7 @@ class CapoEffectInfo extends EffectInfo {
  		return beat.index === 0 && beat.voice.bar.index === 0 && beat.voice.bar.staff.capo !== 0;
  	}
  	createNewGlyph(renderer, beat) {
@@ -358,7 +418,7 @@ index b6203da..b0d6bd5
  	}
  	canExpand(_from, _to) {
  		return false;
-@@ -51996,7 +52112,9 @@ class MarkerEffectInfo extends EffectInfo {
+@@ -51996,7 +52140,9 @@ class MarkerEffectInfo extends EffectInfo {
  		return beat.voice.bar.staff.index === 0 && beat.voice.index === 0 && beat.index === 0 && beat.voice.bar.masterBar.isSectionStart;
  	}
  	createNewGlyph(renderer, beat) {
@@ -369,7 +429,7 @@ index b6203da..b0d6bd5
  	}
  	canExpand(_from, _to) {
  		return true;
-@@ -52641,13 +52759,69 @@ class EffectBand extends Glyph {
+@@ -52641,13 +52787,69 @@ class EffectBand extends Glyph {
  				const g = v[k];
  				const _ = ElementStyleHelper.beat(canvas, BeatSubElement.Effects, g.beat, false);
  				try {
@@ -440,7 +500,7 @@ index b6203da..b0d6bd5
  	alignGlyphs() {
  		for (let v = 0; v < this._effectGlyphs.length; v++) for (const beatIndex of this._effectGlyphs[v].keys()) {
  			const g = this.renderer.bar.voices[v].beats[beatIndex];
-@@ -52962,11 +53136,15 @@ class MultiVoiceContainerGlyph extends Glyph {
+@@ -52962,11 +53164,15 @@ class MultiVoiceContainerGlyph extends Glyph {
  						const lastGraceSpring = graceSprings[currentBeatGlyph.graceGroup.beats.length - 1];
  						currentBeatGlyph.x -= lastGraceSpring.graceBeatWidth;
  					} else {
@@ -460,7 +520,7 @@ index b6203da..b0d6bd5
  					}
  					break;
  			}
-@@ -55698,7 +55876,15 @@ class TextEffectInfo extends EffectInfo {
+@@ -55698,7 +55904,15 @@ class TextEffectInfo extends EffectInfo {
  		return !!beat.text;
  	}
  	createNewGlyph(renderer, beat) {
@@ -477,7 +537,7 @@ index b6203da..b0d6bd5
  	}
  	canExpand(_from, _to) {
  		return true;
-@@ -59240,11 +59426,17 @@ class TieGlyphLabels {
+@@ -59240,11 +59454,17 @@ class TieGlyphLabels {
  * @internal
  */
  class TabSlurGlyph extends TabTieGlyph {
@@ -496,7 +556,7 @@ index b6203da..b0d6bd5
  	}
  	getTieHeight(startX, _startY, endX, _endY) {
  		return Math.log(endX - startX + 1) * this.renderer.settings.notation.slurHeight / 2;
-@@ -59253,9 +59445,9 @@ class TabSlurGlyph extends TabTieGlyph {
+@@ -59253,9 +59473,9 @@ class TabSlurGlyph extends TabTieGlyph {
  		if (this._labels === null) {
  			this._labels = [];
  			const slur = this.startNote.effectSlur;
@@ -508,7 +568,7 @@ index b6203da..b0d6bd5
  					const label = TieGlyphLabels.build(s, s.toNote.fret >= s.fromNote.fret);
  					if (notationSettings.isNotationElementVisible(label.element)) this._labels.push(label);
  				}
-@@ -63810,6 +64002,7 @@ class TabNoteChordGlyph extends Glyph {
+@@ -63810,6 +64030,7 @@ class TabNoteChordGlyph extends Glyph {
  	_deadSlapped = null;
  	_isGrace;
  	beat;
@@ -516,7 +576,7 @@ index b6203da..b0d6bd5
  	maxStringNote = null;
  	minStringNote = null;
  	beatEffects = /* @__PURE__ */ new Map();
-@@ -63907,7 +64100,9 @@ class TabNoteChordGlyph extends Glyph {
+@@ -63907,7 +64128,9 @@ class TabNoteChordGlyph extends Glyph {
  			let maxEffectY = NaN;
  			let effectY = this.getNoteY(this.minStringNote, NoteYPosition.Center) + tabHeight / 2;
  			const effectSpacing = this.renderer.smuflMetrics.onNoteEffectPadding;
@@ -526,7 +586,7 @@ index b6203da..b0d6bd5
  				g.y += effectY;
  				g.x += this.width / 2;
  				g.renderer = this.renderer;
-@@ -63916,6 +64111,17 @@ class TabNoteChordGlyph extends Glyph {
+@@ -63916,6 +64139,17 @@ class TabNoteChordGlyph extends Glyph {
  				if (Number.isNaN(minEffectY) || minEffectY > effectY) minEffectY = effectY;
  				if (Number.isNaN(maxEffectY) || maxEffectY < effectY) maxEffectY = effectY;
  			}
@@ -544,7 +604,7 @@ index b6203da..b0d6bd5
  			if (!Number.isNaN(minEffectY)) this.renderer.registerBeatEffectOverflows(minEffectY, maxEffectY);
  		}
  		this.width = w;
-@@ -63923,6 +64129,12 @@ class TabNoteChordGlyph extends Glyph {
+@@ -63923,6 +64157,12 @@ class TabNoteChordGlyph extends Glyph {
  	addNoteGlyph(noteGlyph, note) {
  		this._notes.push(noteGlyph);
  		this.notesPerString.set(note.string, noteGlyph);
@@ -557,7 +617,7 @@ index b6203da..b0d6bd5
  		if (!this.minStringNote || note.string < this.minStringNote.string) this.minStringNote = note;
  		if (!this.maxStringNote || note.string > this.maxStringNote.string) this.maxStringNote = note;
  	}
-@@ -64060,7 +64272,7 @@ class TabBeatGlyph extends BeatOnNoteGlyphBase {
+@@ -64060,7 +64300,7 @@ class TabBeatGlyph extends BeatOnNoteGlyphBase {
  				centeredEffectGlyphs.push(glyph);
  			}
  			if (this.container.beat.dots > 0 && tabRenderer.rhythmMode !== TabRhythmMode.Hidden) {
@@ -566,7 +626,7 @@ index b6203da..b0d6bd5
  				for (let i = 0; i < this.container.beat.dots; i++) this.addEffect(new AugmentationDotGlyph(0, y));
  			}
  		} else {
-@@ -64379,7 +64591,14 @@ class TabBeatContainerGlyph extends BeatContainerGlyph {
+@@ -64379,7 +64619,14 @@ class TabBeatContainerGlyph extends BeatContainerGlyph {
  			const tapSlur = new TabTieGlyph(`tab.tie.leftHandTap.${n.id}`, n, n, false);
  			this.addTie(tapSlur);
  		}
@@ -582,7 +642,7 @@ index b6203da..b0d6bd5
  			let expanded = false;
  			for (const slur of this._effectSlurs) if (slur.tryExpand(n, n.effectSlurDestination, false, false)) {
  				expanded = true;
-@@ -64391,7 +64610,13 @@ class TabBeatContainerGlyph extends BeatContainerGlyph {
+@@ -64391,7 +64638,13 @@ class TabBeatContainerGlyph extends BeatContainerGlyph {
  				this.addTie(effectSlur);
  			}
  		}
@@ -597,7 +657,7 @@ index b6203da..b0d6bd5
  			let expanded = false;
  			for (const slur of this._effectSlurs) if (slur.tryExpand(n.effectSlurOrigin, n, false, true)) {
  				expanded = true;
-@@ -64530,8 +64755,10 @@ class TabBarRenderer extends LineBarRenderer {
+@@ -64530,8 +64783,10 @@ class TabBarRenderer extends LineBarRenderer {
  	createLinePreBeatGlyphs() {
  		if (this.isFirstOfStaff) {
  			const center = (this.bar.staff.tuning.length - 1) / 2;
@@ -610,7 +670,7 @@ index b6203da..b0d6bd5
  		}
  		if (this.showTimeSignature && (!this.bar.previousBar || this.bar.previousBar && this.bar.masterBar.timeSignatureNumerator !== this.bar.previousBar.masterBar.timeSignatureNumerator || this.bar.previousBar && this.bar.masterBar.timeSignatureDenominator !== this.bar.previousBar.masterBar.timeSignatureDenominator || this.bar.previousBar && this.bar.masterBar.isFreeTime && this.bar.masterBar.isFreeTime !== this.bar.previousBar.masterBar.isFreeTime)) {
  			this.createStartSpacing();
-@@ -64923,7 +65150,7 @@ class Environment {
+@@ -64923,7 +65178,7 @@ class Environment {
  			},
  			{
  				effect: new MarkerEffectInfo(),
@@ -619,7 +679,7 @@ index b6203da..b0d6bd5
  			},
  			{
  				effect: new DirectionsEffectInfo(),
-@@ -64935,7 +65162,7 @@ class Environment {
+@@ -64935,7 +65190,7 @@ class Environment {
  			},
  			{
  				effect: new TextEffectInfo(),
