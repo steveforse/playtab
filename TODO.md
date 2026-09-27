@@ -231,9 +231,15 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
     - **Import.** Title → `<work-title>` (the preview showed the file name before). Subtitle → the subtitle `<credit>` that Score settings edits and alphaTab prints. Copyright → `<rights>`. Link → `<source>`. Comments stay as `playtab-tef-comment`.
     - **Export.** Writes all five back. A score without TablEdit comments exports its Composer and Arranger as the comments.
 
-- [ ] **29. Defensive handling for unrecognized marker types** — `fix/marker-type-coverage`
+- [x] **29. Defensive handling for unrecognized marker types** — `fix/marker-type-coverage`
   - TablEdit's marker/anchor-point taxonomy (`markers.htm`) includes independent fingering indicators (separate from per-note fingering), connection markers, line breaks, beam breaks, stem-length markers, and spacing markers, beyond the already-tracked text/chord/tempo/symbol markers.
   - Mostly print-layout cosmetics, not musical content, so low priority for playback — but audit `parse_contents`'s marker-type switch in `tabledit_v3_parser.rb` to confirm unrecognized marker types are explicitly logged/warned rather than silently skipped, so future gaps surface instead of hiding.
+  - Done (2026-09-26). Known kinds after items 15, 19 and #97:
+    - notes (< 0x33, with 0x40 grace and 0x80 flags), gap 0x33, chord 0x35, text 0x39;
+    - fingering mark 0x3E, musical sign 0x36, accent 0x37, crescendo 0x38;
+    - legato controller 0x3D, beam break 0xBD, special character 0xF5, reading guide 0xB7, tempo 0xFE.
+
+    Any other record is now kept as written (a `TEF mark`, so TEF3 export returns it), and import warns with its kind and count. No private TEF3 file has one.
 
 - [x] **30. Rename editor "event" terminology to "beat"** — `refactor/event-to-beat-naming`
   - Done: the selection model (`ScoreSelection.beat`), dialog targets, transitions, source identity (`sourceBeatId`, identity kind `beat`), grace types (`GraceBeatSpec`, `graceBeats`) and all editor identifiers now say beat; user-facing text reads beat (labels such as "M1 B1", "Selection beat", "Insert beat…"). Grace-group entries read "Grace note N" in the UI, since grace notes take no beat time. DOM and MIDI events keep their names.

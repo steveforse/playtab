@@ -57,6 +57,10 @@ module Tef2
       warnings << "Unsupported TEF effect codes are preserved as TEF technical metadata: #{unsupported_effects.join(', ')}."
     end
     capo = (parsed[:track_data] || []).map { |track| track[:capo].to_i }.max.to_i
+    unknown_marks = (parsed[:score_marks] || []).select { |mark| mark[:unknown] }.map { |mark| format("0x%02X", mark[:bytes].first) }
+    unless unknown_marks.empty?
+      warnings << "TablEdit records of an unknown kind (#{unknown_marks.tally.map { |kind, count| "#{kind} ×#{count}" }.join(', ')}) are kept for TEF export but not shown."
+    end
     unless parsed[:aligned_lyrics].to_s.delete("\0").empty?
       warnings << "TablEdit lyrics aligned to notes are kept for TEF export but not shown under the notes."
     end
