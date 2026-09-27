@@ -15,6 +15,7 @@ export function extractTechniques(source: string) {
     .find(field => field.getAttribute('name') === 'playtab-lyrics');
   const lyricsSection = lyricsField?.textContent?.replaceAll('\0', '').replace(/^\s*(?:LYRICS\s*&\s*CHORDS|CHORDS\s*&\s*LYRICS)\s*\r?\n?/i, '').trimEnd() || null;
   const markers: Marker[] = [];
+  const paletteMarks: PaletteMark[] = [];
   let divisions = 1;
   const part = child(doc.documentElement, 'part');
   if (!part) throw new Error('MusicXML has no part.');
@@ -22,6 +23,11 @@ export function extractTechniques(source: string) {
     let tick = 0, previousTick = 0;
     for (const item of children(measure)) {
       if (item.localName === 'attributes') divisions = Number(value(item, 'divisions')) || divisions;
+      if (item.localName === 'direction') {
+        const kind = paletteMarkKind(child(item, 'direction-type') && value(child(item, 'direction-type')!, 'other-direction'));
+        // Palette marks carry an absolute offset from the start of the measure.
+        if (kind) paletteMarks.push({ bar, tick: Number(value(item, 'offset') || 0) * 960 / divisions, kind });
+      }
       if (item.localName === 'backup') tick -= Number(value(item, 'duration')) * 960 / divisions;
       if (item.localName === 'forward') tick += Number(value(item, 'duration')) * 960 / divisions;
       if (item.localName !== 'note') continue;
@@ -80,7 +86,43 @@ export function extractTechniques(source: string) {
       }
     }
   });
-  return { source: new XMLSerializer().serializeToString(doc), markers, lyricsSection };
+  return { source: new XMLSerializer().serializeToString(doc), markers, lyricsSection, paletteMarks };
+}
+
+type PaletteMark = { bar: number; tick: number; kind: 'fermata' | 'accent' | 'crescendo' };
+
+// TablEdit palette marks kept by the TEF3 import as "TEF mark <8 bytes>":
+// musical sign 0x36 (0x6B fermata, 0x6C inverted fermata), accent 0x37 and
+// crescendo marker 0x38. Others (legato controllers, beam breaks, special
+// characters) are kept for export but not drawn.
+function paletteMarkKind(text: string | undefined): PaletteMark['kind'] | null {
+  const bytes = text?.trim().match(/^TEF mark ((?:[0-9A-F]{2} ){7}[0-9A-F]{2})$/i)?.[1].split(' ').map(byte => parseInt(byte, 16));
+  if (!bytes) return null;
+  const type = bytes[0] & 0x3F;
+  if (type === 0x36 && (bytes[1] === 0x6B || bytes[1] === 0x6C)) return 'fermata';
+  if (type === 0x37) return 'accent';
+  if (type === 0x38) return 'crescendo';
+  return null;
+}
+
+// Draws each mark on the beat that starts where it sits; a mark on an
+// empty position has no beat to carry it.
+export function applyPaletteMarks(tab: model.Staff, marks: PaletteMark[]) {
+  for (const mark of marks) {
+    const beats = tab.bars[mark.bar]?.voices.flatMap(voice => voice.beats)
+      .filter(beat => !beat.graceType && Math.abs(beat.playbackStart - mark.tick) < 0.01) ?? [];
+    const beat = beats.find(item => item.notes.length) ?? beats[0];
+    if (!beat) continue;
+    if (mark.kind === 'fermata') {
+      const fermata = new model.Fermata();
+      fermata.type = model.FermataType.Medium;
+      beat.voice.bar.masterBar.addFermata(beat.playbackStart, fermata);
+    } else if (mark.kind === 'accent') {
+      for (const note of beat.notes) note.accentuated = model.AccentuationType.Normal;
+    } else {
+      beat.crescendo = model.CrescendoType.Crescendo;
+    }
+  }
 }
 
 export function applyTechniques(score: model.Score, tab: model.Staff, staffIndex: number, markers: Marker[]) {
