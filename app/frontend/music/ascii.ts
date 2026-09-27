@@ -37,11 +37,11 @@ export function parseAscii(text: string, title: string, duration: 4 | 8 | 16, te
       measures.push({ beats: columns.map(column => ({ duration, notes: columnNotes.get(column)! })) });
     }
   }
-  const score: Score = { version: 1, title: title.trim(), tempo, tuning: [...OPEN_G], fretConvention: 'relative-to-string-nut', measures };
+  const score: Score = { version: 1, title: title.trim(), tempo, tuning: [...OPEN_G], fretConvention: 'fifth-string-neck', measures };
   validateScore(score);
   return { score, warnings: [
     `Rhythm assumed: every note column is a ${duration === 4 ? 'quarter' : duration === 8 ? 'eighth' : 'sixteenth'} note in 4/4. Spacing is not interpreted as time.`,
-    'Open G tuning, no capo. Fifth-string frets are counted from its own nut (0 = G4, 2 = A4), not the full neck’s fret numbers.',
+    'Open G tuning, no capo. Fifth-string frets are neck frets, as printed banjo tab writes them (0 = open G4, 7 = A4).',
   ] };
 }
 
@@ -57,6 +57,6 @@ export function exportAscii(score: Score): string {
     return `${label}|${bars.join('|')}|`;
   });
   return [`# ${score.title.replace(/[\r\n]/g, ' ')} · ${score.tempo} BPM · Open G · 4/4`,
-    '# Frets are relative to each string’s nut. Fifth string: 0 = G4.',
+    '# Fifth-string frets are neck frets: 0 = open G4, 7 = A4.',
     `# Notes per measure: ${score.measures.map(m => m.beats.length).join(', ')}. Choose matching duration when importing.`, ...lines].join('\n');
 }

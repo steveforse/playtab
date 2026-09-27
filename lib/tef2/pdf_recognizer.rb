@@ -21,7 +21,14 @@ module Tef2
     POSITION_STEP = 128
     POSITION_LEFT_MARGIN_RATIO = 0.08
     POSITION_RIGHT_MARGIN_RATIO = 0.02
-    MIN_SYSTEM_LINE_LENGTH = 60
+    STAFF_LINE_LENGTH = 60
+    # A one-measure closing system can be under 60pt wide, and a digit
+    # breaks its staff line into shorter pieces; pieces on one line are
+    # joined before the system width is checked. Chord-diagram grids are
+    # about 20pt wide.
+    MIN_SYSTEM_LINE_LENGTH = 40
+    MIN_STAFF_SEGMENT_LENGTH = 10
+    MAX_STAFF_LINE_GAP = 24
     MAX_SYSTEM_EDGE_VARIANCE = 8
     MAX_MULTI_DIGIT_FRET_GAP = 6.5
     TIME_SIGNATURE_CODES = (33..37).freeze
@@ -534,14 +541,23 @@ module Tef2
     end
 
     def systems(texts, segments, curve_boxes = [])
-      horizontal = segments.filter_map do |x1, y1, x2, y2|
-        next unless (y1 - y2).abs < 0.8 && (x2 - x1).abs >= MIN_SYSTEM_LINE_LENGTH
+      primary = staff_systems(texts, segments, curve_boxes, whole_staff_lines(segments), STAFF_LINE_LENGTH)
+      # A second pass joins staff-line pieces across short gaps, finding a
+      # narrow closing system (one measure, its line broken by a digit) that
+      # the first pass cannot see. It only adds systems.
+      extra = staff_systems(texts, segments, curve_boxes, pieced_staff_lines(segments), MIN_SYSTEM_LINE_LENGTH)
+      extra.reject! { |system| primary.any? { |other| system[:top] <= other[:bottom] + 2 && system[:bottom] >= other[:top] - 2 } }
+      (primary + extra).sort_by { |system| system[:top] }
+    end
+
+    # Horizontal segments at least STAFF_LINE_LENGTH long, joined per height.
+    def whole_staff_lines(segments)
+      lines = []
+      segments.filter_map do |x1, y1, x2, y2|
+        next unless (y1 - y2).abs < 0.8 && (x2 - x1).abs >= STAFF_LINE_LENGTH
 
         [ (y1 + y2) / 2.0, [ x1, x2 ].min, [ x1, x2 ].max ]
-      end
-
-      lines = []
-      horizontal.sort_by(&:first).each do |y, start, finish|
+      end.sort_by(&:first).each do |y, start, finish|
         if lines.empty? || (y - lines.last[0]).abs > 0.8
           lines << [ y, start, finish ]
         else
@@ -549,7 +565,41 @@ module Tef2
           lines.last[2] = [ lines.last[2], finish ].max
         end
       end
+      lines
+    end
 
+    # Pieces of one staff line (split by the digits on it) are joined across
+    # short gaps only, so neighbouring chord-diagram grids at the same height
+    # do not join into a staff. Each height keeps its longest run.
+    def pieced_staff_lines(segments)
+      horizontal = segments.filter_map do |x1, y1, x2, y2|
+        next unless (y1 - y2).abs < 0.8 && (x2 - x1).abs >= MIN_STAFF_SEGMENT_LENGTH
+
+        [ (y1 + y2) / 2.0, [ x1, x2 ].min, [ x1, x2 ].max ]
+      end
+
+      rows = []
+      horizontal.sort_by(&:first).each do |segment|
+        if rows.empty? || (segment[0] - rows.last.last[0]).abs > 0.8
+          rows << [ segment ]
+        else
+          rows.last << segment
+        end
+      end
+      rows.map do |row|
+        runs = []
+        row.sort_by { |_y, start, _finish| start }.each do |y, start, finish|
+          if runs.any? && start - runs.last[2] <= MAX_STAFF_LINE_GAP
+            runs.last[2] = [ runs.last[2], finish ].max
+          else
+            runs << [ y, start, finish ]
+          end
+        end
+        runs.max_by { |_y, start, finish| finish - start }
+      end.select { |_y, start, finish| finish - start >= MIN_SYSTEM_LINE_LENGTH }
+    end
+
+    def staff_systems(texts, segments, curve_boxes, lines, minimum_length)
       result = []
       cursor = 0
       while cursor + 4 < lines.length
@@ -570,7 +620,7 @@ module Tef2
 
         start = candidate.map { |line| line[1] }.max
         finish = candidate.map { |line| line[2] }.min
-        if finish - start < MIN_SYSTEM_LINE_LENGTH
+        if finish - start < minimum_length
           cursor += 1
           next
         end

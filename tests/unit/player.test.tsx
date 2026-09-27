@@ -49,6 +49,7 @@ const alphaTab = vi.hoisted(() => {
 vi.mock('@coderline/alphatab', () => ({
   AlphaTabApi: alphaTab.FakeAlphaTabApi,
   PlayerOutputMode: { WebAudioAudioWorklets: 0, WebAudioScriptProcessor: 1 },
+  model: {},
 }));
 vi.mock('../../app/frontend/music/alphatab', () => ({ toAlphaTab: alphaTab.toAlphaTab }));
 const audition = vi.hoisted(() => ({

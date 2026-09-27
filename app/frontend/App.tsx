@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { defaultPlayerPreferences, Player, type ContextMenuRequest, type PlayerControls, type PlayerPreferences, type ScoreSelection } from './Player';
-import { demo, isImportedScoreDocument, validateScore, type Score } from './music/score';
+import { demo, isImportedScoreDocument, normalizeScore, validateScore, type Score } from './music/score';
 import { exportAscii, parseAscii } from './music/ascii';
 import { createBlankMusicXml, promoteNativeScore, readMusicXml, toImportedScoreDocument, type MusicXmlPreview } from './music/musicxml';
 import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, inspectMusicXmlTransitions, removeMusicXmlTransition, inspectMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo, inspectMusicXmlLyrics, setMusicXmlLyric, setMusicXmlStandaloneLyrics, changeMusicXmlAnchor, chordSpellingName, inspectMusicXmlAnchor, setMusicXmlBend, setMusicXmlHand, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, graceBeatPlacement, addMusicXmlNote, applyMusicXmlEdits, removeMusicXmlGrace, changeMusicXmlDuration, createMusicXmlTriplet, insertMusicXmlBeat,
@@ -1465,7 +1465,7 @@ export function App() {
         requestLeave(() => { loadPreview(candidate, diagnostics); dialog.current?.close(); });
       } else if (extension === 'json') {
         const document: unknown = JSON.parse(contents); validateScore(document);
-        requestLeave(() => { load(document, null); dialog.current?.close(); });
+        requestLeave(() => { load(normalizeScore(document), null); dialog.current?.close(); });
       } else { setText(contents); setTitle(file.name.replace(/\.txt$/i, '').slice(0, 160)); }
     } catch (e) { setImportError((e as Error).message); } finally { setReading(false); }
   }

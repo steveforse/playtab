@@ -104,7 +104,10 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
 
     refute document.at_xpath("//direction/direction-type/words")
     refute document.at_xpath("//capo")
-    assert_equal [ "4" ], document.xpath("//note[./staff='2']/notations/technical/fret").map(&:text)
+    # Without a capo, a fretted 5th-string note shows its neck fret, as
+    # TablEdit prints it; its pitch stays 4 frets above the open 5th string.
+    assert_equal [ "9" ], document.xpath("//note[./staff='2']/notations/technical/fret").map(&:text)
+    assert_equal %w[B 4], document.at_xpath("//note[./staff='2']/pitch").then { |pitch| [ pitch.at_xpath("step").text, pitch.at_xpath("octave").text ] }
   end
 
   test "keeps both staves in step: chord order, chained legato and overhanging notes" do

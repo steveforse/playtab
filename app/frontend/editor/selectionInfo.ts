@@ -1,5 +1,6 @@
 import type { ScoreSelection } from '../Player';
-import type { Score } from '../music/score';
+import { FIFTH_STRING_NUT, pitch as nativePitch, type Score } from '../music/score';
+import { fifthStringNeck } from '../music/editor/tuning';
 import type { MusicXmlPreview } from '../music/musicxml';
 import { graceBeatPlacement, inspectMusicXmlDuration, inspectMusicXmlNoteTechniques, inspectMusicXmlTie, inspectMusicXmlTransitions, inspectMusicXmlTriplet,
   type NoteTechniqueInfo, type NoteTransition, type TiePosition } from '../music/musicxml-editor';
@@ -35,7 +36,7 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
       const divisor = gcd(sixteenths, 4) || 4;
       numerator = sixteenths / divisor; denominator = 4 / divisor;
       const note = beats[selection.beat - 1]?.notes.find(item => item.string === selection.string);
-      pitch = note ? tuning[note.string - 1] + note.fret : null;
+      pitch = note ? nativePitch(note, score) : null;
     }
     const offset = numerator === 0 ? 'Offset 0' : `Offset ${denominator === 1 ? numerator : `${numerator}/${denominator}`} quarter note${numerator / denominator > 1 ? 's' : ''}`;
     let grace: { options: { label: string; beat: number }[] } | null = null;
@@ -55,12 +56,18 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     if (!selection || selection.kind !== 'note' || selection.fret === null || !selectedDetails || selectedDetails.pitchValue === null) return null;
     const destination = Number(moveString);
     if (!Number.isInteger(destination) || destination === selection.string) return null;
-    const fret = moveMode === 'fret' ? selection.fret : selectedDetails.pitchValue - selectedDetails.tuning[destination - 1];
+    // A fretted 5th-string note is written at its neck fret (7 for 2 frets
+    // above that string's nut); native scores always number it that way.
+    const neck = destination === 5 && (preview ? fifthStringNeck(preview.score) : true);
+    const sounding = (written: number) => neck && written > FIFTH_STRING_NUT ? written - FIFTH_STRING_NUT : written;
+    const aboveOpen = selectedDetails.pitchValue - selectedDetails.tuning[destination - 1];
+    const fret = moveMode === 'fret' ? selection.fret : neck && aboveOpen > 0 ? aboveOpen + FIFTH_STRING_NUT : aboveOpen;
     const occupied = preview ? selectedBeats?.[selection.beat - 1]?.notes.some(note => 6 - note.string === destination)
       : score.measures[selection.measure - 1]?.beats[selection.beat - 1]?.notes.some(note => note.string === destination);
     const reason = occupied ? `String ${destination} already has a note in this beat.`
-      : !Number.isInteger(fret) || fret < 0 || fret > 36 ? `Keeping the pitch would need fret ${fret} on string ${destination}, outside 0–36.` : null;
-    return { destination, fret, pitch: midiName(selectedDetails.tuning[destination - 1] + fret), reason };
+      : !Number.isInteger(fret) || fret < 0 || fret > 36 ? `Keeping the pitch would need fret ${fret} on string ${destination}, outside 0–36.`
+      : neck && fret >= 1 && fret <= FIFTH_STRING_NUT ? `The 5th string starts at the 5th fret, so fret ${fret} is not on it.` : null;
+    return { destination, fret, pitch: midiName(selectedDetails.tuning[destination - 1] + sounding(fret)), reason };
   })();
   const selectedBeatCount = selection ? (preview
     ? preview.score.tracks?.[0]?.staves?.[0]?.bars?.[selection.measure - 1]?.voices?.[selection.voice - 1]?.beats.length ?? 1

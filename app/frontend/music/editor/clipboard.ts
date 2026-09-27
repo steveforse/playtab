@@ -6,7 +6,7 @@ import { measureTimeline, setMeasureDivisions, sourceDivisions } from './time';
 import { attachedDependencies, protectedNoteAttachment } from './notes';
 import { effectiveAttributes, spanMarkerKey } from './measures';
 import { tabTuningDetails, type TuningMode } from './settings';
-import { openTabTuning } from './tuning';
+import { documentFifthStringNeck, openTabTuning, writtenFret, writtenFretPitch } from './tuning';
 
 // An in-memory copy of whole measures. It carries its own timing and
 // tuning so it can be pasted into another open song during the session.
@@ -188,17 +188,18 @@ export function pasteMusicXmlMeasures(source: string, score: model.Score, clipbo
 export function convertPastedTuning(document: Document, pastedSet: Set<Element>, clipboard: MeasureClipboard, destinationTuning: number[],
   pitchMode: TuningMode, measureIndex: number) {
   const linked = linkedStaffNotes(document);
+  const neck = documentFifthStringNeck(document);
   const changes: (() => void)[] = [];
   for (const record of sourceTabNoteRecords(document).filter(item => pastedSet.has(item.note.parentNode as Element))) {
     const index = record.string - 1;
     if (destinationTuning[index] === clipboard.tuning[index]) continue;
     if (pitchMode === 'frets') {
-      const midi = destinationTuning[index] + record.fret;
+      const midi = writtenFretPitch(destinationTuning, record.string, record.fret, neck);
       const partners = linked(record.note);
       changes.push(() => [record.note, ...partners].forEach(note => setPitch(note, midi)));
     } else {
-      const midi = pitchMidi(child(record.note, 'pitch')) ?? clipboard.tuning[index] + record.fret;
-      const fret = midi - destinationTuning[index];
+      const midi = pitchMidi(child(record.note, 'pitch')) ?? writtenFretPitch(clipboard.tuning, record.string, record.fret, neck);
+      const fret = writtenFret(record.string, midi - destinationTuning[index], neck);
       if (fret < 0 || fret > 36) {
         throw new Error(`Copied measure ${record.measure - measureIndex + 1}, beat ${record.beat + 1}, string ${record.string}: keeping its pitch would need fret ${fret}, outside 0–36. Nothing was pasted.`);
       }

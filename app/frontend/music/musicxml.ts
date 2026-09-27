@@ -1,11 +1,12 @@
 import { importer, model } from '@coderline/alphatab';
 import { extractTechniques, applyTechniques, applyPaletteMarks, applyGradualTempos } from './musicxml-techniques';
-import type { ImportedScoreDocument, Score } from './score';
+import { normalizeScore, pitch as notePitch, type ImportedScoreDocument, type Score } from './score';
 import { createSourceIdentityMap, reconcileSourceIdentityMap, sourceBeatIdsByAddress, type IdentityCarry, type SourceIdentityMap } from './source-identity';
 import { musicXmlEditorState } from './musicxml-editor';
 import { durationTime, fillRestTime, rationalTime } from '../editor/rhythm';
 import { readSourceDocument } from './xml-cache';
 import { applyFifthStringCapo } from './editor/tuning';
+import './fifthStringPlayback';
 export { openTabTuning } from './editor/tuning';
 
 export type MusicXmlSourceFormat = 'musicxml' | 'tef' | 'pdf';
@@ -247,10 +248,12 @@ export function toImportedScoreDocument(preview: MusicXmlPreview, warnings: stri
   };
 }
 
-// Native v1 frets are relative to each string's nut. Materializing the same
-// concert pitches in MusicXML lets a richer edit start without changing the
-// stored v1 record until the caller explicitly saves the promoted document.
-export function promoteNativeScore(score: Score): string {
+// Native v1 frets are written as MusicXML frets (5th-string ones at their
+// neck fret). Materializing the same concert pitches in MusicXML lets a
+// richer edit start without changing the stored v1 record until the caller
+// explicitly saves the promoted document.
+export function promoteNativeScore(original: Score): string {
+  const score = normalizeScore(original);
   const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
   const pitch = (midi: number, prefix = '') => {
     const names: [string, number][] = [['C', 0], ['C', 1], ['D', 0], ['D', 1], ['E', 0], ['F', 0], ['F', 1], ['G', 0], ['G', 1], ['A', 0], ['A', 1], ['B', 0]];
@@ -264,7 +267,7 @@ export function promoteNativeScore(score: Score): string {
       const duration = 64 / beat.duration;
       const type = beat.duration === 4 ? 'quarter' : beat.duration === 8 ? 'eighth' : '16th';
       if (!beat.notes.length) return `<note><rest/><duration>${duration}</duration><voice>1</voice><type>${type}</type><staff>1</staff></note>`;
-      return beat.notes.map((note, member) => `<note>${member ? '<chord/>' : ''}<pitch>${pitch(score.tuning[note.string - 1] + note.fret)}</pitch><duration>${duration}</duration><voice>1</voice><type>${type}</type><staff>1</staff><notations><technical><string>${note.string}</string><fret>${note.fret}</fret></technical></notations></note>`).join('');
+      return beat.notes.map((note, member) => `<note>${member ? '<chord/>' : ''}<pitch>${pitch(notePitch(note, score))}</pitch><duration>${duration}</duration><voice>1</voice><type>${type}</type><staff>1</staff><notations><technical><string>${note.string}</string><fret>${note.fret}</fret></technical></notations></note>`).join('');
     }).join('');
     return `<measure number="${index + 1}">${attributes}${beatXml}</measure>`;
   }).join('');

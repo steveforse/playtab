@@ -4,7 +4,7 @@ import { child, children, descendants, directMeasures, ensure, midiToPitch, note
 import { linkedStaffNotes, sourceTabNoteRecords } from './records';
 import { measureTimeline, rational, sameTime, timeGreater, type Rational, type RhythmPosition } from './time';
 import { ANCHOR_TEXT_LIMIT, anchorBeat } from './text';
-import { defaultFifthCapo, openTabTuning } from './tuning';
+import { defaultFifthCapo, documentFifthStringNeck, openTabTuning, writtenFret, writtenFretPitch } from './tuning';
 export { defaultFifthCapo, fifthStringOffset } from './tuning';
 
 export type TuningMode = 'frets' | 'pitches';
@@ -218,18 +218,19 @@ export function applyMusicXmlScoreSettings(source: string, score: model.Score, s
   if (settings.tuning.every((value, index) => value === initial[index])) return { source: new XMLSerializer().serializeToString(document), tuningRange };
   const linked = linkedStaffNotes(document);
   const records = sourceTabNoteRecords(document).filter(record => record.measure < end);
+  const neck = documentFifthStringNeck(document);
   const changes: { note: Element; partners: Element[]; fret?: number; midi?: number }[] = [];
   for (const record of records) {
     const index = record.string - 1;
     if (settings.tuning[index] === initial[index]) continue;
     const where = `Measure ${record.measure + 1}, beat ${record.beat + 1}, string ${record.string}`;
     if (settings.mode === 'pitches') {
-      const midi = pitchMidi(child(record.note, 'pitch')) ?? initial[index] + record.fret;
-      const fret = midi - settings.tuning[index];
+      const midi = pitchMidi(child(record.note, 'pitch')) ?? writtenFretPitch(initial, record.string, record.fret, neck);
+      const fret = writtenFret(record.string, midi - settings.tuning[index], neck);
       if (fret < 0 || fret > 36) throw new Error(`${where}: keeping its pitch would need fret ${fret}, outside 0–36. No tuning change was applied.`);
       changes.push({ note: record.note, partners: [], fret });
     } else {
-      const midi = settings.tuning[index] + record.fret;
+      const midi = writtenFretPitch(settings.tuning, record.string, record.fret, neck);
       const tie = descendants(record.note, 'tie').concat(descendants(record.note, 'tied')).find(marker => marker.getAttribute('type') === 'start');
       if (tie && record.measure === end - 1 && end < measures.length) {
         throw new Error(`${where}: its tie continues past the tuning range, so keeping frets would break the tie. No tuning change was applied.`);
@@ -378,9 +379,10 @@ export function previewTuningConflicts(document: Document, fallback: number[]) {
     }
   }
   const conflicts = new Map<string, { key: string; where: string }>();
+  const neck = documentFifthStringNeck(document);
   for (const record of sourceTabNoteRecords(document)) {
     const midi = pitchMidi(child(record.note, 'pitch'));
-    if (midi === null || midi === tuning[record.string - 1] + record.fret) continue;
+    if (midi === null || midi === writtenFretPitch(tuning, record.string, record.fret, neck)) continue;
     const key = `${record.measure}:${record.voice}:${record.beat}:${record.string}`;
     conflicts.set(key, { key, where: `Measure ${record.measure + 1}, beat ${record.beat + 1}, string ${record.string}` });
   }

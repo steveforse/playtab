@@ -738,6 +738,16 @@ class Tef2PdfRecognizerTest < ActiveSupport::TestCase
     too_short = [ 600, 610, 620, 630, 640 ].map { |y| [ 20, y, 80, y ] }
     too_short[1] = [ 25, 610, 85, 610 ]
     assert_empty recognizer.send(:systems, [], too_short)
+
+    # A one-measure closing system under 60pt wide, its middle line broken
+    # by the digit on it, is found by the pieced second pass.
+    closing = [ 600, 610, 630, 640 ].map { |y| [ 20, y, 77, y ] } + [ [ 20, 620, 44, 620 ], [ 52, 620, 77, 620 ] ]
+    closing_result = recognizer.send(:systems, [ { x: 45, y: 624, text: "0" } ], closing + [ [ 20, 600, 20, 640 ], [ 77, 600, 77, 640 ] ])
+    assert_equal 1, closing_result.length
+    assert_equal [ 20, 77 ], closing_result.first[:bars]
+    # Chord-diagram grids side by side at the same heights are not a staff.
+    grids = [ 700, 704, 708, 712, 716 ].flat_map { |y| [ [ 100, y, 115, y ], [ 150, y, 165, y ], [ 200, y, 215, y ] ] }
+    assert_empty recognizer.send(:systems, [], grids + [ [ 100, 700, 100, 716 ], [ 215, 700, 215, 716 ] ])
     assert_empty recognizer.send(:systems, [], horizontal)
 
     ghost_texts = [

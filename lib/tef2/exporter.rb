@@ -71,6 +71,9 @@ module Tef2
         raise Invalid, "Native score has no measures." unless measures.is_a?(Array) && measures.any?
 
         notes = []
+        # Native scores write fretted 5th-string notes at their neck fret;
+        # older ones counted from the 5th string's own nut, as TEF does.
+        neck = document["fretConvention"] == "fifth-string-neck"
         normalized_measures = measures.each_with_index.map do |measure, measure_index|
           beats = measure["beats"]
           unless beats.is_a?(Array) && [ 4, 8, 16 ].include?(beats.length)
@@ -86,7 +89,7 @@ module Tef2
                 position: beat_index * beat_ticks,
                 duration: note_durations.fetch(note["duration"], beat_ticks),
                 string: note["string"].to_i - 1,
-                fret: note["fret"].to_i,
+                fret: neck && note["string"].to_i == 5 ? tef_fifth_string_fret(note["fret"].to_i, 0) : note["fret"].to_i,
                 effect1: 0,
                 effect2: 0,
                 effect3: 0,
@@ -249,7 +252,7 @@ module Tef2
                 technical = element.at_xpath("./notations/technical")
                 string = technical&.at_xpath("./string")&.text.to_i
                 fret = technical&.at_xpath("./fret")&.text.to_i
-                fret += instrument[:banjo5] & 0x0F if string == 5
+                fret = tef_fifth_string_fret(fret, instrument[:banjo5] & 0x0F) if string == 5
                 if string.between?(1, 5) && fret >= 0 && element.at_xpath("./grace")
                   # An after-grace (it steals time from the note before it)
                   # has no TablEdit equivalent.
@@ -371,6 +374,15 @@ module Tef2
           copyright: xml.at_xpath("//identification/rights")&.text.to_s.strip,
           internet_link: xml.at_xpath("//identification/source")&.text.to_s.strip
         }
+      end
+
+      # TablEdit keeps 5th-string frets from that string's own nut. Playtab
+      # shows them from the 5th-string capo, or at their neck fret without
+      # one (7 for 2 frets above the nut).
+      def self.tef_fifth_string_fret(fret, spike)
+        return fret + spike if spike.positive?
+
+        fret > FullMusicxmlBuilder::FIFTH_STRING_NUT ? fret - FullMusicxmlBuilder::FIFTH_STRING_NUT : fret
       end
 
       def self.fifth_capo_byte(xml, capo, field)

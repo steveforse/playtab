@@ -1,5 +1,6 @@
 // Open-string tuning and capo arithmetic shared by import and editing.
 import type { model } from '@coderline/alphatab';
+import { descendants, text } from './xml';
 
 // The usual 5th-string spike for a neck capo: the 5th string starts at the
 // 5th fret, so capo 2 pairs with a spike at 7.
@@ -11,21 +12,38 @@ export function fifthStringOffset(capo: number, fifthCapo: number | null) {
   return (fifthCapo === null ? 0 : fifthCapo - 5) - capo;
 }
 
-type OffsetScore = model.Score & { playtabFifthStringOffset?: number };
+// The neck fret at the 5th string's nut.
+export const FIFTH_STRING_NUT = 5;
+
+type OffsetScore = model.Score & { playtabFifthStringOffset?: number; playtabFifthStringNeck?: boolean };
+export type NeckStaff = model.Staff & { playtabFifthStringNeck?: boolean };
 
 // alphaTab applies the capo to every string. A 5th-string capo other than
 // capo + 5 sounds by offsetting the 5th string's playback tuning; the offset
 // is recorded so editing can recover the written open tuning.
+//
+// Without a 5th-string capo, a fretted 5th-string note is written at its
+// neck fret, as TablEdit and printed banjo tab show it: 2 frets above the
+// 5th string's nut is 7. Open stays 0. The score and tab staff are marked so
+// pitches (and alphaTab's playback) count from the 5th string's nut.
 export function applyFifthStringCapo(score: model.Score, tab: model.Staff, source: string) {
   const field = /<miscellaneous-field\s+name="playtab-fifth-string-capo"\s*>([^<]*)</.exec(source)?.[1]?.trim();
-  if (field === undefined) return;
-  const fifthCapo = field === 'none' ? null : Number(field);
+  const fifthCapo = field === undefined ? defaultFifthCapo(tab.capo) : field === 'none' ? null : Number(field);
   if (fifthCapo !== null && !Number.isInteger(fifthCapo)) return;
+  if (tab.tuning.length !== 5) return;
+  if (fifthCapo === null) {
+    (score as OffsetScore).playtabFifthStringNeck = true;
+    (tab as NeckStaff).playtabFifthStringNeck = true;
+  }
+  if (field === undefined) return;
   const offset = fifthStringOffset(tab.capo, fifthCapo);
-  if (!offset || tab.tuning.length !== 5) return;
+  if (!offset) return;
   tab.tuning[4] += offset;
   (score as OffsetScore).playtabFifthStringOffset = offset;
 }
+
+// Whether 5th-string frets are written at their neck fret (no 5th-string capo).
+export const fifthStringNeck = (score: model.Score) => Boolean((score as OffsetScore).playtabFifthStringNeck);
 
 // The written open-string tuning (strings 1–5), without any playback offset.
 export function openTabTuning(score: model.Score): number[] {
@@ -34,3 +52,26 @@ export function openTabTuning(score: model.Score): number[] {
   if (offset && tuning.length === 5) tuning[4] -= offset;
   return tuning;
 }
+
+// The same rule read from a MusicXML document: a five-string tablature with
+// no 5th-string capo writes fretted 5th-string notes at their neck fret.
+export function documentFifthStringNeck(document: Document) {
+  const attributes = descendants(document, 'attributes')[0];
+  const tunings = attributes ? descendants(attributes, 'staff-tuning') : [];
+  if (tunings.length !== 5) return false;
+  const capo = Number(text(descendants(attributes!, 'capo')[0])) || 0;
+  const field = descendants(document, 'miscellaneous-field').find(item => item.getAttribute('name') === 'playtab-fifth-string-capo');
+  const fifthCapo = field ? (text(field) === 'none' ? null : Number(text(field))) : defaultFifthCapo(capo);
+  return fifthCapo === null;
+}
+
+// The MIDI pitch of a written fret, given whether the 5th string uses neck frets.
+export const writtenFretPitch = (tuning: number[], string: number, fret: number, neck: boolean) =>
+  tuning[string - 1] + (string === 5 && neck && fret > FIFTH_STRING_NUT ? fret - FIFTH_STRING_NUT : fret);
+
+// The written fret for a number of frets above the open string.
+export const writtenFret = (string: number, aboveOpen: number, neck: boolean) =>
+  string === 5 && neck && aboveOpen > 0 ? aboveOpen + FIFTH_STRING_NUT : aboveOpen;
+
+export const neckFretError = (string: number, fret: number, neck: boolean) => string === 5 && neck && fret >= 1 && fret <= FIFTH_STRING_NUT
+  ? 'The 5th string starts at the 5th fret, so its fretted notes are 6 or higher (0 is open).' : null;

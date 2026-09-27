@@ -1,8 +1,11 @@
 import { model, Settings } from '@coderline/alphatab';
-import { validateScore, type Score } from './score';
+import { normalizeScore, validateScore, type Score } from './score';
+import type { NeckStaff } from './editor/tuning';
+import './fifthStringPlayback';
 
-export function toAlphaTab(document: Score): model.Score {
-  validateScore(document);
+export function toAlphaTab(original: Score): model.Score {
+  validateScore(original);
+  const document = normalizeScore(original);
   const score = new model.Score();
   score.title = document.title;
   const track = new model.Track();
@@ -13,6 +16,7 @@ export function toAlphaTab(document: Score): model.Score {
   staff.stringTuning = new model.Tuning('Open G', [...document.tuning], false);
   staff.showTablature = true;
   staff.showStandardNotation = false;
+  (staff as NeckStaff).playtabFifthStringNeck = true;
   track.addStaff(staff);
   document.measures.forEach((measure, index) => {
     const master = new model.MasterBar();
