@@ -57,6 +57,9 @@ module Tef2
       warnings << "Unsupported TEF effect codes are preserved as TEF technical metadata: #{unsupported_effects.join(', ')}."
     end
     capo = (parsed[:track_data] || []).map { |track| track[:capo].to_i }.max.to_i
+    if parsed[:other_instruments].to_a.any?
+      warnings << "Only the banjo is imported; other TablEdit instruments (#{parsed[:other_instruments].join(', ')}) and their #{parsed[:other_instrument_notes]} notes are left out."
+    end
     unknown_marks = (parsed[:score_marks] || []).select { |mark| mark[:unknown] }.map { |mark| format("0x%02X", mark[:bytes].first) }
     unless unknown_marks.empty?
       warnings << "TablEdit records of an unknown kind (#{unknown_marks.tally.map { |kind, count| "#{kind} ×#{count}" }.join(', ')}) are kept for TEF export but not shown."

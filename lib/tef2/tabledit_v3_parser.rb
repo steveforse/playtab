@@ -26,12 +26,15 @@ module Tef2
 
       measures = parse_measures(bytes)
       instruments = parse_instruments(bytes)
-      raise Invalid, "TablEdit file must contain one instrument" unless instruments.length == 1
+      # TablEdit numbers the strings of all its instruments (modules) in one
+      # sequence. Playtab imports the first five-string instrument, the banjo.
+      instrument = instruments.find { |candidate| candidate[:strings] == 5 }
+      raise Invalid, "TablEdit track must contain five strings" unless instrument
 
-      instrument = instruments.first
-      raise Invalid, "TablEdit track must contain five strings" unless instrument[:strings] == 5
-
-      notes, marker_count, chord_markers, text_markers, endings, tempo_changes, fingering_marks, score_marks = parse_contents(bytes, measures, instrument[:strings])
+      first_string = instruments.take_while { |candidate| !candidate.equal?(instrument) }.sum { |candidate| candidate[:strings] }
+      others = instruments.reject { |candidate| candidate.equal?(instrument) }
+      notes, marker_count, chord_markers, text_markers, endings, tempo_changes, fingering_marks, score_marks, other_notes =
+        parse_contents(bytes, measures, instruments.sum { |candidate| candidate[:strings] }, first_string: first_string, banjo_strings: instrument[:strings])
       raise Invalid, "TablEdit file contains no notes" if notes.empty?
 
       text_values = parse_texts(bytes)
@@ -64,7 +67,9 @@ module Tef2
         tracks: instruments.length,
         component_count: marker_count,
         tuning: instrument[:tuning],
-        track_data: instruments,
+        track_data: [ instrument ],
+        other_instruments: others.map { |other| other[:name].to_s.strip.empty? ? "#{other[:strings]}-string instrument" : other[:name].strip },
+        other_instrument_notes: other_notes,
         notes: assign_chord_durations(link_ties(notes)),
         chords: chords,
         tempo_changes: tempo_changes,
@@ -188,7 +193,7 @@ module Tef2
       raise Invalid, "Truncated TablEdit instrument section"
     end
 
-    def self.parse_contents(bytes, measures, string_count)
+    def self.parse_contents(bytes, measures, string_count, first_string: 0, banjo_strings: string_count)
       pointer = read_u32(bytes, 0x3C)
       reader = Reader.new(bytes, pointer)
       reader.require!(4)
@@ -201,6 +206,7 @@ module Tef2
       tempo_changes = []
       fingering_marks = []
       score_marks = []
+      other_notes = 0
       measure_starts = [ 0 ]
       measures.each { |measure| measure_starts << measure_starts.last + measure[:length_units] }
 
@@ -220,10 +226,17 @@ module Tef2
 
         slot = offset >> 3
         absolute_units = slot / string_count
-        string = (slot % string_count)
+        # The string within the banjo; records on another instrument's
+        # strings are notes (skipped) or marks anchored there (kept on the
+        # banjo's first string).
+        global_string = slot % string_count
+        on_banjo = global_string.between?(first_string, first_string + banjo_strings - 1)
+        string = on_banjo ? global_string - first_string : 0
         marker = byte1 & 0x3F
 
-        if marker < 0x33
+        if marker < 0x33 && !on_banjo
+          other_notes += 1
+        elsif marker < 0x33
           measure, local_units = locate_measure(measure_starts, absolute_units)
           duration_code = byte2 & 0x1F
           effect1 = byte3 & 0x0F
@@ -339,7 +352,7 @@ module Tef2
         offset = reader.u32
       end
 
-      [ notes, marker_count, chord_markers, text_markers, endings, tempo_changes, fingering_marks, score_marks ]
+      [ notes, marker_count, chord_markers, text_markers, endings, tempo_changes, fingering_marks, score_marks, other_notes ]
     rescue IndexError
       raise Invalid, "Truncated TablEdit content section"
     end

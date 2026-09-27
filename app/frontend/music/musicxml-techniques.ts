@@ -31,7 +31,7 @@ export function extractTechniques(source: string) {
       if (item.localName === 'direction') {
         const kind = paletteMarkKind(child(item, 'direction-type') && value(child(item, 'direction-type')!, 'other-direction'));
         // Palette marks carry an absolute offset from the start of the measure.
-        if (kind) paletteMarks.push({ bar, tick: Number(value(item, 'offset') || 0) * 960 / divisions, kind });
+        if (kind) paletteMarks.push({ bar, tick: Number(value(item, 'offset') || 0) * 960 / divisions, ...kind });
       }
       if (item.localName === 'backup') tick -= Number(value(item, 'duration')) * 960 / divisions;
       if (item.localName === 'forward') tick += Number(value(item, 'duration')) * 960 / divisions;
@@ -130,19 +130,21 @@ export function applyGradualTempos(score: model.Score, changes: GradualTempo[]) 
   }
 }
 
-type PaletteMark = { bar: number; tick: number; kind: 'fermata' | 'accent' | 'crescendo' };
+type PaletteMark = { bar: number; tick: number; kind: 'fermata' | 'accent' | 'crescendo' | 'character'; text?: string };
 
 // TablEdit palette marks kept by the TEF3 import as "TEF mark <8 bytes>":
 // musical sign 0x36 (0x6B fermata, 0x6C inverted fermata), accent 0x37 and
-// crescendo marker 0x38. Others (legato controllers, beam breaks, special
-// characters) are kept for export but not drawn.
-function paletteMarkKind(text: string | undefined): PaletteMark['kind'] | null {
+// crescendo marker 0x38, and a special character 0xF5 (byte 2 the
+// character). Others (legato controllers, beam breaks) are kept for export
+// but not drawn.
+function paletteMarkKind(text: string | undefined): Pick<PaletteMark, 'kind' | 'text'> | null {
   const bytes = text?.trim().match(/^TEF mark ((?:[0-9A-F]{2} ){7}[0-9A-F]{2})$/i)?.[1].split(' ').map(byte => parseInt(byte, 16));
   if (!bytes) return null;
   const type = bytes[0] & 0x3F;
-  if (type === 0x36 && (bytes[1] === 0x6B || bytes[1] === 0x6C)) return 'fermata';
-  if (type === 0x37) return 'accent';
-  if (type === 0x38) return 'crescendo';
+  if (bytes[0] === 0xF5 && bytes[1] >= 0x20) return { kind: 'character', text: String.fromCharCode(bytes[1]) };
+  if (type === 0x36 && (bytes[1] === 0x6B || bytes[1] === 0x6C)) return { kind: 'fermata' };
+  if (type === 0x37) return { kind: 'accent' };
+  if (type === 0x38) return { kind: 'crescendo' };
   return null;
 }
 
@@ -154,7 +156,9 @@ export function applyPaletteMarks(tab: model.Staff, marks: PaletteMark[]) {
       .filter(beat => !beat.graceType && Math.abs(beat.playbackStart - mark.tick) < 0.01) ?? [];
     const beat = beats.find(item => item.notes.length) ?? beats[0];
     if (!beat) continue;
-    if (mark.kind === 'fermata') {
+    if (mark.kind === 'character') {
+      beat.text = [beat.text, mark.text].filter(Boolean).join(' ');
+    } else if (mark.kind === 'fermata') {
       const fermata = new model.Fermata();
       fermata.type = model.FermataType.Medium;
       beat.voice.bar.masterBar.addFermata(beat.playbackStart, fermata);
