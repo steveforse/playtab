@@ -92,6 +92,12 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
     assert_equal "4", tab_pitch.at_xpath("octave").text
   end
 
+  test "prints a fingering code with high bits above the tablature" do
+    assert_equal "3", Tef2::FullMusicxmlBuilder.placed_fingering(164)
+    assert_nil Tef2::FullMusicxmlBuilder.placed_fingering(4)
+    assert_nil Tef2::FullMusicxmlBuilder.placed_fingering(0x80 | 7)
+  end
+
   test "omits the capo direction when no capo is stored" do
     parsed = {
       measures: 1,

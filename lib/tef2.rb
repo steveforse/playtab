@@ -25,8 +25,14 @@ module Tef2
     raise Invalid, e.message
   end
 
+  # 0-based indexes of measures without notes.
+  def self.empty_measures(parsed)
+    used = parsed[:notes].map { |note| note[:measure] }.to_set
+    (0...parsed[:measures].to_i).reject { |index| used.include?(index) }
+  end
+
   def self.apply_reading_list(parsed)
-    guides, warnings = ReadingList.decode(parsed[:reading_list] || [], parsed[:measures])
+    guides, warnings = ReadingList.decode(parsed[:reading_list] || [], parsed[:measures], empty: empty_measures(parsed))
     parsed[:reading_guides] = guides
     warnings
   end
@@ -39,10 +45,10 @@ module Tef2
   def self.apply_tef2_repeats(parsed)
     entries = parsed[:repeats].reject { |entry| entry[:start].zero? && entry[:length].zero? }
     sequences = entries.map { |entry| [ entry[:start], entry[:length] ] }
-    guides, warnings = ReadingList.decode(sequences, parsed[:measures])
+    guides, warnings = ReadingList.decode(sequences, parsed[:measures], empty: empty_measures(parsed))
     if guides&.any? { |bar| bar[:forward] || bar[:backward].positive? || bar[:endings].any? }
       parsed[:reading_guides] = guides
-      unless ReadingList.follows?(guides, sequences, parsed[:measures]) || warnings.any?
+      unless ReadingList.follows?(guides, sequences, parsed[:measures], empty: empty_measures(parsed)) || warnings.any?
         warnings << "The repeats shown do not reproduce TablEdit's exact playing order (for example a part played three times)."
       end
       return warnings
@@ -71,22 +77,18 @@ module Tef2
     repeat_warnings = tabledit_v3 ? apply_reading_list(parsed) : apply_tef2_repeats(parsed)
 
     musicxml = FullMusicxmlBuilder.build(parsed)
-    warnings = [
-      tabledit_v3 ? "Native Ruby TablEdit 3.00 conversion" : "Native Ruby TEF2 conversion (full)"
-    ] + repeat_warnings
-    unknown_annotations = parsed[:annotations].values.uniq - [ 2, 3, 4, 5, 6, 18 ]
+    # Warnings name what a reader of the imported score would miss, checked
+    # against the printed PDFs of the private corpus. Annotation codes that
+    # TefView does not draw, effect codes with no printed mark (kept as TEF
+    # metadata for export), the capo's 5th-string numbering and measures
+    # past the end of TablEdit's reading list all match the printed tabs,
+    # so they are not reported.
+    warnings = repeat_warnings
+    unknown_annotations = parsed[:annotations].values.uniq.reject { |code| FullMusicxmlBuilder.placed_fingering(code) } - [ 2, 3, 4, 5, 6, 18 ]
     suppressed = unknown_annotations & Tef2::FullMusicxmlBuilder::SUPPRESSED_ANNOTATIONS
-    unless suppressed.empty?
-      warnings << "TEF annotation codes with no visible TefView rendering are omitted: #{suppressed.sort.join(', ')}."
-    end
     unless (unknown_annotations - suppressed).empty?
       warnings << "TEF fingering codes without a known finger mapping are shown as TEF code labels."
     end
-    unsupported_effects = unsupported_effect_codes(parsed[:notes])
-    unless unsupported_effects.empty?
-      warnings << "Unsupported TEF effect codes are preserved as TEF technical metadata: #{unsupported_effects.join(', ')}."
-    end
-    capo = (parsed[:track_data] || []).map { |track| track[:capo].to_i }.max.to_i
     if parsed[:other_instruments].to_a.any?
       warnings << "Only the banjo is imported; other TablEdit instruments (#{parsed[:other_instruments].join(', ')}) and their #{parsed[:other_instrument_notes]} notes are left out."
     end
@@ -97,29 +99,12 @@ module Tef2
     unless parsed[:aligned_lyrics].to_s.delete("\0").empty?
       warnings << "TablEdit lyrics aligned to notes are kept for TEF export but not shown under the notes."
     end
-    if capo.positive?
-      warnings << "Capo #{capo}: 5th-string fret numbers are displayed relative to the capo, matching the printed tab; other strings are unchanged."
-    end
     { musicxml: musicxml, warnings: warnings }
   rescue FullParser::Invalid, TableditV3Parser::Invalid => e
     raise e
   rescue => e
     # If full parser fails, fall back
     nil
-  end
-
-  def self.unsupported_effect_codes(notes)
-    notes.flat_map do |note|
-      effect1 = note[:effect1].to_i
-      effect2 = note[:effect2].to_i
-      effect3 = note[:effect3]
-      values = []
-      values << "effect1=#{effect1}" unless (0..15).cover?(effect1)
-      low = effect2 & 0x0F
-      values << "effect2=#{low}" unless [ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15 ].include?(low)
-      values << "effect3=#{effect3.to_i}" if effect3 && !(0..11).cover?(effect3.to_i)
-      values
-    end.uniq.sort
   end
 
   # Simple native Ruby parser (fallback for basic subset)

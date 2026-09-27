@@ -11,9 +11,9 @@ class Tef2ServicesCoverageTest < ActiveSupport::TestCase
         Tef2::FullMusicxmlBuilder.stub(:build, "<score-partwise/>") do
           result = Tef2.try_full_parse("bytes")
           assert_equal "<score-partwise/>", result[:musicxml]
-          # The repeat table entry decodes fully, so no repeat warning.
-          assert_equal 3, result[:warnings].length
-          assert_includes result[:warnings], "Capo 2: 5th-string fret numbers are displayed relative to the capo, matching the printed tab; other strings are unchanged."
+          # The repeat table entry decodes fully, and the capo's 5th-string
+          # numbering matches the printed tab: only the unknown code is noted.
+          assert_equal [ "TEF fingering codes without a known finger mapping are shown as TEF code labels." ], result[:warnings]
         end
       end
     end
@@ -44,7 +44,7 @@ class Tef2ServicesCoverageTest < ActiveSupport::TestCase
       Tef2::FullParser.stub(:parse, parsed) do
         Tef2::FullMusicxmlBuilder.stub(:build, ->(value) { built = value; "<score-partwise/>" }) do
           result = Tef2.try_full_parse("bytes")
-          assert_equal [ "Native Ruby TEF2 conversion (full)" ], result[:warnings]
+          assert_empty result[:warnings]
         end
       end
     end
@@ -81,14 +81,14 @@ class Tef2ServicesCoverageTest < ActiveSupport::TestCase
       Tef2::FullParser.stub(:parse, parsed) do
         Tef2::FullMusicxmlBuilder.stub(:build, "<score-partwise/>") do
           result = Tef2.try_full_parse("bytes")
-          assert_includes result[:warnings], "TEF annotation codes with no visible TefView rendering are omitted: 1, 198."
-          refute_includes result[:warnings], "TEF fingering codes without a known finger mapping are shown as TEF code labels."
+          # TefView draws neither code, and neither do the printed PDFs.
+          assert_empty result[:warnings]
         end
       end
     end
   end
 
-  test "reports unsupported effect codes while retaining the native conversion" do
+  test "keeps effect codes with no printed mark without a warning" do
     parsed = {
       notes: [ { fret: 0, effect1: 64, effect2: 14, effect3: 12 } ], annotations: {},
       track_data: [ { capo: 0 } ], repeats: []
@@ -97,7 +97,7 @@ class Tef2ServicesCoverageTest < ActiveSupport::TestCase
       Tef2::FullParser.stub(:parse, parsed) do
         Tef2::FullMusicxmlBuilder.stub(:build, "<score-partwise/>") do
           result = Tef2.try_full_parse("bytes")
-          assert_includes result[:warnings], "Unsupported TEF effect codes are preserved as TEF technical metadata: effect1=64, effect2=14, effect3=12."
+          assert_empty result[:warnings]
         end
       end
     end

@@ -19,6 +19,12 @@ module Tef2
     # Code 6 is the thumb and renders as the "TEF fingering T" label.
     FINGERING_ANNOTATIONS = { 2 => "1", 3 => "2", 4 => "3", 5 => "4", 18 => "2" }.freeze
 
+    # A fingering code with its high bits set, printed above the tablature
+    # (New Slang 2: 164 = 128 + 32 + 4 prints a circled 3 above the tab).
+    def self.placed_fingering(annotation)
+      FINGERING_ANNOTATIONS[annotation & 0x1F] if annotation >= 0x80
+    end
+
     # Annotation codes verified in TefView to have no useful visible meaning,
     # omitted from the rendered score: 1 = enlarged fret number (display
     # emphasis), 96 = stray unfilled down-triangle (likely accidental),
@@ -672,6 +678,8 @@ module Tef2
               xml.send("other-technical") { xml.text "TEF fingering T" }
             elsif (finger = FINGERING_ANNOTATIONS[ann])
               xml.fingering(enclosure: "circle") { xml.text finger }
+            elsif (finger = placed_fingering(ann))
+              xml.fingering(enclosure: "circle", placement: "above") { xml.text finger }
             else
               xml.send("other-technical") { xml.text "TEF fingering code #{ann}" }
             end
