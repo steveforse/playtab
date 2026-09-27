@@ -58,7 +58,7 @@ module Tef2
 
       builder = Nokogiri::XML::Builder.new(encoding: "UTF-8") do |xml|
         xml.send("score-partwise", version: "3.1") do
-          write_identification(xml, lyrics_text, instrument)
+          write_identification(xml, lyrics_text, instrument, parsed)
 
           xml.send("part-list") do
             xml.send("score-part", id: "P1") do
@@ -749,8 +749,14 @@ module Tef2
     # so the frontend can render it as a separate section below the score.
     # TablEdit clef, middle-C and 5th-string capo bytes that Playtab does not
     # render are kept alongside it so TEF3 export can write them back.
-    def self.write_identification(xml, lyrics_text, instrument)
+    # TablEdit's Title Information: the title and subtitle where the editor
+    # and alphaTab read them, copyright as <rights>, the link as <source>,
+    # and the free-text comments kept as written.
+    def self.write_identification(xml, lyrics_text, instrument, parsed = {})
+      clean = ->(key) { parsed[key].to_s.delete("\0").strip }
+      xml.work { xml.send("work-title", clean.(:title)) } unless clean.(:title).empty?
       fields = {}
+      fields["playtab-tef-comment"] = clean.(:comment) unless clean.(:comment).empty?
       fields["playtab-lyrics"] = lyrics_text.delete("\0") unless lyrics_text.empty?
       fields["playtab-tef-aligned-lyrics"] = instrument[:aligned_lyrics] unless instrument[:aligned_lyrics].to_s.empty?
       fields["playtab-tef-clef"] = instrument[:clef].to_s if instrument[:clef].to_i.positive?
@@ -765,12 +771,22 @@ module Tef2
         fifth = instrument[:banjo5].to_i & 0x0F
         fields["playtab-fifth-string-capo"] = fifth.zero? ? "none" : (fifth + 5).to_s
       end
-      return if fields.empty?
-
-      xml.identification do
-        xml.miscellaneous do
-          fields.each { |name, value| xml.send("miscellaneous-field", name: name) { xml.text value } }
+      unless fields.empty? && clean.(:copyright).empty? && clean.(:internet_link).empty?
+        xml.identification do
+          xml.rights clean.(:copyright) unless clean.(:copyright).empty?
+          xml.source clean.(:internet_link) unless clean.(:internet_link).empty?
+          unless fields.empty?
+            xml.miscellaneous do
+              fields.each { |name, value| xml.send("miscellaneous-field", name: name) { xml.text value } }
+            end
+          end
         end
+      end
+      return if clean.(:subtitle).empty?
+
+      xml.credit(page: "1") do
+        xml.send("credit-type", "subtitle")
+        xml.send("credit-words", clean.(:subtitle))
       end
     end
 

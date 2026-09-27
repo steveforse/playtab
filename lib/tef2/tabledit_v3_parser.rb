@@ -81,6 +81,10 @@ module Tef2
         title: indirect_text(bytes, 0x40),
         subtitle: indirect_text(bytes, 0x44),
         comment: indirect_text(bytes, 0x48),
+        # Title Information's internet link and copyright (as MuseScore's
+        # TablEdit importer reads them).
+        internet_link: bytes.length >= 0x90 ? indirect_text(bytes, 0x84) : "",
+        copyright: bytes.length >= 0x90 ? indirect_text(bytes, 0x8C) : "",
         lyrics_text: indirect_text(bytes, 0x4C),
         # TablEdit's lyrics aligned to notes (Score > Lyrics): verse numbers,
         # syllables and [C] chord names in one text. Empty in every private
