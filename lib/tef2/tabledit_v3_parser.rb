@@ -272,7 +272,13 @@ module Tef2
             dynamic: (byte2 >> 5) == 7 ? nil : byte2 >> 5,
             tied_from_previous: (byte2 >> 5) == 7,
             fingering_combo: fingering_combo,
-            fingerings: modern_fingerings(fingering_combo),
+            # Byte 7's top bits: 1 thumb stroke, 2 other-finger stroke, 3
+            # upstroke, 4 downstroke (TablEdit's Hand palette, in that
+            # order). 7 puts the left-hand fingering in the notation; the
+            # right-hand part then holds its placement (0 default, 1 further
+            # right, 2 below, 3 left, 4 above) instead of a finger.
+            fingerings: modern_fingerings((byte7 >> 5) == 7 ? fingering_combo % 6 : fingering_combo),
+            notation_fingering_placement: ((byte7 >> 5) == 7 ? fingering_combo / 6 : nil),
             stroke: byte7 >> 5,
             note_attributes: byte8,
             attributes: (byte3 >> 4) & 0x03,

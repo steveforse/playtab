@@ -130,6 +130,43 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     refute continuation[:tie]
   end
 
+  test "reads and writes back TablEdit strokes and fingerings placed in the notation" do
+    notes = [
+      { string: 0, fret: 0, stroke: 1 },
+      { string: 0, fret: 0, stroke: 2 },
+      { string: 0, fret: 0, stroke: 3 },
+      { string: 0, fret: 0, stroke: 4 },
+      { string: 0, fret: 2, stroke: 7, left_finger: 2, notation_fingering_placement: 4 },
+      { string: 0, fret: 0, stroke: 7, notation_fingering_placement: 2 },
+      { string: 0, fret: 0, right_hand: "T" }
+    ].each_with_index.map do |note, index|
+      { measure: 0, position: index * 64, duration: 64, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, tie: false, grace: false, stroke: 0 }.merge(note)
+    end
+    source = Tef2::Exporter::Model.new(
+      title: "Strokes", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: [ { numerator: 4, denominator: 4 } ],
+      notes: notes, texts: [], chords: [], lyrics: nil, warnings: [], instrument: {}
+    )
+    bytes = Tef2::Exporter::TableditWriter.build(source)
+    parsed = Tef2::TableditV3Parser.parse(bytes)[:notes]
+    assert_equal [ 1, 2, 3, 4, 7, 7, 0 ], parsed.map { |note| note[:stroke] }
+    # With stroke 7 the right-hand part is the placement, not a finger.
+    assert_equal [ [], [], [], [], [ 2 ], [], [ "T" ] ], parsed.map { |note| note[:fingerings] }
+    assert_equal [ nil, nil, nil, nil, 4, 2, nil ], parsed.map { |note| note[:notation_fingering_placement] }
+
+    musicxml = Tef2.convert(bytes)[:musicxml]
+    tab = Nokogiri::XML(musicxml).xpath("//note[staff='2']")
+    assert tab[2].at_xpath("./notations/technical/up-bow")
+    assert tab[3].at_xpath("./notations/technical/down-bow")
+    labels = tab.map { |note| note.xpath(".//other-technical").map(&:text) }
+    assert_equal [ "TEF stroke 1" ], labels[0], "the thumb stroke is not a right-hand T"
+    assert_includes labels[4], "TEF fingering placement 4"
+    assert_equal [ "TEF fingering T" ], labels[6]
+
+    exported = Tef2::TableditV3Parser.parse(Tef2::Exporter.export({ "version" => 2, "title" => "Strokes", "source" => musicxml }, version: "tef3")[:bytes])[:notes]
+    fields = %i[stroke fingering_combo fingerings notation_fingering_placement]
+    assert_equal parsed.map { |note| note.slice(*fields) }, exported.map { |note| note.slice(*fields) }
+  end
+
   test "round trips TEF3 note and instrument fields through import and export" do
     notes = [
       { string: 0, fret: 2, dynamic: 5, stroke: 6, effect2: 4 },
