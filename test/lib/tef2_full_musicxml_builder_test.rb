@@ -60,7 +60,7 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
     assert_equal "0", note_pitch.at_xpath("alter").text
   end
 
-  test "displays 5th-string frets relative to the capo and labels the capo" do
+  test "displays 5th-string frets relative to the capo and writes the capo" do
     parsed = {
       measures: 1,
       notes: [
@@ -80,13 +80,15 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
 
     document = Nokogiri::XML(Tef2::FullMusicxmlBuilder.build(parsed))
 
-    assert_includes document.xpath("//direction/direction-type/words").map(&:text), "Capo 4"
+    assert_equal "4", document.at_xpath("//staff-details[@number='2']/capo").text
+    refute_includes document.xpath("//direction/direction-type/words").map(&:text), "Capo 4"
     # Tab staff frets: 5th string 4 -> 0 (capo-relative, matching the print),
     # 5th string 1 -> 1 (below the capo, left as stored), string 1 fret 4 -> 4.
     assert_equal [ "0", "1", "4" ], document.xpath("//note[./staff='2']/notations/technical/fret").map(&:text)
-    # Pitches keep using the stored frets (5th string: 67 + 4 = B4).
+    # Written pitches follow the shown frets (5th string: 67 + 0 = G4); the
+    # capo adds the rest on playback.
     tab_pitch = document.xpath("//note[./staff='2']/pitch").first
-    assert_equal "B", tab_pitch.at_xpath("step").text
+    assert_equal "G", tab_pitch.at_xpath("step").text
     assert_equal "4", tab_pitch.at_xpath("octave").text
   end
 
@@ -101,6 +103,7 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
     document = Nokogiri::XML(Tef2::FullMusicxmlBuilder.build(parsed))
 
     refute document.at_xpath("//direction/direction-type/words")
+    refute document.at_xpath("//capo")
     assert_equal [ "4" ], document.xpath("//note[./staff='2']/notations/technical/fret").map(&:text)
   end
 

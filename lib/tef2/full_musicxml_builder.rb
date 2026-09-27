@@ -74,8 +74,7 @@ module Tef2
             measures.times do |m|
               xml.measure(number: m + 1) do
                 measure_time_sig = measure_signatures&.fetch(m, time_sig) || time_sig
-                write_measure_attributes(xml, m, measure_time_sig, tempo, strings, tuning, key: keys[0].to_i) if m == 0
-                write_capo_direction(xml, capo) if m == 0 && capo.positive?
+                write_measure_attributes(xml, m, measure_time_sig, tempo, strings, tuning, key: keys[0].to_i, capo: capo) if m == 0
                 if m.positive?
                   key_change = keys[m] != keys[m - 1] ? keys[m].to_i : nil
                   time_change = measure_signatures && measure_time_sig != measure_signatures[m - 1] ? measure_time_sig : nil
@@ -103,7 +102,7 @@ module Tef2
 
     private
 
-    def self.write_measure_attributes(xml, measure_index, time_sig, tempo, strings, tuning, key: 1)
+    def self.write_measure_attributes(xml, measure_index, time_sig, tempo, strings, tuning, key: 1, capo: 0)
       xml.attributes do
         xml.divisions DIVISIONS
         xml.key { xml.fifths key }
@@ -125,6 +124,9 @@ module Tef2
               xml.send("tuning-alter", pitch_alter(pitch))
             end
           end
+          # Frets are relative to the capo (the 5th string's too, see
+          # display_fret), and alphaTab plays the capo from here.
+          xml.capo capo if capo.positive?
         end
       end
     end
@@ -397,13 +399,6 @@ module Tef2
       end
     end
 
-    def self.write_capo_direction(xml, capo)
-      xml.direction(placement: "above") do
-        xml.send("direction-type") { xml.words("Capo #{capo}") }
-        xml.staff 1
-      end
-    end
-
     def self.write_measure_metadata(xml, texts, chords, tempo_changes, staff:, position: 0)
       tempo_changes.each { |tempo_change| write_tempo_direction(xml, tempo_change[:tempo], position: position, duration: tempo_change[:duration]) }
       text_values = texts.map { |text| text[:text].to_s.strip }.reject(&:empty?)
@@ -493,9 +488,10 @@ module Tef2
 
       xml_duration = tef2_to_xml_duration(tef2_dur)
 
-      # Compute pitch for notation staff (staff 1)
-      string_pitch = tuning[string]
-      note_pitch = string_pitch + fret
+      # Written pitches follow the frets shown in the tablature: relative to
+      # the capo (which alphaTab adds from the TAB staff details), so the
+      # notation matches the tablature note for note.
+      note_pitch = tuning[string] + display_fret(string, fret, capo)
 
       pair_key = [ string, component_idx ]
       pair = technique_pairs[pair_key]
@@ -545,8 +541,7 @@ module Tef2
         xml.chord if is_chord
         # Tablature staff: pitch is not used, but some importers expect it
         # Use the same pitch as notation staff
-        string_pitch = tuning[string]
-        note_pitch = string_pitch + fret
+        note_pitch = tuning[string] + display_fret(string, fret, capo)
         xml.pitch do
           xml.step pitch_step(note_pitch)
           xml.octave pitch_octave(note_pitch)
@@ -568,7 +563,7 @@ module Tef2
     def self.write_grace_note(xml, note, tuning, staff:, capo: 0)
       string = note[:string]
       fret = note[:grace_note_fret].to_i
-      note_pitch = tuning[string] + fret
+      note_pitch = tuning[string] + display_fret(string, fret, capo)
 
       xml.note do
         xml.grace(slash: "yes")
