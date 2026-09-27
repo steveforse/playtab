@@ -203,11 +203,16 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
   - App is still about 1,800 lines. Move the editor command table (`useEditorCommands`) and the save / leave / conflict session logic (`useScoreSession`) into their own modules, as R-03–R-05 did for dialogs, selection info and shortcuts.
   - Done (2026-09-26). The session logic lives in `editor/useScoreSession.ts` (with `api.ts` and `music/previewDocument.ts`), and the command table in `editor/editorCommands.tsx` (`buildEditorCommands` with a typed `EditorCommandContext`). App went from 1,934 to about 1,690 lines and dropped about 35 unused imports. No behaviour change.
 
-- [ ] **26. Support the banjo 5th-string partial capo** — `feature/fifth-string-capo`
+- [x] **26. Support the banjo 5th-string partial capo** — `feature/fifth-string-capo`
   - Distinct from the main instrument capo (already tracked in item 12/20): TablEdit has a separate "Capo 5th" field specific to the 5-string banjo's short drone string. Unlike the main capo it does not transpose pitch — it only changes fret-number display (notes at the capo position show as 0, notes above show as negative unless capos are "aligned") and blocks entering frets below the capo position.
   - This is common in real clawhammer banjo arrangements, so worth its own ticket rather than folding into item 12 — it's a distinct field with its own display/validation logic, not just another value to write through on export.
   - See TablEdit's `special_instruments.htm` (Clawhammer banjo section) for the exact display rules to replicate.
   - Editor side already exists (#77): Score settings has a 5th-string capo that follows capo + 5 when the capo changes and can be set separately (or None). Playtab's model differs from TablEdit's: the MusicXML keeps the *open* 5th-string tuning, frets stay capo-relative, and a spike other than capo + 5 is stored as the `playtab-fifth-string-capo` identification field and applied as a playback-only offset (`app/frontend/music/editor/tuning.ts`). TEF import/export must convert between the two (TablEdit's 5th-string tuning is already the sounding pitch), or the 5th string is raised twice. Still missing on the editor side: TablEdit's display rules (negative frets below the capo unless aligned) and blocking fret entry below the capo.
+  - Done (2026-09-26):
+    - **TEF encoding.** The banjo5 byte's low nibble is the 5th-string capo as "neck fret − 5" (0 for none), which equals the main capo when the two are aligned, as in every capo file in the private corpus. TablEdit writes 5th-string frets from that string's own nut.
+    - **Import.** 5th-string frets are shifted by that value, so they count from the 5th-string capo as Playtab expects. A non-aligned or missing 5th-string capo is written as `playtab-fifth-string-capo` (neck fret, or `none`).
+    - **Export.** Reverses both, keeping the byte's flag bits when the raw imported value still agrees.
+    - **Editor rules not needed.** Playtab frets count from the capo and can't be negative, so there's no "below the capo" note to show negative or block.
 
 - [ ] **27. Verify structured lyrics round-trip** — `chore/lyrics-structure-audit`
   - TablEdit's lyrics support up to 8 numbered verses, per-syllable inline chord names (e.g. `[C]Twin-kle`), a link to a specific instrument module, and independent Y-position/font settings (`lyrics.htm`) — much richer than a single free-text blob.
