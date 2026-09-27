@@ -66,6 +66,8 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
   - Build a labeled, private evaluation corpus and enforce resource, timeout, and upload limits for OCR/OMR processing.
   - In progress on `feature/scanned-pdf-recognition`: image-only pages now use a 300-DPI Ruby `ruby-vips`/Tesseract pipeline for staff geometry and fret-digit recovery, while the existing vector recognizer remains the first path. Raster imports now detect printed time signatures, recover open strings split by staff lines, and preserve direction-validated hammer-on/pull-off marks; title and tuning are preserved when recognized.
   - Remaining work is scan deskew, broader reliable rhythm recovery, confidence-aware review, and recognition of raster chords, lyrics, sections, fingerings, and repeats.
+  - 2026-09-26: the branch's work is all on main already; its PDF library files match main. Repeats, endings, fingerings, technique labels, grace notes and time signatures are recognized from scans.
+  - **Deskew done.** Each rendered page is straightened with ImageMagick when its lean exceeds 0.2° (up to 8°), keeping the page size. On a copy of the Foggy Mountain scan tilted 1.2° or 1.8°, recognition went from 0 notes to 84–85 of 85, 56–61 of them identical to the straight scan. Most differences are digits blurred by the test's double resampling. The Ballad and Foggy private regressions are unchanged.
 
 - [x] **11. Audit editor UI against parsed TEF3 fields** — `chore/editor-parity-audit`
   - Check `app/frontend/music/editor/*` and `app/frontend/music/score.ts` for whether capo, clef, per-note dynamics, pick-stroke direction, and the second voice-per-string are exposed anywhere in the editing UI, given that the TEF3 parser already reads them.
