@@ -165,10 +165,14 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
 - TEF2 and TablEdit TEF3 export with explicit loss warnings.
 - Public GitHub repository with passing Rails, frontend, lint, and security CI.
 
-- [ ] **20. Write a real capo on TEF import** — `fix/tef-capo-element`
+- [x] **20. Write a real capo on TEF import** — `fix/tef-capo-element`
   - `lib/tef2/full_musicxml_builder.rb` writes the capo only as a "Capo N" words direction, so imported capo scores play two semitones low until Score settings converts the text into a `<staff-details><capo>` (the editor reads the text as the capo since #77).
   - Write `<capo>` in the first measure's TAB `staff-details` and drop the words direction; if a TEF records a 5th-string capo other than capo + 5, write the `playtab-fifth-string-capo` identification field the editor already reads.
   - Relates to item 12 (capo export). Revalidate the private capo corpus: 5th-string display frets stay capo-relative.
+  - Done (2026-09-26). Import writes `<capo>` in the TAB staff details instead of a "Capo N" words direction. Written pitches now follow the frets shown in the tablature (capo-relative, the 5th string's too), so the notation still matches the TAB once alphaTab applies the capo. Before this, Way Over Yonder failed the preview's staff check.
+  - Private capo corpus (18 files): 15 load, and every note plays its expected pitch (open + capo + fret on strings 1–4, open + stored fret on the 5th). A stored 5th-string 0 below the capo plays as open + capo, like a 5th string spiked at the capo.
+  - The other 3 fail the staff check on main too, with an unrelated timing bug (item 32).
+  - The 5th-string capo byte's meaning is still unknown (see item 12), so no `playtab-fifth-string-capo` field is written.
 
 - [ ] **21. Transitions from an earlier note into a before-grace** — `feature/grace-incoming-transitions`
   - After-graces (#83–#84) cover a note sliding, hammering or pulling into a grace note. The remaining case is a transition from an earlier main note into the grace group *before* a later note; the ordinary Techniques commands and the before-grace dialog still exclude it.
@@ -218,6 +222,11 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
   - TablEdit's tempo dialog has a Duration (item 15): the change happens gradually over that many quarter notes, as an accelerando or rallentando. Import keeps it as `data-playtab-tempo-duration` on the tempo direction, and TEF3 export writes it back. The preview player still jumps to the new tempo at once, because alphaTab reads no gradual change from MusicXML.
   - Play it: e.g. expand the change into stepped tempo automations across the duration in the alphaTab model after import (ramping from the previous tempo), and check the result against TablEdit's playback of the private samples `0376`/`0377`.
   - Show it: draw "accel." or "rit." with a dashed line over the duration, and let Score settings or the tempo command edit the duration.
+
+- [ ] **32. Fix TEF imports the preview rejects as "independent staff music"** — `fix/tef-staff-timing`
+  - 106 of 379 private TEF files (28%) fail to open in the preview with "This score contains independent staff music that this preview cannot combine safely." The commit before 2026-09-26 failed 112, so this is long-standing.
+  - Cause seen in three capo files: in a bar with a gap (e.g. Jolie Louise's first bar starts with half a measure of silence), the notation staff places the notes earlier than the TAB staff. Rest insertion differs between the two staves in `FullMusicxmlBuilder.write_measure_notes`.
+  - Fix the builder so both staves carry identical timing, and add a corpus check that every private TEF file opens in the preview.
 
 
 ## Project rules
