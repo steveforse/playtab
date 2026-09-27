@@ -106,6 +106,19 @@ module Tef2
       [ bars, warnings ]
     end
 
+    # Whether decoded bars play the reading list's order. Measures before
+    # its first range (a pickup) or after its last one (a closing section)
+    # may play once outside it.
+    def self.follows?(bars, sequences, measure_count)
+      return false unless bars && sequences.any?
+
+      listed = sequences.flat_map { |from, to| (from..to).to_a }
+      lead = (1...sequences.first[0]).to_a
+      tail = ((listed.last + 1)..measure_count).to_a
+      order = playback_order(bars).map { |index| index + 1 }
+      [ listed, lead + listed, listed + tail, lead + listed + tail ].include?(order)
+    end
+
     def self.blank_bar
       { forward: false, backward: 0, endings: [], segno: false, coda: false, to_coda: false, dacapo: false, dalsegno: false, fine: false }
     end

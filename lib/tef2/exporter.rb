@@ -42,7 +42,7 @@ module Tef2
       if version.to_s == TEF2 && (model.tempo_changes.any? || model.score_marks.any? || model.fingering_marks.any?)
         warnings << "TEF2 export keeps the opening tempo and leaves out TablEdit palette marks."
       end
-      if version.to_s == TEF2 && model.reading_list.any?
+      if version.to_s == TEF2 && model.reading_list.any? && !LegacyWriter.repeat_table?(model.reading_list)
         warnings << "TEF2 export writes the measures in written order; repeats, endings and jumps are not represented."
       end
       if version.to_s == TEF2 && model.notes.any? { |note| note[:annotation] && ![ 2, 4 ].include?(note[:annotation]) }
@@ -661,6 +661,7 @@ module Tef2
         Binary.u16(bytes, 256, components.length)
         Binary.u16(bytes, 246, LEGACY_HEADER_WIDTH)
         bytes[249] = LEGACY_HEADER_STYLE
+        bytes[222] = model.reading_list.length if repeat_table?(model.reading_list)
         bytes[228] = model.texts.length
         bytes[236] = model.chords.length
         bytes[238] = model.lyrics ? 1 : 0
@@ -755,8 +756,14 @@ module Tef2
         [ b0, b1, FullParser::TYPE_CHORD, index, 0, 0 ]
       end
 
+      # TEF2 keeps its playing order as a table of one-byte measure pairs.
+      def self.repeat_table?(reading_list)
+        reading_list.any? && reading_list.length <= 255 && reading_list.flatten.all? { |measure| measure.between?(1, 255) }
+      end
+
       def self.tail_for(model)
         bytes = []
+        model.reading_list.each { |from, to| bytes.concat([ from, to ]) } if repeat_table?(model.reading_list)
         model.texts.each do |text|
           encoded = text[:text].to_s.encode(Encoding::UTF_8).bytes
           bytes.concat([ encoded.length + 1, 0, *encoded, 0 ])
