@@ -4,6 +4,10 @@ module Tef2
   # Decodes the verified subset of the TEF2 repeat table into MusicXML
   # ending/repeat records consumed by FullMusicxmlBuilder.
   #
+  # The table is TablEdit's reading list (see Tef2.apply_tef2_repeats),
+  # which ReadingList decodes first. These pattern rules are the fallback
+  # for a list that cannot be turned into repeats at all.
+  #
   # Verified against TefView and the printed PDFs in the private Brainjo
   # corpus (2026-09-16):
   #

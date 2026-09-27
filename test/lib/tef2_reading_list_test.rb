@@ -62,8 +62,14 @@ class Tef2ReadingListTest < ActiveSupport::TestCase
     result = Tef2::Exporter.export({ "version" => 2, "title" => "Reading", "source" => musicxml }, version: "tef3")
     assert_equal [ [ 1, 4 ], [ 1, 3 ], [ 5, 8 ], [ 5, 8 ] ], Tef2::TableditV3Parser.parse(result[:bytes])[:reading_list]
     refute result[:warnings].any? { |warning| warning.include?("repeat") }
+    # TEF2 keeps the same playing order in its repeat table, which import
+    # reads back as the reading list.
     tef2 = Tef2::Exporter.export({ "version" => 2, "title" => "Reading", "source" => musicxml }, version: "tef2")
-    assert_includes tef2[:warnings], "TEF2 export writes the measures in written order; repeats, endings and jumps are not represented."
+    refute tef2[:warnings].any? { |warning| warning.include?("written order") }
+    table = Tef2::FullParser.parse(tef2[:bytes])[:repeats].map { |entry| [ entry[:start], entry[:length] ] }
+    assert_equal list, table
+    reimported = Nokogiri::XML(Tef2.convert(tef2[:bytes])[:musicxml])
+    assert_equal %w[forward backward forward backward], reimported.xpath("//repeat").map { |repeat| repeat["direction"] }
 
     coda = Tef2.convert(tef3_with_reading_list([ [ 1, 3 ], [ 1, 3 ], [ 4, 7 ], [ 2, 2 ], [ 8, 8 ] ], 8))
     document = Nokogiri::XML(coda[:musicxml])

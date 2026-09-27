@@ -25,6 +25,40 @@ module Tef2
     raise Invalid, e.message
   end
 
+  def self.apply_reading_list(parsed)
+    guides, warnings = ReadingList.decode(parsed[:reading_list] || [], parsed[:measures])
+    parsed[:reading_guides] = guides
+    warnings
+  end
+
+  # A TEF2 file's repeat table is its reading list: measure ranges played
+  # one after another (Grey Eagle's 1-8, 1-24 plays the A part twice, then
+  # the rest), checked against the corpus's printed repeat signs. When the
+  # list cannot be turned into repeats at all (Johnson Boys' list skips its
+  # printed second ending), the earlier pattern rules decode what they can.
+  def self.apply_tef2_repeats(parsed)
+    entries = parsed[:repeats].reject { |entry| entry[:start].zero? && entry[:length].zero? }
+    sequences = entries.map { |entry| [ entry[:start], entry[:length] ] }
+    guides, warnings = ReadingList.decode(sequences, parsed[:measures])
+    if guides&.any? { |bar| bar[:forward] || bar[:backward].positive? || bar[:endings].any? }
+      parsed[:reading_guides] = guides
+      unless ReadingList.follows?(guides, sequences, parsed[:measures]) || warnings.any?
+        warnings << "The repeats shown do not reproduce TablEdit's exact playing order (for example a part played three times)."
+      end
+      return warnings
+    end
+
+    records, warnings, decoded = RepeatMap.decode(entries, parsed[:measures])
+    parsed[:endings] = (parsed[:endings] || []) + records
+    # A single range ending at the last measure is the rest of the tune,
+    # not a repeat.
+    skipped = entries.count { |entry| entries.count { |other| other[:start] == entry[:start] } == 1 && entry[:length] == parsed[:measures] }
+    if entries.length - skipped > decoded
+      warnings << "Some of the TEF2 playing order could not be shown as repeats; the score may play some measures fewer times than TablEdit."
+    end
+    warnings
+  end
+
   # Full native TEF2 parser (complete implementation)
   def self.try_full_parse(bytes)
     tabledit_v3 = TableditV3Parser.tabledit_v3?(bytes)
@@ -34,11 +68,7 @@ module Tef2
     # Validate we got meaningful data
     raise FullParser::Invalid, "No notes parsed" if parsed[:notes].empty?
 
-    repeat_records, repeat_warnings, decoded_repeats = RepeatMap.decode(parsed[:repeats], parsed[:measures])
-    parsed[:endings] = (parsed[:endings] || []) + repeat_records
-    guides, reading_warnings = ReadingList.decode(parsed[:reading_list] || [], parsed[:measures])
-    parsed[:reading_guides] = guides
-    repeat_warnings += reading_warnings
+    repeat_warnings = tabledit_v3 ? apply_reading_list(parsed) : apply_tef2_repeats(parsed)
 
     musicxml = FullMusicxmlBuilder.build(parsed)
     warnings = [
@@ -69,9 +99,6 @@ module Tef2
     end
     if capo.positive?
       warnings << "Capo #{capo}: 5th-string fret numbers are displayed relative to the capo, matching the printed tab; other strings are unchanged."
-    end
-    if parsed[:repeats].count { |repeat| repeat[:start].nonzero? || repeat[:length].nonzero? } > decoded_repeats
-      warnings << "Some TEF2 repeat-map entries were not decoded; the imported score follows the source's written measures once."
     end
     { musicxml: musicxml, warnings: warnings }
   rescue FullParser::Invalid, TableditV3Parser::Invalid => e

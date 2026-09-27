@@ -29,10 +29,47 @@ class Tef2ServicesCoverageTest < ActiveSupport::TestCase
         Tef2::FullMusicxmlBuilder.stub(:build, "<score-partwise/>") do
           result = Tef2.try_full_parse("bytes")
           assert_includes result[:warnings], "TEF2 repeat table entry (17, 17) was not decoded; no repeat was added."
-          assert_includes result[:warnings], "Some TEF2 repeat-map entries were not decoded; the imported score follows the source's written measures once."
+          assert_includes result[:warnings], "Some of the TEF2 playing order could not be shown as repeats; the score may play some measures fewer times than TablEdit."
         end
       end
     end
+  end
+
+  # The repeat table is a reading list: Grey Eagle's 1-8, 1-24 plays the A
+  # part twice, then the rest, with no warning.
+  test "reads a TEF2 repeat table as the playing order" do
+    parsed = { notes: [ { fret: 0 } ], annotations: {}, measures: 24, track_data: [], repeats: [ { start: 1, length: 8 }, { start: 1, length: 24 } ] }
+    built = nil
+    Tef2::TableditV3Parser.stub(:tabledit_v3?, false) do
+      Tef2::FullParser.stub(:parse, parsed) do
+        Tef2::FullMusicxmlBuilder.stub(:build, ->(value) { built = value; "<score-partwise/>" }) do
+          result = Tef2.try_full_parse("bytes")
+          assert_equal [ "Native Ruby TEF2 conversion (full)" ], result[:warnings]
+        end
+      end
+    end
+    guides = built[:reading_guides]
+    assert guides[0][:forward]
+    assert_equal 2, guides[7][:backward]
+    assert_equal (1..8).to_a + (1..24).to_a, Tef2::ReadingList.playback_order(guides).map { |index| index + 1 }
+  end
+
+  # Johnson Boys' list skips its printed second ending (1-8, 1-7, 10-17,
+  # 10-16, 18), so no repeat can play it; the first/second-ending rules
+  # decode it as printed instead.
+  test "falls back to the ending rules when the playing order has no repeat form" do
+    repeats = [ [ 1, 8 ], [ 1, 7 ], [ 10, 17 ], [ 10, 16 ], [ 18, 18 ] ].map { |start, length| { start: start, length: length } }
+    parsed = { notes: [ { fret: 0 } ], annotations: {}, measures: 18, track_data: [], repeats: repeats }
+    built = nil
+    Tef2::TableditV3Parser.stub(:tabledit_v3?, false) do
+      Tef2::FullParser.stub(:parse, parsed) do
+        Tef2::FullMusicxmlBuilder.stub(:build, ->(value) { built = value; "<score-partwise/>" }) do
+          Tef2.try_full_parse("bytes")
+        end
+      end
+    end
+    assert_nil built[:reading_guides]
+    assert_equal [ [ 7, 1 ], [ 8, 2 ], [ 16, 1 ], [ 17, 2 ] ], built[:endings].select { |ending| ending[:ending_number].positive? }.map { |ending| ending.values_at(:measure, :ending_number) }
   end
 
   test "reports suppressed annotation codes and keeps unknown-code labels" do
