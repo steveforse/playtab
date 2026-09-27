@@ -223,6 +223,26 @@ test('keeps an overlapping text annotation below a circled finger number', async
   expect(position!.wordsY).toBeGreaterThan(position!.fingerY);
 });
 
+test('draws text placed above the tablature over the staff', async ({ page }) => {
+  const source = fs.readFileSync('tests/fixtures/techniques.musicxml', 'utf8')
+    .replace('<note><pitch', '<direction placement="above"><direction-type><words>B part variation</words></direction-type></direction><note><pitch');
+  await page.goto('/');
+  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await page.getByLabel('Choose tablature file').setInputFiles({ name: 'text-above.musicxml', mimeType: 'application/xml', buffer: Buffer.from(source) });
+  const readPositions = () => page.getByTestId('notation').locator('svg').evaluateAll(svgs => {
+    for (const svg of svgs) {
+      const texts = [...svg.querySelectorAll('text')];
+      const words = texts.find(node => node.textContent === 'B part variation');
+      const frets = texts.filter(node => /^\d+$/.test(node.textContent ?? '')).map(node => node.getBoundingClientRect().top);
+      if (words && frets.length) return { wordsBottom: words.getBoundingClientRect().bottom, fretTop: Math.min(...frets) };
+    }
+    return null;
+  });
+  await expect.poll(async () => (await readPositions())?.fretTop ?? -1).toBeGreaterThan(0);
+  const position = await readPositions();
+  expect(position!.wordsBottom).toBeLessThan(position!.fretTop);
+});
+
 test('renders duration dots between the tablature staff and rhythm beams in score and print preview', async ({ page, context }) => {
   const source = fs.readFileSync('tests/fixtures/techniques.musicxml', 'utf8')
     .replace('<divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type>', '<divisions>4</divisions><time><beats>9</beats><beat-type>16</beat-type>')

@@ -88,7 +88,7 @@ module Tef2
           write_repeat_barlines(xml, score[:repeats] || [], score[:endings] || [], measure_index)
 
           sections.fetch(measure_index, []).each do |section|
-            write_words(xml, section[:text].to_s, section[:position].to_i, pdf_measure_ticks, measure_ticks)
+            write_words(xml, section[:text].to_s, section[:position].to_i, pdf_measure_ticks, measure_ticks, below: section[:below])
           end
           chords.fetch(measure_index, []).each do |chord|
             write_harmony(xml, chord[:name].to_s, chord[:position].to_i, pdf_measure_ticks, measure_ticks,
@@ -191,8 +191,8 @@ module Tef2
       end
     end
 
-    def write_words(xml, value, position, pdf_measure_ticks, measure_ticks)
-      xml.direction(placement: "above") do
+    def write_words(xml, value, position, pdf_measure_ticks, measure_ticks, below: false)
+      xml.direction(placement: below ? "below" : "above") do
         xml.send("direction-type") { xml.words(value) }
         xml.offset(pdf_position_to_xml(position, pdf_measure_ticks, measure_ticks).to_s) if position.positive?
       end

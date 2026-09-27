@@ -437,7 +437,7 @@ module Tef2
       tempo_changes.each { |tempo_change| write_tempo_direction(xml, tempo_change[:tempo], position: position, duration: tempo_change[:duration]) }
       text_values = texts.map { |text| text[:text].to_s.strip }.reject(&:empty?)
       unless text_values.empty?
-        direction_attributes = { placement: "above" }
+        direction_attributes = { placement: texts.all? { |text| text[:below] } ? "below" : "above" }
         if texts.length == 1 && texts.first[:string].to_i.between?(0, 4)
           direction_attributes["data-playtab-string"] = texts.first[:string].to_i
         end

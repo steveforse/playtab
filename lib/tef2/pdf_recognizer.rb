@@ -1513,7 +1513,8 @@ module Tef2
 
         target = metadata_system_for_overflow(system, item[:x])
         measure, position = measure_position(target, item[:x])
-        { measure: measure, position: position, text: label, confidence: "high" }
+        # PDF y grows upward: a label under the staff's lowest line is below it.
+        { measure: measure, position: position, text: label, confidence: "high", below: item[:y] < system[:top] }
       end
     end
 

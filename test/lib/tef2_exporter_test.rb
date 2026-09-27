@@ -167,6 +167,21 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     assert_equal parsed.map { |note| note.slice(*fields) }, exported.map { |note| note.slice(*fields) }
   end
 
+  test "keeps a text above or below the tablature through import and export" do
+    notes = [ { measure: 0, position: 0, duration: 256, string: 0, fret: 0, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false } ]
+    texts = [ { measure: 0, position: 0, string: 0, text: "Vocal Backup", below: true }, { measure: 0, position: 512, string: 0, text: "B part variation", below: false } ]
+    placements = ->(musicxml) { Nokogiri::XML(musicxml).xpath("//direction[direction-type/words]").map { |direction| [ direction.at_xpath(".//words").text, direction["placement"] ] }.uniq }
+    expected = [ [ "Vocal Backup", "below" ], [ "B part variation", "above" ] ]
+    { "tef3" => Tef2::Exporter::TableditWriter, "tef2" => Tef2::Exporter::LegacyWriter }.each do |version, writer|
+      source = Tef2::Exporter::Model.new(title: "Texts", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: [ { numerator: 4, denominator: 4 } ],
+        notes: notes, texts: texts, chords: [], lyrics: nil, warnings: [], instrument: {})
+      musicxml = Tef2.convert(writer.build(source))[:musicxml]
+      assert_equal expected, placements.(musicxml), version
+      exported = Tef2::Exporter.export({ "version" => 2, "title" => "Texts", "source" => musicxml }, version: version)
+      assert_equal expected, placements.(Tef2.convert(exported[:bytes])[:musicxml]), version
+    end
+  end
+
   test "round trips TEF3 note and instrument fields through import and export" do
     notes = [
       { string: 0, fret: 2, dynamic: 5, stroke: 6, effect2: 4 },
