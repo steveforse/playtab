@@ -183,10 +183,11 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
   - The other 3 fail the staff check on main too, with an unrelated timing bug (item 32).
   - The 5th-string capo byte's meaning is still unknown (see item 12), so no `playtab-fifth-string-capo` field is written.
 
-- [ ] **21. Transitions from an earlier note into a before-grace** — `feature/grace-incoming-transitions`
+- [x] **21. Transitions from an earlier note into a before-grace** — `feature/grace-incoming-transitions`
   - After-graces (#83–#84) cover a note sliding, hammering or pulling into a grace note. The remaining case is a transition from an earlier main note into the grace group *before* a later note; the ordinary Techniques commands and the before-grace dialog still exclude it.
   - Only needed if a real arrangement requires it; musically it matches an after-grace on the earlier note.
   - Real case: the Ballad of Jed Clampett tabs (raster PDFs, `/mnt/h/Banjo/Ballad of Jed Clampett.pdf` and `Tabs/Ballad of Jed Clampett 2.pdf`; working copies `tmp/ballad-jed-*.pdf`). Deferred until scanned-PDF import (item 10) can bring them in, or until the passage is entered by hand in the editor.
+  - Done (2026-09-27). With the scan importing, the Ballad's measure 7 shows the case: a main 3 hammers on to a small grace 4, which pulls off to the next note. The grace dialog's before-group rows have a "From earlier note" choice (None, Hammer-on, Pull-off, Slide). It connects the grace to the nearest earlier ordinary note on its string in the same measure, checks the fret direction, and is refused when that note already starts a technique or when an earlier grace in the group is on the same string. Imported groups with such a span now read back as editable instead of read-only, and editing the group without it removes the start from the earlier note.
 
 - [x] **22. Range selection follow-ups** — `feature/range-selection-followups`
   - Clicking an empty area inside the staff still selects a string position; only the zone above the staff selects the whole measure.
