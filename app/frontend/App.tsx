@@ -9,7 +9,7 @@ import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, i
   removeMusicXmlNotes, removeMusicXmlRepeat, removeMusicXmlTie, removeMusicXmlTriplet, sourceTabNoteRecords,
   type Feel, type MeasureClipboard, type MeasureCut, type NoteTransition, type TransitionKind, type LocalTempoInfo, type ScoreSettingsInfo, type BeatLyric, type LyricSyllabic, type AnchorItem, type AnchorKind, type ChordSpelling, type FrettingHand, type NoteBend, type PickingHand, type GraceBeatSpec, type GracePlacement, type RepeatEndings, type RepeatRegion, type TiePosition } from './music/musicxml-editor';
 import { documentKey, emptyHistory, record, travel, type Snapshot } from './editor/history';
-import { DURATION_DENOMINATORS, type DurationDenominator } from './editor/rhythm';
+import type { DurationDenominator } from './editor/rhythm';
 import type { PlaybackEndpoints } from './editor/audition';
 import { sourceBeatCount, type IdentityCarry } from './music/source-identity';
 import { readSourceDocument } from './music/xml-cache';
@@ -26,7 +26,6 @@ function rangeDescription(passage: PlaybackEndpoints, whole: { first: number; la
   return `M${start.measure} B${start.beat} – M${end.measure} B${end.beat} selected${several && rank >= 0 ? `, voice ${rank + 1}` : ''}`;
 }
 
-type RemovalMode = 'note' | 'rest' | 'grace';
 type PendingRemoval = { beforeSource: string; afterSource: string; selection: ScoreSelection; mode: RemovalMode; dependencies: string[] };
 type PendingDuplication = { originalKey: string; base: MusicXmlPreview; source: string; measureIndex: number;
   excluded: string[]; noteCount: number; restCount: number };
@@ -67,14 +66,15 @@ import { FeelDialog, type FeelDialogTarget } from './editor/dialogs/FeelDialog';
 import { useScoreSession, type SessionSnapshot } from './editor/useScoreSession';
 import { apiRequest } from './api';
 import { readImportedDocument, withPreviewTitle } from './music/previewDocument';
-import { CommandButton, CommandButtons, CommandGroup, type EditorCommand, type EditorCommands } from './editor/commands';
+import { CommandButton, CommandButtons, CommandGroup } from './editor/commands';
+import { buildEditorCommands, type RemovalMode } from './editor/editorCommands';
 import { SelectionInspector } from './editor/sidebar/SelectionInspector';
 import { inspectSelection, tiePosition } from './editor/selectionInfo';
 import { useEditorShortcuts } from './editor/useEditorShortcuts';
 import { ContextMenu, type MenuEntry } from './editor/ContextMenu';
 import { EditorToolbar } from './editor/EditorToolbar';
 import { DURATION_COMMANDS, RhythmTools } from './editor/sidebar/RhythmTools';
-import { TechniqueTools, TRANSITION_COMMANDS } from './editor/sidebar/TechniqueTools';
+import { TechniqueTools } from './editor/sidebar/TechniqueTools';
 import { InsertBeatDialog, type InsertBeatDraft } from './editor/dialogs/InsertBeatDialog';
 import { ConflictDialog, DiscardDialog, LeaveDialog, RemovalDialog, SaveCopyDialog } from './editor/dialogs/SessionDialogs';
 import { ANCHOR_NAMES, BEND_LABELS, capitalized, TRANSITION_NAMES } from './editor/labels';
@@ -1495,79 +1495,15 @@ export function App() {
     : typingHere ? 'Type another digit for a two-digit fret'
       : selection?.string != null ? '0–9 fret · ←/→ move · ↑/↓ string · Del remove · right-click for more'
         : selection ? '←/→ move · ↑/↓ string · right-click for more' : 'Click a note to select · Shift-click extends · ? shortcuts';
-  const commands: EditorCommands = {
-    undo: { label: 'Undo', shortcut: 'Ctrl+Z', disabled: !history.undo.length,
-      title: history.undo.length ? `Undo: ${history.undo.at(-1)!.description}` : 'Nothing to undo', run: () => moveHistory('undo') },
-    redo: { label: 'Redo', shortcut: 'Ctrl+Shift+Z', disabled: !history.redo.length,
-      title: history.redo.length ? `Redo: ${history.redo.at(-1)!.description}` : 'Nothing to redo', run: () => moveHistory('redo') },
-    'apply-fret': { label: noteSelected ? 'Apply' : 'Add note', disabled: selection?.string == null,
-      run: onSelection(current => updateSelectionFret(current, Number(fretDraft))) },
-    'fret-lower': { label: 'Lower fret', icon: 'minus', iconOnly: true, disabled: selection?.fret == null || selection.fret <= 0,
-      run: onSelection(current => current.fret !== null && updateSelectionFret(current, current.fret - 1)) },
-    'fret-higher': { label: 'Raise fret', icon: 'add-note', iconOnly: true, disabled: selection?.string == null || (selection.fret ?? -1) >= 36,
-      run: onSelection(current => updateSelectionFret(current, (current.fret ?? -1) + 1)) },
-    'move-string': { label: 'Move', disabled: !moveOutcome || Boolean(moveOutcome.reason), run: () => moveSelectedString() },
-    'remove-note': { label: 'Remove note', shortcut: 'Delete', className: 'editor-remove-note', disabled: !noteSelected, run: onSelection(current => requestRemoval(current)) },
-    'make-rest': { label: 'Make rest', hidden: !noteSelected || selection?.graceIndex !== null, reason: 'Select a note first', run: onSelection(current => requestRemoval(current, 'rest')) },
-    ...Object.fromEntries(DURATION_DENOMINATORS.map(value => [`duration-${value}`, {
-      label: value === 1 ? '1' : `1/${value}`, iconOnly: true, ariaLabel: value === 1 ? 'Whole note duration' : `1/${value} duration`,
-      pressed: selectedRhythm ? selectedRhythm.denominator === value && selectedRhythm.dots === 0 : undefined,
-      disabled: !selectedRhythm || selectedTupletLocked, reason: tupletReason, run: () => changeSelectedDuration(value, false),
-    } satisfies EditorCommand])),
-    dotted: { label: 'Dotted', className: 'editor-dotted-button', pressed: selectedRhythm ? selectedRhythm.dots === 1 : undefined,
-      disabled: !selectedRhythm || selectedRhythm.denominator === null || selectedTupletLocked,
-      run: () => selectedRhythm && changeSelectedDuration(selectedRhythm.denominator!, selectedRhythm.dots !== 1) },
-    'split-rest': { label: 'Split rest', className: 'editor-split-rest',
-      disabled: !selectedRhythm?.rest || selectedRhythm.denominator === null || selectedRhythm.denominator === 64 || selectedRhythm.dots !== 0 || selectedTupletLocked,
-      run: () => selectedRhythm && changeSelectedDuration((selectedRhythm.denominator! * 2) as DurationDenominator, false) },
-    'insert-beat': { label: 'Insert beat…', className: 'editor-insert-beat', disabled: !selection, run: opener => openInsertBeat(opener) },
-    'set-tempo': { label: 'Set tempo here…', className: 'editor-insert-beat', disabled: !selection || selection.graceIndex !== null, reason: graceReason, run: opener => openTempoDialog(opener) },
-    triplet: { label: 'Triplet', className: 'editor-triplet-button',
-      disabled: !selectedRhythm || selectedTupletLocked || selectedRhythm.denominator === null || selectedRhythm.denominator === 64 || selectedRhythm.dots !== 0,
-      run: () => changeSelectedTriplet(false) },
-    'remove-triplet': { label: 'Remove triplet', className: 'editor-remove-triplet', hidden: !selectedTriplet?.triplet,
-      disabled: !selectedTriplet?.canRemove, run: () => changeSelectedTriplet(true) },
-    grace: { label: selectedHasGrace || selectedHasAfterGrace ? 'Edit grace…' : 'Add grace…', disabled: !noteSelected, reason: 'Select a note first', run: opener => openGraceDialog(opener) },
-    'remove-grace': { label: 'Remove grace', hidden: !noteSelected || selection?.graceIndex === null, run: onSelection(current => requestRemoval(current, 'grace')) },
-    bend: { label: 'Bend…', disabled: !selectedTechniques, reason: 'Select a note first', run: opener => openBendDialog(opener) },
-    ...Object.fromEntries(TRANSITION_COMMANDS.map(kind => [kind, {
-      label: capitalized(TRANSITION_NAMES[kind]), disabled: !noteSelected || pendingTie !== null,
-      reason: pendingTie ? 'Finish or cancel the pending transition first' : 'Select a note first', run: () => beginTransition(kind),
-    } satisfies EditorCommand])),
-    'remove-tie': { label: 'Remove tie', hidden: !selectedTie, run: () => removeSelectedTie() },
-    ...Object.fromEntries((['chord', 'section', 'words'] as AnchorKind[]).map(kind => [kind, {
-      label: `${ANCHOR_NAMES[kind].title}…`, disabled: !selection || selection.graceIndex !== null, reason: graceReason, run: opener => openAnchorDialog(kind, opener),
-    } satisfies EditorCommand])),
-    lyric: { label: 'Lyric syllable…', disabled: !selection || selection.graceIndex !== null, reason: graceReason, run: opener => openLyricDialog(opener) },
-    'lyrics-chords': { label: 'Lyrics & chords…', run: opener => openStandaloneDialog(opener) },
-    'range-start': { label: 'Set range start', disabled: !selection, run: onSelection(current => setPassage({ start: current, end: current })) },
-    'range-end': { label: 'Set range end', disabled: !passage || !selection, run: onSelection(current => {
-      if (!passage) return;
-      const first = passage.start.measure < current.measure || passage.start.measure === current.measure && passage.start.beat <= current.beat;
-      setPassage(first ? { start: passage.start, end: current } : { start: current, end: passage.start });
-    }) },
-    'clear-passage': { label: 'Clear passage', disabled: !passage, run: () => setPassage(null) },
-    'clear-range': { label: 'Clear to rests…', icon: 'make-rest', shortcut: 'Delete', disabled: !passage, run: opener => openClearRange(opener) },
-    'copy-passage': { label: 'Copy passage', shortcut: 'Ctrl+C', disabled: Boolean(rangeReason), reason: rangeReason, run: () => copyPassage() },
-    'cut-passage': { label: 'Cut passage…', shortcut: 'Ctrl+X', disabled: Boolean(rangeReason), reason: rangeReason, run: opener => openCutDialog(opener) },
-    'paste-passage': { label: 'Paste passage…', shortcut: 'Ctrl+V', disabled: !clipboard || !selection, reason: 'Copy or cut measures first', run: opener => openPasteDialog(opener) },
-    'select-measure': { label: 'Select measure', disabled: !selection, run: () => selectWholeMeasure() },
-    'insert-measure-before': { label: 'Insert measure before', disabled: !selection, run: () => insertSelectedMeasure('before') },
-    'insert-measure-after': { label: 'Insert measure after', disabled: !selection, run: () => insertSelectedMeasure('after') },
-    'duplicate-measure': { label: 'Duplicate measure…', disabled: !selection, run: opener => previewDuplicateMeasure(opener) },
-    feel: { label: 'Feel…', disabled: !selection, run: opener => openFeelDialog(opener) },
-    'second-voice': { label: secondVoice ? 'Remove second voice' : 'Add second voice', disabled: !selection, run: () => toggleSecondVoice() },
-    'delete-measure': { label: 'Delete measure…', disabled: !selection || measureCount <= 1, reason: 'The last remaining measure cannot be deleted', run: opener => previewDeleteMeasure(opener) },
-    'time-signature': { label: 'Time signature…', disabled: !selection, run: opener => openMeterDialog(opener) },
-    repeat: { label: 'Repeat / endings…', disabled: !selection, run: opener => openRepeatDialog(opener) },
-    pickup: { label: 'Pickup…', disabled: selection?.measure !== 1, reason: 'Only the first measure can be a pickup', run: opener => openPickupDialog(opener) },
-    'edit-fret': { label: noteSelected ? 'Edit fret…' : 'Add a note…', icon: noteSelected ? 'edit-tools' : 'add-note', disabled: selection?.string == null,
-      reason: 'Select a string position first', run: () => focusFretEntry() },
-    'play-from-here': { label: 'Play from here', icon: 'play', disabled: !selection || Boolean(playReason), reason: playReason, run: () => playerControls.current?.playFrom() },
-    'play-selection': { label: passage ? 'Play range' : 'Play selection', icon: 'play', disabled: !selection || Boolean(playReason), reason: playReason, run: () => playerControls.current?.playSelection() },
-    'score-settings': { label: 'Score settings…', run: opener => openSettingsDialog(opener) },
-    'keyboard-help': { label: 'Keyboard help…', shortcut: '?', run: () => setHelpOpen(true) },
-  };
+  const commands = buildEditorCommands({
+    beginTransition, changeSelectedDuration, changeSelectedTriplet, clipboard, copyPassage, focusFretEntry, fretDraft, graceReason, history,
+    insertSelectedMeasure, measureCount, moveHistory, moveOutcome, moveSelectedString, noteSelected, onSelection, openAnchorDialog, openBendDialog,
+    openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
+    openPickupDialog, openRepeatDialog, openSettingsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
+    previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
+    selectedHasAfterGrace, selectedHasGrace, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    setHelpOpen, setPassage, toggleSecondVoice, tupletReason, updateSelectionFret
+  });
   const measureEntries: MenuEntry[] = ['select-measure', 'insert-measure-before', 'insert-measure-after', 'duplicate-measure', 'delete-measure', 'time-signature', 'feel', 'repeat', 'second-voice'];
   const durationEntries: MenuEntry = { label: 'Duration', items: [...DURATION_COMMANDS, 'dotted', 'split-rest', 'triplet', 'remove-triplet'] };
   const textEntries: MenuEntry = { label: 'Text', items: ['chord', 'section', 'words', 'lyric'] };

@@ -199,8 +199,9 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
     - Flaky tests: the ED-02 failure was a real race. alphaTab rebuilds its bounds lookup only at `postRenderFinished`, so the selection highlight is now also redrawn then. 70 of 70 stress runs (4 workers) of the three named tests pass, and the full suite passes with 2 workers.
   - Still owed (manual, needs the user): a real screen reader (NVDA/VoiceOver) pass and touch long-press on a real phone.
 
-- [ ] **25. Finish splitting App.tsx** — `refactor/app-commands-session`
+- [x] **25. Finish splitting App.tsx** — `refactor/app-commands-session`
   - App is still about 1,800 lines. Move the editor command table (`useEditorCommands`) and the save / leave / conflict session logic (`useScoreSession`) into their own modules, as R-03–R-05 did for dialogs, selection info and shortcuts.
+  - Done (2026-09-26). The session logic lives in `editor/useScoreSession.ts` (with `api.ts` and `music/previewDocument.ts`), and the command table in `editor/editorCommands.tsx` (`buildEditorCommands` with a typed `EditorCommandContext`). App went from 1,934 to about 1,690 lines and dropped about 35 unused imports. No behaviour change.
 
 - [ ] **26. Support the banjo 5th-string partial capo** — `feature/fifth-string-capo`
   - Distinct from the main instrument capo (already tracked in item 12/20): TablEdit has a separate "Capo 5th" field specific to the 5-string banjo's short drone string. Unlike the main capo it does not transpose pitch — it only changes fret-number display (notes at the capo position show as 0, notes above show as negative unless capos are "aligned") and blocks entering frets below the capo position.
