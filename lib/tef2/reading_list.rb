@@ -159,6 +159,15 @@ module Tef2
             carried = endings
             play = endings.include?(repeat[:pass] + 1)
           end
+        elsif bar[:endings].any?
+          # After a D.C. or D.S. the repeats are not taken: of a run of
+          # ending bars only the last ending plays (as in alphaTab's patched
+          # player), so a first ending is skipped on the way to the coda.
+          first = index
+          first -= 1 while first.positive? && bars[first - 1][:endings].any?
+          last = index
+          last += 1 while last < bars.length - 1 && bars[last + 1][:endings].any?
+          play = bar[:endings].include?(bars[first..last].flat_map { |item| item[:endings] }.max)
         end
         order << index if play
 

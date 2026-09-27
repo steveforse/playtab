@@ -49,6 +49,14 @@ class Tef2ReadingListTest < ActiveSupport::TestCase
     assert Tef2::ReadingList.follows?(bars, list, 27, empty: [ 18 ])
   end
 
+  test "skips a first ending after a D.S. on the way to the coda" do
+    # Silver Bell's form: A with first and second endings, B, D.S. back to
+    # the A, then To Coda. After the jump only the second ending plays.
+    bars, = Tef2::ReadingList.decode([ [ 1, 9 ], [ 2, 6 ], [ 10, 44 ], [ 2, 9 ], [ 2, 6 ], [ 10, 27 ], [ 45, 45 ] ], 45)
+    order = Tef2::ReadingList.playback_order(bars).map { |index| index + 1 }
+    assert_equal (1..9).to_a + (2..6).to_a + (10..44).to_a + (2..6).to_a + (10..27).to_a + [ 45 ], order
+  end
+
   test "warns about reading lists it cannot play as written" do
     assert_equal [ nil, [] ], Tef2::ReadingList.decode([], 4)
     bars, warnings = Tef2::ReadingList.decode([ [ 1, 9 ] ], 4)
