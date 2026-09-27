@@ -185,8 +185,9 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
   - Done (2026-09-26). A double-click on an empty spot inside the staff selects the whole measure; a single click still picks a string position for adding notes. This is also in Keyboard help and the Properties hint.
   - Whole-measure ranges already act on every voice (copy, cut, clear and paste work on whole measures). Where the measures hold more than one voice, the status now says so ("Measure 1 selected, all voices"). A partial range acts on one voice and names it ("M1 B1 – M1 B3 selected, voice 2").
 
-- [ ] **23. Feel changes within a score** — `feature/feel-changes`
+- [x] **23. Feel changes within a score** — `feature/feel-changes`
   - Score settings sets one feel (straight, swung 2:1, dotted 3:1) for the whole score; allow a feel change at a chosen measure via `<sound><swing>`, which alphaTab already plays and marks.
+  - Done (2026-09-26). Measure → **Feel…** sets straight, swung or dotted eighths from the selected measure on, and can remove the change again. A change to straight writes `<swing><straight/></swing>`. A feel the measure already inherits isn't written. Measure 1 stays with Score settings. alphaTab carries a feel forward to later measures, so one change lasts until the next.
 
 - [ ] **24. Editor accessibility and device pass** — `chore/editor-a11y-device-pass`
   - Screen-reader pass over the edit title bar, ribbon menus, context menu, Properties panel and status bar; touch long-press on a real device; printing from edit mode.

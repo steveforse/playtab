@@ -52,7 +52,11 @@ function feelSwing(measure: Element) {
   return descendants(measure, 'swing')[0];
 }
 
-function readFeel(measure: Element): Feel {
+export function measureHasFeel(measure: Element) {
+  return Boolean(feelSwing(measure));
+}
+
+export function readFeel(measure: Element): Feel {
   const swing = feelSwing(measure);
   if (!swing || child(swing, 'straight')) return 'straight';
   const first = Number(text(child(swing, 'first'))); const second = Number(text(child(swing, 'second')));
@@ -335,21 +339,27 @@ function writeHeaderSettings(document: Document, measure: Element, tabStaff: num
   }
   const fifthCapo = settings.fifthCapo !== undefined ? settings.fifthCapo : settings.capo !== undefined && settings.capo !== current.capo ? defaultFifthCapo(capo) : header.fifthCapo;
   if (fifthCapo !== header.fifthCapo || capo !== header.capo || miscellaneousField(document)) writeFifthCapoField(document, capo, fifthCapo);
-  if (settings.feel !== undefined && settings.feel !== current.feel) {
-    descendants(measure, 'swing').forEach(swing => {
-      const sound = swing.parentNode as Element;
-      sound.removeChild(swing);
-      if (!children(sound).length && !sound.attributes.length && sound.parentNode === measure) measure.removeChild(sound);
-    });
-    if (settings.feel !== 'straight') {
-      const sound = document.createElement('sound');
-      const swing = sound.appendChild(document.createElement('swing'));
-      setText(swing, 'first', settings.feel === 'dotted' ? '3' : '2');
-      setText(swing, 'second', '1');
-      setText(swing, 'swing-type', 'eighth');
-      measure.insertBefore(sound, children(measure).find(item => !['attributes', 'print'].includes(item.localName)) ?? null);
-    }
+  if (settings.feel !== undefined && settings.feel !== current.feel) writeFeel(document, measure, settings.feel === 'straight' ? null : settings.feel);
+}
+
+// Replaces a measure's <sound><swing> with the given feel, or none. alphaTab
+// keeps a feel until the next one, so a straight change needs <straight/>.
+export function writeFeel(document: Document, measure: Element, feel: Feel | null) {
+  descendants(measure, 'swing').forEach(swing => {
+    const sound = swing.parentNode as Element;
+    sound.removeChild(swing);
+    if (!children(sound).length && !sound.attributes.length && sound.parentNode === measure) measure.removeChild(sound);
+  });
+  if (feel === null) return;
+  const sound = document.createElement('sound');
+  const swing = sound.appendChild(document.createElement('swing'));
+  if (feel === 'straight') swing.appendChild(document.createElement('straight'));
+  else {
+    setText(swing, 'first', feel === 'dotted' ? '3' : '2');
+    setText(swing, 'second', '1');
+    setText(swing, 'swing-type', 'eighth');
   }
+  measure.insertBefore(sound, children(measure).find(item => !['attributes', 'print'].includes(item.localName)) ?? null);
 }
 
 // alphaTab keeps one tuning per staff (the last written value per string

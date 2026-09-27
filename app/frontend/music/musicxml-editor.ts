@@ -10,6 +10,8 @@ export { inspectMusicXmlDuration, changeMusicXmlDuration, insertMusicXmlBeat, cr
 export type { MusicXmlDurationInfo, InsertBeatOptions, MusicXmlTripletInfo } from './editor/durations';
 export { insertMusicXmlMeasure, duplicateMusicXmlMeasure, deleteMusicXmlMeasure, inspectMusicXmlMeterRange, changeMusicXmlMeter, changeMusicXmlPickup } from './editor/measures';
 export type { MeasureDuplication, MeasureDeletion, MeterScope, MeterChange } from './editor/measures';
+export { inspectMusicXmlFeel, setMusicXmlFeel } from './editor/feel';
+export type { FeelInfo } from './editor/feel';
 export { addMusicXmlVoice, removeMusicXmlVoice, measureTabVoices } from './editor/voices';
 export { inspectMusicXmlRepeats, addMusicXmlRepeat, addMusicXmlEndings, inspectMusicXmlRepeatEndings, removeMusicXmlRepeat } from './editor/repeats';
 export type { RepeatRegion, RepeatEndings } from './editor/repeats';
