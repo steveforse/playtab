@@ -196,6 +196,33 @@ test('keeps an overlapping section word below a thumb fingering', async ({ page 
   expect(position!.sectionY).toBeGreaterThan(position!.thumbY);
 });
 
+test('keeps an overlapping text annotation below a circled finger number', async ({ page }) => {
+  const source = fs.readFileSync('tests/fixtures/techniques.musicxml', 'utf8')
+    .replace('<note><pitch', '<direction><direction-type><words>B part variation</words></direction-type></direction><note><pitch')
+    // The next note's fingering sits under the start of the long annotation.
+    .replace('<fret>3</fret><hammer-on type="stop"/>', '<fret>3</fret><fingering enclosure="circle">2</fingering><hammer-on type="stop"/>');
+  await page.goto('/');
+  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await page.getByLabel('Choose tablature file').setInputFiles({ name: 'section-finger.musicxml', mimeType: 'application/xml', buffer: Buffer.from(source) });
+  const readPositions = () => page.getByTestId('notation').locator('svg').evaluateAll(svgs => {
+    const y = (node: Element) => {
+      const direct = node.getAttribute('y');
+      if (direct) return Number(direct);
+      const match = node.parentElement?.getAttribute('transform')?.match(/translate\([^ ]+ ([^)]+)\)/);
+      return match ? Number(match[1]) : NaN;
+    };
+    for (const svg of svgs) {
+      const words = [...svg.querySelectorAll('text')].find(node => node.textContent === 'B part variation');
+      const finger = [...svg.querySelectorAll('text')].find(node => node.textContent === '②');
+      if (words && finger) return { wordsY: y(words), fingerY: y(finger) };
+    }
+    return null;
+  });
+  await expect.poll(async () => (await readPositions())?.wordsY ?? -1).toBeGreaterThan(0);
+  const position = await readPositions();
+  expect(position!.wordsY).toBeGreaterThan(position!.fingerY);
+});
+
 test('renders duration dots between the tablature staff and rhythm beams in score and print preview', async ({ page, context }) => {
   const source = fs.readFileSync('tests/fixtures/techniques.musicxml', 'utf8')
     .replace('<divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type>', '<divisions>4</divisions><time><beats>9</beats><beat-type>16</beat-type>')
