@@ -68,7 +68,7 @@ vi.mock('../../app/frontend/music/musicxml-editor', () => ({ musicXmlEditorState
   connectMusicXmlTransition: (source: string, score: unknown, kind: string, origin: unknown, destination: unknown) =>
     kind === 'tie' ? connectMusicXmlTie(source, score, origin, destination) : connectMusicXmlTransition(source, score, kind, origin, destination),
   inspectMusicXmlScoreSettings, applyMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo,
-  TEMPO_LIMITS: { min: 30, max: 240 }, TUNING_LIMITS: { min: 36, max: 96 }, CAPO_LIMIT: 12, graceBeatPlacement: () => null, defaultFifthCapo: (capo: number) => capo > 0 ? capo + 5 : null, inspectMusicXmlAnchor, changeMusicXmlAnchor, ANCHOR_TEXT_LIMIT: 160, LYRIC_VERSES: 8, STANDALONE_LYRICS_LIMIT: 20000,
+  TEMPO_LIMITS: { min: 30, max: 240 }, TEMPO_DURATION_LIMIT: 64, TUNING_LIMITS: { min: 36, max: 96 }, CAPO_LIMIT: 12, graceBeatPlacement: () => null, defaultFifthCapo: (capo: number) => capo > 0 ? capo + 5 : null, inspectMusicXmlAnchor, changeMusicXmlAnchor, ANCHOR_TEXT_LIMIT: 160, LYRIC_VERSES: 8, STANDALONE_LYRICS_LIMIT: 20000,
   inspectMusicXmlLyrics, setMusicXmlLyric, setMusicXmlStandaloneLyrics,
   inspectMusicXmlFeel: feelMocks.inspectMusicXmlFeel, setMusicXmlFeel: feelMocks.setMusicXmlFeel,
   measureTabVoices: feelMocks.measureTabVoices, addMusicXmlVoice: feelMocks.addMusicXmlVoice, removeMusicXmlVoice: feelMocks.removeMusicXmlVoice,
@@ -1770,8 +1770,13 @@ describe('workspace application', () => {
     expect(within(dialog).queryByRole('button', { name: 'Remove local tempo' })).toBeNull();
     fireEvent.change(within(dialog).getByLabelText('Tempo'), { target: { value: '80' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Apply tempo' }));
-    expect(setMusicXmlLocalTempo).toHaveBeenLastCalledWith(source, expect.anything(), { measure: 0, beat: 0, voice: 0 }, 80);
+    expect(setMusicXmlLocalTempo).toHaveBeenLastCalledWith(source, expect.anything(), { measure: 0, beat: 0, voice: 0 }, 80, 0);
     expect(screen.getByText('Tempo 80 BPM set at measure 1, beat 1.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Set tempo here…' }));
+    fireEvent.change(within(dialog).getByLabelText('Gradual change over'), { target: { value: '4' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply tempo' }));
+    expect(setMusicXmlLocalTempo).toHaveBeenLastCalledWith(expect.any(String), expect.anything(), { measure: 0, beat: 0, voice: 0 }, 108, 4);
+    expect(screen.getByText('Tempo 108 BPM set at measure 1, beat 1, reached over 4 quarter notes.')).toBeTruthy();
     inspectMusicXmlTempo.mockReturnValue({ local: 80, inherited: 108, opening: false });
     fireEvent.click(screen.getByRole('button', { name: 'Set tempo here…' }));
     expect(dialog.textContent).toContain('A local tempo of 80 BPM starts here; without it, 108 BPM continues.');

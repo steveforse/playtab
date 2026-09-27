@@ -1033,16 +1033,16 @@ export function App() {
       setError('');
     } catch (failure) { setError((failure as Error).message); }
   }
-  function applyTempo(tempo: number | null): string | null {
+  function applyTempo(tempo: number | null, duration = 0): string | null {
     if (!tempoTarget) return null;
     const { base, selection: target } = tempoTarget;
     const remove = tempo === null;
     if (tempoTarget.originalKey !== documentKey(currentDocument)) { setTempoTarget(null); setError('The score changed since this tempo was opened. Open it again.'); return null; }
     try {
-      const nextSource = setMusicXmlLocalTempo(base.source, base.score, anchorPosition(target), tempo);
+      const nextSource = setMusicXmlLocalTempo(base.source, base.score, anchorPosition(target), tempo, duration);
       const where = `measure ${target.measure}, beat ${target.beat}`;
       commitText(base, target, nextSource, remove ? `Remove local tempo at ${where}` : `Set tempo ${tempo} BPM at ${where}`,
-        remove ? `Local tempo removed at ${where}; ${tempoTarget.info.inherited} BPM continues.` : `Tempo ${tempo} BPM set at ${where}.`);
+        remove ? `Local tempo removed at ${where}; ${tempoTarget.info.inherited} BPM continues.` : `Tempo ${tempo} BPM set at ${where}${duration ? `, reached over ${duration} quarter notes` : ''}.`);
       setTempoTarget(null);
       return null;
     } catch (failure) { return (failure as Error).message; }

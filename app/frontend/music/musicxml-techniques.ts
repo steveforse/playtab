@@ -16,6 +16,7 @@ export function extractTechniques(source: string) {
   const lyricsSection = lyricsField?.textContent?.replaceAll('\0', '').replace(/^\s*(?:LYRICS\s*&\s*CHORDS|CHORDS\s*&\s*LYRICS)\s*\r?\n?/i, '').trimEnd() || null;
   const markers: Marker[] = [];
   const paletteMarks: PaletteMark[] = [];
+  const gradualTempos: GradualTempo[] = [];
   let divisions = 1;
   const part = child(doc.documentElement, 'part');
   if (!part) throw new Error('MusicXML has no part.');
@@ -23,6 +24,10 @@ export function extractTechniques(source: string) {
     let tick = 0, previousTick = 0;
     for (const item of children(measure)) {
       if (item.localName === 'attributes') divisions = Number(value(item, 'divisions')) || divisions;
+      if (item.localName === 'direction' && Number(item.getAttribute('data-playtab-tempo-duration')) > 0) {
+        const bpm = Number(child(item, 'sound')?.getAttribute('tempo')) || Number(item.getElementsByTagName('per-minute')[0]?.textContent);
+        if (bpm > 0) gradualTempos.push({ bar, tick: tick + Number(value(item, 'offset') || 0) * 960 / divisions, bpm, quarters: Number(item.getAttribute('data-playtab-tempo-duration')) });
+      }
       if (item.localName === 'direction') {
         const kind = paletteMarkKind(child(item, 'direction-type') && value(child(item, 'direction-type')!, 'other-direction'));
         // Palette marks carry an absolute offset from the start of the measure.
@@ -86,7 +91,43 @@ export function extractTechniques(source: string) {
       }
     }
   });
-  return { source: new XMLSerializer().serializeToString(doc), markers, lyricsSection, paletteMarks };
+  return { source: new XMLSerializer().serializeToString(doc), markers, lyricsSection, paletteMarks, gradualTempos };
+}
+
+type GradualTempo = { bar: number; tick: number; bpm: number; quarters: number };
+
+// A tempo change spread over some quarter notes (TablEdit's tempo Duration)
+// plays as a ramp: alphaTab has no gradual tempo, so the change becomes a
+// step every sixteenth from the tempo before it, shown as accel./rit. where
+// it starts and as the new tempo where it arrives.
+export function applyGradualTempos(score: model.Score, changes: GradualTempo[]) {
+  const bars = score.masterBars;
+  const absolute = (bar: model.MasterBar, automation: model.Automation) => bar.start + automation.ratioPosition * bar.calculateDuration();
+  for (const change of changes) {
+    const bar = bars[change.bar];
+    if (!bar) continue;
+    const start = bar.start + change.tick;
+    // alphaTab reads a direction's <offset> as its own ticks rather than
+    // divisions, so the change is matched by tempo, nearest to its onset.
+    const planned = bar.tempoAutomations.filter(item => Math.round(item.value) === Math.round(change.bpm))
+      .sort((left, right) => Math.abs(absolute(bar, left) - start) - Math.abs(absolute(bar, right) - start))[0];
+    if (!planned) continue;
+    bar.tempoAutomations.splice(bar.tempoAutomations.indexOf(planned), 1);
+    const before = bars.flatMap(item => item.tempoAutomations.map(automation => ({ at: absolute(item, automation), value: automation.value })))
+      .filter(item => item.at <= start).sort((left, right) => left.at - right.at).at(-1)?.value ?? score.tempo;
+    const steps = Math.max(1, Math.round(change.quarters * 4));
+    const length = change.quarters * 960;
+    for (let step = 0; step <= steps; step++) {
+      const at = start + length * step / steps;
+      const host = [...bars].reverse().find(item => item.start <= at) ?? bar;
+      const ratio = Math.min(1, (at - host.start) / host.calculateDuration());
+      const value = Math.round(before + (change.bpm - before) * step / steps);
+      const automation = model.Automation.buildTempoAutomation(false, ratio, value, 2, step === 0 || step === steps);
+      if (step === 0) automation.text = change.bpm >= before ? 'accel.' : 'rit.';
+      host.tempoAutomations.push(automation);
+      host.tempoAutomations.sort((left, right) => left.ratioPosition - right.ratioPosition);
+    }
+  }
 }
 
 type PaletteMark = { bar: number; tick: number; kind: 'fermata' | 'accent' | 'crescendo' };
