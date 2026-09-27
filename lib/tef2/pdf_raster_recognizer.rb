@@ -15,6 +15,10 @@ module Tef2
 
     DPI = 300
     RASTER_TIMEOUT = 90
+    # Scans are straightened when their staff lines lean by more than this
+    # (degrees); a larger lean than MAX_SKEW is not a skewed scan.
+    SKEW_TOLERANCE = 0.2
+    MAX_SKEW = 8
     DARK_PIXEL = 180
     STAFF_PIXEL = 220
     OCR_PIXEL = 150
@@ -78,9 +82,29 @@ module Tef2
       _output, error, status = Open3.capture3(
         "pdftoppm", "-png", "-r", DPI.to_s, "-f", "1", "-l", page_count.to_s, pdf_path, prefix
       )
-      return if status.success? && (1..page_count).all? { |index| File.file?("#{prefix}-#{index}.png") }
+      if status.success? && (1..page_count).all? { |index| File.file?("#{prefix}-#{index}.png") }
+        (1..page_count).each { |index| deskew_page("#{prefix}-#{index}.png") }
+        return
+      end
 
       raise Error, "The PDF pages could not be rasterized#{": #{error.strip}" unless error.to_s.strip.empty?}."
+    end
+
+    # Straightens a scanned page whose staff lines lean, keeping its size so
+    # page coordinates still map. Without ImageMagick the page is used as is.
+    # Returns the correction applied, in degrees.
+    def deskew_page(path)
+      return 0.0 unless system("which magick > /dev/null 2>&1", exception: false)
+
+      output, _error, status = Open3.capture3("magick", path, "-format", "%w %h ", "-write", "info:", "-deskew", "40%", "-format", "%[deskew:angle]", "info:")
+      return 0.0 unless status.success?
+
+      width, height, angle = output.split.map(&:to_f)
+      return 0.0 if angle.abs < SKEW_TOLERANCE || angle.abs > MAX_SKEW
+
+      _output, _error, status = Open3.capture3("magick", path, "-background", "white", "-deskew", "40%", "+repage",
+        "-gravity", "center", "-extent", "#{width.to_i}x#{height.to_i}", "-alpha", "off", "-depth", "8", path)
+      status.success? ? angle : 0.0
     end
 
     def page_data(image, page, page_index, scale_x, scale_y, directory)

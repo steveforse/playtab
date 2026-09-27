@@ -145,6 +145,27 @@ class Tef2PdfRasterRecognizerTest < ActiveSupport::TestCase
     assert_equal grace, recognizer.send(:grace_note_for, [ destination, { x: 116, notes: [ grace ] } ], 0, destination[:notes].first)
   end
 
+  test "straightens a tilted scan so its staff lines are found" do
+    skip "ImageMagick is not installed." unless system("which magick > /dev/null 2>&1")
+    recognizer = Tef2::PdfRasterRecognizer.new
+    Dir.mktmpdir do |directory|
+      path = File.join(directory, "page.png")
+      lines = [ 100, 124, 148, 172, 196 ].map { |y| "line 50,#{y} 950,#{y}" }.join(" ")
+      system("magick", "-size", "1000x300", "xc:white", "-stroke", "black", "-strokewidth", "2", "-draw", lines,
+        "-background", "white", "-rotate", "1.5", "+repage", "-gravity", "center", "-extent", "1000x300", "-depth", "8", path, exception: true)
+      found = ->(image) { recognizer.send(:staff_groups, recognizer.send(:horizontal_line_candidates, image.colourspace(:b_w).write_to_memory, image.width, image.height)) }
+      # From a buffer: libvips caches images loaded from a path.
+      load = -> { Vips::Image.new_from_buffer(File.binread(path), "") }
+      assert_empty found.(load.())
+
+      assert_in_delta(-1.5, recognizer.send(:deskew_page, path), 0.3)
+      straightened = load.()
+      assert_equal [ 1000, 300 ], [ straightened.width, straightened.height ]
+      assert_equal 1, found.(straightened).length
+      assert_in_delta 0.0, recognizer.send(:deskew_page, path), 0.2
+    end
+  end
+
   test "recognizes the private scanned Ballad of Jed Clampett PDF when supplied" do
     path = ENV["PLAYTAB_BALLAD_OF_JED_CLAMPETT_PDF"]
     skip "Set PLAYTAB_BALLAD_OF_JED_CLAMPETT_PDF for the private raster-PDF regression." unless path && File.file?(path)
