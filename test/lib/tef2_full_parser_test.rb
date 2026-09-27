@@ -19,6 +19,20 @@ class Tef2FullParserTest < ActiveSupport::TestCase
       Tef2::FullParser.measure_signatures(header, components[:time_sig_changes])
   end
 
+  test "limits a time signature change's position offset to its own measure" do
+    header = { measures: 3, time_signature: { numerator: 2, denominator: 4 }, strings: 5, component_count: 4 }
+    bytes = Array.new(Tef2::FullParser::HEADER_SIZE + (header[:component_count] * Tef2::FullParser::COMPONENT_SIZE), 0)
+    bytes[258, 6] = [ 0, 0, 1, 12, 0, 0 ]
+    bytes[264, 6] = [ 128, 2, 123, 16, 0, 0 ]
+    # Two notes on string 1 in the following, full-length measure.
+    bytes[270, 6] = [ 0, 5, 1, 12, 0, 0 ]
+    bytes[276, 6] = [ 32, 5, 3, 12, 0, 0 ]
+
+    components = Tef2::FullParser.parse_components(bytes, header)
+
+    assert_equal [ [ 2, 0 ], [ 2, 128 ] ], components[:notes].last(2).map { |note| note.values_at(:measure, :position) }
+  end
+
   test "keeps TEF text component positions and text table indexes" do
     header = {
       measures: 2,

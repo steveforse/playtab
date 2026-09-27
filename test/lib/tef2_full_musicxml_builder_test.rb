@@ -107,6 +107,34 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
     assert_equal [ "4" ], document.xpath("//note[./staff='2']/notations/technical/fret").map(&:text)
   end
 
+  test "keeps both staves in step: chord order, chained legato and overhanging notes" do
+    note = ->(index, position, string, fret, duration, effect1: 0, chord: false) do
+      { index: index, component_index: index, measure: 0, position: position, absolute_position: position, string: string, fret: fret,
+        technique: effect1, effect1: effect1, tef2_duration: duration, is_chord: chord, voice: 1 }
+    end
+    parsed = {
+      measures: 1, annotations: {}, texts: [], chords: [], lyrics_text: "", strings: 5, tempo: 120,
+      time_signature: { numerator: 2, denominator: 4 }, tuning: [ 62, 59, 55, 50, 67 ],
+      notes: [
+        # A chord member listed before its main note.
+        note.(1, 0, 1, 0, 128, chord: true), note.(0, 0, 0, 0, 128),
+        # 0 h 2 p 0 on string 3: the middle note ends one span and starts the next.
+        note.(2, 128, 2, 0, 64, effect1: 1), note.(3, 192, 2, 2, 64, effect1: 2), note.(4, 256, 2, 0, 64),
+        # Held past the next note and past the barline.
+        note.(5, 320, 3, 0, 512), note.(6, 448, 4, 0, 64)
+      ]
+    }
+
+    document = Nokogiri::XML(Tef2::FullMusicxmlBuilder.build(parsed))
+    tab = document.xpath("//note[staff='2' and not(rest)]")
+    assert_nil tab.first.at_xpath("./chord"), "the main note opens the chord"
+    assert_equal %w[hammer-on:stop pull-off:start], tab[3].xpath(".//technical/*[self::hammer-on or self::pull-off]").map { |node| "#{node.name}:#{node['type']}" }
+    assert_equal "TEF held 512", tab[5].at_xpath(".//other-technical").text
+    assert_equal "480", tab[5].at_xpath("./duration").text
+    staff_one = document.xpath("//note[staff='1' and not(chord)]/duration").sum { |node| node.text.to_i }
+    assert_equal [ staff_one ], document.xpath("//backup/duration").map { |node| node.text.to_i }
+  end
+
   test "uses fret direction for modern legato markers" do
     notes = [
       { component_index: 0, measure: 0, position: 0, absolute_position: 0, string: 2, fret: 0, effect1: 2, effect3: 0, effect2: 0, tef2_duration: 64, modern_tabledit: true },
@@ -115,8 +143,8 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
 
     pairs = Tef2::FullMusicxmlBuilder.send(:build_technique_pairs, { 2 => notes })
 
-    assert_equal "hammer-on", pairs.fetch([ 2, 0 ])[:kind]
-    assert_equal false, pairs.fetch([ 2, 1 ])[:is_start]
+    assert_equal "hammer-on", pairs.fetch([ 2, 0 ]).first[:kind]
+    assert_equal false, pairs.fetch([ 2, 1 ]).first[:is_start]
   end
 
   test "renders repeat-table volta spans as ending brackets with a single backward repeat" do
@@ -194,7 +222,8 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
     fingerings = document.xpath("//fingering")
     assert_equal [ "2", "4", "2" ], fingerings.map(&:text)
     assert(fingerings.all? { |node| node["enclosure"] == "circle" })
-    assert_empty document.xpath("//other-technical")
+    # The overlapping test notes are written short with their held length.
+    assert_empty document.xpath("//other-technical").reject { |node| node.text.start_with?("TEF held ") }
   end
 
   test "omits annotation codes with no visible TefView rendering" do
@@ -227,6 +256,7 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
     document = Nokogiri::XML(Tef2::FullMusicxmlBuilder.build(parsed))
 
     assert_empty document.xpath("//fingering")
-    assert_empty document.xpath("//other-technical")
+    # The overlapping test notes are written short with their held length.
+    assert_empty document.xpath("//other-technical").reject { |node| node.text.start_with?("TEF held ") }
   end
 end

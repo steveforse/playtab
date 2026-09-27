@@ -19,7 +19,7 @@ module Tef2
     DEFAULT_DYNAMIC = 2
     DEFAULT_INSTRUMENT = { midi_voice: 105, midi_bank: 0, capo: 0, banjo5: 0, clef: 0, middle_c: 0, output: 0x0710 }.freeze
     # TEF metadata written by the importer that export reads back.
-    CONSUMED_METADATA = /\ATEF (?:fingering .+|effect[23] \d+|dynamic \d+|stroke \d+|effect setting \d+|grace effect \d+|let ring|slap|fade (?:in|out)|brush|muted)\z/
+    CONSUMED_METADATA = /\ATEF (?:fingering .+|effect[23] \d+|dynamic \d+|stroke \d+|effect setting \d+|held \d+|grace effect \d+|let ring|slap|fade (?:in|out)|brush|muted)\z/
 
     def self.chord_values(chord)
       values = chord[:strings].to_a.first(5)
@@ -458,7 +458,8 @@ module Tef2
         {
           measure: measure,
           position: position,
-          duration: [ duration, 1 ].max,
+          # A note Playtab wrote short so it would not overlap the next one.
+          duration: [ metadata_value(technical, "held") || duration, 1 ].max,
           string: string - 1,
           fret: fret,
           effect1: effect1,
