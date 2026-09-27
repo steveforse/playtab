@@ -297,6 +297,31 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     assert_equal [ lyrics, "LYRICS & CHORDS", [ "Verse" ] ], [ again[:aligned_lyrics], again[:lyrics_text], again[:texts].map { |text| text[:text] } ]
   end
 
+  test "carries TablEdit Title Information through import and export" do
+    info = { subtitle: "gDGBD tuning, level 2", comment: "arranged by A. Player\r\nexample.org", copyright: "(c) 2026 A. Player", internet_link: "https://example.org/tune" }
+    model = Tef2::Exporter::Model.new(title: "Title Tune", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: [ { numerator: 4, denominator: 4 } ],
+      notes: [ { measure: 0, position: 0, duration: 256, string: 0, fret: 0, effect1: 0, effect2: 0, effect3: 0, tie: false, grace: false } ],
+      texts: [], chords: [], lyrics: nil, warnings: [], title_information: info)
+    bytes = Tef2::Exporter::TableditWriter.build(model)
+    parsed = Tef2::TableditV3Parser.parse(bytes)
+    assert_equal [ "Title Tune", *info.values ], parsed.values_at(:title, :subtitle, :comment, :copyright, :internet_link)
+
+    document = Nokogiri::XML(Tef2.convert(bytes)[:musicxml])
+    assert_equal [ "Title Tune", info[:subtitle], info[:copyright], info[:internet_link], info[:comment] ], [
+      document.at_xpath("//work/work-title").text, document.at_xpath("//credit[credit-type='subtitle']/credit-words").text,
+      document.at_xpath("//identification/rights").text, document.at_xpath("//identification/source").text,
+      document.at_xpath("//miscellaneous-field[@name='playtab-tef-comment']").text
+    ]
+    exported = Tef2::TableditV3Parser.parse(Tef2::Exporter.export({ "version" => 2, "title" => "Title Tune", "source" => document.to_xml }, version: "tef3")[:bytes])
+    assert_equal parsed.values_at(:title, :subtitle, :comment, :copyright, :internet_link), exported.values_at(:title, :subtitle, :comment, :copyright, :internet_link)
+
+    # A score made in Playtab keeps its composer and arranger as comments.
+    document.at_xpath("//miscellaneous-field[@name='playtab-tef-comment']").remove
+    document.at_xpath("//identification").add_child('<creator type="composer">Trad.</creator><creator type="arranger">B. Picker</creator>')
+    authored = Tef2::TableditV3Parser.parse(Tef2::Exporter.export({ "version" => 2, "title" => "Title Tune", "source" => document.to_xml }, version: "tef3")[:bytes])
+    assert_equal "Composer: Trad.\r\nArranged by: B. Picker", authored[:comment]
+  end
+
   test "reports malformed documents and TEF2 limits" do
     assert_raises(Tef2::Exporter::Invalid) { Tef2::Exporter::Model.from(nil) }
     assert_raises(Tef2::Exporter::Invalid) { Tef2::Exporter::Model.from_native({ "version" => 2 }) }

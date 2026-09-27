@@ -54,7 +54,7 @@ module Tef2
     end
 
     class Model
-      attr_reader :title, :tempo, :tuning, :measures, :notes, :texts, :chords, :lyrics, :aligned_lyrics, :warnings, :instrument, :reading_list, :keys, :fingering_marks,
+      attr_reader :title, :tempo, :tuning, :measures, :notes, :texts, :chords, :lyrics, :aligned_lyrics, :warnings, :title_information, :instrument, :reading_list, :keys, :fingering_marks,
                   :score_marks, :tempo_changes
 
       def self.from(document)
@@ -295,6 +295,7 @@ module Tef2
           chords: chords,
           lyrics: xml.at_xpath("//miscellaneous-field[@name='playtab-lyrics']")&.text,
           aligned_lyrics: xml.at_xpath("//miscellaneous-field[@name='playtab-tef-aligned-lyrics']")&.text,
+          title_information: read_title_information(xml),
           warnings: warnings.uniq,
           instrument: instrument,
           reading_list: reading_list,
@@ -357,6 +358,21 @@ module Tef2
       # low nibble (0 for none), which equals the main capo when the two are
       # aligned. Playtab keeps a non-aligned 5th-string capo as a neck fret
       # field; a raw imported byte keeps its high flag bits when it agrees.
+      # TablEdit Title Information from the MusicXML header. A score with no
+      # TablEdit comments gets them from its composer and arranger.
+      def self.read_title_information(xml)
+        creators = %w[composer arranger].filter_map do |type|
+          name = xml.at_xpath("//identification/creator[@type='#{type}']")&.text.to_s.strip
+          "#{type == 'composer' ? 'Composer' : 'Arranged by'}: #{name}" unless name.empty?
+        end
+        {
+          subtitle: xml.at_xpath("//credit[credit-type='subtitle']/credit-words")&.text.to_s.strip,
+          comment: xml.at_xpath("//miscellaneous-field[@name='playtab-tef-comment']")&.text || creators.join("\r\n"),
+          copyright: xml.at_xpath("//identification/rights")&.text.to_s.strip,
+          internet_link: xml.at_xpath("//identification/source")&.text.to_s.strip
+        }
+      end
+
       def self.fifth_capo_byte(xml, capo, field)
         written = xml.at_xpath("//miscellaneous-field[@name='playtab-fifth-string-capo']")&.text&.strip
         fifth = if written.nil? then capo
@@ -375,7 +391,7 @@ module Tef2
         nil
       end
 
-      def initialize(title:, tempo:, tuning:, measures:, notes:, texts:, chords:, lyrics:, warnings:, aligned_lyrics: nil, instrument: {}, reading_list: [], keys: [], fingering_marks: [], score_marks: [], tempo_changes: [])
+      def initialize(title:, tempo:, tuning:, measures:, notes:, texts:, chords:, lyrics:, warnings:, aligned_lyrics: nil, title_information: {}, instrument: {}, reading_list: [], keys: [], fingering_marks: [], score_marks: [], tempo_changes: [])
         @title = title
         @tempo = tempo
         @tuning = Array(tuning).map(&:to_i)
@@ -389,6 +405,7 @@ module Tef2
         @reading_list = reading_list
         @keys = keys
         @aligned_lyrics = aligned_lyrics.to_s
+        @title_information = title_information
         @fingering_marks = fingering_marks
         @score_marks = score_marks
         @tempo_changes = tempo_changes
@@ -799,6 +816,9 @@ module Tef2
         Binary.u16(header, 0xCC, 0x0A04)
 
         title_offset = append_section(sections, text_record(model.title))
+        info = model.title_information
+        subtitle_offset = append_section(sections, text_record(info[:subtitle]))
+        comment_offset = append_section(sections, text_record(info[:comment]))
         lyrics_offset = append_section(sections, free_text_record(model.lyrics))
         aligned_lyrics = text_record(model.aligned_lyrics)
         text_block_offset = append_section(sections, aligned_lyrics + (model.texts.empty? ? [] : texts_section(model.texts)))
@@ -811,6 +831,10 @@ module Tef2
 
         Binary.u32(header, 0x3C, content_offset)
         Binary.u32(header, 0x40, title_offset)
+        Binary.u32(header, 0x44, subtitle_offset)
+        Binary.u32(header, 0x48, comment_offset)
+        Binary.u32(header, 0x84, append_section(sections, text_record(info[:internet_link]))) unless info[:internet_link].to_s.empty?
+        Binary.u32(header, 0x8C, append_section(sections, text_record(info[:copyright]))) unless info[:copyright].to_s.empty?
         Binary.u32(header, 0x4C, lyrics_offset)
         Binary.u32(header, 0x50, text_block_offset)
         Binary.u32(header, 0x54, texts_offset)

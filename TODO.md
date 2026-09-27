@@ -222,10 +222,14 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
     - **Kept, not parsed.** A file with aligned lyrics would have lost them, so import now keeps that text as `playtab-tef-aligned-lyrics` with a warning that it isn't shown under the notes, and TEF3 export writes it back.
     - **Still unconfirmed.** 0x50 as the lyrics slot is inferred from layout. A TablEdit sample with two verses and a chord would confirm it and allow showing lyrics under notes.
 
-- [ ] **28. Verify Title Information fields round-trip** — `chore/title-info-audit`
+- [x] **28. Verify Title Information fields round-trip** — `chore/title-info-audit`
   - Beyond title/subtitle/comment (already tracked in item A), TablEdit's Title Information dialog has distinct fields for Composer, Date of composition, a Copyright field separate from Comments, password-protection status, and an optional hyperlink + description (`title_information.htm`).
   - Check whether these live in the same indirect-text block already parsed or are separate fields being silently dropped on import/export.
   - Editor side (#77): Score settings edits Subtitle (`<credit>` with `credit-type` subtitle), Composer and Arranger (`<identification><creator>`), which alphaTab prints in the score header. Map TablEdit's fields onto these on import (and back on export) rather than adding new storage; Date, Copyright (`<rights>`) and the hyperlink have no editor field yet.
+  - Done (2026-09-26). The fields are header text slots:
+    - **Slots.** 0x40 title, 0x44 subtitle (TablEdit's author/date line), 0x48 comments, 0x84 link, 0x8C copyright, as MuseScore's TablEdit importer also reads them. Password protection is already refused on import. The private corpus fills title (106 of 108 TEF3 files), subtitle (102) and comments (108); import used to drop all three.
+    - **Import.** Title → `<work-title>` (the preview showed the file name before). Subtitle → the subtitle `<credit>` that Score settings edits and alphaTab prints. Copyright → `<rights>`. Link → `<source>`. Comments stay as `playtab-tef-comment`.
+    - **Export.** Writes all five back. A score without TablEdit comments exports its Composer and Arranger as the comments.
 
 - [ ] **29. Defensive handling for unrecognized marker types** — `fix/marker-type-coverage`
   - TablEdit's marker/anchor-point taxonomy (`markers.htm`) includes independent fingering indicators (separate from per-note fingering), connection markers, line breaks, beam breaks, stem-length markers, and spacing markers, beyond the already-tracked text/chord/tempo/symbol markers.
