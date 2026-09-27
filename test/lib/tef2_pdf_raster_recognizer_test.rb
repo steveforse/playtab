@@ -150,6 +150,25 @@ class Tef2PdfRasterRecognizerTest < ActiveSupport::TestCase
     assert_equal 6, recognizer.send(:signature_digit_shape, six)
   end
 
+  test "recognizes a zero cut by a staff line as a ring" do
+    recognizer = Tef2::PdfRasterRecognizer.new
+    rows = [
+      "..######..", ".##....##.", ".##....##.", ".##....##.", ".##....##.",
+      "##########", "..........", ".##....##.", ".##....##.", ".##....##.",
+      ".##....##.", "..######.."
+    ]
+    nine = [
+      "..######..", ".##....##.", ".##....##.", ".##....##.", "..#######.",
+      ".......##.", ".......##.", ".......##.", ".......##.", ".......##.",
+      ".......##.", "..######.."
+    ]
+    binary_for = ->(glyph) { glyph.join.bytes.map { |byte| byte == 35 ? 0 : 255 }.pack("C*") }
+    component = { x: 0, y: 0, width: 10, height: 12 }
+
+    assert recognizer.send(:ring_zero_shape?, component, binary_for.call(rows), 10, [ 6 ])
+    refute recognizer.send(:ring_zero_shape?, component, binary_for.call(nine), 10, [ 6 ])
+  end
+
   test "finds dense staves whose lines are broken by fret digits" do
     recognizer = Tef2::PdfRasterRecognizer.new
     width = 400

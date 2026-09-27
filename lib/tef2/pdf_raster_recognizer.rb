@@ -34,6 +34,8 @@ module Tef2
     MAX_COMPONENT_HEIGHT = 42
     MIN_COMPONENT_AREA = 8
     MIN_OCR_CONFIDENCE = 45
+    # Glyphs read per Tesseract call.
+    OCR_BATCH = 100
     # Chord names and section labels read with less confidence are dropped.
     CONFIDENT_TEXT = 80
     # Words closer than this (PDF points) read as one phrase.
@@ -505,6 +507,8 @@ module Tef2
         raw_value = values[index]
         gray_zero = ocr_threshold == GRAY_OCR_PIXEL && raw_value == "6" &&
           gray_zero_shape?(component, binary, crop_width)
+        gray_zero ||= %w[6 8 9].include?(raw_value) &&
+          ring_zero_shape?(component, binary, crop_width, line_pixels.map { |line| line - crop_y })
         fallback_zero = (raw_value.nil? || raw_value == "8" || gray_zero) && zero_candidate?(component, crop_y, line_pixels)
         value = gray_zero ? "0" : raster_component_value(raw_value, component, crop_y, line_pixels)
         next unless value&.match?(/\A\d\z/)
@@ -894,6 +898,32 @@ module Tef2
       nil
     end
 
+    # A 0 misread as 6, 8 or 9: one hole, tall and vertically centred (a 9's
+    # hole sits high, a 6's low, and an 8 has two). Where a staff line
+    # crosses the glyph, only strokes running straight through it count.
+    def ring_zero_shape?(component, binary, width, line_rows = [])
+      grid = component[:height].times.map do |row|
+        component[:width].times.map { |column| binary.getbyte((component[:y] + row) * width + component[:x] + column).zero? }
+      end
+      line_rows.each do |line|
+        center = line - component[:y]
+        above = center - 3
+        below = center + 3
+        next unless above >= 0 && below < grid.length
+
+        (above + 1...below).each do |row|
+          grid[row] = grid[row].each_index.map { |column| grid[above][column] && grid[below][column] }
+        end
+      end
+      holes = enclosed_regions(grid)
+      return false unless holes.length == 1
+
+      rows = holes.first.map(&:first)
+      height = component[:height].to_f
+      center = (rows.min + rows.max) / 2.0
+      rows.max - rows.min + 1 >= height * 0.45 && (center - (height - 1) / 2.0).abs <= height * 0.15
+    end
+
     def zero_candidate?(component, crop_y, line_pixels)
       return false unless component[:width].between?(10, 24)
       return false unless component[:height].between?(18, 30)
@@ -1195,21 +1225,41 @@ module Tef2
         crop_width.times { |column| binary.setbyte(target + column, 0) if pixels.getbyte(source + column) < threshold }
       end
 
+      # Run lengths were tuned on 24-pixel staff spacing; larger staves
+      # have larger digits.
+      scale = [ (line_pixels.last - line_pixels.first) / 4.0 / 24, 1.0 ].max
+      stem = (24 * scale).round
+      run = (18 * scale).round
+      band = (3 * scale).round
       crop_width.times do |column|
-        remove_vertical_runs(binary, crop_width, crop_height, column, 24)
+        remove_vertical_runs(binary, crop_width, crop_height, column, stem)
       end
       line_pixels.each do |line_y|
         local_y = line_y - crop_y
         next unless local_y.between?(0, crop_height - 1)
 
-        (local_y - 3..local_y + 3).each do |row|
-          next unless row.between?(0, crop_height - 1)
-
-          remove_runs(binary, crop_width, row, 18)
-        end
+        rows = (local_y - band..local_y + band).select { |row| row.between?(0, crop_height - 1) }
+        original = rows.map { |row| binary.byteslice(row * crop_width, crop_width) }
+        rows.each { |row| remove_runs(binary, crop_width, row, run) }
+        restore_strokes_through_line(binary, crop_width, crop_height, rows, original) if scale > 1.0
       end
-      crop_height.times { |row| remove_runs(binary, crop_width, row, 18) }
+      crop_height.times { |row| remove_runs(binary, crop_width, row, run) }
       binary
+    end
+
+    # A digit centred on a staff line is cut in two when the line is
+    # removed. Put back its columns where ink continues straight through
+    # the line band from above and below.
+    def restore_strokes_through_line(binary, width, height, rows, original)
+      above = rows.first - 1
+      below = rows.last + 1
+      return if above.negative? || below >= height
+
+      width.times do |column|
+        next unless binary.getbyte(above * width + column).zero? && binary.getbyte(below * width + column).zero?
+
+        rows.each_with_index { |row, index| binary.setbyte(row * width + column, original[index].getbyte(column)) }
+      end
     end
 
     def remove_runs(binary, width, row, minimum)
@@ -1270,7 +1320,26 @@ module Tef2
       components
     end
 
+    # Reads each glyph as a digit: first in a grid, then glyphs the grid left
+    # empty stacked one per line, keeping only confident reads.
     def ocr_components(components, directory, original_pixels, original_width, crop_x, crop_y, threshold: OCR_PIXEL)
+      return [] if components.empty?
+
+      values = grid_ocr_components(components, directory, original_pixels, original_width, crop_x, crop_y, threshold)
+      unread = components.each_index.select { |index| values[index].nil? }
+      stacked = Array.new(unread.length)
+      unread.map { |index| components[index] }.each_slice(OCR_BATCH).with_index do |batch, batch_index|
+        read_component_batch(batch, batch_index * OCR_BATCH, stacked, directory, original_pixels, original_width,
+          crop_x, crop_y, threshold)
+      end
+      unread.each_with_index { |index, position| values[index] = stacked[position] }
+      values
+    end
+
+    # Reads glyphs laid out in a grid. On small, close glyphs Tesseract reads
+    # them one by one; on larger ones it may read a whole row as one word
+    # with no confidence, leaving them empty.
+    def grid_ocr_components(components, directory, original_pixels, original_width, crop_x, crop_y, threshold)
       return [] if components.empty?
 
       tile_width = 80
@@ -1300,7 +1369,7 @@ module Tef2
         .resize(2.0, kernel: :nearest)
         .write_to_file(image_path)
       output, _error, status = Open3.capture3(
-        "tesseract", image_path, "stdout", "--psm", "6", "tsv", "-c", "tessedit_char_whitelist=0123456789"
+        "tesseract", image_path, "stdout", "--psm", "6", "-c", "tessedit_char_whitelist=0123456789", "tsv"
       )
       return Array.new(components.length) unless status.success?
 
@@ -1322,6 +1391,54 @@ module Tef2
         components[index][:ocr_confidence] = fields[10].to_f
       end
       values
+    end
+
+    def read_component_batch(batch, first_index, values, directory, original_pixels, original_width, crop_x, crop_y,
+                             threshold)
+      tile_width = 80
+      tile_height = 80
+      atlas_width = tile_width
+      atlas_height = batch.length * tile_height
+      atlas = "\xff".b * (atlas_width * atlas_height)
+      batch.each_with_index do |component, index|
+        offset_x = [ (tile_width - component[:width]) / 2, 0 ].max
+        offset_y = index * tile_height + [ (tile_height - component[:height]) / 2, 0 ].max
+        [ component[:height], tile_height ].min.times do |row|
+          target = (offset_y + row) * atlas_width + offset_x
+          [ component[:width], tile_width ].min.times do |column|
+            value = original_pixels.getbyte(
+              (crop_y + component[:y] + row) * original_width + crop_x + component[:x] + column
+            )
+            atlas.setbyte(target + column, value < threshold ? 0 : 255)
+          end
+        end
+      end
+      image_path = File.join(directory, "glyph-atlas.png")
+      Vips::Image.new_from_memory(atlas, atlas_width, atlas_height, 1, :uchar)
+        .resize(2.0, kernel: :nearest)
+        .write_to_file(image_path)
+      output, _error, status = Open3.capture3(
+        "tesseract", image_path, "stdout", "--psm", "6", "-c", "tessedit_char_whitelist=0123456789", "tsv"
+      )
+      return unless status.success?
+
+      output.lines.drop(1).each do |line|
+        fields = line.chomp.split("\t", -1)
+        next unless fields.length >= 12
+        # Unsure reads are left empty so the zero and glyph-group fallbacks
+        # decide, as they did before glyphs were read one per line.
+        next if fields[10].to_f < CONFIDENT_OCR
+        text = fields[11].to_s.strip[/\d/]
+        next unless text
+
+        y = fields[7].to_f
+        box_height = fields[9].to_f
+        index = ((y + box_height / 2) / 2 / tile_height).floor
+        next unless index.between?(0, batch.length - 1)
+
+        values[first_index + index] = text
+        batch[index][:ocr_confidence] = fields[10].to_f
+      end
     end
 
     def page_texts(image_path, page, scale_x, scale_y)
