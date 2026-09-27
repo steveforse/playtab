@@ -78,7 +78,7 @@ class TableditV3ParserTest < ActiveSupport::TestCase
 
     gap = Array.new(0x220, 0)
     put_u32(gap, 0x3C, 0x200); put_u32(gap, 0x200, 0); gap[0x204] = 0x33; put_u32(gap, 0x20C, 0xFFFFFFFF)
-    assert_equal [ [], 1, [], [], [], [], [], [] ], Tef2::TableditV3Parser.parse_contents(gap, measures, 5)
+    assert_equal [ [], 1, [], [], [], [], [], [], 0 ], Tef2::TableditV3Parser.parse_contents(gap, measures, 5)
     ending = gap.dup
     ending[0x204, 8] = [ 0xB7, 1, 0xC1, 0, 0, 0, 0, 0 ]
     parsed_ending = Tef2::TableditV3Parser.parse_contents(ending, measures, 5)
@@ -182,5 +182,42 @@ class TableditV3ParserTest < ActiveSupport::TestCase
 
   def put_u16(bytes, offset, value)
     bytes[offset, 2] = [ value & 0xFF, (value >> 8) & 0xFF ]
+  end
+
+  test "imports the banjo from a file with other TablEdit instruments" do
+    note = ->(string, fret, position) { { measure: 0, position: position, duration: 256, string: string, fret: fret, effect1: 0, effect2: 0, effect3: 0, tie: false, grace: false } }
+    model = Tef2::Exporter::Model.new(title: "Band", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: [ { numerator: 4, denominator: 4 } ],
+      notes: [ note.(0, 2, 0), note.(4, 0, 256) ], texts: [], chords: [], lyrics: nil, warnings: [])
+    bytes = Tef2::Exporter::TableditWriter.build(model).bytes
+    u32 = ->(at) { bytes[at, 4].pack("C*").unpack1("V") }
+    # A six-string guitar module ahead of the banjo: 11 strings in all, the
+    # banjo's first string at 6.
+    instruments = bytes[u32.(0x60), 4 + 68]
+    guitar = instruments[4, 68].dup
+    guitar[0, 2] = [ 6, 0 ]
+    guitar[32, 36] = "Guitar".bytes + Array.new(30, 0)
+    records = []
+    at = u32.(0x3C)
+    offset = u32.(at)
+    at += 4
+    while offset != 0xFFFFFFFF
+      slot = offset >> 3
+      records << [ (((slot / 5) * 11 + 6 + slot % 5) << 3), bytes[at, 8] ]
+      offset = u32.(at + 8)
+      at += 12
+    end
+    records << [ ((128 / 16 * 11 + 2) << 3), [ 4, 0x4C, 0, 0, 0, 0, 0, 0 ] ] # a guitar note
+    records.sort_by!(&:first)
+    content = [ records.first.first ].pack("V").bytes
+    records.each_with_index { |(_, record), index| content.concat(record + [ records[index + 1]&.first || 0xFFFFFFFF ].pack("V").bytes) }
+    put = ->(field, section) { bytes[field, 4] = [ bytes.length ].pack("V").bytes; bytes.concat(section) }
+    put.(0x60, [ 68, 0, 2, 0 ] + guitar + instruments[4, 68])
+    put.(0x3C, content)
+
+    parsed = Tef2::TableditV3Parser.parse(bytes)
+    assert_equal [ [ 0, 2 ], [ 4, 0 ] ], parsed[:notes].map { |parsed_note| parsed_note.values_at(:string, :fret) }
+    assert_equal [ 5, [ 62, 59, 55, 50, 67 ] ], parsed.values_at(:strings, :tuning)
+    assert_equal [ "Guitar" ], parsed[:other_instruments]
+    assert_includes Tef2.convert(bytes.pack("C*"))[:warnings], "Only the banjo is imported; other TablEdit instruments (Guitar) and their 1 notes are left out."
   end
 end

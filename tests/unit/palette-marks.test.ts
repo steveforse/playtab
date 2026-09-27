@@ -25,6 +25,7 @@ describe('TablEdit palette marks', () => {
     expect([...(preview.score.masterBars[0].fermata?.keys() ?? [])]).toEqual([beats[0].playbackStart]);
     expect(beats.map(beat => beat.notes[0].accentuated)).toEqual([0, 1, 0, 0].map(value => value ? model.AccentuationType.Normal : model.AccentuationType.None));
     expect(beats.map(beat => beat.crescendo)).toEqual([0, 0, 1, 0].map(value => value ? model.CrescendoType.Crescendo : model.CrescendoType.None));
+    expect(beats[3].text).toBe('A');
   });
 
   it('leaves a mark with no beat under it undrawn', () => {
