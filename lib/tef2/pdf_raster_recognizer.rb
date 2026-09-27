@@ -30,6 +30,10 @@ module Tef2
     MAX_COMPONENT_HEIGHT = 42
     MIN_COMPONENT_AREA = 8
     MIN_OCR_CONFIDENCE = 45
+    # Chord names and section labels read with less confidence are dropped.
+    CONFIDENT_TEXT = 80
+    # Words closer than this (PDF points) read as one phrase.
+    PHRASE_GAP = 6
     # Digits read with less confidence than this are flagged for review.
     CONFIDENT_OCR = 85
     MAX_FRET = 24
@@ -63,7 +67,7 @@ module Tef2
           systems.sort_by! { |system| [ system[:page], -system[:top] ] }
           time_signature = pages.filter_map { |page| page[:time_signature] }.first || { numerator: 4, denominator: 4 }
           score = send(:build_score, pages, systems, filename, time_signature: time_signature, raster: true)
-          apply_raster_metadata_fallbacks(score, pages)
+          apply_raster_metadata_fallbacks(score, pages, systems)
         end
       end
     rescue Error
@@ -1298,6 +1302,9 @@ module Tef2
           x: x * scale_x,
           y: page.height - (y + height) * scale_y,
           text: text,
+          width: width * scale_x,
+          confidence: fields[10].to_f,
+          word: true,
           ocr_line: fields.values_at(2, 3, 4, 5)
         }
       end
@@ -1308,7 +1315,8 @@ module Tef2
         {
           x: ordered.first[:x],
           y: ordered.map { |word| word[:y] }.max,
-          text: ordered.map { |word| word[:text] }.join(" ")
+          text: ordered.map { |word| word[:text] }.join(" "),
+          confidence: ordered.map { |word| word[:confidence] }.min
         }
       end
       visual_lines = words.sort_by { |word| [ -word[:y], word[:x] ] }.each_with_object([]) do |word, lines|
@@ -1316,8 +1324,9 @@ module Tef2
         if line && (line[:y] - word[:y]).abs <= 4
           line[:text] = "#{line[:text]} #{word[:text]}"
           line[:x] = [ line[:x], word[:x] ].min
+          line[:confidence] = [ line[:confidence], word[:confidence] ].min
         else
-          lines << word.except(:ocr_line)
+          lines << word.except(:ocr_line, :width, :word)
         end
       end
       visual_lines + line_texts + words.map { |word| word.except(:ocr_line) }
@@ -1401,7 +1410,7 @@ module Tef2
       nil
     end
 
-    def apply_raster_metadata_fallbacks(score, pages)
+    def apply_raster_metadata_fallbacks(score, pages, systems = [])
       texts = pages.flat_map { |page| page[:texts] }.map { |item| item[:text].to_s }.join(" ")
       if score[:tuning_label].to_s.empty? && texts.match?(/\(?g\s+tuning\)?/i)
         score[:tuning_label] = "gDGBD"
@@ -1409,8 +1418,12 @@ module Tef2
         score[:warnings].delete("The PDF tuning label was not recognized; review the imported tuning.")
       end
 
-      score[:sections] = []
-      score[:chords] = []
+      score[:sections] = deduplicate_metadata(systems.flat_map do |system|
+        sections_for_system(system, confident_texts(pages[system[:page]][:texts]) { |label| known_section_label?(label) })
+      end)
+      score[:chords] = deduplicate_metadata(systems.flat_map do |system|
+        chords_for_system(system, confident_texts(pages[system[:page]][:texts]) { |label| !normalize_chord(label).empty? })
+      end)
       score[:chord_diagrams] = []
       score[:lyrics] = nil
       score[:notes] = score[:notes].to_a.uniq do |note|
@@ -1446,12 +1459,32 @@ module Tef2
       score[:ties] = []
       score[:tempo] = nil
       score[:warnings].reject! { |warning| warning.match?(/PDF legato mark\(s\)/) }
-      score[:warnings] << if score[:techniques].empty?
-        "Raster PDF text, chord, section, lyric, and technique annotations are not imported yet; verify them against the scan."
-      else
-        "Raster PDF text, chord, section, and lyric annotations are not imported yet; verify them against the scan."
-      end
+      score[:warnings].delete("No chord names were confidently associated with tablature measures.") unless score[:chords].empty?
+      missing = [ "lyrics", "chord diagrams", ("techniques" if score[:techniques].empty?) ].compact
+      score[:warnings] << "Only clearly read chord names and section labels were imported from the scan; " \
+        "#{missing[0..-2].join(", ")} and #{missing.last} are not imported yet. Verify them against the scan."
       score
+    end
+
+    # Scanned words Tesseract read confidently that also look like what the
+    # caller wants (a chord name, a section label). Misread tab digits and
+    # fingering rows turn into words too, so anything less sure is dropped.
+    # Neighbouring words are judged as one phrase, so the G in "Key of G"
+    # is not a chord and "2nd break" stays whole.
+    def confident_texts(texts)
+      phrases = texts.select { |item| item[:word] }.sort_by { |item| [ -item[:y], item[:x] ] }.each_with_object([]) do |word, list|
+        phrase = list.last
+        if phrase && (phrase[:y] - word[:y]).abs <= 3 && word[:x] - phrase[:right] <= PHRASE_GAP
+          phrase[:text] = "#{phrase[:text]} #{word[:text]}"
+          phrase[:right] = word[:x] + word[:width].to_f
+          phrase[:confidence] = [ phrase[:confidence], word[:confidence] ].min
+        else
+          list << { x: word[:x], y: word[:y], text: word[:text], confidence: word[:confidence], right: word[:x] + word[:width].to_f }
+        end
+      end
+      phrases.select do |phrase|
+        phrase[:confidence] >= CONFIDENT_TEXT && yield(phrase[:text].gsub(/\s+/, " ").strip)
+      end
     end
 
     def technique_pair_exists?(technique, notes)

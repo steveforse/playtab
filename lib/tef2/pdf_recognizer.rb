@@ -1682,7 +1682,7 @@ module Tef2
     end
 
     def section_label?(system, item, label)
-      return true if SECTION_LABELS.include?(label.downcase)
+      return true if known_section_label?(label)
       return false if item[:y] >= system[:top] - 8
       return false unless label.length.between?(2, 32) && label.match?(/[a-zA-Z]/)
       return false if technique_type(label) || !normalize_chord(label).empty?
@@ -1691,6 +1691,11 @@ module Tef2
       return false if label.match?(/(?:page\s+\d|tuning|arranged|clawhammerbanjo|\.net)/i)
 
       true
+    end
+
+    # A known section word, optionally numbered: "Verse", "2nd break".
+    def known_section_label?(label)
+      SECTION_LABELS.include?(label.downcase.sub(/\A\d+(?:st|nd|rd|th)\s+/, ""))
     end
 
     def near_system?(system, x, y, vertical)

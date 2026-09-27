@@ -124,6 +124,30 @@ class Tef2PdfRasterRecognizerTest < ActiveSupport::TestCase
     assert result[:warnings].any? { |warning| warning.include?("not imported yet") }
   end
 
+  test "imports clearly read scanned chord names and section labels" do
+    recognizer = Tef2::PdfRasterRecognizer.new
+    system = { page: 0, top: 400, bottom: 423, bars: [ 100, 200, 300 ], measure_start: 4,
+               events: [ { x: 110, notes: [] }, { x: 210, notes: [] } ] }
+    word = ->(text, x, y, confidence, width = 8) { { text: text, x: x, y: y, width: width, confidence: confidence, word: true } }
+    texts = [
+      word.call("G", 108, 433, 93),          # chord over the first measure
+      word.call("Em", 208, 433, 96),         # chord over the second measure
+      word.call("D", 260, 433, 40),          # misread digit: too unsure
+      word.call("Key", 60, 445, 95, 12), word.call("of", 76, 445, 95), word.call("C", 88, 445, 95), # part of a phrase
+      word.call("2nd", 105, 460, 94, 10), word.call("break", 118, 460, 94, 20),
+      word.call("Fiddle", 205, 460, 94, 20)  # not a known section word
+    ]
+    score = { tuning_label: "gDGBD", notes: [], techniques: [], warnings: [ "No chord names were confidently associated with tablature measures." ] }
+
+    result = recognizer.send(:apply_raster_metadata_fallbacks, score, [ { texts: texts } ], [ system ])
+
+    assert_equal [ [ 4, "G" ], [ 5, "E min" ] ], result[:chords].map { |chord| chord.values_at(:measure, :name) }
+    assert_equal [ [ 4, "2nd break" ] ], result[:sections].map { |section| section.values_at(:measure, :text) }
+    assert_nil result[:lyrics]
+    assert result[:warnings].none? { |warning| warning.start_with?("No chord names") }
+    assert result[:warnings].any? { |warning| warning.include?("lyrics, chord diagrams and techniques are not imported yet") }
+  end
+
   test "associates a grace note with the following event" do
     recognizer = Tef2::PdfRecognizer.new
     grace = { x: 110, string: 2, fret: 4, grace: true, grace_technique: "pull-off" }
