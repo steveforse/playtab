@@ -19,6 +19,7 @@ const alphaTab = vi.hoisted(() => {
     noteMouseDown = new EventBus<any>();
     beatMouseDown = new EventBus<any>();
     renderFinished = new EventBus<void>();
+    postRenderFinished = new EventBus<void>();
     error = new EventBus<{ message?: string }>();
     playbackRangeHighlightChanged = new EventBus<any>();
     boundsLookup = null;
@@ -144,7 +145,7 @@ describe('notation player', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
     expect(api.pause).toHaveBeenCalled();
     expect(api.stop).toHaveBeenCalled();
-    act(() => api.renderFinished.emit());
+    act(() => { api.renderFinished.emit(); api.postRenderFinished.emit(); });
     expect((screen.getByRole('button', { name: 'Play selection' }) as HTMLButtonElement).disabled).toBe(false);
   });
 

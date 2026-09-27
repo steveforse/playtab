@@ -322,7 +322,15 @@
     overflow: hidden;
     clip: rect(0 0 0 0);
   }
-  .edit-titlebar h1,
+  /* The title stays the page's heading for screen readers. */
+  .edit-titlebar h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
   .edit-save-pill,
   .edit-titlebar-export,
   .edit-playing-range,

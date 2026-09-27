@@ -43,7 +43,7 @@
   color: #304c36;
 }
 .editor-sidebar-status span {
-  color: #788473;
+  color: var(--faint);
 }
 @media (max-width:800px) {
   .title-actions {
@@ -56,7 +56,7 @@
 }
 .save-status {
   margin: 7px 0 0;
-  color: #74816e;
+  color: var(--faint);
   font-size: 11px;
 }
 .score-more {

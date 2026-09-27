@@ -1,0 +1,50 @@
+/* Printing from the browser (in practice or edit mode) prints the score
+   paper and the lyrics only: no app chrome, editor panels, cursors or
+   selection highlights. */
+@media print {
+  body {
+    background: #fff;
+  }
+  body * {
+    visibility: hidden;
+  }
+  .score-paper,
+  .score-paper *,
+  .lyrics-section,
+  .lyrics-section * {
+    visibility: visible;
+  }
+  .score-paper,
+  .lyrics-section {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    margin: 0;
+    box-shadow: none;
+    border: 0;
+    border-radius: 0;
+  }
+  .score-paper[hidden],
+  .lyrics-section[hidden] {
+    display: none;
+  }
+  /* The paper lies at the top of the page, not inside its (positioned)
+     workspace containers. */
+  *:has(.score-paper) {
+    position: static !important;
+    transform: none !important;
+  }
+  .score-viewport {
+    overflow: visible !important;
+    height: auto !important;
+  }
+  .at-cursors,
+  .at-selection,
+  .editor-note-selection,
+  .editor-range-endpoint,
+  .editor-passage-band,
+  .playback-range-band {
+    display: none !important;
+  }
+}
