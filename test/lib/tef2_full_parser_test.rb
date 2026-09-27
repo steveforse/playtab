@@ -19,6 +19,18 @@ class Tef2FullParserTest < ActiveSupport::TestCase
       Tef2::FullParser.measure_signatures(header, components[:time_sig_changes])
   end
 
+  test "reads a flagged TEF2 effect as its base technique and keeps the full value" do
+    header = { measures: 1, time_signature: { numerator: 2, denominator: 4 }, strings: 5, component_count: 1 }
+    bytes = Array.new(Tef2::FullParser::HEADER_SIZE + Tef2::FullParser::COMPONENT_SIZE, 0)
+    # Effect 66 = 64 + 2, as on Belle of Lexington's printed hammer-ons.
+    bytes[258, 6] = [ 0, 0, 1, 12, 66, 0 ]
+
+    note = Tef2::FullParser.parse_components(bytes, header)[:notes].first
+
+    assert_equal 2, note[:technique]
+    assert_equal 66, note[:effect1]
+  end
+
   test "limits a time signature change's position offset to its own measure" do
     header = { measures: 3, time_signature: { numerator: 2, denominator: 4 }, strings: 5, component_count: 4 }
     bytes = Array.new(Tef2::FullParser::HEADER_SIZE + (header[:component_count] * Tef2::FullParser::COMPONENT_SIZE), 0)
