@@ -1,5 +1,5 @@
 import { importer, model } from '@coderline/alphatab';
-import { extractTechniques, applyTechniques } from './musicxml-techniques';
+import { extractTechniques, applyTechniques, applyPaletteMarks } from './musicxml-techniques';
 import type { ImportedScoreDocument, Score } from './score';
 import { createSourceIdentityMap, reconcileSourceIdentityMap, sourceBeatIdsByAddress, type IdentityCarry, type SourceIdentityMap } from './source-identity';
 import { musicXmlEditorState } from './musicxml-editor';
@@ -204,6 +204,7 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
   configureJumps(score);
   score.title = (score.title.trim() || filename.replace(/\.(musicxml|xml)$/i, '')).slice(0, 160);
   applyTechniques(score, tab, originalStaffIndex, techniques.markers);
+  applyPaletteMarks(tab, techniques.paletteMarks);
   applyChordMetadata(tab, chordMetadata(source));
   const timedLyricEntries = timedLyrics(tab);
   const diagramEntries = chordDiagrams(tab);

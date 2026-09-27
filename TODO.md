@@ -152,7 +152,8 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
   - TablEdit's Insert menu musical symbols (trill, mordent, fermata, emphasis points), crescendo/decrescendo markings, and scale diagrams have no code footprint — lowest priority of this list since they're less commonly used than the note-effect cluster.
   - Percussion events are also unimplemented for TEF3 (`percussions: []` hardcoded); the older TEF2 `full_parser.rb` path has some percussion handling worth checking for reusable logic first.
   - Partly done (2026-09-26), from the same sample with one item from each of TablEdit's custom-palette kinds. The kinds are: musical sign 0x36 (byte 2 the sign: 0x6B fermata, 0x6C inverted fermata), accent 0x37, crescendo marker 0x38 (byte 7 the change, "+16"), legato controller 0x3D, beam break 0xBD, special character 0xF5 (byte 2 the character), and reading guide 0xB7. Import keeps them as `TEF mark` metadata and TEF3 export writes them back byte for byte. TablEdit 3 files also keep a non-default instrument output value (0x0730 in the new sample) through export.
-  - Remaining: draw fermatas, accents and crescendos in the preview; decode the other musical-sign codes (trill, mordent…) with a sample that has each; percussion.
+  - The preview now draws fermatas (both signs as alphaTab's medium fermata), accents and crescendos on the beat at their position. A mark on an empty position stays undrawn but is still exported. Tempo changes now sit at the start of the measure with an absolute offset, so alphaTab places them where TablEdit does (the second change in the sample had been drawn a half measure late).
+  - Remaining: decode the other musical-sign codes (trill, mordent…) with a sample that has each; draw legato controllers and special characters; percussion.
 
 ## Already completed
 

@@ -85,7 +85,13 @@ module Tef2
                 guides ? write_reading_guides(xml, guides, m, location: "left") : write_measure_barlines(xml, m, endings, location: "left")
                 write_fingering_marks(xml, fingering_marks.select { |mark| mark[:measure] == m })
                 write_score_marks(xml, score_marks.select { |mark| mark[:measure] == m })
-                write_measure_notes(xml, m, notes, annotations, texts, chords, tempo_changes, strings, tuning, measure_time_sig, capo: capo)
+                # Tempo changes sit at the start of the measure with an absolute
+                # offset; written in the note stream as well, alphaTab would
+                # count their position twice.
+                tempo_changes.select { |change| change[:measure] == m }.each do |change|
+                  write_tempo_direction(xml, change[:tempo], position: change[:position], duration: change[:duration])
+                end
+                write_measure_notes(xml, m, notes, annotations, texts, chords, [], strings, tuning, measure_time_sig, capo: capo)
                 guides ? write_reading_guides(xml, guides, m, location: "right") : write_measure_barlines(xml, m, endings, location: "right")
               end
             end
