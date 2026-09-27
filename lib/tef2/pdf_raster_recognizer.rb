@@ -494,7 +494,8 @@ module Tef2
       end
       components = merge_staff_fragments(raw_components)
       values = ocr_components(
-        components, directory, pixels, width, crop_x, crop_y, threshold: ocr_threshold
+        components, directory, pixels, width, crop_x, crop_y, threshold: ocr_threshold,
+        min_height: ((line_pixels.last - line_pixels.first) / 4.0 * 0.6).round
       )
       glyph_groups = raster_glyph_groups(raw_components, crop_y, line_pixels, gray_scan: ocr_threshold == GRAY_OCR_PIXEL)
       glyph_values = ocr_glyph_groups(
@@ -511,6 +512,12 @@ module Tef2
           ring_zero_shape?(component, binary, crop_width, line_pixels.map { |line| line - crop_y })
         fallback_zero = (raw_value.nil? || raw_value == "8" || gray_zero) && zero_candidate?(component, crop_y, line_pixels)
         value = gray_zero ? "0" : raster_component_value(raw_value, component, crop_y, line_pixels)
+        # An unread letter (the H or P of a technique label) is not a 0.
+        if fallback_zero && !gray_zero && raw_value.nil? &&
+           technique_letter_shape?(component, binary, crop_width, line_pixels.map { |line| line - crop_y })
+          value = nil
+          fallback_zero = false
+        end
         next unless value&.match?(/\A\d\z/)
 
         x = (crop_x + component[:x]) * scale_x
@@ -518,7 +525,9 @@ module Tef2
         { x: x, y: y, text: value, end_x: (crop_x + component[:x] + component[:width]) * scale_x,
           source: :component, fallback_zero: fallback_zero, grace: false, component: component, read_as: raw_value }
       end
-      items.reject! { |item| item[:x] <= (crop_x + 70) * scale_x if signature_zone?(raw_components, crop_x, crop_y, line_pixels) }
+      items.reject! do |item|
+        item[:x] <= (crop_x + signature_margin(line_pixels)) * scale_x if signature_zone?(raw_components, crop_x, crop_y, line_pixels)
+      end
       items.concat(gray_grace_items(
         components, values, glyph_groups, glyph_values, crop_x, crop_y, line_pixels, scale_x, scale_y, page,
         ocr_threshold: ocr_threshold
@@ -924,6 +933,23 @@ module Tef2
       rows.max - rows.min + 1 >= height * 0.45 && (center - (height - 1) / 2.0).abs <= height * 0.15
     end
 
+    # The H or P of a technique label: an H is two strokes, open at top and
+    # bottom with no hole; a P has its hole high and only its stem below.
+    def technique_letter_shape?(component, binary, width, line_rows)
+      grid = component[:height].times.map do |row|
+        component[:width].times.map { |column| binary.getbyte((component[:y] + row) * width + component[:x] + column).zero? }
+      end
+      runs = ->(row) { row.chunk_while { |a, b| a == b }.count { |chunk| chunk.first } }
+      holes = enclosed_regions(grid)
+      height = grid.length
+      return true if holes.empty? && runs.call(grid.first) == 2 && runs.call(grid.last) == 2
+      return false unless holes.length == 1
+
+      center = holes.first.sum(&:first).fdiv(holes.first.length)
+      foot = grid.last([ (height * 0.3).round, 1 ].max)
+      center < height * 0.4 && foot.all? { |row| row.rindex(true).nil? || row.rindex(true) < grid.first.length * 0.45 }
+    end
+
     def zero_candidate?(component, crop_y, line_pixels)
       return false unless component[:width].between?(10, 24)
       return false unless component[:height].between?(18, 30)
@@ -954,9 +980,15 @@ module Tef2
       center >= 2.0 && top <= 1.2 && right_edge <= 1.7
     end
 
+    # How far from the staff's left end a time signature can reach, scaled
+    # from 70 pixels at 24-pixel staff spacing.
+    def signature_margin(line_pixels)
+      (70 * [ (line_pixels.last - line_pixels.first) / 4.0 / 24, 1.0 ].max).round
+    end
+
     def signature_zone?(components, crop_x, crop_y, line_pixels)
       candidates = components.select do |component|
-        next false unless component[:x] <= 70
+        next false unless component[:x] <= signature_margin(line_pixels)
         next false unless component[:height] >= 10
 
         center = crop_y + component[:y] + component[:height] / 2.0
@@ -981,7 +1013,7 @@ module Tef2
         value = values[index]
         next unless value&.match?(/\A\d\z/)
         next unless value.to_i.between?(0, MAX_FRET)
-        next if signature_zone && group[:x0] <= 70
+        next if signature_zone && group[:x0] <= signature_margin(line_pixels)
 
         x = (crop_x + group[:x0]) * scale_x
         string = group[:row]
@@ -1321,12 +1353,14 @@ module Tef2
     end
 
     # Reads each glyph as a digit: first in a grid, then glyphs the grid left
-    # empty stacked one per line, keeping only confident reads.
-    def ocr_components(components, directory, original_pixels, original_width, crop_x, crop_y, threshold: OCR_PIXEL)
+    # empty stacked one per line, keeping only confident reads. Glyphs
+    # shorter than min_height (the "o" of a "Po" label) are not re-read.
+    def ocr_components(components, directory, original_pixels, original_width, crop_x, crop_y, threshold: OCR_PIXEL,
+                       min_height: 0)
       return [] if components.empty?
 
       values = grid_ocr_components(components, directory, original_pixels, original_width, crop_x, crop_y, threshold)
-      unread = components.each_index.select { |index| values[index].nil? }
+      unread = components.each_index.select { |index| values[index].nil? && components[index][:height] >= min_height }
       stacked = Array.new(unread.length)
       unread.map { |index| components[index] }.each_slice(OCR_BATCH).with_index do |batch, batch_index|
         read_component_batch(batch, batch_index * OCR_BATCH, stacked, directory, original_pixels, original_width,
@@ -1418,7 +1452,7 @@ module Tef2
         .resize(2.0, kernel: :nearest)
         .write_to_file(image_path)
       output, _error, status = Open3.capture3(
-        "tesseract", image_path, "stdout", "--psm", "6", "-c", "tessedit_char_whitelist=0123456789", "tsv"
+        "tesseract", image_path, "stdout", "--psm", "6", "tsv"
       )
       return unless status.success?
 
@@ -1428,8 +1462,10 @@ module Tef2
         # Unsure reads are left empty so the zero and glyph-group fallbacks
         # decide, as they did before glyphs were read one per line.
         next if fields[10].to_f < CONFIDENT_OCR
-        text = fields[11].to_s.strip[/\d/]
-        next unless text
+        # No digit whitelist here: forced to a digit, the H and P of
+        # technique labels read as a confident 0.
+        text = fields[11].to_s.strip
+        next unless text.match?(/\A\d\z/)
 
         y = fields[7].to_f
         box_height = fields[9].to_f
