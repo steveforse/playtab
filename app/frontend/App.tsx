@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { defaultPlayerPreferences, Player, type ContextMenuRequest, type PlayerControls, type PlayerPreferences, type ScoreSelection } from './Player';
-import { demo, isImportedScoreDocument, validateScore, validateStoredScore, type ImportedScoreDocument, type Score, type StoredScore } from './music/score';
+import { demo, isImportedScoreDocument, validateScore, type Score } from './music/score';
 import { exportAscii, parseAscii } from './music/ascii';
-import { createBlankMusicXml, OPEN_G_TUNING, promoteNativeScore, readMusicXml, toImportedScoreDocument, type MusicXmlPreview } from './music/musicxml';
-import { addMusicXmlEndings, cutMusicXmlMeasures, copyMusicXmlMeasures, pasteMusicXmlMeasures, connectMusicXmlTransition, inspectMusicXmlTransitions, removeMusicXmlTransition, applyMusicXmlScoreSettings, inspectMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo, TEMPO_LIMITS, TUNING_LIMITS, inspectMusicXmlLyrics, LYRIC_VERSES, setMusicXmlLyric, setMusicXmlStandaloneLyrics, STANDALONE_LYRICS_LIMIT, ANCHOR_TEXT_LIMIT, changeMusicXmlAnchor, chordSpellingName, inspectMusicXmlAnchor, setMusicXmlBend, setMusicXmlHand, applyMusicXmlGraceGroup, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, graceBeatPlacement, addMusicXmlNote, addMusicXmlRepeat, applyMusicXmlEdits, removeMusicXmlGrace, changeMusicXmlDuration, changeMusicXmlMeter, changeMusicXmlPickup, connectMusicXmlTie, createMusicXmlTriplet, insertMusicXmlBeat,
-  addMusicXmlVoice, removeMusicXmlVoice, measureTabVoices, inspectMusicXmlFeel, setMusicXmlFeel, deleteMusicXmlMeasure, duplicateMusicXmlMeasure, inspectMusicXmlMeterRange, inspectMusicXmlRepeatEndings, inspectMusicXmlRepeats, inspectMusicXmlTie, inspectMusicXmlTriplet, insertMusicXmlMeasure, musicXmlEditorState,
+import { createBlankMusicXml, promoteNativeScore, readMusicXml, toImportedScoreDocument, type MusicXmlPreview } from './music/musicxml';
+import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, inspectMusicXmlTransitions, removeMusicXmlTransition, inspectMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo, inspectMusicXmlLyrics, setMusicXmlLyric, setMusicXmlStandaloneLyrics, changeMusicXmlAnchor, chordSpellingName, inspectMusicXmlAnchor, setMusicXmlBend, setMusicXmlHand, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, graceBeatPlacement, addMusicXmlNote, applyMusicXmlEdits, removeMusicXmlGrace, changeMusicXmlDuration, createMusicXmlTriplet, insertMusicXmlBeat,
+  addMusicXmlVoice, removeMusicXmlVoice, measureTabVoices, inspectMusicXmlFeel, setMusicXmlFeel, deleteMusicXmlMeasure, duplicateMusicXmlMeasure, inspectMusicXmlRepeatEndings, inspectMusicXmlTie, inspectMusicXmlTriplet, insertMusicXmlMeasure, musicXmlEditorState,
   removeMusicXmlNotes, removeMusicXmlRepeat, removeMusicXmlTie, removeMusicXmlTriplet, sourceTabNoteRecords,
-  type Feel, type MeasureClipboard, type MeasureCut, type PasteMode, type NoteTransition, type TransitionKind, type LocalTempoInfo, type ScoreSettingsInfo, type TuningMode, type BeatLyric, type LyricSyllabic, type AnchorItem, type AnchorKind, type ChordQuality, type ChordRoot, type ChordSpelling, type BendAmount, type FrettingHand, type NoteBend, type PickingHand, type GraceBeatSpec, type GraceTransition, type GracePlacement, type RepeatEndings, type RepeatRegion, type TiePosition } from './music/musicxml-editor';
+  type Feel, type MeasureClipboard, type MeasureCut, type NoteTransition, type TransitionKind, type LocalTempoInfo, type ScoreSettingsInfo, type BeatLyric, type LyricSyllabic, type AnchorItem, type AnchorKind, type ChordSpelling, type FrettingHand, type NoteBend, type PickingHand, type GraceBeatSpec, type GracePlacement, type RepeatEndings, type RepeatRegion, type TiePosition } from './music/musicxml-editor';
 import { documentKey, emptyHistory, record, travel, type Snapshot } from './editor/history';
 import { DURATION_DENOMINATORS, type DurationDenominator } from './editor/rhythm';
 import type { PlaybackEndpoints } from './editor/audition';
-import { sourceBeatCount, type IdentityCarry, type SourceIdentityMap } from './music/source-identity';
+import { sourceBeatCount, type IdentityCarry } from './music/source-identity';
 import { readSourceDocument } from './music/xml-cache';
 
 // Whole measures are edited in every voice; a partial range in one. Where
@@ -26,7 +26,6 @@ function rangeDescription(passage: PlaybackEndpoints, whole: { first: number; la
   return `M${start.measure} B${start.beat} – M${end.measure} B${end.beat} selected${several && rank >= 0 ? `, voice ${rank + 1}` : ''}`;
 }
 
-type LibraryItem = { id: number; title: string; revision?: number };
 type RemovalMode = 'note' | 'rest' | 'grace';
 type PendingRemoval = { beforeSource: string; afterSource: string; selection: ScoreSelection; mode: RemovalMode; dependencies: string[] };
 type PendingDuplication = { originalKey: string; base: MusicXmlPreview; source: string; measureIndex: number;
@@ -49,7 +48,6 @@ type PasteTarget = { originalKey: string; base: MusicXmlPreview; measure: number
 type CutTarget = { originalKey: string; base: MusicXmlPreview; first: number; last: number; cut: Pick<MeasureCut, 'source' | 'notes' | 'labels' | 'lyrics' | 'spans'> & { clipboard?: MeasureClipboard };
   mode?: 'cut' | 'clear'; label?: string };
 type PendingTie = { originalKey: string; base: MusicXmlPreview; origin: ScoreSelection; kind: TransitionKind };
-type SessionSnapshot = { document: StoredScore; original: string | null; diagnostics: string[]; id: number | null; revision: number | null };
 import { AnchorDialog } from './editor/dialogs/AnchorDialog';
 import { DeleteMeasureDialog, DuplicateMeasureDialog, RepeatRemovalDialog } from './editor/dialogs/ConfirmMeasureDialogs';
 import { MeterDialog, type MeterCandidate } from './editor/dialogs/MeterDialog';
@@ -66,6 +64,9 @@ import { KeyboardHelpDialog } from './editor/dialogs/KeyboardHelpDialog';
 import { StandaloneTextDialog } from './editor/dialogs/StandaloneTextDialog';
 import { TempoDialog } from './editor/dialogs/TempoDialog';
 import { FeelDialog, type FeelDialogTarget } from './editor/dialogs/FeelDialog';
+import { useScoreSession, type SessionSnapshot } from './editor/useScoreSession';
+import { apiRequest } from './api';
+import { readImportedDocument, withPreviewTitle } from './music/previewDocument';
 import { CommandButton, CommandButtons, CommandGroup, type EditorCommand, type EditorCommands } from './editor/commands';
 import { SelectionInspector } from './editor/sidebar/SelectionInspector';
 import { inspectSelection, tiePosition } from './editor/selectionInfo';
@@ -76,17 +77,9 @@ import { DURATION_COMMANDS, RhythmTools } from './editor/sidebar/RhythmTools';
 import { TechniqueTools, TRANSITION_COMMANDS } from './editor/sidebar/TechniqueTools';
 import { InsertBeatDialog, type InsertBeatDraft } from './editor/dialogs/InsertBeatDialog';
 import { ConflictDialog, DiscardDialog, LeaveDialog, RemovalDialog, SaveCopyDialog } from './editor/dialogs/SessionDialogs';
-import { ANCHOR_NAMES, BEND_LABELS, capitalized, CHORD_QUALITIES, CHORD_STEPS, DEFAULT_CHORD, TRANSITION_NAMES } from './editor/labels';
-class ApiError extends Error { constructor(message: string, readonly status: number) { super(message); } }
+import { ANCHOR_NAMES, BEND_LABELS, capitalized, TRANSITION_NAMES } from './editor/labels';
 const initialText = exportAscii(demo);
 const userEmail = () => document.getElementById('playtab-root')?.dataset.userEmail ?? '';
-function withPreviewTitle(preview: MusicXmlPreview, title: string): MusicXmlPreview {
-  return { ...preview, score: Object.assign(Object.create(Object.getPrototypeOf(preview.score)), preview.score, { title }) };
-}
-function readImportedDocument(document: ImportedScoreDocument, sourceIdentity?: SourceIdentityMap) {
-  return withPreviewTitle(readMusicXml(document.source, document.sourceName, document.sourceFormat,
-    sourceIdentity ? { source: document.source, map: sourceIdentity } : undefined), document.title);
-}
 function structuralCarries(preview: MusicXmlPreview, selection: ScoreSelection, carryBeat = true): IdentityCarry[] {
   const measure = selection.measure - 1;
   const address = `${measure}:${selection.voice}:${selection.beat - 1}`;
@@ -149,35 +142,13 @@ function selectionAtPosition(current: ScoreSelection, score: Score, preview: Mus
     sourceBeatId: preview?.sourceBeatIdByAddress?.get(`${measure - 1}:${voice}:${beatNumber - 1}`),
   };
 }
-async function apiRequest(path: string, options?: RequestInit) {
-  const response = await fetch(path, { ...options, headers: {
-    ...(options?.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
-    'X-CSRF-Token': document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '',
-    ...options?.headers,
-  } });
-  if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
-    throw new ApiError(typeof body.error === 'string' ? body.error : `Request failed (${response.status}).`, response.status);
-  }
-  return response.json();
-}
 
 export function App() {
   const [score, setScore] = useState<Score>(demo);
   const [preview, setPreview] = useState<MusicXmlPreview | null>(null);
   const [source, setSource] = useState<string | null>(null);
-  const [library, setLibrary] = useState<LibraryItem[]>([]);
-  const [savedId, setSavedId] = useState<number | null>(null);
-  const [savedRevision, setSavedRevision] = useState<number | null>(null);
-  const [dirty, setDirty] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  const [saveError, setSaveError] = useState('');
-  const [conflicted, setConflicted] = useState(false);
-  const [failedCopyName, setFailedCopyName] = useState<string | null>(null);
-  const [copyTitle, setCopyTitle] = useState('');
-  const [copyOpen, setCopyOpen] = useState(false);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [showWarnings, setShowWarnings] = useState(false);
   const [showPracticeTip, setShowPracticeTip] = useState(true);
@@ -243,29 +214,20 @@ export function App() {
   const deleteMeasureOpener = useRef<HTMLElement | null>(null);
   const [insertOpen, setInsertOpen] = useState(false);
   const insertOpener = useRef<HTMLElement | null>(null);
-  const leaveAction = useRef<(() => void | Promise<void>) | null>(null);
-  const leaveOpener = useRef<HTMLElement | null>(null);
-  const discardAction = useRef<(() => void | Promise<void>) | null>(null);
-  const [leaveOpen, setLeaveOpen] = useState(false);
-  const [discardOpen, setDiscardOpen] = useState(false);
-  const [conflictOpen, setConflictOpen] = useState(false);
-  const [guardError, setGuardError] = useState('');
   const removalOpener = useRef<HTMLElement | null>(null);
   const [history, setHistory] = useState(emptyHistory);
   const [historyRevision, setHistoryRevision] = useState(0);
-  const savedBaseline = useRef<string | null>(null);
-  const initialSnapshot = useRef<SessionSnapshot>({ document: demo, original: null, diagnostics: [], id: null, revision: null });
-  const savedSnapshot = useRef<SessionSnapshot | null>(null);
-  const session = useRef(0);
-  const saveInFlight = useRef<number | null>(null);
-  const saveSequence = useRef(0);
   const currentDocument = preview ? toImportedScoreDocument(preview, warnings) : score;
-  const currentDocumentRef = useRef(currentDocument);
-  currentDocumentRef.current = currentDocument;
-  const hasDocumentEdits = documentKey(currentDocument) !== (savedBaseline.current ?? documentKey(initialSnapshot.current.document));
   const pendingFret = editMode && selection?.string !== null && selection?.string !== undefined && fretDraft !== (selection.fret === null ? '' : String(selection.fret));
   const pendingFretRef = useRef<{ selection: ScoreSelection; value: string } | null>(null);
   pendingFretRef.current = pendingFret && selection ? { selection, value: fretDraft } : null;
+  const {
+    library, savedId, dirty, setDirty, saving, saveError, conflicted, failedCopyName, copyTitle, copyOpen, setCopyOpen,
+    leaveOpen, discardOpen, setDiscardOpen, conflictOpen, setConflictOpen, guardError, currentDocumentRef, savedBaseline, initialSnapshot, savedSnapshot,
+    session, beginSession, requestLeave, cancelLeave, discardAndLeave, askDiscard, confirmDiscard, saveCurrent, saveAndContinue, openSong, reloadSavedVersion, save, openCopyDialog, signOut,
+  } = useScoreSession({ currentDocument, pendingFretRef, source, warnings, preview, score, setPreview, setScore, setMessage, setError, setHistoryRevision,
+    commitPendingFret, load, loadPreview, restoreSnapshot, onSignOut: () => setClipboard(null) });
+  const hasDocumentEdits = documentKey(currentDocument) !== (savedBaseline.current ?? documentKey(initialSnapshot.current.document));
   const dialog = useRef<HTMLDialogElement>(null);
   const [text, setText] = useState(initialText);
   const [title, setTitle] = useState('My banjo tab');
@@ -274,31 +236,9 @@ export function App() {
   const [reading, setReading] = useState(false);
   const [playerPreferences, setPlayerPreferences] = useState<PlayerPreferences>(defaultPlayerPreferences);
 
-  async function signOut() {
-    setClipboard(null);
-    const response = await fetch('/session', {
-      method: 'DELETE',
-      headers: { 'X-CSRF-Token': document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '' },
-    });
-    if (!response.ok) throw new Error('Could not sign out.');
-    window.location.assign('/session/new');
-  }
 
-  useEffect(() => { apiRequest('/api/songs').then(setLibrary).catch(e => setError(e.message)); }, []);
-  useEffect(() => {
-    const beforeUnload = (event: BeforeUnloadEvent) => {
-      if (documentKey(currentDocumentRef.current) === (savedBaseline.current ?? documentKey(initialSnapshot.current.document)) && !pendingFretRef.current) return;
-      event.preventDefault(); event.returnValue = '';
-    };
-    window.addEventListener('beforeunload', beforeUnload);
-    return () => window.removeEventListener('beforeunload', beforeUnload);
-  }, []);
   function load(next: Score, original: string | null, diagnostics: string[] = [], id: number | null = null, revision: number | null = null) {
-    session.current++;
-    const snapshot = { document: next, original, diagnostics, id, revision };
-    initialSnapshot.current = snapshot; savedSnapshot.current = id === null ? null : snapshot;
-    saveInFlight.current = null; setSaving(false); setSaveError(''); setConflicted(false); setFailedCopyName(null);
-    savedBaseline.current = id === null ? null : documentKey(next);
+    beginSession({ document: next, original, diagnostics, id, revision }, next);
     setHistory(emptyHistory()); setHistoryRevision(value => value + 1);
     setPreview(null);
     setEditMode(false); setLibraryCollapsed(false);
@@ -306,21 +246,18 @@ export function App() {
     setPassage(null);
     setPendingRemoval(null);
     setPendingTie(null);
-    setScore(next); setSource(original); setWarnings(diagnostics); setShowWarnings(diagnostics.length > 0); setSavedId(id); setSavedRevision(revision); setDirty(id === null); setMessage(''); setError('');
+    setScore(next); setSource(original); setWarnings(diagnostics); setShowWarnings(diagnostics.length > 0); setMessage(''); setError('');
   }
   function loadPreview(next: MusicXmlPreview, diagnostics: string[] = [], id: number | null = null, revision: number | null = null, original: string | null = null) {
-    session.current++;
-    const snapshot = { document: toImportedScoreDocument(next, diagnostics), original, diagnostics, id, revision };
-    initialSnapshot.current = snapshot; savedSnapshot.current = id === null ? null : snapshot;
-    saveInFlight.current = null; setSaving(false); setSaveError(''); setConflicted(false); setFailedCopyName(null);
-    savedBaseline.current = id === null ? null : documentKey(toImportedScoreDocument(next, diagnostics));
+    const document = toImportedScoreDocument(next, diagnostics);
+    beginSession({ document, original, diagnostics, id, revision }, document);
     setHistory(emptyHistory()); setHistoryRevision(value => value + 1);
     setEditMode(false); setLibraryCollapsed(false);
     setSelection(null);
     setPassage(null);
     setPendingRemoval(null);
     setPendingTie(null);
-    setPreview(next); setScore(demo); setSource(original); setWarnings(diagnostics); setShowWarnings(diagnostics.length > 0); setSavedId(id); setSavedRevision(revision); setDirty(id === null); setMessage(''); setError('');
+    setPreview(next); setScore(demo); setSource(original); setWarnings(diagnostics); setShowWarnings(diagnostics.length > 0); setMessage(''); setError('');
   }
   function toggleEditMode() {
     if (editMode) setPendingTie(null);
@@ -1466,32 +1403,9 @@ export function App() {
     }
     commitImportedRemoval(pending.afterSource, pending.selection, pending.mode);
   }
-  function hasUnsavedWork() {
-    return documentKey(currentDocumentRef.current) !== (savedBaseline.current ?? documentKey(initialSnapshot.current.document)) || pendingFretRef.current !== null || saveInFlight.current !== null;
-  }
-  function requestLeave(action: () => void | Promise<void>, opener: HTMLElement | null = document.activeElement as HTMLElement | null) {
-    if (!hasUnsavedWork()) { void action(); return; }
-    leaveAction.current = action;
-    leaveOpener.current = opener;
-    setGuardError(''); setLeaveOpen(true);
-  }
-  function cancelLeave() {
-    setLeaveOpen(false); setGuardError(''); leaveAction.current = null;
-    if (leaveOpener.current?.isConnected) requestAnimationFrame(() => leaveOpener.current?.focus({ preventScroll: true }));
-  }
   function restoreSnapshot(snapshot: SessionSnapshot) {
     if (isImportedScoreDocument(snapshot.document)) loadPreview(readImportedDocument(snapshot.document), snapshot.diagnostics, snapshot.id, snapshot.revision, snapshot.original);
     else load(snapshot.document, snapshot.original, snapshot.diagnostics, snapshot.id, snapshot.revision);
-  }
-  function askDiscard(action: () => void | Promise<void>) {
-    discardAction.current = action;
-    setDiscardOpen(true);
-  }
-  async function confirmDiscard() {
-    const action = discardAction.current;
-    discardAction.current = null;
-    setDiscardOpen(false);
-    if (action) await action();
   }
   function commitPendingFret() {
     const pending = pendingFretRef.current;
@@ -1515,100 +1429,6 @@ export function App() {
   function navigateInspector(changes: Partial<Pick<ScoreSelection, 'measure' | 'beat' | 'voice' | 'string'>>) {
     if (!commitPendingFret()) return;
     setSelection(current => current ? selectionAtPosition(current, score, preview, changes) : current);
-  }
-  async function saveCurrent() {
-    if (!commitPendingFret()) return false;
-    return save();
-  }
-  async function saveAndContinue() {
-    setGuardError('');
-    if (!commitPendingFret()) {
-      leaveAction.current = null; setLeaveOpen(false);
-      requestAnimationFrame(() => document.querySelector<HTMLInputElement>('[aria-label="Fret"]')?.focus({ preventScroll: true }));
-      return;
-    }
-    if (!hasUnsavedWork()) {
-      const action = leaveAction.current;
-      leaveAction.current = null; setLeaveOpen(false);
-      if (action) await action();
-      return;
-    }
-    const saved = await save();
-    if (!saved) { setGuardError('Save failed. Your work is still here; retry or cancel.'); return; }
-    if (hasUnsavedWork()) { setGuardError('More changes were made while saving. Save and continue again.'); return; }
-    const action = leaveAction.current;
-    leaveAction.current = null;
-    setLeaveOpen(false);
-    if (action) await action();
-  }
-  async function openSong(id: number) {
-    try {
-      const song = await apiRequest(`/api/songs/${id}`);
-      validateStoredScore(song.score);
-      const candidate = isImportedScoreDocument(song.score) ? readImportedDocument(song.score) : null;
-      requestLeave(() => {
-        if (candidate) loadPreview(candidate, song.score.warnings, id, song.revision, song.source_text);
-        else load(song.score, song.source_text, song.source_text ? ['Imported from plaintext using equal-note rhythm. Original text is preserved with this score.'] : [], id, song.revision);
-      });
-    } catch (e) { setError((e as Error).message); }
-  }
-  async function reloadSavedVersion() {
-    if (savedId === null) return;
-    try {
-      const song = await apiRequest(`/api/songs/${savedId}`);
-      validateStoredScore(song.score);
-      if (isImportedScoreDocument(song.score)) restoreSnapshot({ document: song.score, original: song.source_text, diagnostics: song.score.warnings, id: savedId, revision: song.revision });
-      else restoreSnapshot({ document: song.score, original: song.source_text, diagnostics: song.source_text ? ['Imported from plaintext using equal-note rhythm. Original text is preserved with this score.'] : [], id: savedId, revision: song.revision });
-    } catch (failure) { setError((failure as Error).message); }
-  }
-  async function save(copyName?: string): Promise<boolean> {
-    if (saveInFlight.current !== null) return false;
-    const token = ++saveSequence.current;
-    saveInFlight.current = token;
-    setSaving(true); setSaveError(''); setConflicted(false); setMessage(''); setFailedCopyName(null);
-    const savingSession = session.current;
-    const copy = copyName !== undefined;
-    const id = savedId;
-    const revision = savedRevision;
-    try {
-      const document = { ...currentDocumentRef.current, ...(copy ? { title: copyName } : {}) };
-      const updating = id !== null && !copy;
-      const item: LibraryItem = await apiRequest(updating ? `/api/songs/${id}` : '/api/songs', {
-        method: updating ? 'PATCH' : 'POST',
-        body: JSON.stringify({ score: document, source_text: source, ...(updating ? { revision } : {}) }),
-      });
-      if (savingSession !== session.current) return false;
-      if (copy) {
-        const latest = { ...currentDocumentRef.current, title: copyName };
-        currentDocumentRef.current = latest;
-        if (preview) setPreview(current => current ? withPreviewTitle(current, copyName) : current);
-        else setScore(current => ({ ...current, title: copyName }));
-      }
-      savedBaseline.current = documentKey(document);
-      setConflicted(false);
-      savedSnapshot.current = { document, original: source, diagnostics: warnings, id: item.id, revision: item.revision ?? null };
-      setHistoryRevision(value => value + 1);
-      setSavedId(item.id); setSavedRevision(item.revision ?? null);
-      setDirty(documentKey(currentDocumentRef.current) !== savedBaseline.current);
-      setLibrary(items => updating ? items.map(existing => existing.id === item.id ? item : existing) : [item, ...items]);
-      setMessage(copy ? 'Saved a copy to your library.' : updating ? 'Changes saved.' : 'Saved to your library.');
-      return true;
-    } catch (e) {
-      if (savingSession === session.current) {
-        setSaveError((e as Error).message); setFailedCopyName(copy ? copyName : null);
-        if (e instanceof ApiError && e.status === 409) {
-          setConflicted(true); setLeaveOpen(false); leaveAction.current = null; setConflictOpen(true);
-        }
-      }
-      return false;
-    } finally {
-      if (saveInFlight.current === token) { saveInFlight.current = null; setSaving(false); }
-    }
-  }
-  function openCopyDialog() {
-    const name = (preview?.score.title ?? score.title).trim();
-    setCopyTitle(`${name.slice(0, 153)} — copy`.slice(0, 160));
-    setCopyOpen(true);
   }
   async function readFile(file?: File) {
     if (!file) return;
@@ -1650,8 +1470,8 @@ export function App() {
   }
   // Read-only facts about the selected location: exact offset from the bar
   // start, sounding pitch, grace-group navigation, and string-move outcome.
-  const { selectedBeats, selectedDetails, moveOutcome, selectedBeatCount, selectedRhythm, selectedTriplet, selectedTupletLocked,
-    selectedTransitions, selectedTie, selectedTechniques, selectedHasGrace, selectedHasAfterGrace, selectedGracePlacement } = inspectSelection(selection, preview, score, moveString, moveMode);
+  const { selectedDetails, moveOutcome, selectedBeatCount, selectedRhythm, selectedTriplet, selectedTupletLocked,
+    selectedTransitions, selectedTie, selectedTechniques, selectedHasGrace, selectedHasAfterGrace } = inspectSelection(selection, preview, score, moveString, moveMode);
   const measureCount = preview?.score.masterBars.length ?? score.measures.length;
   const onSelection = (run: (current: ScoreSelection) => void) => (_opener: HTMLElement) => { if (selection) run(selection); };
   const noteSelected = selection?.kind === 'note';
@@ -1913,7 +1733,7 @@ export function App() {
       void save(title);
     }} />
     <LeaveDialog open={leaveOpen} error={guardError} saving={saving} onCancel={cancelLeave}
-      onDiscard={() => { const action = leaveAction.current; leaveAction.current = null; setLeaveOpen(false); if (action) void action(); }}
+      onDiscard={discardAndLeave}
       onSaveAndContinue={() => void saveAndContinue()} />
     <DiscardDialog open={discardOpen} onCancel={() => setDiscardOpen(false)} onDiscard={() => void confirmDiscard()} />
     <ConflictDialog open={conflictOpen} onKeep={() => setConflictOpen(false)}
