@@ -54,7 +54,7 @@ module Tef2
     end
 
     class Model
-      attr_reader :title, :tempo, :tuning, :measures, :notes, :texts, :chords, :lyrics, :warnings, :instrument, :reading_list, :keys, :fingering_marks,
+      attr_reader :title, :tempo, :tuning, :measures, :notes, :texts, :chords, :lyrics, :aligned_lyrics, :warnings, :instrument, :reading_list, :keys, :fingering_marks,
                   :score_marks, :tempo_changes
 
       def self.from(document)
@@ -294,6 +294,7 @@ module Tef2
           texts: texts,
           chords: chords,
           lyrics: xml.at_xpath("//miscellaneous-field[@name='playtab-lyrics']")&.text,
+          aligned_lyrics: xml.at_xpath("//miscellaneous-field[@name='playtab-tef-aligned-lyrics']")&.text,
           warnings: warnings.uniq,
           instrument: instrument,
           reading_list: reading_list,
@@ -374,7 +375,7 @@ module Tef2
         nil
       end
 
-      def initialize(title:, tempo:, tuning:, measures:, notes:, texts:, chords:, lyrics:, warnings:, instrument: {}, reading_list: [], keys: [], fingering_marks: [], score_marks: [], tempo_changes: [])
+      def initialize(title:, tempo:, tuning:, measures:, notes:, texts:, chords:, lyrics:, warnings:, aligned_lyrics: nil, instrument: {}, reading_list: [], keys: [], fingering_marks: [], score_marks: [], tempo_changes: [])
         @title = title
         @tempo = tempo
         @tuning = Array(tuning).map(&:to_i)
@@ -387,6 +388,7 @@ module Tef2
         @instrument = DEFAULT_INSTRUMENT.merge(instrument)
         @reading_list = reading_list
         @keys = keys
+        @aligned_lyrics = aligned_lyrics.to_s
         @fingering_marks = fingering_marks
         @score_marks = score_marks
         @tempo_changes = tempo_changes
@@ -798,10 +800,11 @@ module Tef2
 
         title_offset = append_section(sections, text_record(model.title))
         lyrics_offset = append_section(sections, free_text_record(model.lyrics))
-        text_block_offset = append_section(sections, text_block(model.texts))
+        aligned_lyrics = text_record(model.aligned_lyrics)
+        text_block_offset = append_section(sections, aligned_lyrics + (model.texts.empty? ? [] : texts_section(model.texts)))
         measures_offset = append_section(sections, measures_section(model))
         instruments_offset = append_section(sections, instrument_section(model))
-        texts_offset = model.texts.empty? ? 0 : text_block_offset + 3
+        texts_offset = model.texts.empty? ? 0 : text_block_offset + aligned_lyrics.length
         chords_offset = model.chords.empty? ? 0 : append_section(sections, chords_section(model.chords))
         content_offset = append_section(sections, content_section(model))
         reading_list_offset = model.reading_list.empty? ? 0 : append_section(sections, reading_list_section(model.reading_list))
@@ -879,10 +882,6 @@ module Tef2
 
       def self.free_text_record(value)
         text_record(value.to_s)
-      end
-
-      def self.text_block(texts)
-        [ 1, 0, 0 ] + (texts.empty? ? [] : texts_section(texts))
       end
 
       def self.chords_section(chords)

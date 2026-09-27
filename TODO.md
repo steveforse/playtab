@@ -214,9 +214,13 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
     - **Export.** Reverses both, keeping the byte's flag bits when the raw imported value still agrees.
     - **Editor rules not needed.** Playtab frets count from the capo and can't be negative, so there's no "below the capo" note to show negative or block.
 
-- [ ] **27. Verify structured lyrics round-trip** — `chore/lyrics-structure-audit`
+- [x] **27. Verify structured lyrics round-trip** — `chore/lyrics-structure-audit`
   - TablEdit's lyrics support up to 8 numbered verses, per-syllable inline chord names (e.g. `[C]Twin-kle`), a link to a specific instrument module, and independent Y-position/font settings (`lyrics.htm`) — much richer than a single free-text blob.
   - Check whether `indirect_text(bytes, 0x4C)` (`lyrics_text`) already captures this whole structure as one opaque string (round-trip likely fine even if unparsed) or whether verses/inline chords are separately encoded and currently being dropped. Only build structured parsing if the audit finds real data loss.
+  - Done (2026-09-26):
+    - **Two text slots.** 0x4C is TablEdit's free-text "Notes" page (MuseScore's importer calls it that). It's where the corpus's "LYRICS & CHORDS" text lives; it has always round-tripped as `playtab-lyrics`. The aligned lyrics (verses, syllables, `[C]` chords) are a separate length-prefixed text at 0x50, directly before the text table. It's empty in all 108 private TEF3 files, so there was no loss today.
+    - **Kept, not parsed.** A file with aligned lyrics would have lost them, so import now keeps that text as `playtab-tef-aligned-lyrics` with a warning that it isn't shown under the notes, and TEF3 export writes it back.
+    - **Still unconfirmed.** 0x50 as the lyrics slot is inferred from layout. A TablEdit sample with two verses and a chord would confirm it and allow showing lyrics under notes.
 
 - [ ] **28. Verify Title Information fields round-trip** — `chore/title-info-audit`
   - Beyond title/subtitle/comment (already tracked in item A), TablEdit's Title Information dialog has distinct fields for Composer, Date of composition, a Copyright field separate from Comments, password-protection status, and an optional hyperlink + description (`title_information.htm`).
