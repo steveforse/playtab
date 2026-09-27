@@ -322,6 +322,17 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     assert_equal "Composer: Trad.\r\nArranged by: B. Picker", authored[:comment]
   end
 
+  test "keeps and reports TablEdit records of an unknown kind" do
+    unknown = { measure: 0, position: 128, string: 2, bytes: [ 0x3A, 1, 2, 3, 4, 5, 6, 7 ] }
+    model = Tef2::Exporter::Model.new(title: "Unknown", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: [ { numerator: 4, denominator: 4 } ],
+      notes: [ { measure: 0, position: 0, duration: 256, string: 0, fret: 0, effect1: 0, effect2: 0, effect3: 0, tie: false, grace: false } ],
+      texts: [], chords: [], lyrics: nil, warnings: [], score_marks: [ unknown, unknown.merge(position: 256) ])
+    imported = Tef2.convert(Tef2::Exporter::TableditWriter.build(model))
+    assert_includes imported[:warnings], "TablEdit records of an unknown kind (0x3A ×2) are kept for TEF export but not shown."
+    exported = Tef2::TableditV3Parser.parse(Tef2::Exporter.export({ "version" => 2, "title" => "Unknown", "source" => imported[:musicxml] }, version: "tef3")[:bytes])
+    assert_equal [ [ 128, 2, unknown[:bytes], true ], [ 256, 2, unknown[:bytes], true ] ], exported[:score_marks].map { |mark| mark.values_at(:position, :string, :bytes, :unknown) }
+  end
+
   test "reports malformed documents and TEF2 limits" do
     assert_raises(Tef2::Exporter::Invalid) { Tef2::Exporter::Model.from(nil) }
     assert_raises(Tef2::Exporter::Invalid) { Tef2::Exporter::Model.from_native({ "version" => 2 }) }

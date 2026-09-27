@@ -327,6 +327,13 @@ module Tef2
           measure, local_units = locate_measure(measure_starts, absolute_units)
           score_marks << { measure: measure, position: local_units * TEF2_TICKS_PER_QUARTER / 16, string: string,
                            bytes: [ byte1, byte2, byte3, byte4, byte5, byte6, byte7, byte8 ] }
+        else
+          # A record kind Playtab does not know (TablEdit also has line
+          # breaks, stem-length and spacing markers). Kept as written so TEF3
+          # export returns it, and reported so the gap is visible.
+          measure, local_units = locate_measure(measure_starts, absolute_units)
+          score_marks << { measure: measure, position: local_units * TEF2_TICKS_PER_QUARTER / 16, string: string,
+                           bytes: [ byte1, byte2, byte3, byte4, byte5, byte6, byte7, byte8 ], unknown: true }
         end
 
         offset = reader.u32
