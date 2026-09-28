@@ -115,9 +115,14 @@ class Tef2FullParserCoverageTest < ActiveSupport::TestCase
       { measure: 0, position: 0, tef2_duration: 16 }
     ]
     Tef2::FullParser.assign_chord_durations(notes)
-    Tef2::FullParser.infer_annotation_durations(notes, 1)
+    Tef2::FullParser.infer_annotation_durations(notes, [ { numerator: 4, denominator: 4 } ])
     assert_equal 8, notes.first[:tef2_duration]
     assert_equal true, notes.first[:is_chord]
+
+    # The last annotated note of a 6/4 bar lasts to the end of that bar.
+    last = [ { measure: 1, position: 1280, tef2_duration: 128, annotation: 2 } ]
+    Tef2::FullParser.infer_annotation_durations(last, [ { numerator: 4, denominator: 4 }, { numerator: 6, denominator: 4 } ])
+    assert_equal 256, last.first[:tef2_duration]
   end
 
   test "covers parse tail failures and text decoding" do
