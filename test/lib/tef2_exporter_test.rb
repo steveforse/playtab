@@ -226,6 +226,9 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     )
     original = Tef2::TableditV3Parser.parse(Tef2::Exporter::TableditWriter.build(source))
     imported = Tef2.convert(Tef2::Exporter::TableditWriter.build(source))
+    graces = Nokogiri::XML(imported[:musicxml]).xpath("//note[grace]")
+    # Only the tablature grace note carries a string and fret.
+    assert_equal [ [ "1", false ], [ "2", true ] ], graces.map { |grace| [ grace.at_xpath("staff").text, grace.at_xpath(".//string").present? ] }.uniq.sort
 
     result = Tef2::Exporter.export({ "version" => 2, "title" => "Fields", "source" => imported[:musicxml] }, version: "tef3")
     exported = Tef2::TableditV3Parser.parse(result[:bytes])
