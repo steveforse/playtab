@@ -761,6 +761,7 @@ module Tef2
       metadata << "TEF stroke #{note[:stroke]}" if note[:stroke].to_i.positive?
       metadata << "TEF fingering placement #{note[:notation_fingering_placement]}" if note[:notation_fingering_placement].to_i.positive?
       metadata << "TEF effect setting #{note[:effect_setting]}" if note[:effect_setting].to_i.positive?
+      metadata << "TEF tied from previous" if note[:untied_from_previous]
       metadata
     end
 
@@ -920,6 +921,14 @@ module Tef2
 
           destination = ordered_notes[(index + 1)..].find { |candidate| candidate[:tef2_duration].to_i.positive? }
           next unless destination
+          # A tie joins two notes of one pitch. TablEdit sometimes flags a
+          # note at another fret as tied from the one before (MuseScore's
+          # importer ties them anyway); that is kept as TEF metadata for
+          # export, not drawn as a tie.
+          if destination[:fret] != note[:fret]
+            destination[:untied_from_previous] = true
+            next
+          end
 
           number = note[:component_index]
           pairs[[ string, note[:component_index] ]] = { number: number, is_start: true }
