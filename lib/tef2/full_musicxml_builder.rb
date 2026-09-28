@@ -944,6 +944,9 @@ module Tef2
 
       notes_by_string.each do |string, string_notes|
         ordered_notes = in_time_order(string_notes)
+        # A string's first note can be flagged as tied although nothing
+        # comes before it; keep the flag for export like any other odd tie.
+        ordered_notes.first[:untied_from_previous] = true if ordered_notes.first&.dig(:tied_from_previous)
         ordered_notes.each_with_index do |note, index|
           next unless note[:tie]
 

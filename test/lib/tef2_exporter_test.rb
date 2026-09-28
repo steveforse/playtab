@@ -168,6 +168,27 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     assert_equal [ 0, 2, 0 ], parsed.map { |note| note[:effect1] }
   end
 
+  test "keeps a tie on a string's first note and ignores TablEdit's other byte 8 flags" do
+    notes = [ { position: 0, fret: 2, effect1: 2, tied_from_previous: true }, { position: 256, fret: 0 }, { position: 512, fret: 0 }, { position: 768, fret: 2 } ].map do |note|
+      { measure: 0, duration: 256, string: 1, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false }.merge(note)
+    end
+    source = Tef2::Exporter::Model.new(title: "First", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: [ { numerator: 4, denominator: 4 } ],
+      notes: notes, texts: [], chords: [], lyrics: nil, warnings: [], instrument: {})
+    bytes = Tef2::Exporter::TableditWriter.build(source).bytes
+    # TablEdit sets byte 8 to 0x22 on some notes; only Playtab's old value 2 meant a tie.
+    third = Tef2::Exporter::TableditWriter.note_record(notes[2])
+    at = bytes.each_cons(8).each_with_index.select { |window, _| window == third }.map(&:last).last
+    bytes[at + 7] = 0x22
+    parsed = Tef2::TableditV3Parser.parse(bytes.pack("C*"))[:notes]
+    assert_equal [ true, false, false, false ], parsed.map { |note| note[:tied_from_previous] }
+    assert_equal [ false, false, false, false ], parsed.map { |note| note[:tie] }
+
+    musicxml = Tef2.convert(bytes.pack("C*"))[:musicxml]
+    assert_equal [ "Playtab silent", "TEF tied from previous" ], Nokogiri::XML(musicxml).xpath("//note[staff='2'][1]//other-technical").map(&:text).sort
+    exported = Tef2::Exporter.export({ "version" => 2, "title" => "First", "source" => musicxml }, version: "tef3")
+    assert_equal [ true, false, false, false ], Tef2::TableditV3Parser.parse(exported[:bytes])[:notes].map { |note| note[:tied_from_previous] }
+  end
+
   test "keeps hammer-on marks that cannot be drawn for TEF export" do
     notes = [ { measure: 0, position: 0, string: 1, fret: 0, effect1: 1 },
               { measure: 5, position: 0, string: 1, fret: 2, effect1: 1 },

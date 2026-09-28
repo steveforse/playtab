@@ -989,7 +989,9 @@ module Tef2
       def self.tied_continuations(notes)
         continued = Set.new
         notes.each_with_index.group_by { |note, _index| note[:string] }.each_value do |string_notes|
-          string_notes.sort_by { |note, _index| [ note[:measure], note[:position] ] }.each_cons(2) do |(previous, _), (_, index)|
+          ordered = string_notes.sort_by { |note, _index| [ note[:measure], note[:position] ] }
+          continued << ordered.first.last if ordered.first.first[:tied_from_previous]
+          ordered.each_cons(2) do |(previous, _), (_, index)|
             continued << index if previous[:tie] || notes[index][:tied_from_previous]
           end
         end

@@ -286,9 +286,10 @@ module Tef2
             note_attributes: byte8,
             attributes: (byte3 >> 4) & 0x03,
             annotation: nil,
-            # A tie to the next note. Playtab exports before this change set
-            # byte 8 bit 1 on the first note instead.
-            tie: (byte8 & 0x02) != 0,
+            # A tie to the next note, as Playtab exports before TablEdit's own
+            # encoding was followed wrote it: byte 8 exactly 2. TablEdit
+            # files use other byte 8 values (such as 0x22) that are not ties.
+            tie: byte8 == 0x02,
             grace: (byte1 & 0x40) != 0,
             voice: (((byte3 >> 4) & 0x03) == 3 ? 2 : 1)
           }
