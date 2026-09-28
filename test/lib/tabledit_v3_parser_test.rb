@@ -1,6 +1,18 @@
 require "test_helper"
 
 class TableditV3ParserTest < ActiveSupport::TestCase
+  # Some TablEdit 3 files carry the marker reversed ("tbed"); MuseScore's
+  # importer notes the same. The format word still identifies the version.
+  test "accepts the reversed TablEdit 3 marker" do
+    reversed = modern_tef.dup
+    reversed[0x38, 4] = "tbed"
+    assert Tef2::TableditV3Parser.tabledit_v3?(reversed)
+    assert_equal Tef2::TableditV3Parser.parse(modern_tef)[:notes], Tef2::TableditV3Parser.parse(reversed)[:notes]
+    other = modern_tef.dup
+    other[0x38, 4] = "xxxx"
+    refute Tef2::TableditV3Parser.tabledit_v3?(other)
+  end
+
   test "parses the modern TablEdit layout into the native timeline" do
     parsed = Tef2::TableditV3Parser.parse(modern_tef)
 
