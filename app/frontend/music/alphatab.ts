@@ -2,6 +2,7 @@ import { model, Settings } from '@coderline/alphatab';
 import { normalizeScore, validateScore, type Score } from './score';
 import type { NeckStaff } from './editor/tuning';
 import './fifthStringPlayback';
+import './silentPlayback';
 
 export function toAlphaTab(original: Score): model.Score {
   validateScore(original);

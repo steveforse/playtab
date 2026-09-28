@@ -18,8 +18,9 @@ module Tef2
     # TablEdit's default note dynamic; nearly every note in real files has it.
     DEFAULT_DYNAMIC = 2
     DEFAULT_INSTRUMENT = { midi_voice: 105, midi_bank: 0, capo: 0, banjo5: 0, clef: 0, middle_c: 0, output: 0x0710 }.freeze
-    # TEF metadata written by the importer that export reads back.
-    CONSUMED_METADATA = /\ATEF (?:fingering .+|effect[23] \d+|dynamic \d+|stroke \d+|effect setting \d+|held \d+|tied from previous|legato [12]|grace effect \d+|let ring|slap|fade (?:in|out)|brush|muted)\z/
+    # TEF metadata written by the importer that export reads back. A silent
+    # note needs no field of its own: TEF stores it as the tie it came from.
+    CONSUMED_METADATA = /\A(?:Playtab silent|TEF (?:fingering .+|effect[23] \d+|dynamic \d+|stroke \d+|effect setting \d+|held \d+|tied from previous|legato [12]|grace effect \d+|let ring|slap|fade (?:in|out)|brush|muted))\z/
 
     def self.chord_values(chord)
       values = chord[:strings].to_a.first(5)
@@ -988,7 +989,9 @@ module Tef2
       def self.tied_continuations(notes)
         continued = Set.new
         notes.each_with_index.group_by { |note, _index| note[:string] }.each_value do |string_notes|
-          string_notes.sort_by { |note, _index| [ note[:measure], note[:position] ] }.each_cons(2) do |(previous, _), (_, index)|
+          ordered = string_notes.sort_by { |note, _index| [ note[:measure], note[:position] ] }
+          continued << ordered.first.last if ordered.first.first[:tied_from_previous]
+          ordered.each_cons(2) do |(previous, _), (_, index)|
             continued << index if previous[:tie] || notes[index][:tied_from_previous]
           end
         end
