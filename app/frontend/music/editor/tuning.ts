@@ -26,15 +26,25 @@ export type NeckStaff = model.Staff & { playtabFifthStringNeck?: boolean };
 // neck fret, as TablEdit and printed banjo tab show it: 2 frets above the
 // 5th string's nut is 7. Open stays 0. The score and tab staff are marked so
 // pitches (and alphaTab's playback) count from the 5th string's nut.
-export function applyFifthStringCapo(score: model.Score, tab: model.Staff, source: string) {
+function fifthCapoSetting(tab: model.Staff, source: string) {
   const field = /<miscellaneous-field\s+name="playtab-fifth-string-capo"\s*>([^<]*)</.exec(source)?.[1]?.trim();
   const fifthCapo = field === undefined ? defaultFifthCapo(tab.capo) : field === 'none' ? null : Number(field);
-  if (fifthCapo !== null && !Number.isInteger(fifthCapo)) return;
-  if (tab.tuning.length !== 5) return;
-  if (fifthCapo === null) {
-    (score as OffsetScore).playtabFifthStringNeck = true;
-    (tab as NeckStaff).playtabFifthStringNeck = true;
-  }
+  return fifthCapo !== null && !Number.isInteger(fifthCapo) || tab.tuning.length !== 5 ? null : { field, fifthCapo };
+}
+
+// Marks neck numbering on its own, so a fretted 5th-string note sounds
+// right before anything compares the tablature's pitches.
+export function markFifthStringNeck(score: model.Score, tab: model.Staff, source: string) {
+  if (fifthCapoSetting(tab, source)?.fifthCapo !== null) return;
+  (score as OffsetScore).playtabFifthStringNeck = true;
+  (tab as NeckStaff).playtabFifthStringNeck = true;
+}
+
+export function applyFifthStringCapo(score: model.Score, tab: model.Staff, source: string) {
+  const setting = fifthCapoSetting(tab, source);
+  if (!setting) return;
+  const { field, fifthCapo } = setting;
+  markFifthStringNeck(score, tab, source);
   if (field === undefined) return;
   const offset = fifthStringOffset(tab.capo, fifthCapo);
   if (!offset) return;
