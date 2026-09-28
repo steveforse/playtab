@@ -156,6 +156,23 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
     assert_equal false, pairs.fetch([ 2, 1 ]).first[:is_start]
   end
 
+  test "pairs legato marks in bar order and within one voice" do
+    note = ->(index, measure, position, fret, effect1: 0, voice: 1) do
+      { component_index: index, measure: measure, position: position, string: 2, fret: fret, effect1: effect1, technique: effect1, tef2_duration: 128, voice: voice }
+    end
+    # A 6/4 bar runs past 1024 ticks: the pull-off at 1280 ends at 1408 in
+    # the same bar, not at the start of the next bar.
+    long_bar = [ note.(0, 0, 1280, 3, effect1: 2), note.(1, 0, 1408, 0), note.(2, 1, 0, 5) ]
+    pairs = Tef2::FullMusicxmlBuilder.send(:build_technique_pairs, { 2 => long_bar })
+    assert_equal [ [ 2, 0 ], [ 2, 1 ] ], pairs.keys
+    assert_equal "pull-off", pairs.fetch([ 2, 1 ]).first[:kind]
+
+    # alphaTab cannot connect notes in different voices.
+    voices = [ note.(0, 0, 0, 2, effect1: 2, voice: 2), note.(1, 0, 128, 0) ]
+    assert_empty Tef2::FullMusicxmlBuilder.send(:build_technique_pairs, { 2 => voices })
+    assert_equal 2, voices.first[:unconnected_legato]
+  end
+
   test "renders repeat-table volta spans as ending brackets with a single backward repeat" do
     parsed = {
       measures: 17,

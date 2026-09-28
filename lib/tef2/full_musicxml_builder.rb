@@ -853,16 +853,23 @@ module Tef2
     # The neck fret at the 5th string's nut.
     FIFTH_STRING_NUT = 5
 
-    TICKS_PER_MEASURE = 1024  # TEF2 ticks per measure (256 * 4)
     # alphaTab connects a hammer-on or pull-off to a note at most 3 bars on.
     LEGATO_BAR_REACH = 3
+
+    # Bars can be longer than 4/4, so order by bar, then by position in it.
+    def self.in_time_order(notes)
+      notes.each_with_index.sort_by { |note, index| [ note[:measure], note[:position], index ] }.map(&:first)
+    end
+
+    def self.voice_of(note)
+      note[:voice].to_i.positive? ? note[:voice].to_i : 1
+    end
 
     def self.build_technique_pairs(notes_by_string)
       pairs = {}
 
       notes_by_string.each do |string, string_notes|
-        # Sort by absolute tick position
-        ordered_notes = string_notes.sort_by { |n| n[:absolute_position] || (n[:measure] * TICKS_PER_MEASURE + n[:position]) }
+        ordered_notes = in_time_order(string_notes)
 
         # For each technique note, find the next note on the same string
         ordered_notes.each_with_index do |note, i|
@@ -871,11 +878,12 @@ module Tef2
 
           # Find destination note (next note on same string with tef2_duration > 0)
           dest = ordered_notes[(i + 1)..].find { |n| n[:tef2_duration] > 0 }
-          # A mark that cannot be drawn (no note within reach, or the same
-          # fret) is kept as metadata so TEF export writes it back.
+          # A mark that cannot be drawn (no note within reach, the next note
+          # in another voice, or the same fret) is kept as metadata so TEF
+          # export writes it back.
           primary = [ note[:technique], note[:effect1] ].find { |value| [ 1, 2 ].include?(value.to_i) }
           note[:unconnected_legato] = primary if primary
-          next unless dest && dest[:measure] - note[:measure] <= LEGATO_BAR_REACH
+          next unless dest && dest[:measure] - note[:measure] <= LEGATO_BAR_REACH && voice_of(dest) == voice_of(note)
 
           # TEF2 and modern TablEdit use the legato effect values for a
           # shared hammer/pull marker. The effect value is not a reliable
@@ -907,7 +915,7 @@ module Tef2
       pairs = {}
 
       notes_by_string.each do |string, string_notes|
-        ordered_notes = string_notes.sort_by { |n| n[:absolute_position] || (n[:measure] * TICKS_PER_MEASURE + n[:position]) }
+        ordered_notes = in_time_order(string_notes)
         ordered_notes.each_with_index do |note, index|
           next unless note[:effect1].to_i == 3
 
@@ -927,7 +935,7 @@ module Tef2
       pairs = {}
 
       notes_by_string.each do |string, string_notes|
-        ordered_notes = string_notes.sort_by { |n| n[:absolute_position] || (n[:measure] * TICKS_PER_MEASURE + n[:position]) }
+        ordered_notes = in_time_order(string_notes)
         ordered_notes.each_with_index do |note, index|
           next unless note[:tie]
 
