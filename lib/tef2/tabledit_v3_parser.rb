@@ -8,6 +8,7 @@ module Tef2
   # positions and durations are normalized while the file is read.
   class TableditV3Parser
     MAGIC = "debt".b.freeze
+    MAGICS = [ MAGIC, "tbed".b ].freeze
     MAX_MEASURES = 256
     MAX_RECORDS = 100_000
     TEF2_TICKS_PER_QUARTER = 256
@@ -17,7 +18,9 @@ module Tef2
 
     def self.tabledit_v3?(bytes)
       bytes = bytes.bytes if bytes.is_a?(String)
-      bytes.length >= 0xCE && bytes[0x38, 4]&.pack("C*") == MAGIC && (read_u16(bytes, 0xCC) >> 8) == 10
+      # TablEdit writes its marker as "debt" or, in some files, "tbed" (as
+      # MuseScore's importer notes); the format word decides the version.
+      bytes.length >= 0xCE && MAGICS.include?(bytes[0x38, 4]&.pack("C*")) && (read_u16(bytes, 0xCC) >> 8) == 10
     end
 
     def self.parse(bytes)
@@ -100,7 +103,7 @@ module Tef2
 
     def self.validate_file!(bytes)
       raise Invalid, "File too small for TablEdit 3.00 header" if bytes.length < 0xCE
-      raise Invalid, "Invalid TablEdit file signature" unless bytes[0x38, 4]&.pack("C*") == MAGIC
+      raise Invalid, "Invalid TablEdit file signature" unless MAGICS.include?(bytes[0x38, 4]&.pack("C*"))
 
       format = read_u16(bytes, 0xCC)
       raise Invalid, "Unsupported TablEdit format #{format >> 8}.00" unless (format >> 8) == 10
