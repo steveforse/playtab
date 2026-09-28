@@ -5,7 +5,7 @@ import { createSourceIdentityMap, reconcileSourceIdentityMap, sourceBeatIdsByAdd
 import { musicXmlEditorState } from './musicxml-editor';
 import { durationTime, fillRestTime, rationalTime } from '../editor/rhythm';
 import { readSourceDocument } from './xml-cache';
-import { applyFifthStringCapo } from './editor/tuning';
+import { applyFifthStringCapo, markFifthStringNeck } from './editor/tuning';
 import './fifthStringPlayback';
 export { openTabTuning } from './editor/tuning';
 
@@ -186,6 +186,7 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
   const tab = track.staves.find(s => s.tuning.length === 5);
   if (!tab) throw new Error('This file does not contain five-string tablature with explicit tuning.');
   if (score.masterBars.length > 256) throw new Error('Preview is limited to 256 measures.');
+  markFifthStringNeck(score, tab, source);
 
   // TuxGuitar exports standard notation and TAB as separate, duplicated staves.
   // Verify the duplication before removing the redundant staff from playback.

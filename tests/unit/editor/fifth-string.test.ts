@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
 import { createBlankMusicXml, OPEN_G_TUNING, promoteNativeScore, readMusicXml } from '../../../app/frontend/music/musicxml';
 import { addMusicXmlNote } from '../../../app/frontend/music/musicxml-editor';
 import { normalizeScore, pitch, demo, type Score } from '../../../app/frontend/music/score';
@@ -24,6 +25,20 @@ describe('5th-string neck frets', () => {
       .toThrow('The 5th string starts at the 5th fret');
     const open = addMusicXmlNote(blank, score, { measure: 0, beat: 0, voice: 0, string: 5, fret: 0 });
     expect(fifthNote(open).realValue).toBe(67);
+  });
+
+  // A notation staff paired with the tablature must agree with the 5th
+  // string's neck frets before the duplicate staff is dropped.
+  it('opens a paired notation and tablature score with a fretted 5th string', () => {
+    const paired = fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8')
+      .replace('<note><pitch><step>G</step><octave>3</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>\n    <note><rest/>',
+        '<note><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>\n    <note><rest/>')
+      .replace('<note><pitch><step>G</step><octave>3</octave></pitch><duration>1</duration><voice>2</voice><type>quarter</type><staff>2</staff><notations><technical><string>3</string><fret>0</fret></technical></notations></note>\n    <note><rest/>',
+        '<note><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration><voice>2</voice><type>quarter</type><staff>2</staff><notations><technical><string>5</string><fret>7</fret></technical></notations></note>\n    <note><rest/>');
+    expect(paired).toContain('<fret>7</fret>');
+    const beats = readMusicXml(paired, 'paired.musicxml').score.tracks[0].staves[0].bars[0].voices.flatMap(voice => voice.beats);
+    const fifth = beats.flatMap(beat => beat.notes).find(note => note.string === 1)!;
+    expect([fifth.fret, fifth.realValue]).toEqual([7, 69]);
   });
 
   it('keeps capo-relative 5th-string frets under a capo', () => {
