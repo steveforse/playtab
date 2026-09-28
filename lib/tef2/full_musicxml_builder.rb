@@ -109,7 +109,9 @@ module Tef2
           end
         end
       end
-      builder.to_xml(save_with: Nokogiri::XML::Node::SaveOptions::FORMAT)
+      # Unindented: indentation is about 40% of a large score, and the
+      # MusicXML limit is 2 MB.
+      builder.to_xml(save_with: Nokogiri::XML::Node::SaveOptions::AS_XML)
     end
 
     private
