@@ -748,6 +748,7 @@ module Tef2
       metadata << "TEF effect3 #{effect3}" if note[:effect3] && !(0..11).cover?(effect3)
       metadata.concat(tef3_note_metadata(note)) if tab && note[:modern_tabledit]
       metadata << "TEF held #{note[:held_ticks]}" if tab && note[:held_ticks]
+      metadata << "TEF legato #{note[:unconnected_legato]}" if tab && note[:unconnected_legato]
       metadata.uniq.each { |value| xml.send("other-technical") { xml.text value } }
     end
 
@@ -853,6 +854,8 @@ module Tef2
     FIFTH_STRING_NUT = 5
 
     TICKS_PER_MEASURE = 1024  # TEF2 ticks per measure (256 * 4)
+    # alphaTab connects a hammer-on or pull-off to a note at most 3 bars on.
+    LEGATO_BAR_REACH = 3
 
     def self.build_technique_pairs(notes_by_string)
       pairs = {}
@@ -868,7 +871,11 @@ module Tef2
 
           # Find destination note (next note on same string with tef2_duration > 0)
           dest = ordered_notes[(i + 1)..].find { |n| n[:tef2_duration] > 0 }
-          next unless dest
+          # A mark that cannot be drawn (no note within reach, or the same
+          # fret) is kept as metadata so TEF export writes it back.
+          primary = [ note[:technique], note[:effect1] ].find { |value| [ 1, 2 ].include?(value.to_i) }
+          note[:unconnected_legato] = primary if primary
+          next unless dest && dest[:measure] - note[:measure] <= LEGATO_BAR_REACH
 
           # TEF2 and modern TablEdit use the legato effect values for a
           # shared hammer/pull marker. The effect value is not a reliable
@@ -880,6 +887,7 @@ module Tef2
             "pull-off"
           end
           next unless kind
+          note.delete(:unconnected_legato)
           pair_num = note[:component_index]
 
           # A note in a chain (0 h 2 p 0) ends one span and starts the next.

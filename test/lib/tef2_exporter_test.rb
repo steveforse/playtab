@@ -149,6 +149,24 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     assert second[:tied_from_previous]
   end
 
+  test "keeps hammer-on marks that cannot be drawn for TEF export" do
+    notes = [ { measure: 0, position: 0, string: 1, fret: 0, effect1: 1 },
+              { measure: 5, position: 0, string: 1, fret: 2, effect1: 1 },
+              { measure: 5, position: 256, string: 1, fret: 2 } ].map do |note|
+      { duration: 256, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false }.merge(note)
+    end
+    source = Tef2::Exporter::Model.new(title: "Legato", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: Array.new(6) { { numerator: 4, denominator: 4 } },
+      notes: notes, texts: [], chords: [], lyrics: nil, warnings: [], instrument: {})
+    musicxml = Tef2.convert(Tef2::Exporter::TableditWriter.build(source))[:musicxml]
+    # The next note is five bars on, then at the same fret: neither can be a
+    # drawn hammer-on, but TablEdit's mark survives as metadata.
+    assert_empty Nokogiri::XML(musicxml).xpath("//hammer-on | //pull-off")
+    assert_equal 2, Nokogiri::XML(musicxml).xpath("//note[staff='2']//other-technical[.='TEF legato 1']").length
+
+    exported = Tef2::Exporter.export({ "version" => 2, "title" => "Legato", "source" => musicxml }, version: "tef3")
+    assert_equal [ 1, 1, 0 ], Tef2::TableditV3Parser.parse(exported[:bytes])[:notes].map { |note| note[:effect1] }
+  end
+
   test "reads and writes back TablEdit strokes and fingerings placed in the notation" do
     notes = [
       { string: 0, fret: 0, stroke: 1 },
