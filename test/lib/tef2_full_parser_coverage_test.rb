@@ -26,7 +26,7 @@ class Tef2FullParserCoverageTest < ActiveSupport::TestCase
     assert_raises(Tef2::FullParser::Invalid) { Tef2::FullParser.validate_header!(invalid) }
     invalid = full_header(1); invalid[204] = 3
     assert_raises(Tef2::FullParser::Invalid) { Tef2::FullParser.validate_header!(invalid) }
-    invalid = full_header(1); invalid[240] = 4
+    invalid = full_header(1); invalid[240] = 0
     assert_raises(Tef2::FullParser::Invalid) { Tef2::FullParser.validate_header!(invalid) }
     invalid = full_header(1); put_u16(invalid, 256, 0)
     assert_raises(Tef2::FullParser::Invalid) { Tef2::FullParser.validate_header!(invalid) }
@@ -42,12 +42,28 @@ class Tef2FullParserCoverageTest < ActiveSupport::TestCase
       end
     end
 
-    two_tracks = full_header(1)
-    two_tracks[241] = 1
-    two_track_tail = empty_tail.merge(tracks: [ { tuning: [ 1, 2, 3, 4, 5 ], percussion: false }, { tuning: [ 1, 2, 3, 4, 5 ], percussion: false } ])
-    Tef2::FullParser.stub(:parse_components, empty_components) do
-      Tef2::FullParser.stub(:parse_tail, two_track_tail) do
-        assert_raises(Tef2::FullParser::Invalid) { Tef2::FullParser.parse(two_tracks) }
+    # Several instruments: strings are numbered across them, and the first
+    # five-string one is imported (here after a 6-string guitar).
+    several = full_header(1)
+    several[241] = 2
+    guitar = { tuning: [ 1, 2, 3, 4, 5, 6 ], percussion: false, name: "Guitar" }
+    banjo = { tuning: [ 62, 59, 55, 50, 67 ], percussion: false, name: "Banjo" }
+    bass = { tuning: [ 1, 2, 3, 4 ], percussion: false, name: "" }
+    notes = [ { fret: 3, string: 2 }, { fret: 5, string: 7 }, { fret: 0, string: 12 } ]
+    components = ->(*arguments) do
+      banjo = arguments.last[:banjo]
+      assert_equal 6...11, banjo
+      kept = notes.select { |note| banjo.cover?(note[:string]) }.map { |note| note.merge(string: note[:string] - banjo.first) }
+      empty_components.merge(notes: kept, other_notes: notes.length - kept.length, texts: [ { text_id: 0, string: 13 } ])
+    end
+    Tef2::FullParser.stub(:parse_components, components) do
+      Tef2::FullParser.stub(:parse_tail, empty_tail.merge(texts: [ "Solo" ], tracks: [ guitar, banjo, bass ])) do
+        parsed = Tef2::FullParser.parse(several)
+        assert_equal [ [ 1, 5 ] ], parsed[:notes].map { |note| note.values_at(:string, :fret) }
+        assert_equal [ 62, 59, 55, 50, 67 ], parsed[:tuning]
+        assert_equal [ "Guitar", "4-string instrument" ], parsed[:other_instruments]
+        assert_equal 2, parsed[:other_instrument_notes]
+        assert_equal [ 0 ], parsed[:texts].map { |text| text[:string] }
       end
     end
 
