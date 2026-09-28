@@ -7,6 +7,7 @@ module Tef2
     HEADER_SIZE = 258
     COMPONENT_SIZE = 6
     MAX_MEASURES = 256
+    MAX_STRINGS = 64
     MAX_COMPONENTS = 8192
     MAX_FILE_SIZE = 100_000
     MIN_FILE_SIZE = 258
@@ -27,9 +28,21 @@ module Tef2
       validate_header!(bytes)
 
       header = parse_header(bytes)
-      components = parse_components(bytes, header)
       tail = parse_tail(bytes, header)
-      track = tail[:tracks].first
+      # A file may hold several instruments (banjo, guitar, bass, …) whose
+      # strings are numbered one after another. The first five-string
+      # instrument is imported; notes on the others are left out before
+      # chords are grouped, so they neither join nor lengthen banjo chords.
+      track = tail[:tracks].find { |candidate| candidate[:tuning]&.length == 5 && !candidate[:percussion] }
+      raise Invalid, "TEF2 does not contain a five-string banjo track" unless track
+
+      first_string = tail[:tracks].take_while { |candidate| !candidate.equal?(track) }.sum { |candidate| candidate[:tuning].length }
+      banjo = first_string...(first_string + 5)
+      others = tail[:tracks].reject { |candidate| candidate.equal?(track) }
+      components = parse_components(bytes, header, banjo: banjo)
+      on_banjo = ->(item) { item.merge(string: banjo.cover?(item[:string]) ? item[:string] - first_string : 0) }
+      notes = components[:notes]
+      other_notes = components[:other_notes]
 
       text_values = tail[:texts]
       text_markers = components[:texts]
@@ -38,7 +51,7 @@ module Tef2
           value = text_values[marker[:text_id]].to_s.delete_prefix("\0").strip
           next if value.empty?
 
-          marker.merge(text: value, anchored: true)
+          on_banjo.(marker).merge(text: value, anchored: true)
         end
       else
         text_values.filter_map do |text|
@@ -52,29 +65,27 @@ module Tef2
         definition = tail[:chords][component[:chord_id]]
         next unless definition
 
-        component.merge(
+        on_banjo.(component).merge(
           name: definition[:name],
-          strings: definition[:strings].first(header[:strings]),
+          strings: definition[:strings].drop(first_string).first(5),
           first_fret: definition[:first_fret]
         )
       end
 
-      raise Invalid, "TEF2 does not contain a track" unless track
-      raise Invalid, "TEF2 track count must be one" unless header[:tracks] == 1
-      raise Invalid, "TEF2 track must contain five strings" unless track[:tuning]&.length == 5
-      raise Invalid, "TEF2 percussion tracks are unsupported" if track[:percussion]
 
       {
         measures: header[:measures],
         time_signature: header[:time_signature],
         measure_signatures: measure_signatures(header, components[:time_sig_changes]),
         tempo: header[:tempo],
-        strings: header[:strings],
+        strings: 5,
         tracks: header[:tracks],
         component_count: header[:component_count],
         tuning: track[:tuning],
-        track_data: tail[:tracks],
-        notes: components[:notes],
+        track_data: [ track ],
+        other_instruments: others.map { |other| other[:name].to_s.strip.empty? ? "#{other[:tuning].length}-string instrument" : other[:name].strip },
+        other_instrument_notes: other_notes,
+        notes: notes,
         chords: chords,
         tempo_changes: components[:tempo_changes],
         time_sig_changes: components[:time_sig_changes],
@@ -98,7 +109,8 @@ module Tef2
       denominator = bytes[204]
       raise Invalid, "Invalid time signature numerator: #{numerator}" unless (1..32).cover?(numerator)
       raise Invalid, "Invalid time signature denominator: #{denominator}" unless [ 1, 2, 4, 8, 16, 32 ].include?(denominator)
-      raise Invalid, "String count must be 5, got #{bytes[240]}" unless bytes[240] == 5
+      # The string count covers every instrument in the file.
+      raise Invalid, "Invalid string count: #{bytes[240]}" unless (1..MAX_STRINGS).cover?(bytes[240])
 
       count = component_count(bytes)
       raise Invalid, "Invalid component count: #{count} (expected 1–#{MAX_COMPONENTS})" unless (1..MAX_COMPONENTS).cover?(count)
@@ -124,7 +136,7 @@ module Tef2
       }
     end
 
-    def self.parse_components(bytes, header)
+    def self.parse_components(bytes, header, banjo: nil)
       count = header[:component_count]
       strings = header[:strings]
       time_sig = header[:time_signature]
@@ -233,10 +245,16 @@ module Tef2
         end
       end
 
+      other_notes = 0
+      if banjo
+        kept = notes.select { |note| banjo.cover?(note[:string]) }
+        other_notes = notes.length - kept.length
+        notes = kept.map { |note| note.merge(string: note[:string] - banjo.first) }
+      end
       notes = assign_chord_durations(notes)
       infer_annotation_durations(notes, header[:measures])
       { notes: notes, chords: chords, texts: texts, tempo_changes: tempo_changes, time_sig_changes: time_sig_changes,
-        endings: endings, annotations: annotations }
+        endings: endings, annotations: annotations, other_notes: other_notes }
     end
 
     def self.measure_signatures(header, changes)
@@ -376,7 +394,8 @@ module Tef2
         tuning_values = bytes[offset, string_count]
         raise Invalid, "Truncated TEF2 tuning" unless tuning_values&.length == string_count
         offset += 12
-        name = decode_text(bytes[offset, 16]).delete("\0")
+        # The name field keeps leftovers of an earlier name after its end.
+        name = decode_text(bytes[offset, 16]).split("\0").first.to_s
         offset += 18
         tracks << {
           percussion: percussion_marker == 98,
