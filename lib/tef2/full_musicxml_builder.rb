@@ -755,7 +755,8 @@ module Tef2
       metadata << "TEF effect2 #{low}" unless [ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15 ].include?(low)
       metadata << "TEF effect3 #{effect3}" if note[:effect3] && !(0..11).cover?(effect3)
       metadata.concat(tef3_note_metadata(note)) if tab && note[:modern_tabledit]
-      metadata << "TEF held #{note[:held_ticks]}" if tab && note[:held_ticks]
+      held = note[:own_duration] || note[:held_ticks]
+      metadata << "TEF held #{held}" if tab && held && held != note[:tef2_duration]
       metadata << "TEF legato #{note[:unconnected_legato]}" if tab && note[:unconnected_legato]
       metadata.uniq.each { |value| xml.send("other-technical") { xml.text value } }
     end

@@ -411,6 +411,8 @@ module Tef2
         primary = group.find { |note| note[:tef2_duration] == duration } || group.first
         group.each do |note|
           is_primary = note.equal?(primary)
+          # MusicXML gives a chord one length; keep each note's own for export.
+          note[:own_duration] = note[:tef2_duration] if note[:tef2_duration] != duration
           note[:tef2_duration] = duration
           note[:is_chord] = !is_primary
         end
