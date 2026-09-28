@@ -618,8 +618,12 @@ module Tef2
         xml.staff staff
         xml.notations do
           xml.technical do
-            xml.string(string + 1)
-            xml.fret display_fret(string, fret, capo)
+            # String and fret belong to the tablature. On the untuned
+            # notation staff, alphaTab would read string 1 as a fretted note.
+            if staff == 2
+              xml.string(string + 1)
+              xml.fret display_fret(string, fret, capo)
+            end
             if note[:grace_note_effect].to_i.positive?
               xml.send("other-technical") { xml.text "TEF grace effect #{note[:grace_note_effect]}" }
             end
