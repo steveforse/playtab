@@ -1,4 +1,5 @@
 import { Settings, model } from '@coderline/alphatab';
+import type { SilentNote } from './silentPlayback';
 
 type Marker = { bar: number; tick: number; staff: number; voice: string; string: number; fret: number; ghost?: boolean; grace?: boolean; kind: string; type: string; number: string };
 type PlaytabBeat = model.Beat & { playtabFingerings?: string[]; playtabBaseText?: string };
@@ -68,9 +69,13 @@ export function extractTechniques(source: string) {
           const pdfStrum = tag.textContent?.match(/TEF strum\s+(up|down)$/i);
           const rake = tag.textContent?.match(/TEF rake/i);
           const checkFret = tag.textContent?.trim() === 'Playtab check fret';
+          const silent = tag.textContent?.trim() === 'Playtab silent';
           const printedTechnique = tag.textContent?.match(/TEF (slide|bend)\s+(.+)/i);
           if (checkFret) {
             kind = 'check-fret';
+            number = '';
+          } else if (silent) {
+            kind = 'silent';
             number = '';
           } else if (rake) {
             kind = 'rake';
@@ -87,7 +92,7 @@ export function extractTechniques(source: string) {
             number = unresolved?.[1] ?? (thumb ? 'T' : rightHand ? rightHand[1].toUpperCase() : pdfRightHand![1].toLowerCase());
           }
         }
-        if (kind !== 'hammer-on' && kind !== 'pull-off' && kind !== 'fingering' && kind !== 'tef-fingering' && kind !== 'tef-right-hand' && kind !== 'rake' && kind !== 'check-fret' && kind !== 'tef-strum' && kind !== 'tef-slide' && kind !== 'tef-bend') continue;
+        if (kind !== 'hammer-on' && kind !== 'pull-off' && kind !== 'fingering' && kind !== 'tef-fingering' && kind !== 'tef-right-hand' && kind !== 'rake' && kind !== 'check-fret' && kind !== 'silent' && kind !== 'tef-strum' && kind !== 'tef-slide' && kind !== 'tef-bend') continue;
         markers.push({ bar, tick: onset, staff: Number(value(item, 'staff') || 1) - 1, voice: value(item, 'voice') || '1',
           string: Number(value(technical, 'string')), fret: Number(value(technical, 'fret')),
           ghost: child(item, 'notehead')?.getAttribute('parentheses') === 'yes', grace: Boolean(child(item, 'grace')),
@@ -182,6 +187,7 @@ export function applyTechniques(score: model.Score, tab: model.Staff, staffIndex
     for (const note of beat.notes) if (note.isStringed) beat.noteStringLookup.set(note.string, note);
   }
   const pending = new Map<string, model.Note>();
+  const silent: model.Note[] = [];
   const spans: { from: model.Note; to: model.Note; label: string }[] = [];
   const appendFingering = (note: model.Note, label: string) => {
     const beat = note.beat as PlaytabBeat;
@@ -252,6 +258,10 @@ export function applyTechniques(score: model.Score, tab: model.Staff, staffIndex
       note.beat.brushType = model.BrushType.ArpeggioDown;
       continue;
     }
+    if (marker.kind === 'silent') {
+      silent.push(note);
+      continue;
+    }
     if (marker.kind === 'check-fret') {
       // A scanned fret to review: drawn in red until edited or confirmed.
       note.style = new model.NoteStyle();
@@ -293,6 +303,11 @@ export function applyTechniques(score: model.Score, tab: model.Staff, staffIndex
     } else throw new Error('Unsupported MusicXML technique marker.');
   }
   if (pending.size) throw new Error('Unpaired MusicXML technique start.');
+  // Marked last so the notes are still found by their written noteheads.
+  for (const note of silent) {
+    note.isGhost = true;
+    (note as SilentNote).playtabSilent = true;
+  }
   score.finish(new Settings());
   for (const { from, to } of spans) {
     if (from.hammerPullDestination !== to) throw new Error('Technique connection could not be preserved.');

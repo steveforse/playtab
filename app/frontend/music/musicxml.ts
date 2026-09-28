@@ -7,6 +7,7 @@ import { durationTime, fillRestTime, rationalTime } from '../editor/rhythm';
 import { readSourceDocument } from './xml-cache';
 import { applyFifthStringCapo, markFifthStringNeck } from './editor/tuning';
 import './fifthStringPlayback';
+import './silentPlayback';
 export { openTabTuning } from './editor/tuning';
 
 export type MusicXmlSourceFormat = 'musicxml' | 'tef' | 'pdf';

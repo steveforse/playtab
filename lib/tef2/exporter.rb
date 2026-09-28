@@ -18,8 +18,9 @@ module Tef2
     # TablEdit's default note dynamic; nearly every note in real files has it.
     DEFAULT_DYNAMIC = 2
     DEFAULT_INSTRUMENT = { midi_voice: 105, midi_bank: 0, capo: 0, banjo5: 0, clef: 0, middle_c: 0, output: 0x0710 }.freeze
-    # TEF metadata written by the importer that export reads back.
-    CONSUMED_METADATA = /\ATEF (?:fingering .+|effect[23] \d+|dynamic \d+|stroke \d+|effect setting \d+|held \d+|tied from previous|legato [12]|grace effect \d+|let ring|slap|fade (?:in|out)|brush|muted)\z/
+    # TEF metadata written by the importer that export reads back. A silent
+    # note needs no field of its own: TEF stores it as the tie it came from.
+    CONSUMED_METADATA = /\A(?:Playtab silent|TEF (?:fingering .+|effect[23] \d+|dynamic \d+|stroke \d+|effect setting \d+|held \d+|tied from previous|legato [12]|grace effect \d+|let ring|slap|fade (?:in|out)|brush|muted))\z/
 
     def self.chord_values(chord)
       values = chord[:strings].to_a.first(5)

@@ -666,6 +666,12 @@ module Tef2
           Array(pair).sort_by { |item| item[:is_start] ? 1 : 0 }.each do |item|
             xml.send(item[:kind], type: item[:is_start] ? "start" : "stop", number: item[:number])
           end
+          # A note "tied" from another fret is not struck, so it never
+          # sounds: pulling off from it is a left-hand pluck of the note it
+          # pulls off to. It is drawn as a ghost note and not played.
+          if tab && note[:untied_from_previous] && Array(pair).any? { |item| item[:is_start] && item[:kind] == "pull-off" }
+            xml.send("other-technical") { xml.text "Playtab silent" }
+          end
           if slide
             type = slide[:is_start] ? "start" : "stop"
             xml.slide(type: type, number: slide[:number])

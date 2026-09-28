@@ -33,6 +33,17 @@ describe('technique playback contract', () => {
     expect(transitions[0].value).toBeGreaterThan(2_147_483_648);
     expect(transitions[1].value).toBeLessThan(2_147_483_648);
   });
+  it('plays a pull-off from a silent note as a left-hand pluck of the note it pulls off to', () => {
+    const pluck = fixture.replace('<fret>3</fret><pull-off type="start">', '<fret>3</fret><other-technical>Playtab silent</other-technical><pull-off type="start">');
+    const { score } = readMusicXml(pluck, 'test.xml');
+    const silent = score.tracks[0].staves[0].bars[0].voices[0].beats[2].notes[0];
+    expect(silent.isGhost).toBe(true);
+    const played = events(pluck).filter((e): e is midi.NoteOnEvent => e instanceof midi.NoteOnEvent);
+    const picked = events(plain).filter((e): e is midi.NoteOnEvent => e instanceof midi.NoteOnEvent);
+    // The hammer-on still plays from its picked note; the silent 3 makes no
+    // sound and the open string it pulls off to is struck.
+    expect(played.map(n => [n.tick, n.noteKey])).toEqual([[picked[0].tick, picked[0].noteKey], [picked[3].tick, picked[3].noteKey]]);
+  });
   it('emits changing pitch beats for imported bends', () => {
     const bent = plain.replace('</technical>', '<bend><bend-alter>1</bend-alter></bend></technical>');
     const pitch = events(bent).filter((e): e is midi.NoteBendEvent => e instanceof midi.NoteBendEvent);

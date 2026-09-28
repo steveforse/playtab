@@ -149,6 +149,25 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     assert second[:tied_from_previous]
   end
 
+  test "reads a tied note that pulls off as a silent left-hand pluck" do
+    # 0, then a 2 "tied" from it (not struck), pulling off to 0.
+    notes = [ { position: 0, fret: 0, tie: true }, { position: 256, fret: 2, effect1: 2 }, { position: 512, fret: 0 } ].map do |note|
+      { measure: 0, duration: 256, string: 1, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false }.merge(note)
+    end
+    source = Tef2::Exporter::Model.new(title: "Pluck", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: [ { numerator: 4, denominator: 4 } ],
+      notes: notes, texts: [], chords: [], lyrics: nil, warnings: [], instrument: {})
+    musicxml = Tef2.convert(Tef2::Exporter::TableditWriter.build(source))[:musicxml]
+    tab = Nokogiri::XML(musicxml).xpath("//note[staff='2' and not(rest)]")
+    assert_equal [ [], [ "Playtab silent", "TEF tied from previous" ], [] ], tab.map { |note| note.xpath(".//other-technical").map(&:text).sort }
+    assert_equal "start", tab[1].at_xpath(".//pull-off")["type"]
+
+    exported = Tef2::Exporter.export({ "version" => 2, "title" => "Pluck", "source" => musicxml }, version: "tef3")
+    refute_includes exported[:warnings], "Some MusicXML techniques are not represented in the selected TEF export."
+    parsed = Tef2::TableditV3Parser.parse(exported[:bytes])[:notes]
+    assert_equal [ true, false, false ], parsed.map { |note| note[:tie] }
+    assert_equal [ 0, 2, 0 ], parsed.map { |note| note[:effect1] }
+  end
+
   test "keeps hammer-on marks that cannot be drawn for TEF export" do
     notes = [ { measure: 0, position: 0, string: 1, fret: 0, effect1: 1 },
               { measure: 5, position: 0, string: 1, fret: 2, effect1: 1 },
