@@ -252,7 +252,7 @@ module Tef2
         notes = kept.map { |note| note.merge(string: note[:string] - banjo.first) }
       end
       notes = assign_chord_durations(notes)
-      infer_annotation_durations(notes, header[:measures])
+      infer_annotation_durations(notes, measure_signatures(header, time_sig_changes))
       { notes: notes, chords: chords, texts: texts, tempo_changes: tempo_changes, time_sig_changes: time_sig_changes,
         endings: endings, annotations: annotations, other_notes: other_notes }
     end
@@ -316,14 +316,16 @@ module Tef2
       notes
     end
 
-    def self.infer_annotation_durations(notes, measure_count)
+    def self.infer_annotation_durations(notes, signatures)
       notes.group_by { |note| note[:measure] }.each do |measure, measure_notes|
         onsets = measure_notes.map { |note| note[:position] }.uniq.sort
+        signature = signatures[measure] || signatures.last
+        measure_end = TEF2_TICKS_PER_QUARTER * 4 * signature[:numerator] / signature[:denominator]
         measure_notes.each do |note|
           next unless note[:annotation]
 
           next_onset = onsets.find { |onset| onset > note[:position] }
-          note[:tef2_duration] = (next_onset || TEF2_TICKS_PER_QUARTER * 4) - note[:position]
+          note[:tef2_duration] = (next_onset || measure_end) - note[:position]
         end
       end
     end
