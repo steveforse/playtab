@@ -77,7 +77,7 @@ class Tef2FullMusicxmlCoverageTest < ActiveSupport::TestCase
 
   test "exports verified TEF effects, slides, ties, tuplets and grace notes" do
     notes = [
-      native_note(0, 0, 0, 0, 0, 0, 3, [], 0).merge(tie: true),
+      native_note(0, 0, 0, 0, 2, 0, 3, [], 0).merge(tie: true),
       native_note(1, 0, 256, 0, 2, 0, 6, [], 0).merge(tie: false, tuplet: true),
       native_note(2, 0, 512, 0, 3, 0, 9, [], 0).merge(grace: true, grace_note_fret: 1, grace_note_effect: 1),
       native_note(3, 0, 768, 0, 4, 0, 15, [], 0).merge(effect2: 7, effect3: 0, tie: false)

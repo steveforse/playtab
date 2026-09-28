@@ -130,6 +130,25 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     refute continuation[:tie]
   end
 
+  test "keeps a TablEdit tie between different frets without a MusicXML tie" do
+    notes = [ { measure: 0, position: 0, duration: 256, string: 1, fret: 0, tie: true },
+              { measure: 0, position: 256, duration: 256, string: 1, fret: 8 } ].map do |note|
+      { effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false }.merge(note)
+    end
+    source = Tef2::Exporter::Model.new(title: "Ties", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: [ { numerator: 4, denominator: 4 } ],
+      notes: notes, texts: [], chords: [], lyrics: nil, warnings: [], instrument: {})
+    musicxml = Tef2.convert(Tef2::Exporter::TableditWriter.build(source))[:musicxml]
+    tab = Nokogiri::XML(musicxml).xpath("//note[staff='2']")
+    # A tie joins equal pitches; B3 to G4 is not one, so keep TablEdit's mark as metadata.
+    assert_empty Nokogiri::XML(musicxml).xpath("//tie | //tied")
+    assert_includes tab[1].xpath(".//other-technical").map(&:text), "TEF tied from previous"
+
+    exported = Tef2::Exporter.export({ "version" => 2, "title" => "Ties", "source" => musicxml }, version: "tef3")
+    first, second = Tef2::TableditV3Parser.parse(exported[:bytes])[:notes]
+    assert first[:tie]
+    assert second[:tied_from_previous]
+  end
+
   test "reads and writes back TablEdit strokes and fingerings placed in the notation" do
     notes = [
       { string: 0, fret: 0, stroke: 1 },
