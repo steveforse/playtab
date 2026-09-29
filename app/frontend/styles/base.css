@@ -157,6 +157,13 @@ a {
 .library-list .current {
   background: #e1e8d7;
 }
+/* A band arrangement lists its instruments under the title. */
+.library-instruments {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--faint);
+}
 .sidebar-bottom {
   margin-top: auto;
   padding: 70px 13px 0;

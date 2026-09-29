@@ -1,7 +1,7 @@
 // JSON requests to the Rails API with the page's CSRF token.
 export class ApiError extends Error { constructor(message: string, readonly status: number) { super(message); } }
 
-export type LibraryItem = { id: number; title: string; revision?: number };
+export type LibraryItem = { id: number; title: string; revision?: number; instruments?: string[] };
 
 export async function apiRequest(path: string, options?: RequestInit) {
   const response = await fetch(path, { ...options, headers: {
