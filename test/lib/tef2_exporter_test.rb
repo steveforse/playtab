@@ -281,6 +281,33 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     assert_equal fields.(Tef2::TableditV3Parser.parse(bytes)), fields.(Tef2::TableditV3Parser.parse(exported[:bytes]))
   end
 
+  test "draws slurred and sliding grace notes and exports only their grace effect" do
+    notes = [ { position: 0, fret: 2, grace_fret: 0, grace_effect: 1 },
+              { position: 256, fret: 0, grace_fret: 2, grace_effect: 1 },
+              { position: 512, fret: 4, grace_fret: 2, grace_effect: 2 },
+              { position: 768, fret: 2, grace_fret: 2, grace_effect: 1 },
+              { position: 1024, fret: 3, grace_fret: 2, grace_effect: 3 },
+              { position: 1280, fret: 3, grace_fret: 5, grace_effect: 1, voice: 2 } ].map do |note|
+      { measure: 0, duration: 256, string: 2, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: true }.merge(note)
+    end
+    source = Tef2::Exporter::Model.new(title: "Graces", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: [ { numerator: 6, denominator: 4 } ],
+      notes: notes, texts: [], chords: [], lyrics: nil, warnings: [], instrument: {})
+    bytes = Tef2::Exporter::TableditWriter.build(source)
+    musicxml = Tef2.convert(bytes)[:musicxml]
+    tab = Nokogiri::XML(musicxml).xpath("//note[staff='2' and not(rest)]")
+    marks = ->(note) { note.xpath("./notations/slide | ./notations/technical/hammer-on | ./notations/technical/pull-off").map { |mark| "#{mark.name} #{mark['type']}" } }
+    # Effect 1 slurs the grace into its note by the frets, effect 2 slides
+    # into it; a same-fret slur and a bracket (effect 3) are not drawn. A
+    # grace is written in its note's voice.
+    assert_equal [ [ "hammer-on start" ], [ "hammer-on stop" ], [ "pull-off start" ], [ "pull-off stop" ], [ "slide start" ], [ "slide stop" ], [], [], [], [],
+                   [ "pull-off start" ], [ "pull-off stop" ] ], tab.map(&marks)
+    assert_equal [ "2", "2" ], tab.to_a.last(2).map { |note| note.at_xpath("voice").text }
+
+    exported = Tef2::Exporter.export({ "version" => 2, "title" => "Graces", "source" => musicxml }, version: "tef3")
+    fields = ->(parsed) { parsed[:notes].sort_by { |note| note[:position] }.map { |note| note.values_at(:fret, :effect1, :voice, :grace, :grace_note_fret, :grace_note_effect) } }
+    assert_equal fields.(Tef2::TableditV3Parser.parse(bytes)), fields.(Tef2::TableditV3Parser.parse(exported[:bytes]))
+  end
+
   test "keeps each chord note's own length for TEF export" do
     notes = [ { string: 0, duration: 1024 }, { string: 1, duration: 128 }, { string: 2, duration: 256 } ].map do |note|
       { measure: 0, position: 0, fret: 0, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false }.merge(note)

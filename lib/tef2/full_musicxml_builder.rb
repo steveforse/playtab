@@ -326,6 +326,13 @@ module Tef2
 
         note.merge(tef2_duration: following - note[:position], held_ticks: note[:tef2_duration])
       end
+      # alphaTab puts a chord's notes in its first note's voice, whatever
+      # their own; grace notes are written there too.
+      head = nil
+      sorted_notes.each do |note|
+        head = note unless note[:is_chord] && head
+        note[:chord_voice] = voice_of(head)
+      end
 
       # Track cursor for rest insertion (in TEF2 ticks)
       ticks_per_measure = tef2_ticks_per_measure(time_sig)
@@ -581,7 +588,7 @@ module Tef2
         xml.staff 1
         write_notehead(xml, note)
 
-        write_note_notations(xml, note, pair, slide, tie, tab: false)
+        write_note_notations(xml, note, pair, slide, tie, tab: false, capo: capo)
       end
     end
 
@@ -643,9 +650,12 @@ module Tef2
           xml.octave pitch_octave(note_pitch)
           xml.alter pitch_alter(note_pitch)
         end
-        xml.voice 1
+        # In the beat's voice, where alphaTab can join grace and note.
+        xml.voice note[:chord_voice] || voice_of(note)
         xml.staff staff
+        transition = grace_transition(note, capo)
         xml.notations do
+          xml.slide(type: "start", number: note[:component_index]) if transition == "slide"
           xml.technical do
             # String and fret belong to the tablature. On the untuned
             # notation staff, alphaTab would read string 1 as a fretted note.
@@ -654,12 +664,34 @@ module Tef2
               xml.fret display_fret(string, fret, capo)
               write_below_fifth_capo(xml, string, fret, capo)
             end
+            xml.send(transition, type: "start", number: note[:component_index]) if transition && transition != "slide"
             if note[:grace_note_effect].to_i.positive?
               xml.send("other-technical") { xml.text "TEF grace effect #{note[:grace_note_effect]}" }
             end
           end
         end
       end
+    end
+
+    # How TablEdit's grace effect joins a grace note to its note: 1 slurs it
+    # in (a hammer-on or pull-off, by the frets), 2 slides into it. The
+    # others (a bracket, a double grace) stay metadata. A grace at the same
+    # fret is not drawn, nor one before a chord note of another voice than
+    # its chord (the grace's). The slide is a MusicXML notation, where
+    # alphaTab reads it (and TEF export does not: the grace effect is its
+    # source).
+    def self.grace_transition(note, capo)
+      effect = note[:grace_note_effect].to_i
+      return unless note[:grace] && [ 1, 2 ].include?(effect) && (note[:chord_voice] || voice_of(note)) == voice_of(note)
+
+      string = note[:string]
+      grace = note[:grace_note_fret].to_i
+      fret = note[:fret].to_i
+      shown = display_fret(string, grace, capo) <=> display_fret(string, fret, capo)
+      return unless shown.nonzero? && shown == (pitch_fret(string, grace, capo) <=> pitch_fret(string, fret, capo))
+      return "slide" if effect == 2
+
+      shown.negative? ? "hammer-on" : "pull-off"
     end
 
     def self.write_time_modification(xml, note)
@@ -672,8 +704,10 @@ module Tef2
     end
 
     def self.write_note_notations(xml, note, pair, slide, tie, tab:, annotations: {}, capo: 0)
+      grace = grace_transition(note, capo)
       xml.notations do
         xml.tied(type: tie[:is_start] ? "start" : "stop", number: tie[:number]) if tie
+        xml.slide(type: "stop", number: note[:component_index]) if grace == "slide"
         if note[:effect1].to_i == 14 || note[:effect2].to_i >> 4 == 3 || note[:effect3].to_i == 3 || tef3_strum?(note)
           xml.arpeggiate(direction: "down")
         end
@@ -692,6 +726,9 @@ module Tef2
             write_below_fifth_capo(xml, note[:string], note[:fret], capo)
           end
 
+          # The grace note's transition ends here, before this note's own
+          # transitions start.
+          xml.send(grace, type: "stop", number: note[:component_index]) if grace && grace != "slide"
           Array(pair).sort_by { |item| item[:is_start] ? 1 : 0 }.each do |item|
             xml.send(item[:kind], type: item[:is_start] ? "start" : "stop", number: item[:number])
           end
