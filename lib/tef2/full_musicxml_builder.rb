@@ -134,7 +134,7 @@ module Tef2
                   end
                   guides ? write_reading_guides(xml, guides, m, location: "left") : write_measure_barlines(xml, m, endings, location: "left")
                   if other[:notes].any? { |note| note[:measure] == m }
-                    write_measure_notes(xml, m, other[:notes], annotations, [], [], [], other[:strings], other[:tuning], measure_time_sig, capo: nil)
+                    write_measure_notes(xml, m, other[:notes], annotations, [], [], [], other[:strings], other[:tuning], measure_time_sig, capo: other_fifth_offset(other))
                   else
                     write_empty_measure(xml, measure_time_sig)
                   end
@@ -171,6 +171,15 @@ module Tef2
           xml.send("midi-bank", other[:midi_bank].to_i + 1)
         end
       end
+    end
+
+    # Another five-string part (a second banjo) is written as the banjo is:
+    # 5th-string frets from its 5th-string capo, at the neck without one.
+    # Other instruments have no banjo 5th string (nil).
+    def self.other_fifth_offset(other)
+      return unless other[:strings] == 5
+
+      other[:banjo5].nil? ? other[:capo].to_i : other[:banjo5].to_i & 0x0F
     end
 
     # A measure where an instrument has no notes: a rest on both staves.

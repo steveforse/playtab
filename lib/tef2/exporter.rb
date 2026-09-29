@@ -362,7 +362,9 @@ module Tef2
         tab_note = ->(note) { target_staff ? note.at_xpath("./staff")&.text == target_staff : note.at_xpath("./notations/technical/string") }
         voice_order = measure_nodes.flat_map { |measure| measure.xpath("./note").select(&tab_note) }
           .map { |note| note.at_xpath("./voice")&.text || "1" }.uniq.sort_by { |voice| [ voice.to_i, voice ] }
-        notes, = read_part_notes(measure_nodes, target_staff, voice_order, strings: strings)
+        capo = measure_nodes.first.at_xpath("./attributes/staff-details/capo")&.text.to_i.clamp(0, 24)
+        # A second banjo's 5th-string frets are written from its capo too.
+        notes, = read_part_notes(measure_nodes, target_staff, voice_order, strings: strings, banjo5: strings == 5 ? capo : nil)
         listed = xml.at_xpath("//score-part[@id='#{part['id']}']")
         program = listed&.at_xpath("./midi-instrument/midi-program")&.text&.to_i
         bank = listed&.at_xpath("./midi-instrument/midi-bank")&.text&.to_i
@@ -372,7 +374,7 @@ module Tef2
           name: name == "#{strings}-string instrument" ? "" : name,
           strings: strings,
           tuning: tuning,
-          capo: measure_nodes.first.at_xpath("./attributes/staff-details/capo")&.text.to_i.clamp(0, 24),
+          capo: capo,
           midi_voice: program.nil? ? 25 : (program - 1).clamp(0, 127),
           midi_bank: bank.nil? ? 0 : (bank - 1).clamp(0, 255),
           notes: notes.each_with_index { |note, index| note[:index] = index }

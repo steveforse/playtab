@@ -647,11 +647,13 @@ function applyMix(instance: AlphaTabApi, mix: PartMix[]) {
   });
 }
 
-export function Player({ score, preview, preferences, onPreferencesChange, editing = false, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, onSelectionDelete, historyRevision = 0, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, controlsRef }: {
+export function Player({ score, preview, preferences, onPreferencesChange, onMainPartChange, editing = false, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, onSelectionDelete, historyRevision = 0, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, controlsRef }: {
   score: Score;
   preview?: MusicXmlPreview | null;
   preferences?: PlayerPreferences;
   onPreferencesChange?: (changes: Partial<PlayerPreferences>) => void;
+  // Make another five-string part the banjo part that is edited.
+  onMainPartChange?: (trackIndex: number) => void;
   editing?: boolean;
   selection?: ScoreSelection | null;
   passage?: PlaybackEndpoints | null;
@@ -755,7 +757,9 @@ export function Player({ score, preview, preferences, onPreferencesChange, editi
   // shown by default (and always while editing); the choice is remembered
   // per song. Every part plays, through the mixer.
   const partNames = currentPartNames(preview ?? null);
-  const partsKey = `playtab.parts.${preview?.filename ?? ''}`;
+  // Keyed by the main part too: making another banjo part the one edited
+  // shows it.
+  const partsKey = `playtab.parts.${preview?.filename ?? ''}${preview?.partIds?.[0] ? `.${preview.partIds[0]}` : ''}`;
   const [shownParts, setShownParts] = useState<PartsShown>(() => storedParts(partsKey, partNames.length));
   useEffect(() => { setShownParts(storedParts(partsKey, partNames.length)); }, [partsKey, partNames.length]);
   const renderTracks = editing || partNames.length < 2 ? [0] : shownParts === 'all' ? partNames.map((_, index) => index) : [shownParts];
@@ -1382,6 +1386,10 @@ export function Player({ score, preview, preferences, onPreferencesChange, editi
     </div>
   </details>;
   const partsNote = partNames.length > 1 && editing && <p className="parts-note">Editing the banjo part. {partNames.slice(1).join(', ')} {partNames.length > 2 ? 'are' : 'is'} kept as imported.</p>;
+  const otherBanjo = typeof shownParts === 'number' && shownParts > 0 && !preview?.readOnlyReason
+    && preview?.score.tracks[shownParts]?.staves?.[0]?.tuning?.length === 5;
+  const mainPartButton = otherBanjo && onMainPartChange && !editing
+    && <button type="button" onClick={() => onMainPartChange(shownParts as number)}>Edit this banjo part</button>;
   const partsControl = partNames.length > 1 && !editing && <label>Parts <select aria-label="Parts shown" value={String(shownParts)} onChange={e => choosePart(e.target.value === 'all' ? 'all' : Number(e.target.value))}>
     {partNames.map((name, index) => <option key={index} value={index}>{name}</option>)}
     <option value="all">All parts</option>
@@ -1574,7 +1582,7 @@ export function Player({ score, preview, preferences, onPreferencesChange, editi
             <label>Measures / line <select aria-label="Measures per line" value={barsPerRow} onChange={e => { const value = Number(e.target.value); setBarsPerRow(value); onPreferencesChange?.({ barsPerRow: value }); }}>
               {[1, 2, 3, 4, 5, 6].map(value => <option key={value} value={value}>{value}</option>)}
             </select></label>
-            {partsControl}
+            {partsControl}{mainPartButton}
             <label className="layout-checkbox"><input aria-label="Hide TAB labels" type="checkbox" checked={hideTabClef} onChange={e => { const value = e.target.checked; setHideTabClef(value); onPreferencesChange?.({ hideTabClef: value }); }} /> Hide TAB labels</label>
             {(preview?.chordDiagrams?.length ?? 0) > 0 && <label className="layout-checkbox"><input aria-label="Show chord diagrams" type="checkbox" checked={showChordDiagrams} onChange={e => { const value = e.target.checked; setShowChordDiagrams(value); onPreferencesChange?.({ showChordDiagrams: value }); }} /> Chord diagrams</label>}
           </>}
@@ -1605,7 +1613,7 @@ export function Player({ score, preview, preferences, onPreferencesChange, editi
             <label>Measures / line <select aria-label="Measures per line" value={barsPerRow} onChange={e => { const value = Number(e.target.value); setBarsPerRow(value); onPreferencesChange?.({ barsPerRow: value }); }}>
               {[1, 2, 3, 4, 5, 6].map(value => <option key={value} value={value}>{value}</option>)}
             </select></label>
-            {partsControl}{partsNote}
+            {partsControl}{mainPartButton}{partsNote}
             <label className="layout-checkbox"><input aria-label="Hide TAB labels" type="checkbox" checked={hideTabClef} onChange={e => { const value = e.target.checked; setHideTabClef(value); onPreferencesChange?.({ hideTabClef: value }); }} /> Hide TAB labels</label>
             {(preview?.chordDiagrams?.length ?? 0) > 0 && <label className="layout-checkbox"><input aria-label="Show chord diagrams" type="checkbox" checked={showChordDiagrams} onChange={e => { const value = e.target.checked; setShowChordDiagrams(value); onPreferencesChange?.({ showChordDiagrams: value }); }} /> Chord diagrams</label>}
           </>}
