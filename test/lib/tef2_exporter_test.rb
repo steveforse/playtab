@@ -324,6 +324,30 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     end
   end
 
+  test "exports every instrument of a band arrangement in TablEdit's order" do
+    note = ->(string, fret, position) { { measure: 0, position: position, duration: 256, string: string, fret: fret, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false } }
+    guitar = { name: "Guitar", strings: 6, tuning: [ 64, 59, 55, 50, 45, 40 ], capo: 0, midi_voice: 25, midi_bank: 0, notes: [ note.(4, 3, 0), note.(5, 0, 256) ] }
+    # TablEdit lists the guitar first: its strings come before the banjo's.
+    source = Tef2::Exporter::Model.new(title: "Band", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: [ { numerator: 4, denominator: 4 } ],
+      notes: [ note.(0, 2, 0), note.(1, 0, 512) ], texts: [], chords: [], lyrics: nil, warnings: [], instrument: {},
+      other_parts: [ guitar ], instrument_order: [ 1, 0 ])
+    bytes = Tef2::Exporter::TableditWriter.build(source)
+    parsed = Tef2::TableditV3Parser.parse(bytes)
+    assert_equal [ [ 0, 2 ], [ 1, 0 ] ], parsed[:notes].map { |parsed_note| parsed_note.values_at(:string, :fret) }
+    assert_equal [ [ "Guitar", 6, 0, [ [ 4, 3 ], [ 5, 0 ] ] ] ],
+      parsed[:other_parts].map { |part| [ part[:name], part[:strings], part[:instrument_index], part[:notes].map { |parsed_note| parsed_note.values_at(:string, :fret) } ] }
+
+    musicxml = Tef2.convert(bytes)[:musicxml]
+    assert_equal %w[Banjo Guitar], Nokogiri::XML(musicxml).xpath("//score-part/part-name").map(&:text)
+    exported = Tef2::Exporter.export({ "version" => 2, "title" => "Band", "source" => musicxml }, version: "tef3")
+    back = Tef2::TableditV3Parser.parse(exported[:bytes])
+    fields = ->(result) { [ result[:notes].map { |parsed_note| parsed_note.values_at(:string, :fret, :position) }, result[:instrument_index],
+      result[:other_parts].map { |part| [ part[:name], part[:tuning], part[:instrument_index], part[:notes].map { |parsed_note| parsed_note.values_at(:string, :fret, :position) } ] } ] }
+    assert_equal fields.(parsed), fields.(back)
+    assert_includes Tef2::Exporter.export({ "version" => 2, "title" => "Band", "source" => musicxml }, version: "tef2")[:warnings],
+      "TEF2 export writes the banjo part only; the other parts (Guitar) are left out."
+  end
+
   test "keeps each chord note's own length for TEF export" do
     notes = [ { string: 0, duration: 1024 }, { string: 1, duration: 128 }, { string: 2, duration: 256 } ].map do |note|
       { measure: 0, position: 0, fret: 0, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false }.merge(note)

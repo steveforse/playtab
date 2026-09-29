@@ -45,7 +45,7 @@ module Tef2
         start = instruments.take_while { |candidate| !candidate.equal?(other) }.sum { |candidate| candidate[:strings] }
         part_notes = other_notes.select { |note| note[:string].between?(start, start + other[:strings] - 1) }
           .each_with_index.map { |note, index| note.merge(string: note[:string] - start, index: index) }
-        other.merge(notes: assign_chord_durations(link_ties(part_notes)))
+        other.merge(notes: assign_chord_durations(link_ties(part_notes)), instrument_index: instruments.index(other))
       end
 
       text_values = parse_texts(bytes)
@@ -82,6 +82,7 @@ module Tef2
         other_instruments: others.map { |other| other[:name].to_s.strip.empty? ? "#{other[:strings]}-string instrument" : other[:name].strip },
         other_instrument_notes: other_notes.length,
         other_parts: other_parts,
+        instrument_index: instruments.index(instrument),
         notes: assign_chord_durations(link_ties(notes)),
         chords: chords,
         tempo_changes: tempo_changes,

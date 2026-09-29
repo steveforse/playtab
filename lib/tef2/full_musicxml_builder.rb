@@ -915,6 +915,11 @@ module Tef2
       xml.work { xml.send("work-title", clean.(:title)) } unless clean.(:title).empty?
       fields = {}
       fields["playtab-tef-comment"] = clean.(:comment) unless clean.(:comment).empty?
+      # TablEdit's order of the instruments written as parts (the banjo part
+      # comes first here), so TEF export can restore it.
+      if parsed[:other_parts].to_a.any?
+        fields["playtab-tef-instrument-order"] = ([ parsed[:instrument_index].to_i ] + parsed[:other_parts].map { |part| part[:instrument_index].to_i }).join(",")
+      end
       fields["playtab-lyrics"] = lyrics_text.delete("\0") unless lyrics_text.empty?
       fields["playtab-tef-aligned-lyrics"] = instrument[:aligned_lyrics] unless instrument[:aligned_lyrics].to_s.empty?
       fields["playtab-tef-clef"] = instrument[:clef].to_s if instrument[:clef].to_i.positive?

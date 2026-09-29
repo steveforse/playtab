@@ -17,6 +17,8 @@ module Tef2
     TEF3_UNITS_PER_QUARTER = 16
     # TablEdit's default note dynamic; nearly every note in real files has it.
     DEFAULT_DYNAMIC = 2
+    # The most strings another instrument's part may have in a TEF export.
+    MAX_OTHER_STRINGS = 12
     DEFAULT_INSTRUMENT = { midi_voice: 105, midi_bank: 0, capo: 0, banjo5: 0, clef: 0, middle_c: 0, output: 0x0710 }.freeze
     # TEF metadata written by the importer that export reads back. A silent
     # note needs no field of its own: TEF stores it as the tie it came from.
@@ -37,6 +39,9 @@ module Tef2
       else raise Invalid, "Unsupported TEF export version."
       end
       warnings = model.warnings.dup
+      if version.to_s == TEF2 && model.other_parts.any?
+        warnings << "TEF2 export writes the banjo part only; the other parts (#{model.other_parts.map { |part| part[:name].to_s.empty? ? "#{part[:strings]}-string instrument" : part[:name] }.join(', ')}) are left out."
+      end
       if version.to_s == TEF2 && model.notes.any? { |note| note[:voice] == 2 }
         warnings << "TEF2 export writes the second voice's notes into the first voice."
       end
@@ -56,7 +61,7 @@ module Tef2
 
     class Model
       attr_reader :title, :tempo, :tuning, :measures, :notes, :texts, :chords, :lyrics, :aligned_lyrics, :warnings, :title_information, :instrument, :reading_list, :keys, :fingering_marks,
-                  :score_marks, :tempo_changes
+                  :score_marks, :tempo_changes, :other_parts, :instrument_order
 
       def self.from(document)
         unless document.is_a?(Hash)
@@ -127,7 +132,10 @@ module Tef2
         xml.remove_namespaces!
         raise Invalid, "Imported MusicXML root is missing." unless xml.root&.name == "score-partwise"
 
-        part = xml.at_xpath("//part")
+        # The banjo part: the first with five staff lines (a score can hold
+        # other instruments' parts too).
+        parts = xml.xpath("/score-partwise/part")
+        part = parts.find { |candidate| candidate.at_xpath(".//staff-details/staff-lines")&.text&.strip == "5" } || parts.first
         raise Invalid, "Imported MusicXML has no part." unless part
         measure_nodes = part.xpath("./measure")
         raise Invalid, "Imported MusicXML has no measures." if measure_nodes.empty? || measure_nodes.length > MAX_MEASURES
@@ -153,7 +161,7 @@ module Tef2
         fingering_marks = []
         score_marks = []
         tempo_changes = []
-        instrument = read_instrument(xml, measure_nodes.first)
+        instrument = read_instrument(xml, measure_nodes.first, part["id"])
         capo = instrument[:capo]
         lost_graces = 0
 
@@ -230,60 +238,13 @@ module Tef2
               seen_chords[key] = true
             end
           end
-
-          cursor = 0
-          previous_note_position = nil
-          # TablEdit stores a grace note on the note it leads into, on the
-          # same string, so each grace waits for that note.
-          pending_graces = {}
-          measure.element_children.each do |element|
-            case element.name
-            when "backup"
-              cursor = [ cursor - xml_ticks(element.at_xpath("./duration")&.text.to_i, divisions), 0 ].max
-              previous_note_position = nil
-              lost_graces += pending_graces.length
-              pending_graces.clear
-            when "forward"
-              cursor += xml_ticks(element.at_xpath("./duration")&.text.to_i, divisions)
-            when "note"
-              staff = element.at_xpath("./staff")&.text
-              selected = target_staff ? staff == target_staff : element.at_xpath("./notations/technical/string")
-              duration = xml_ticks(element.at_xpath("./duration")&.text.to_i, divisions)
-              if selected && element.at_xpath("./rest")
-                cursor += duration
-                previous_note_position = nil
-              elsif selected
-                technical = element.at_xpath("./notations/technical")
-                string = technical&.at_xpath("./string")&.text.to_i
-                fret = technical&.at_xpath("./fret")&.text.to_i
-                fret = tef_fifth_string_fret(fret, instrument[:banjo5] & 0x0F, below_capo: metadata_value(technical, "below fifth capo")) if string == 5
-                if string.between?(1, 5) && fret >= 0 && element.at_xpath("./grace")
-                  # An after-grace (it steals time from the note before it)
-                  # has no TablEdit equivalent.
-                  if element.at_xpath("./grace[@steal-time-previous]") || pending_graces.key?(string) || fret > 0x1F
-                    lost_graces += 1
-                  else
-                    pending_graces[string] = { grace_fret: fret, grace_effect: metadata_value(technical, "grace effect").to_i & 0x07 }
-                  end
-                elsif string.between?(1, 5) && fret >= 0
-                  chord_note = element.at_xpath("./chord")
-                  position = chord_note && previous_note_position ? previous_note_position : cursor
-                  note = note_from_xml(element, measure_index, position, duration, string, fret)
-                  note[:voice] = voice_order.index(element.at_xpath("./voice")&.text || "1") == 1 ? 2 : 1
-                  # A note moved to another voice to join a hammer-on or pull-off.
-                  note[:voice] = metadata_value(element.at_xpath("./notations/technical"), "voice") || note[:voice]
-                  (grace = pending_graces.delete(string)) ? note.merge!(grace, grace: true) : note[:grace] = false
-                  notes << note
-                  cursor += duration unless chord_note
-                  previous_note_position = position
-                end
-              end
-            end
-          end
-          lost_graces += pending_graces.length
         end
+        notes, lost_graces = read_part_notes(measure_nodes, target_staff, voice_order, strings: 5, banjo5: instrument[:banjo5] & 0x0F)
+        other_parts = parts.reject { |candidate| candidate.equal?(part) }.filter_map { |other| read_other_part(xml, other, measure_nodes.length) }
 
         raise Invalid, "Imported MusicXML contains no tablature notes." if notes.empty?
+        left_out = parts.length - 1 - other_parts.length
+        warnings << "#{left_out} other #{left_out == 1 ? 'part is' : 'parts are'} not tablature with the banjo part's measures and #{left_out == 1 ? 'is' : 'are'} not exported." if left_out.positive?
         tuning ||= FullMusicxmlBuilder::DEFAULT_TUNING
         tempo ||= 120
         warnings.concat(loss_warnings(xml, target_staff, notes, measures))
@@ -311,8 +272,104 @@ module Tef2
           keys: keys,
           fingering_marks: fingering_marks,
           score_marks: score_marks,
-          tempo_changes: tempo_changes
+          tempo_changes: tempo_changes,
+          other_parts: other_parts,
+          instrument_order: xml.at_xpath("//miscellaneous-field[@name='playtab-tef-instrument-order']")&.text.to_s.split(",").map(&:to_i).presence
         )
+      end
+
+      # A part's tablature notes, in TEF's timeline: positions, frets (a
+      # banjo's 5th string from its own nut), grace notes on the note they
+      # lead into, and TablEdit's two voices.
+      def self.read_part_notes(measure_nodes, target_staff, voice_order, strings:, banjo5: nil)
+        notes = []
+        lost_graces = 0
+        divisions = 1
+        measure_nodes.each_with_index do |measure, measure_index|
+          divisions = measure.at_xpath("./attributes/divisions")&.text.to_i.positive? ? measure.at_xpath("./attributes/divisions").text.to_i : divisions
+          cursor = 0
+          previous_note_position = nil
+          # TablEdit stores a grace note on the note it leads into, on the
+          # same string, so each grace waits for that note.
+          pending_graces = {}
+          measure.element_children.each do |element|
+            case element.name
+            when "backup"
+              cursor = [ cursor - xml_ticks(element.at_xpath("./duration")&.text.to_i, divisions), 0 ].max
+              previous_note_position = nil
+              lost_graces += pending_graces.length
+              pending_graces.clear
+            when "forward"
+              cursor += xml_ticks(element.at_xpath("./duration")&.text.to_i, divisions)
+            when "note"
+              staff = element.at_xpath("./staff")&.text
+              selected = target_staff ? staff == target_staff : element.at_xpath("./notations/technical/string")
+              duration = xml_ticks(element.at_xpath("./duration")&.text.to_i, divisions)
+              if selected && element.at_xpath("./rest")
+                cursor += duration
+                previous_note_position = nil
+              elsif selected
+                technical = element.at_xpath("./notations/technical")
+                string = technical&.at_xpath("./string")&.text.to_i
+                fret = technical&.at_xpath("./fret")&.text.to_i
+                fret = tef_fifth_string_fret(fret, banjo5, below_capo: metadata_value(technical, "below fifth capo")) if string == 5 && banjo5
+                if string.between?(1, strings) && fret >= 0 && element.at_xpath("./grace")
+                  # An after-grace (it steals time from the note before it)
+                  # has no TablEdit equivalent.
+                  if element.at_xpath("./grace[@steal-time-previous]") || pending_graces.key?(string) || fret > 0x1F
+                    lost_graces += 1
+                  else
+                    pending_graces[string] = { grace_fret: fret, grace_effect: metadata_value(technical, "grace effect").to_i & 0x07 }
+                  end
+                elsif string.between?(1, strings) && fret >= 0
+                  chord_note = element.at_xpath("./chord")
+                  position = chord_note && previous_note_position ? previous_note_position : cursor
+                  note = note_from_xml(element, measure_index, position, duration, string, fret)
+                  note[:voice] = voice_order.index(element.at_xpath("./voice")&.text || "1") == 1 ? 2 : 1
+                  # A note moved to another voice to join a hammer-on or pull-off.
+                  note[:voice] = metadata_value(element.at_xpath("./notations/technical"), "voice") || note[:voice]
+                  (grace = pending_graces.delete(string)) ? note.merge!(grace, grace: true) : note[:grace] = false
+                  notes << note
+                  cursor += duration unless chord_note
+                  previous_note_position = position
+                end
+              end
+            end
+          end
+          lost_graces += pending_graces.length
+        end
+        [ notes, lost_graces ]
+      end
+
+      # Another instrument's part, when it is tablature with the banjo's
+      # measures: its strings, tuning, capo, sound and notes.
+      def self.read_other_part(xml, part, measure_count)
+        measure_nodes = part.xpath("./measure")
+        return unless measure_nodes.length == measure_count
+
+        strings = part.at_xpath(".//staff-details/staff-lines")&.text.to_i
+        tuning = read_tuning(measure_nodes.first, strings: strings)
+        return unless strings.between?(1, MAX_OTHER_STRINGS) && tuning
+
+        target_staff = measure_nodes.any? { |measure| measure.xpath("./note[staff='2']").any? } ? "2" : nil
+        tab_note = ->(note) { target_staff ? note.at_xpath("./staff")&.text == target_staff : note.at_xpath("./notations/technical/string") }
+        voice_order = measure_nodes.flat_map { |measure| measure.xpath("./note").select(&tab_note) }
+          .map { |note| note.at_xpath("./voice")&.text || "1" }.uniq.sort_by { |voice| [ voice.to_i, voice ] }
+        notes, = read_part_notes(measure_nodes, target_staff, voice_order, strings: strings)
+        listed = xml.at_xpath("//score-part[@id='#{part['id']}']")
+        program = listed&.at_xpath("./midi-instrument/midi-program")&.text&.to_i
+        bank = listed&.at_xpath("./midi-instrument/midi-bank")&.text&.to_i
+        name = listed&.at_xpath("./part-name")&.text.to_s.strip
+        {
+          # An unnamed TablEdit instrument is shown as "6-string instrument".
+          name: name == "#{strings}-string instrument" ? "" : name,
+          strings: strings,
+          tuning: tuning,
+          capo: measure_nodes.first.at_xpath("./attributes/staff-details/capo")&.text.to_i.clamp(0, 24),
+          midi_voice: program.nil? ? 25 : (program - 1).clamp(0, 127),
+          midi_bank: bank.nil? ? 0 : (bank - 1).clamp(0, 255),
+          notes: notes.each_with_index { |note, index| note[:index] = index }
+        }
       end
 
       # Repeat signs, endings and jump marks per measure, in the shape
@@ -344,10 +401,11 @@ module Tef2
       # The score part's MIDI program and bank (one-based in MusicXML), the
       # capo, and the TablEdit clef fields kept by the importer. Imports
       # before this change wrote the zero-based banjo program 105 as-is.
-      def self.read_instrument(xml, first_measure)
-        program = xml.at_xpath("//score-part/midi-instrument/midi-program")&.text&.to_i
-        legacy = program == 105 && xml.at_xpath("//score-part/score-instrument/instrument-name")&.text == "Banjo"
-        bank = xml.at_xpath("//score-part/midi-instrument/midi-bank")&.text&.to_i
+      def self.read_instrument(xml, first_measure, part_id = nil)
+        listed = (part_id && xml.at_xpath("//score-part[@id='#{part_id}']")) || xml.at_xpath("//score-part")
+        program = listed&.at_xpath("./midi-instrument/midi-program")&.text&.to_i
+        legacy = program == 105 && listed&.at_xpath("./score-instrument/instrument-name")&.text == "Banjo"
+        bank = listed&.at_xpath("./midi-instrument/midi-bank")&.text&.to_i
         capo = first_measure.at_xpath("./attributes/staff-details/capo")&.text&.to_i
         capo ||= first_measure.xpath("./direction/direction-type/words").filter_map { |words| words.text.strip[/\ACapo (\d+)\z/i, 1]&.to_i }.first
         field = ->(name) { xml.at_xpath("//miscellaneous-field[@name='#{name}']")&.text.to_i }
@@ -411,7 +469,9 @@ module Tef2
         nil
       end
 
-      def initialize(title:, tempo:, tuning:, measures:, notes:, texts:, chords:, lyrics:, warnings:, aligned_lyrics: nil, title_information: {}, instrument: {}, reading_list: [], keys: [], fingering_marks: [], score_marks: [], tempo_changes: [])
+      def initialize(title:, tempo:, tuning:, measures:, notes:, texts:, chords:, lyrics:, warnings:, aligned_lyrics: nil, title_information: {}, instrument: {}, reading_list: [], keys: [], fingering_marks: [], score_marks: [], tempo_changes: [], other_parts: [], instrument_order: nil)
+        @other_parts = other_parts
+        @instrument_order = instrument_order
         @title = title
         @tempo = tempo
         @tuning = Array(tuning).map(&:to_i)
@@ -454,7 +514,7 @@ module Tef2
         { numerator: numerator, denominator: denominator }
       end
 
-      def self.read_tuning(measure)
+      def self.read_tuning(measure, strings: 5)
         details = measure.at_xpath("./attributes/staff-details[@number='2']") || measure.at_xpath("./attributes/staff-details")
         return unless details
 
@@ -468,7 +528,7 @@ module Tef2
           midi = (octave + 1) * 12 + [ 0, 2, 4, 5, 7, 9, 11 ][pitch] + alter.round
           midi
         end.compact
-        values.length == 5 ? values.reverse : nil
+        values.length == strings ? values.reverse : nil
       end
 
       def self.read_tempo(measure)
@@ -610,7 +670,6 @@ module Tef2
 
       def self.loss_warnings(xml, target_staff, notes, measures)
         warnings = []
-        warnings << "Only the first tablature part is exported; additional parts or independent voices are not represented." if xml.xpath("//part").length > 1
         warnings << "Timed lyrics are not represented in TEF export; the standalone lyric section is preserved only where the selected TEF version supports it." if xml.xpath("//note/lyric").any?
         unsupported_technical = xml.xpath("//notations/articulations/*[not(self::staccato)] | //notations/ornaments/*[not(self::wavy-line or self::tremolo)]").to_a
         unsupported_technical.concat(xml.xpath("//notations/technical/other-technical").reject { |node| node.text.strip.match?(CONSUMED_METADATA) })
@@ -911,23 +970,53 @@ module Tef2
         bytes
       end
 
+      # The file's instruments in TablEdit's order: the banjo and the other
+      # parts, each with its first string in TablEdit's shared numbering.
+      def self.instrument_layout(model)
+        entries = [ { banjo: true, strings: 5, notes: model.notes } ] + model.other_parts.map { |part| part.merge(banjo: false) }
+        order = model.instrument_order
+        if order.is_a?(Array) && order.length == entries.length && order.uniq.length == order.length
+          entries = entries.each_with_index.sort_by { |_, index| order[index] }.map(&:first)
+        end
+        first_string = 0
+        entries.map do |entry|
+          placed = entry.merge(first_string: first_string)
+          first_string += entry[:strings]
+          placed
+        end
+      end
+
       def self.instrument_section(model)
         # Laid out as in files written by TablEdit, including its default
         # output flags (0x0710 unless the import kept another value).
-        bytes = [ 68, 0, 1, 0 ]
-        instrument = model.instrument
-        record = Array.new(68, 0)
-        Binary.u16(record, 0, 5)
-        record[8] = instrument[:midi_voice]
-        record[9] = instrument[:midi_bank]
-        record[10] = instrument[:banjo5]
-        Binary.u16(record, 12, instrument[:capo])
-        record[14] = instrument[:middle_c]
-        record[15] = instrument[:clef]
-        Binary.u16(record, 16, instrument[:output])
-        model.tuning.each_with_index { |pitch, index| record[20 + index] = 96 - pitch }
-        record[32, 36] = Binary.text(model.title, 36)
-        bytes + record
+        layout = instrument_layout(model)
+        bytes = [ 68, 0, layout.length, 0 ]
+        layout.each do |entry|
+          record = Array.new(68, 0)
+          Binary.u16(record, 0, entry[:strings])
+          Binary.u16(record, 2, entry[:first_string])
+          if entry[:banjo]
+            instrument = model.instrument
+            record[8] = instrument[:midi_voice]
+            record[9] = instrument[:midi_bank]
+            record[10] = instrument[:banjo5]
+            Binary.u16(record, 12, instrument[:capo])
+            record[14] = instrument[:middle_c]
+            record[15] = instrument[:clef]
+            Binary.u16(record, 16, instrument[:output])
+            model.tuning.each_with_index { |pitch, index| record[20 + index] = 96 - pitch }
+            record[32, 36] = Binary.text(model.title, 36)
+          else
+            record[8] = entry[:midi_voice].to_i
+            record[9] = entry[:midi_bank].to_i
+            Binary.u16(record, 12, entry[:capo].to_i)
+            Binary.u16(record, 16, DEFAULT_INSTRUMENT[:output])
+            entry[:tuning].each_with_index { |pitch, index| record[20 + index] = 96 - pitch }
+            record[32, 36] = Binary.text(entry[:name].to_s, 36)
+          end
+          bytes.concat(record)
+        end
+        bytes
       end
 
       # One 32-byte record per range: first and last measure (1-based), then
@@ -974,23 +1063,30 @@ module Tef2
       def self.content_section(model)
         measure_starts = [ 0 ]
         model.measures.each { |signature| measure_starts << measure_starts.last + signature[:numerator] * 64 / signature[:denominator] }
-        continued = tied_continuations(model.notes)
-        entries = model.notes.each_with_index.map { |note, index| [ logical_offset(note, measure_starts), note_record(note, tied_from_previous: continued.include?(index)) ] }
+        layout = instrument_layout(model)
+        strings = layout.sum { |entry| entry[:strings] }
+        banjo = layout.find { |entry| entry[:banjo] }[:first_string]
+        offset = ->(item, first = banjo) { logical_offset(item, measure_starts, strings, first) }
+        # Every instrument's notes, on its own strings.
+        entries = layout.flat_map do |entry|
+          continued = tied_continuations(entry[:notes])
+          entry[:notes].each_with_index.map { |note, index| [ offset.(note, entry[:first_string]), note_record(note, tied_from_previous: continued.include?(index)) ] }
+        end
         # A text record ends with its style (3) and its anchor: 1 below the
         # tablature, 0 above.
         model.texts.each_with_index do |text, index|
           record = marker_record(0x39, index)
           record[5] = 0x03
           record[7] = text[:below] ? 1 : 0
-          entries << [ logical_offset(text, measure_starts), record ]
+          entries << [ offset.(text), record ]
         end
-        model.chords.each_with_index { |chord, index| entries << [ logical_offset(chord, measure_starts), marker_record(0x35, index) ] }
-        model.fingering_marks.each { |mark| entries << [ logical_offset(mark, measure_starts), [ 0x3E, 0, 0, 0, 0, 0, mark[:combo], 0 ] ] }
-        model.score_marks.each { |mark| entries << [ logical_offset(mark, measure_starts), mark[:bytes] ] }
+        model.chords.each_with_index { |chord, index| entries << [ offset.(chord), marker_record(0x35, index) ] }
+        model.fingering_marks.each { |mark| entries << [ offset.(mark), [ 0x3E, 0, 0, 0, 0, 0, mark[:combo], 0 ] ] }
+        model.score_marks.each { |mark| entries << [ offset.(mark), mark[:bytes] ] }
         # A tempo change: its BPM in bytes 2-3 and the gradual-change
         # Duration in quarter notes in byte 4 (checked against TablEdit
         # samples).
-        model.tempo_changes.each { |change| entries << [ logical_offset(change, measure_starts), [ 0xFE, change[:tempo] & 0xFF, change[:tempo] >> 8, change[:duration].to_i, 0, 0, 0, 0 ] ] }
+        model.tempo_changes.each { |change| entries << [ offset.(change), [ 0xFE, change[:tempo] & 0xFF, change[:tempo] >> 8, change[:duration].to_i, 0, 0, 0, 0 ] ] }
         entries.sort_by!(&:first)
         bytes = []
         first = entries.first&.first || 0
@@ -1003,9 +1099,9 @@ module Tef2
         bytes
       end
 
-      def self.logical_offset(item, measure_starts)
+      def self.logical_offset(item, measure_starts, strings = 5, first_string = 0)
         absolute_units = measure_starts.fetch(item[:measure].to_i) + (item[:position].to_i * TEF3_UNITS_PER_QUARTER / TEF2_TICKS_PER_QUARTER)
-        ((absolute_units * 5 + item[:string].to_i) << 3)
+        ((absolute_units * strings + first_string + item[:string].to_i) << 3)
       end
 
       # Indexes of the notes a tie reaches: TablEdit marks the second note
