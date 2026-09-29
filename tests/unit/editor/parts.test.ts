@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { readMusicXml } from '../../../app/frontend/music/musicxml';
 import { changeMusicXmlMeter, deleteMusicXmlMeasure, duplicateMusicXmlMeasure, insertMusicXmlMeasure } from '../../../app/frontend/music/editor/measures';
 import { addMusicXmlRepeat } from '../../../app/frontend/music/editor/repeats';
+import { makeMainBanjoPart } from '../../../app/frontend/music/editor/parts';
 import { addMusicXmlNote } from '../../../app/frontend/music/musicxml-editor';
 import { copyMusicXmlMeasures, pasteMusicXmlMeasures } from '../../../app/frontend/music/editor/clipboard';
 import './support';
@@ -57,5 +58,27 @@ describe('editing the banjo part of a band arrangement', () => {
     const repeated = addMusicXmlRepeat(band, score(band), 0, 1, 2);
     expect(measures(repeated, 'P2')[0].getElementsByTagName('repeat')[0].getAttribute('direction')).toBe('forward');
     expect(measures(repeated, 'P2')[1].getElementsByTagName('repeat')[0].getAttribute('times')).toBe('2');
+  });
+});
+
+describe('choosing which banjo part to edit', () => {
+  // A backup banjo (P3) after the lead banjo and the guitar; TablEdit listed
+  // the backup banjo first.
+  const three = band
+    .replace('<score-part id="P2"><part-name>Guitar</part-name></score-part>', '<score-part id="P2"><part-name>Guitar</part-name></score-part><score-part id="P3"><part-name>Backup banjo</part-name></score-part>')
+    .replace('</score-partwise>', `${new XMLSerializer().serializeToString(part(band, 'P1')).replace('id="P1"', 'id="P3"').replace(/<fret>0<\/fret>/g, '<fret>2</fret>')}</score-partwise>`)
+    .replace('<work>', '<identification><miscellaneous><miscellaneous-field name="playtab-tef-instrument-order">1,2,0</miscellaneous-field></miscellaneous></identification><work>');
+
+  it('moves another five-string part first, with the TablEdit order', () => {
+    const preview = readMusicXml(three, 'three.musicxml');
+    expect(preview.partIds).toEqual(['P1', 'P2', 'P3']);
+    const moved = makeMainBanjoPart(three, 'P3');
+    const next = readMusicXml(moved, 'three.musicxml');
+    expect(next.partIds).toEqual(['P3', 'P1', 'P2']);
+    expect(next.score.tracks[0].name.replace(/\s+/g, ' ')).toBe('Backup banjo');
+    expect(moved).toContain('<miscellaneous-field name="playtab-tef-instrument-order">0,1,2</miscellaneous-field>');
+    expect(() => makeMainBanjoPart(three, 'P2')).toThrow('Only a five-string banjo part');
+    const ownFifthCapo = three.replace('</miscellaneous>', '<miscellaneous-field name="playtab-fifth-string-capo">10</miscellaneous-field></miscellaneous>');
+    expect(() => makeMainBanjoPart(ownFifthCapo, 'P3')).toThrow('own 5th-string capo');
   });
 });

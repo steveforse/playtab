@@ -10,6 +10,7 @@ import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, i
   type Feel, type MeasureClipboard, type MeasureCut, type NoteTransition, type TransitionKind, type LocalTempoInfo, type ScoreSettingsInfo, type BeatLyric, type LyricSyllabic, type AnchorItem, type AnchorKind, type ChordSpelling, type FrettingHand, type NoteBend, type PickingHand, type GraceBeatSpec, type GracePlacement, type RepeatEndings, type RepeatRegion, type TiePosition } from './music/musicxml-editor';
 import { documentKey, emptyHistory, record, travel, type Snapshot } from './editor/history';
 import type { DurationDenominator } from './editor/rhythm';
+import { makeMainBanjoPart } from './music/editor/parts';
 import type { PlaybackEndpoints } from './editor/audition';
 import { sourceBeatCount, type IdentityCarry } from './music/source-identity';
 import { readSourceDocument } from './music/xml-cache';
@@ -506,6 +507,19 @@ export function App() {
       notes.sort((left, right) => left.string - right.string);
     }, note => { note.fret = fret; }, after, `Change fret to ${fret}`, group)) return;
     setSelection(after);
+  }
+  // Another five-string part becomes the banjo part to edit (a file with
+  // lead and backup banjos); it is shown, and the change can be undone.
+  function makeMainPart(trackIndex: number) {
+    if (!preview?.partIds?.[trackIndex]) return;
+    try {
+      const nextSource = makeMainBanjoPart(preview.source, preview.partIds[trackIndex]);
+      const nextPreview = withPreviewTitle(readMusicXml(nextSource, preview.filename, preview.sourceFormat), preview.score.title);
+      remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: null, sourceIdentity: nextPreview.sourceIdentity }, `Edit ${nextPreview.score.tracks[0]?.name || 'another banjo part'}`);
+      setSelection(null);
+      setPreview(nextPreview);
+      setError('');
+    } catch (error) { setError((error as Error).message); }
   }
   function changeSelectedDuration(denominator: DurationDenominator, dotted: boolean) {
     if (!selection) return;
@@ -1605,6 +1619,7 @@ export function App() {
           score={score}
           preview={preview}
           preferences={playerPreferences}
+          onMainPartChange={makeMainPart}
           onPreferencesChange={changes => setPlayerPreferences(current => ({ ...current, ...changes }))}
           editing={editMode}
           selection={selection}
