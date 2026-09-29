@@ -492,7 +492,8 @@ class Tef2ExporterTest < ActiveSupport::TestCase
       # [capo, banjo5, stored 5th-string fret] => [Playtab 5th-string fret, 5th-string capo field]
       [ 2, 2, 9 ] => [ "7", nil ],   # aligned: 5th-string capo at 7
       [ 2, 0, 3 ] => [ "8", "none" ], # no 5th-string capo under a capo: its neck fret
-      [ 0, 2, 9 ] => [ "7", "7" ]     # only the 5th string capoed, at 7
+      [ 0, 2, 9 ] => [ "7", "7" ],    # only the 5th string capoed, at 7
+      [ 3, 3, 2 ] => [ "2", nil ]     # stored below the 5th-string capo: shown as it is
     }.each do |(capo, banjo5, fret), (shown, field)|
       bytes = build.(capo, banjo5, fret)
       document = Nokogiri::XML(Tef2.convert(bytes)[:musicxml])
@@ -503,6 +504,17 @@ class Tef2ExporterTest < ActiveSupport::TestCase
       assert_equal [ capo, banjo5 ], exported[:track_data].first.values_at(:capo, :banjo5)
       assert_equal fret, exported[:notes].find { |parsed| parsed[:string] == 4 }[:fret]
     end
+  end
+
+  test "maps an edited 5th-string fret from below the capo from the capo again" do
+    note = { measure: 0, position: 0, duration: 256, string: 4, fret: 2, effect1: 0, effect2: 0, effect3: 0, tie: false, grace: false }
+    model = Tef2::Exporter::Model.new(title: "Fifth", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: [ { numerator: 4, denominator: 4 } ],
+      notes: [ note ], texts: [], chords: [], lyrics: nil, warnings: [], instrument: { capo: 3, banjo5: 3 })
+    document = Nokogiri::XML(Tef2.convert(Tef2::Exporter::TableditWriter.build(model))[:musicxml])
+    assert_equal "TEF below fifth capo 2", document.at_xpath("//note[staff='2']//other-technical").text
+    document.at_xpath("//note[staff='2']/notations/technical/fret").content = "4"
+    exported = Tef2::TableditV3Parser.parse(Tef2::Exporter.export({ "version" => 2, "title" => "Fifth", "source" => document.to_xml }, version: "tef3")[:bytes])
+    assert_equal 7, exported[:notes].first[:fret]
   end
 
   test "keeps TablEdit lyrics aligned to notes through import and export" do

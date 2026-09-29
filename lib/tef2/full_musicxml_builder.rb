@@ -506,6 +506,15 @@ module Tef2
       fret.positive? ? fret + FIFTH_STRING_NUT : fret
     end
 
+    # A fretted 5th-string note below the 5th-string capo is shown unshifted
+    # (see pitch_fret), the same as the note that many frets above the capo;
+    # TEF export reads TablEdit's fret back from this.
+    def self.write_below_fifth_capo(xml, string_index, fret, capo)
+      return unless string_index == 4 && fret.between?(1, capo - 1)
+
+      xml.send("other-technical") { xml.text "TEF below fifth capo #{fret}" }
+    end
+
     def self.tef2_to_xml_duration(tef2_ticks)
       # TEF2: 256 ticks per quarter
       # XML: 960 divisions per quarter
@@ -625,6 +634,7 @@ module Tef2
             if staff == 2
               xml.string(string + 1)
               xml.fret display_fret(string, fret, capo)
+              write_below_fifth_capo(xml, string, fret, capo)
             end
             if note[:grace_note_effect].to_i.positive?
               xml.send("other-technical") { xml.text "TEF grace effect #{note[:grace_note_effect]}" }
@@ -661,6 +671,7 @@ module Tef2
           if tab
             xml.string(note[:string] + 1)
             xml.fret display_fret(note[:string], note[:fret], capo)
+            write_below_fifth_capo(xml, note[:string], note[:fret], capo)
           end
 
           Array(pair).sort_by { |item| item[:is_start] ? 1 : 0 }.each do |item|
