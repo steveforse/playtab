@@ -285,4 +285,27 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
     # The overlapping test notes are written short with their held length.
     assert_empty document.xpath("//other-technical").reject { |node| node.text.start_with?("TEF held ") }
   end
+
+  test "drops control characters XML cannot carry from TablEdit texts" do
+    parsed = {
+      measures: 1,
+      notes: [ { index: 0, component_index: 0, measure: 0, position: 0, string: 2, fret: 0, technique: 0, tef2_duration: 256, is_chord: false, voice: 2 } ],
+      annotations: {},
+      texts: [ { measure: 0, position: 0, string: 1, text: "\u0010\u001F\u001F-----" } ],
+      lyrics_text: "Verse\tone\nline\u0001",
+      title: "Reel\u0002",
+      chords: [],
+      time_signature: { numerator: 4, denominator: 4 },
+      tempo: 120,
+      strings: 5,
+      tuning: [ 63, 60, 55, 48, 67 ]
+    }
+
+    document = Nokogiri::XML::Document.parse(Tef2::FullMusicxmlBuilder.build(parsed)) { |config| config.strict.nonet }
+
+    assert_equal "-----", document.at_xpath("//direction/direction-type/words").text
+    assert_equal "Reel", document.at_xpath("//work/work-title").text
+    # Tabs and line breaks are valid XML and stay.
+    assert_equal "Verse\tone\nline", document.at_xpath("//miscellaneous-field[@name='playtab-lyrics']").text
+  end
 end

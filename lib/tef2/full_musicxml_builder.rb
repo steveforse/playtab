@@ -14,6 +14,9 @@ module Tef2
     # Open G tuning: MIDI pitches for strings 1-5 (high to low)
     DEFAULT_TUNING = [ 62, 59, 55, 50, 67 ].freeze
 
+    # Characters outside the XML 1.0 Char production.
+    XML_INVALID_CHARACTERS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/
+
     # Verified TEF2 fingering annotation codes -> displayed finger number
     # (2-5 = fingers 1-4; 18 = middle finger, verified against TefView "M").
     # Code 6 is the thumb and renders as the "TEF fingering T" label.
@@ -110,8 +113,12 @@ module Tef2
         end
       end
       # Unindented: indentation is about 40% of a large score, and the
-      # MusicXML limit is 2 MB.
-      builder.to_xml(save_with: Nokogiri::XML::Node::SaveOptions::AS_XML)
+      # MusicXML limit is 2 MB. TablEdit texts can hold control characters
+      # (symbol-font glyphs in a text marker); XML 1.0 cannot carry them even
+      # as character references, and Nokogiri writes them as they are, so
+      # they are dropped here rather than leaving a document no strict
+      # parser opens.
+      builder.to_xml(save_with: Nokogiri::XML::Node::SaveOptions::AS_XML).gsub(XML_INVALID_CHARACTERS, "")
     end
 
     private
