@@ -31,7 +31,8 @@ class Tef2FullParserTest < ActiveSupport::TestCase
 
     assert_equal [ [ 2, 3, false ] ], components[:notes].map { |note| [ note[:string], note[:fret], note[:is_chord] == true ] }
     assert_equal Tef2::FullParser.duration_ticks(12), components[:notes].first[:tef2_duration]
-    assert_equal 1, components[:other_notes]
+    # The guitar's note is kept, on its string in the shared numbering.
+    assert_equal [ [ 7, 5 ] ], components[:other_notes].map { |note| [ note[:string], note[:fret] ] }
   end
 
   test "reads a flagged TEF2 effect as its base technique and keeps the full value" do

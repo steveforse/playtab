@@ -44,10 +44,10 @@ class TefExportsTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_equal "TEF2 cannot represent frets above 24.", response.parsed_body["error"]
 
-    post api_tef_exports_url, params: { padding: "x" * 3_000_001 }, as: :json
+    post api_tef_exports_url, params: { padding: "x" * (ScoreDocument::MAX_REQUEST_BYTES + 1) }, as: :json
 
     assert_response :content_too_large
-    assert_equal "Score is too large (3 MB maximum).", response.parsed_body["error"]
+    assert_equal "Score is too large (10 MB maximum).", response.parsed_body["error"]
   end
 
   private

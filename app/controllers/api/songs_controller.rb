@@ -1,6 +1,6 @@
 module Api
   class SongsController < ApplicationController
-    MAX_SCORE_REQUEST_BYTES = 3_000_000
+    MAX_SCORE_REQUEST_BYTES = ScoreDocument::MAX_REQUEST_BYTES
 
     def index
       render json: current_user.songs.order(created_at: :desc).limit(100).select(:id, :title, :created_at)
@@ -41,7 +41,7 @@ module Api
     end
 
     def render_size_error
-      render json: { error: "Score is too large (3 MB maximum)." }, status: :content_too_large
+      render json: { error: "Score is too large (10 MB maximum)." }, status: :content_too_large
     end
 
     def build_song

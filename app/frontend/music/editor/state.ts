@@ -301,7 +301,7 @@ export function applyScoreSettings(document: Document, state: MusicXmlEditorStat
     const sounds = descendants(root, 'sound');
     sounds.forEach(sound => sound.setAttribute('tempo', String(state.tempo)));
     if (!sounds.length) {
-      const part = descendants(root, 'part')[0];
+      const part = scorePart(document);
       const measure = part ? directMeasures(part)[0] : undefined;
       if (measure) {
         const sound = document.createElement('sound');

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { defaultPlayerPreferences, Player, type ContextMenuRequest, type PlayerControls, type PlayerPreferences, type ScoreSelection } from './Player';
-import { demo, isImportedScoreDocument, normalizeScore, validateScore, type Score } from './music/score';
+import { demo, isImportedScoreDocument, MAX_MUSICXML_BYTES, normalizeScore, validateScore, type Score } from './music/score';
 import { exportAscii, parseAscii } from './music/ascii';
 import { createBlankMusicXml, promoteNativeScore, readMusicXml, toImportedScoreDocument, type MusicXmlPreview } from './music/musicxml';
 import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, inspectMusicXmlTransitions, removeMusicXmlTransition, inspectMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo, inspectMusicXmlLyrics, setMusicXmlLyric, setMusicXmlStandaloneLyrics, changeMusicXmlAnchor, chordSpellingName, inspectMusicXmlAnchor, setMusicXmlBend, setMusicXmlHand, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, graceBeatPlacement, addMusicXmlNote, applyMusicXmlEdits, removeMusicXmlGrace, changeMusicXmlDuration, createMusicXmlTriplet, insertMusicXmlBeat,
@@ -1445,8 +1445,8 @@ export function App() {
     const isTef = extension === 'tef';
     const isPdf = extension === 'pdf';
     if (!['txt', 'json', 'xml', 'musicxml', 'tef', 'pdf'].includes(extension ?? '')) { setImportError('Choose a .tef, .txt, Playtab .json, .musicxml, or .pdf file.'); return; }
-    const limit = isXml ? 2_000_000 : isPdf ? 10_000_000 : 100_000;
-    if (file.size > limit) { setImportError(isXml ? 'Choose MusicXML smaller than 2 MB.' : isPdf ? 'Choose a PDF smaller than 10 MB.' : 'Choose a file smaller than 100 KB.'); return; }
+    const limit = isXml ? MAX_MUSICXML_BYTES : isPdf ? 10_000_000 : 100_000;
+    if (file.size > limit) { setImportError(isXml ? 'Choose MusicXML smaller than 8 MB.' : isPdf ? 'Choose a PDF smaller than 10 MB.' : 'Choose a file smaller than 100 KB.'); return; }
     setReading(true);
     try {
       let contents: string;

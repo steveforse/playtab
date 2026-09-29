@@ -40,6 +40,14 @@ module Tef2
         parse_contents(bytes, measures, instruments.sum { |candidate| candidate[:strings] }, first_string: first_string, banjo_strings: instrument[:strings])
       raise Invalid, "TablEdit file contains no notes" if notes.empty?
 
+      # The other instruments' notes, each on its own strings.
+      other_parts = others.map do |other|
+        start = instruments.take_while { |candidate| !candidate.equal?(other) }.sum { |candidate| candidate[:strings] }
+        part_notes = other_notes.select { |note| note[:string].between?(start, start + other[:strings] - 1) }
+          .each_with_index.map { |note, index| note.merge(string: note[:string] - start, index: index) }
+        other.merge(notes: assign_chord_durations(link_ties(part_notes)))
+      end
+
       text_values = parse_texts(bytes)
       texts = text_markers.filter_map do |marker|
         text = text_values[marker[:text_index]]
@@ -72,7 +80,8 @@ module Tef2
         tuning: instrument[:tuning],
         track_data: [ instrument ],
         other_instruments: others.map { |other| other[:name].to_s.strip.empty? ? "#{other[:strings]}-string instrument" : other[:name].strip },
-        other_instrument_notes: other_notes,
+        other_instrument_notes: other_notes.length,
+        other_parts: other_parts,
         notes: assign_chord_durations(link_ties(notes)),
         chords: chords,
         tempo_changes: tempo_changes,
@@ -209,7 +218,7 @@ module Tef2
       tempo_changes = []
       fingering_marks = []
       score_marks = []
-      other_notes = 0
+      other_notes = []
       measure_starts = [ 0 ]
       measures.each { |measure| measure_starts << measure_starts.last + measure[:length_units] }
 
@@ -237,16 +246,14 @@ module Tef2
         string = on_banjo ? global_string - first_string : 0
         marker = byte1 & 0x3F
 
-        if marker < 0x33 && !on_banjo
-          other_notes += 1
-        elsif marker < 0x33
+        if marker < 0x33
           measure, local_units = locate_measure(measure_starts, absolute_units)
           duration_code = byte2 & 0x1F
           effect1 = byte3 & 0x0F
           effect2 = byte5 & 0x0F
           effect3 = (byte5 >> 4) & 0x0F
           fingering_combo = byte7 & 0x1F
-          notes << {
+          note = {
             index: notes.length,
             component_index: marker_count - 1,
             absolute_position: absolute_units * TEF2_TICKS_PER_QUARTER / 16,
@@ -293,6 +300,9 @@ module Tef2
             grace: (byte1 & 0x40) != 0,
             voice: (((byte3 >> 4) & 0x03) == 3 ? 2 : 1)
           }
+          # Another instrument's note keeps its string in the shared
+          # numbering; parse splits them by instrument.
+          on_banjo ? notes << note : other_notes << note.merge(string: global_string)
         elsif byte1 == 0x3E
           # A fingering mark placed on a string with no note (TablEdit's
           # fingering palette inserts one when no note is selected). Byte 7
@@ -426,12 +436,14 @@ module Tef2
       length_units = {
         0 => 64, 1 => 48, 2 => 32, 3 => 32, 4 => 24, 5 => 16,
         6 => 16, 7 => 12, 8 => 8, 9 => 8, 10 => 6, 11 => 4,
-        12 => 4, 13 => 3, 14 => 2, 15 => 2, 17 => 1, 18 => 1,
+        12 => 4, 13 => 3, 14 => 2, 15 => 2, 16 => 1.5, 17 => 1, 18 => 1,
         19 => 56, 22 => 28, 25 => 14, 28 => 7, 31 => 96
       }[code]
       raise Invalid, "Unsupported TablEdit duration code #{code}" unless length_units
 
-      length_units * TEF2_TICKS_PER_QUARTER / 16
+      # Codes run longest first in threes (dotted, triplet, plain), so 16 is
+      # the dotted 64th, one and a half units.
+      (length_units * TEF2_TICKS_PER_QUARTER / 16).to_i
     end
 
     def self.tuplet_duration?(code)

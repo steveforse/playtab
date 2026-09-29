@@ -1,11 +1,12 @@
-import { importer, model } from '@coderline/alphatab';
+import { importer, model, Settings } from '@coderline/alphatab';
 import { extractTechniques, applyTechniques, markFifthStringNeckNotes, applyPaletteMarks, applyGradualTempos } from './musicxml-techniques';
-import { normalizeScore, pitch as notePitch, type ImportedScoreDocument, type Score } from './score';
+import { MAX_MUSICXML_BYTES, normalizeScore, pitch as notePitch, type ImportedScoreDocument, type Score } from './score';
 import { createSourceIdentityMap, reconcileSourceIdentityMap, sourceBeatIdsByAddress, type IdentityCarry, type SourceIdentityMap } from './source-identity';
 import { musicXmlEditorState } from './musicxml-editor';
 import { durationTime, fillRestTime, rationalTime } from '../editor/rhythm';
 import { readSourceDocument } from './xml-cache';
 import { applyFifthStringCapo, markFifthStringNeck } from './editor/tuning';
+import { scorePart } from './editor/xml';
 import './fifthStringPlayback';
 import './silentPlayback';
 export { openTabTuning } from './editor/tuning';
@@ -38,7 +39,7 @@ const childText = (node: Element, name: string) => firstChild(node, name)?.textC
 
 function chordMetadata(source: string): ChordMetadata[] {
   const doc = readSourceDocument(source);
-  const part = firstChild(doc.documentElement, 'part')!;
+  const part = scorePart(doc)!;
   const metadata: ChordMetadata[] = [];
   let divisions = 1;
   elementChildren(part).filter(node => node.localName === 'measure').forEach((measure, measureIndex) => {
@@ -177,18 +178,24 @@ function previewId() {
 
 // Preview keeps the imported model separate from the deliberately limited v1 document.
 export function readMusicXml(source: string, filename: string, sourceFormat: MusicXmlSourceFormat = 'musicxml', previous?: { source: string; map: SourceIdentityMap; carries?: IdentityCarry[] }): MusicXmlPreview {
-  if (new TextEncoder().encode(source).length > 2_000_000) throw new Error('MusicXML preview is limited to 2 MB.');
+  if (new TextEncoder().encode(source).length > MAX_MUSICXML_BYTES) throw new Error('MusicXML preview is limited to 8 MB.');
   if (/<!ENTITY/i.test(source)) throw new Error('XML entity declarations are not supported.');
   if (!/<score-partwise[\s>]/.test(source)) throw new Error('Choose an uncompressed partwise MusicXML file.');
   const techniques = extractTechniques(source);
   const score = importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(techniques.source));
-  if (score.tracks.length !== 1) throw new Error('Preview currently supports one banjo part.');
+  // The banjo part (the first with five-string tablature) comes first, where
+  // the editor and player look for it; other instruments follow in order.
+  const parts = new Map(score.tracks.map((candidate, index) => [candidate, index]));
+  const banjo = score.tracks.find(candidate => candidate.staves.some(s => s.tuning.length === 5));
+  if (!banjo) throw new Error('This file does not contain five-string tablature with explicit tuning.');
+  score.tracks = [banjo, ...score.tracks.filter(candidate => candidate !== banjo)];
+  score.tracks.forEach((candidate, index) => { candidate.index = index; });
   const track = score.tracks[0];
-  const tab = track.staves.find(s => s.tuning.length === 5);
-  if (!tab) throw new Error('This file does not contain five-string tablature with explicit tuning.');
+  const tab = track.staves.find(s => s.tuning.length === 5)!;
   if (score.masterBars.length > 256) throw new Error('Preview is limited to 256 measures.');
+  const partMarkers = (candidate: model.Track) => techniques.markers.filter(marker => marker.part === parts.get(candidate));
   markFifthStringNeck(score, tab, source);
-  markFifthStringNeckNotes(tab, tab.index, techniques.markers);
+  markFifthStringNeckNotes(tab, tab.index, partMarkers(track));
 
   // TuxGuitar exports standard notation and TAB as separate, duplicated staves.
   // Verify the duplication before removing the redundant staff from playback.
@@ -196,23 +203,40 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
   for (const staff of track.staves) {
     if (staff !== tab && signature(staff) !== signature(tab)) throw new Error('This score contains independent staff music that this preview cannot combine safely.');
   }
+  // Every part is shown as its tablature, whose notes the notation duplicates.
+  const tabOnly = (staff: model.Staff) => {
+    staff.track.staves = [staff];
+    staff.index = 0;
+    staff.showStandardNotation = false;
+    staff.showTablature = true;
+    // alphaTab reads a MusicXML slide as a shift slide, which picks the note
+    // it arrives at again. On a fretted string the arrival note is not picked.
+    for (const bar of staff.bars) for (const voice of bar.voices) for (const beat of voice.beats) for (const note of beat.notes) {
+      if (note.slideOutType === model.SlideOutType.Shift) note.slideOutType = model.SlideOutType.Legato;
+    }
+  };
   const originalStaffIndex = tab.index;
-  track.staves = [tab];
-  tab.index = 0;
-  tab.showStandardNotation = false;
-  tab.showTablature = true;
-  // alphaTab reads a MusicXML slide as a shift slide, which picks the note
-  // it arrives at again. On the banjo the arrival note is not picked.
-  for (const bar of tab.bars) for (const voice of bar.voices) for (const beat of voice.beats) for (const note of beat.notes) {
-    if (note.slideOutType === model.SlideOutType.Shift) note.slideOutType = model.SlideOutType.Legato;
-  }
+  tabOnly(tab);
   // Playtab previews are banjo arrangements. Imported files often omit a
   // usable General MIDI instrument, while comparison banks may only contain
-  // their banjo preset at program 105.
+  // their banjo preset at program 105. Other parts keep their instruments.
   configureImportedPlayback(track);
   configureJumps(score);
   score.title = (score.title.trim() || filename.replace(/\.(musicxml|xml)$/i, '')).slice(0, 160);
-  applyTechniques(score, tab, originalStaffIndex, techniques.markers);
+  applyTechniques(score, tab, originalStaffIndex, partMarkers(track));
+  // Other instruments are shown and played as they are; one whose marks
+  // cannot be placed keeps its notes without them.
+  for (const other of score.tracks.slice(1)) {
+    const otherTab = other.staves.find(s => s.tuning.length > 0);
+    if (!otherTab) continue;
+    const staffIndex = otherTab.index;
+    tabOnly(otherTab);
+    try {
+      applyTechniques(score, otherTab, staffIndex, partMarkers(other));
+    } catch {
+      score.finish(new Settings());
+    }
+  }
   applyPaletteMarks(tab, techniques.paletteMarks);
   applyGradualTempos(score, techniques.gradualTempos);
   applyChordMetadata(tab, chordMetadata(source));

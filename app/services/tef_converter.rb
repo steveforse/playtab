@@ -4,7 +4,7 @@ class TefConverter
   class Invalid < StandardError; end
   class Unavailable < StandardError; end
 
-  MAX_MUSICXML_SIZE = 2_000_000
+  MAX_MUSICXML_SIZE = ScoreDocument::MAX_SOURCE_BYTES
 
   def self.convert(bytes)
     result = Tef2.convert(bytes)

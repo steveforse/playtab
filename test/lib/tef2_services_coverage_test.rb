@@ -149,7 +149,7 @@ class Tef2ServicesCoverageTest < ActiveSupport::TestCase
     Tef2.stub(:convert, { musicxml: "", warnings: [] }) do
       assert_raises(TefConverter::Unavailable) { TefConverter.convert("bytes") }
     end
-    Tef2.stub(:convert, { musicxml: "x" * 2_000_001, warnings: [] }) do
+    Tef2.stub(:convert, { musicxml: "x" * (ScoreDocument::MAX_SOURCE_BYTES + 1), warnings: [] }) do
       assert_raises(TefConverter::Unavailable) { TefConverter.convert("bytes") }
     end
     Tef2.stub(:convert, { musicxml: "xml", warnings: "bad" }) do
@@ -181,7 +181,7 @@ class Tef2ServicesCoverageTest < ActiveSupport::TestCase
     end
     [
       { "musicxml" => "", "warnings" => [] },
-      { "musicxml" => "x" * 2_000_001, "warnings" => [] },
+      { "musicxml" => "x" * (ScoreDocument::MAX_SOURCE_BYTES + 1), "warnings" => [] },
       { "musicxml" => "xml", "warnings" => "bad" }
     ].each do |response|
       Tef2::PdfRecognizer.stub(:recognize, { warnings: response["warnings"] }) do

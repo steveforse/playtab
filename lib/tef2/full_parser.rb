@@ -42,7 +42,18 @@ module Tef2
       components = parse_components(bytes, header, banjo: banjo)
       on_banjo = ->(item) { item.merge(string: banjo.cover?(item[:string]) ? item[:string] - first_string : 0) }
       notes = components[:notes]
-      other_notes = components[:other_notes]
+      other_notes = components[:other_notes] || []
+      signatures = measure_signatures(header, components[:time_sig_changes])
+      # The other instruments' notes, each on its own strings. Percussion
+      # parts are not read yet.
+      other_parts = others.reject { |other| other[:percussion] }.map do |other|
+        start = tail[:tracks].take_while { |candidate| !candidate.equal?(other) }.sum { |candidate| candidate[:tuning].length }
+        part_notes = other_notes.select { |note| note[:string].between?(start, start + other[:tuning].length - 1) }
+          .map { |note| note.merge(string: note[:string] - start) }
+        assign_chord_durations(part_notes)
+        infer_annotation_durations(part_notes, signatures)
+        other.merge(strings: other[:tuning].length, notes: part_notes)
+      end
 
       text_values = tail[:texts]
       text_markers = components[:texts]
@@ -84,7 +95,9 @@ module Tef2
         tuning: track[:tuning],
         track_data: [ track ],
         other_instruments: others.map { |other| other[:name].to_s.strip.empty? ? "#{other[:tuning].length}-string instrument" : other[:name].strip },
-        other_instrument_notes: other_notes,
+        other_instrument_notes: other_notes.length,
+        other_parts: other_parts,
+        percussion_parts: others.select { |other| other[:percussion] }.map { |other| other[:name].to_s.strip.empty? ? "Percussion" : other[:name].strip },
         notes: notes,
         chords: chords,
         tempo_changes: components[:tempo_changes],
@@ -256,10 +269,11 @@ module Tef2
         end
       end
 
-      other_notes = 0
+      # Other instruments' notes keep their strings in the shared numbering;
+      # parse splits them by instrument.
+      other_notes = []
       if banjo
-        kept = notes.select { |note| banjo.cover?(note[:string]) }
-        other_notes = notes.length - kept.length
+        kept, other_notes = notes.partition { |note| banjo.cover?(note[:string]) }
         notes = kept.map { |note| note.merge(string: note[:string] - banjo.first) }
       end
       notes = assign_chord_durations(notes)

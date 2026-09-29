@@ -101,7 +101,8 @@ function uniqueBeats(voice: model.Voice) {
 
 export function buildSelectionTargets(score: model.Score): SelectionTarget[] {
   const targets: SelectionTarget[] = [];
-  score.tracks.forEach(track => track.staves.forEach(staff => staff.bars.forEach(bar => bar.voices.forEach(voice => {
+  // Only the banjo part (the first track) is selected and edited.
+  score.tracks.slice(0, 1).forEach(track => track.staves.forEach(staff => staff.bars.forEach(bar => bar.voices.forEach(voice => {
     uniqueBeats(voice).forEach(beat => {
       const occupiedStrings = new Set<number>();
       beat.notes.forEach(note => {

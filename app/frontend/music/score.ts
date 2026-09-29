@@ -15,6 +15,9 @@ export type Score = {
 
 // The neck fret at the 5th string's nut.
 export const FIFTH_STRING_NUT = 5;
+// A whole band arrangement runs to a few MB of MusicXML; keep in sync with
+// ScoreDocument::MAX_SOURCE_BYTES.
+export const MAX_MUSICXML_BYTES = 8_000_000;
 
 export type ImportedScoreDocument = {
   version: 2;
@@ -66,7 +69,7 @@ export function validateImportedScore(value: unknown): asserts value is Imported
   if (typeof document.title !== 'string' || !document.title.trim() || document.title.length > 160) fail('Title must contain 1–160 characters.');
   if (typeof document.sourceName !== 'string' || !document.sourceName.trim() || document.sourceName.length > 160) fail('Imported filename must contain 1–160 characters.');
   if (document.sourceFormat !== 'musicxml' && document.sourceFormat !== 'tef' && document.sourceFormat !== 'pdf') fail('Unsupported imported score format.');
-  if (typeof document.source !== 'string' || new TextEncoder().encode(document.source).length > 2_000_000 || !/<score-partwise[\s>]/.test(document.source)) fail('Imported MusicXML is invalid or too large.');
+  if (typeof document.source !== 'string' || new TextEncoder().encode(document.source).length > MAX_MUSICXML_BYTES || !/<score-partwise[\s>]/.test(document.source)) fail('Imported MusicXML is invalid or too large.');
   if (!Array.isArray(document.warnings) || document.warnings.length > 20 || document.warnings.some(warning => typeof warning !== 'string' || warning.length > 500)) fail('Invalid import warnings.');
 }
 
