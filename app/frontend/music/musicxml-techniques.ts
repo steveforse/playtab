@@ -1,5 +1,6 @@
 import { Settings, model } from '@coderline/alphatab';
 import type { SilentNote } from './silentPlayback';
+import type { NeckNote } from './editor/tuning';
 
 type Marker = { bar: number; tick: number; staff: number; voice: string; string: number; fret: number; ghost?: boolean; grace?: boolean; kind: string; type: string; number: string };
 type PlaytabBeat = model.Beat & { playtabFingerings?: string[]; playtabBaseText?: string };
@@ -70,12 +71,16 @@ export function extractTechniques(source: string) {
           const rake = tag.textContent?.match(/TEF rake/i);
           const checkFret = tag.textContent?.trim() === 'Playtab check fret';
           const silent = tag.textContent?.trim() === 'Playtab silent';
+          const belowFifthCapo = /^TEF below fifth capo \d+$/.test(tag.textContent?.trim() ?? '');
           const printedTechnique = tag.textContent?.match(/TEF (slide|bend)\s+(.+)/i);
           if (checkFret) {
             kind = 'check-fret';
             number = '';
           } else if (silent) {
             kind = 'silent';
+            number = '';
+          } else if (belowFifthCapo) {
+            kind = 'fifth-neck';
             number = '';
           } else if (rake) {
             kind = 'rake';
@@ -92,7 +97,7 @@ export function extractTechniques(source: string) {
             number = unresolved?.[1] ?? (thumb ? 'T' : rightHand ? rightHand[1].toUpperCase() : pdfRightHand![1].toLowerCase());
           }
         }
-        if (kind !== 'hammer-on' && kind !== 'pull-off' && kind !== 'fingering' && kind !== 'tef-fingering' && kind !== 'tef-right-hand' && kind !== 'rake' && kind !== 'check-fret' && kind !== 'silent' && kind !== 'tef-strum' && kind !== 'tef-slide' && kind !== 'tef-bend') continue;
+        if (kind !== 'hammer-on' && kind !== 'pull-off' && kind !== 'fingering' && kind !== 'tef-fingering' && kind !== 'tef-right-hand' && kind !== 'rake' && kind !== 'check-fret' && kind !== 'silent' && kind !== 'fifth-neck' && kind !== 'tef-strum' && kind !== 'tef-slide' && kind !== 'tef-bend') continue;
         markers.push({ bar, tick: onset, staff: Number(value(item, 'staff') || 1) - 1, voice: value(item, 'voice') || '1',
           string: Number(value(technical, 'string')), fret: Number(value(technical, 'fret')),
           ghost: child(item, 'notehead')?.getAttribute('parentheses') === 'yes', grace: Boolean(child(item, 'grace')),
@@ -180,6 +185,19 @@ export function applyPaletteMarks(tab: model.Staff, marks: PaletteMark[]) {
   }
 }
 
+// A 5th-string note TablEdit keeps below the 5th-string capo is written at
+// its neck fret; it is played from there, like a staff without that capo.
+// Marked before anything compares the tablature's pitches.
+export function markFifthStringNeckNotes(tab: model.Staff, staffIndex: number, markers: Marker[]) {
+  for (const marker of markers) {
+    if (marker.kind !== 'fifth-neck' || marker.staff !== staffIndex) continue;
+    const notes = (tab.bars[marker.bar]?.voices ?? []).flatMap(voice => voice.beats)
+      .filter(beat => !beat.graceType && Math.abs(beat.playbackStart - marker.tick) < 0.01)
+      .flatMap(beat => beat.notes).filter(note => note.string === 6 - marker.string && note.fret === marker.fret);
+    for (const note of notes) (note as NeckNote).playtabFifthStringNeck = true;
+  }
+}
+
 export function applyTechniques(score: model.Score, tab: model.Staff, staffIndex: number, markers: Marker[]) {
   // MusicXML assigns string/fret after Beat.addNote; its lookup remains empty.
   for (const bar of tab.bars) for (const voice of bar.voices) for (const beat of voice.beats) {
@@ -201,7 +219,7 @@ export function applyTechniques(score: model.Score, tab: model.Staff, staffIndex
     if (label === 'T') note.leftHandFinger = 0;
   };
   const beatsInBar = (bar: number) => tab.bars[bar]?.voices.flatMap(v => v.beats) ?? [];
-  for (const marker of markers.filter(m => m.staff === staffIndex)) {
+  for (const marker of markers.filter(m => m.staff === staffIndex && m.kind !== 'fifth-neck')) {
     const beats = beatsInBar(marker.bar);
     const normalBeats = beats.filter(b => Math.abs(b.playbackStart - marker.tick) < 0.01);
     // A grace belongs to the ordinary beat at its source time; an

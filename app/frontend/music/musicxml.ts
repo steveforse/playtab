@@ -1,5 +1,5 @@
 import { importer, model } from '@coderline/alphatab';
-import { extractTechniques, applyTechniques, applyPaletteMarks, applyGradualTempos } from './musicxml-techniques';
+import { extractTechniques, applyTechniques, markFifthStringNeckNotes, applyPaletteMarks, applyGradualTempos } from './musicxml-techniques';
 import { normalizeScore, pitch as notePitch, type ImportedScoreDocument, type Score } from './score';
 import { createSourceIdentityMap, reconcileSourceIdentityMap, sourceBeatIdsByAddress, type IdentityCarry, type SourceIdentityMap } from './source-identity';
 import { musicXmlEditorState } from './musicxml-editor';
@@ -188,6 +188,7 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
   if (!tab) throw new Error('This file does not contain five-string tablature with explicit tuning.');
   if (score.masterBars.length > 256) throw new Error('Preview is limited to 256 measures.');
   markFifthStringNeck(score, tab, source);
+  markFifthStringNeckNotes(tab, tab.index, techniques.markers);
 
   // TuxGuitar exports standard notation and TAB as separate, duplicated staves.
   // Verify the duplication before removing the redundant staff from playback.

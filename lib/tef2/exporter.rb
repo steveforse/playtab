@@ -381,9 +381,9 @@ module Tef2
       # TablEdit keeps 5th-string frets from that string's own nut. Playtab
       # shows them from the 5th-string capo, or at their neck fret without
       # one (7 for 2 frets above the nut). A fret TablEdit keeps below the
-      # 5th-string capo is shown as it is, and kept when still shown so.
+      # 5th-string capo is shown at its neck fret, and kept when still shown so.
       def self.tef_fifth_string_fret(fret, spike, below_capo: nil)
-        return fret if below_capo == fret && fret < spike
+        return below_capo if below_capo && below_capo < spike && fret == below_capo + FullMusicxmlBuilder::FIFTH_STRING_NUT
         return fret + spike if spike.positive?
 
         fret > FullMusicxmlBuilder::FIFTH_STRING_NUT ? fret - FullMusicxmlBuilder::FIFTH_STRING_NUT : fret

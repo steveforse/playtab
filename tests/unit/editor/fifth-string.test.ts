@@ -48,6 +48,17 @@ describe('5th-string neck frets', () => {
     expect(fifthNote(added).realValue).toBe(67 + 2 + 2);
   });
 
+  // TablEdit shows a 5th-string fret it keeps below the 5th-string capo at
+  // its neck fret; the importer marks it, and it plays from the neck.
+  it('plays a marked 5th-string neck fret below the capo from the neck', () => {
+    const capoed = blank.replace('<staff-lines>5</staff-lines>', '<staff-lines>5</staff-lines><capo>3</capo>');
+    const plain = addMusicXmlNote(capoed, readMusicXml(capoed, 'fifth.musicxml').score, { measure: 0, beat: 0, voice: 0, string: 5, fret: 7 });
+    const marked = plain.replace('<fret>7</fret>', '<fret>7</fret><other-technical>TEF below fifth capo 2</other-technical>');
+    expect(marked).toContain('TEF below fifth capo 2');
+    expect(fifthNote(marked).fret).toBe(7);
+    expect(fifthNote(marked).realValue).toBe(fifthNote(plain).realValue - 5);
+  });
+
   it('converts older native scores and text tabs to neck frets', () => {
     const old: Score = { ...demo, fretConvention: 'relative-to-string-nut', measures: [{ beats: Array.from({ length: 4 }, () => ({ duration: 4 as const, notes: [{ string: 5, fret: 2 }] })) }] };
     const converted = normalizeScore(old);
