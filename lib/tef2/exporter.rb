@@ -20,7 +20,7 @@ module Tef2
     DEFAULT_INSTRUMENT = { midi_voice: 105, midi_bank: 0, capo: 0, banjo5: 0, clef: 0, middle_c: 0, output: 0x0710 }.freeze
     # TEF metadata written by the importer that export reads back. A silent
     # note needs no field of its own: TEF stores it as the tie it came from.
-    CONSUMED_METADATA = /\A(?:Playtab silent|TEF (?:fingering .+|effect[23] \d+|dynamic \d+|stroke \d+|effect setting \d+|held \d+|tied from previous|legato [12]|slide|grace effect \d+|let ring|slap|fade (?:in|out)|brush|muted))\z/
+    CONSUMED_METADATA = /\A(?:Playtab silent|TEF (?:fingering .+|effect[23] \d+|dynamic \d+|stroke \d+|effect setting \d+|held \d+|tied from previous|legato [12]|slide|grace effect \d+|below fifth capo \d+|let ring|slap|fade (?:in|out)|brush|muted))\z/
 
     def self.chord_values(chord)
       values = chord[:strings].to_a.first(5)
@@ -254,7 +254,7 @@ module Tef2
                 technical = element.at_xpath("./notations/technical")
                 string = technical&.at_xpath("./string")&.text.to_i
                 fret = technical&.at_xpath("./fret")&.text.to_i
-                fret = tef_fifth_string_fret(fret, instrument[:banjo5] & 0x0F) if string == 5
+                fret = tef_fifth_string_fret(fret, instrument[:banjo5] & 0x0F, below_capo: metadata_value(technical, "below fifth capo")) if string == 5
                 if string.between?(1, 5) && fret >= 0 && element.at_xpath("./grace")
                   # An after-grace (it steals time from the note before it)
                   # has no TablEdit equivalent.
@@ -380,8 +380,10 @@ module Tef2
 
       # TablEdit keeps 5th-string frets from that string's own nut. Playtab
       # shows them from the 5th-string capo, or at their neck fret without
-      # one (7 for 2 frets above the nut).
-      def self.tef_fifth_string_fret(fret, spike)
+      # one (7 for 2 frets above the nut). A fret TablEdit keeps below the
+      # 5th-string capo is shown as it is, and kept when still shown so.
+      def self.tef_fifth_string_fret(fret, spike, below_capo: nil)
+        return fret if below_capo == fret && fret < spike
         return fret + spike if spike.positive?
 
         fret > FullMusicxmlBuilder::FIFTH_STRING_NUT ? fret - FullMusicxmlBuilder::FIFTH_STRING_NUT : fret
