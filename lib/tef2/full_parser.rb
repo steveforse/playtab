@@ -52,7 +52,7 @@ module Tef2
           .map { |note| note.merge(string: note[:string] - start) }
         assign_chord_durations(part_notes)
         infer_annotation_durations(part_notes, signatures)
-        other.merge(strings: other[:tuning].length, notes: part_notes)
+        other.merge(strings: other[:tuning].length, notes: part_notes, instrument_index: tail[:tracks].index(other))
       end
 
       text_values = tail[:texts]
@@ -97,6 +97,7 @@ module Tef2
         other_instruments: others.map { |other| other[:name].to_s.strip.empty? ? "#{other[:tuning].length}-string instrument" : other[:name].strip },
         other_instrument_notes: other_notes.length,
         other_parts: other_parts,
+        instrument_index: tail[:tracks].index(track),
         percussion_parts: others.select { |other| other[:percussion] }.map { |other| other[:name].to_s.strip.empty? ? "Percussion" : other[:name].strip },
         notes: notes,
         chords: chords,
