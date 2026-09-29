@@ -420,12 +420,14 @@ module Tef2
       notes.each { |note| note[:is_chord] = false unless note.key?(:is_chord) }
     end
 
+    # Code 31 (-1 in five bits) is the dotted whole note, one step longer
+    # than the whole note (0) in TablEdit's longest-first duration order.
     def self.duration_ticks(code)
       length_units = {
         0 => 64, 1 => 48, 2 => 32, 3 => 32, 4 => 24, 5 => 16,
         6 => 16, 7 => 12, 8 => 8, 9 => 8, 10 => 6, 11 => 4,
         12 => 4, 13 => 3, 14 => 2, 15 => 2, 17 => 1, 18 => 1,
-        19 => 56, 22 => 28, 25 => 14, 28 => 7
+        19 => 56, 22 => 28, 25 => 14, 28 => 7, 31 => 96
       }[code]
       raise Invalid, "Unsupported TablEdit duration code #{code}" unless length_units
 

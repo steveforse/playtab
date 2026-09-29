@@ -79,6 +79,7 @@ class TableditV3ParserTest < ActiveSupport::TestCase
     assert_raises(Tef2::TableditV3Parser::Invalid) { Tef2::TableditV3Parser.duration_ticks(16) }
     assert_equal 1024, Tef2::TableditV3Parser.duration_ticks(0)
     assert_equal 16, Tef2::TableditV3Parser.duration_ticks(17)
+    assert_equal 1536, Tef2::TableditV3Parser.duration_ticks(31)
 
     notes = [ { measure: 0, position: 0, tef2_duration: 4 }, { measure: 0, position: 0, tef2_duration: 8 }, { measure: 1, position: 0, tef2_duration: 2 } ]
     assert_equal notes, Tef2::TableditV3Parser.assign_chord_durations(notes)
