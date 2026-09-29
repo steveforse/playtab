@@ -668,8 +668,9 @@ module Tef2
           end
           # A note "tied" from another fret is not struck, so it never
           # sounds: pulling off from it is a left-hand pluck of the note it
-          # pulls off to. It is drawn as a ghost note and not played.
-          if tab && note[:untied_from_previous] && Array(pair).any? { |item| item[:is_start] && item[:kind] == "pull-off" }
+          # pulls off to, and after a bend it is the bend held. It is drawn
+          # as a ghost note and not played.
+          if tab && note[:untied_from_previous] && (note[:held_bend] || Array(pair).any? { |item| item[:is_start] && item[:kind] == "pull-off" })
             xml.send("other-technical") { xml.text "Playtab silent" }
           end
           if slide
@@ -833,7 +834,7 @@ module Tef2
         # TablEdit effect 4 is the quarter bend shown in the Cluck Ol' Hen
         # source PDF. Effects 12/13 are the standard whole-tone bend and
         # bend-release values used by other TEF3 files.
-        xml.send("bend-alter", effect == 4 ? 0.5 : 2)
+        xml.send("bend-alter", effect == 4 ? 0.5 : note[:bend_semitones] || 2)
         xml.release if effect == 13
       end
     end
@@ -959,6 +960,11 @@ module Tef2
           # export, not drawn as a tie.
           if destination[:fret] != note[:fret]
             destination[:untied_from_previous] = true
+            # A bend tied to a higher fret bends up to it and holds there.
+            if note[:effect1].to_i == 12 && destination[:fret] > note[:fret]
+              note[:bend_semitones] = destination[:fret] - note[:fret]
+              destination[:held_bend] = true
+            end
             next
           end
 
