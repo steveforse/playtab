@@ -89,6 +89,24 @@ describe('technique playback contract', () => {
     expect(top.tick).toBeLessThan(3360);
     expect(bends.at(-1)!.value).toBeLessThan(top.value);
   });
+  it('labels strings sliding together with one "sl."', () => {
+    // Strings 4 and 3 slide together from beat 1 to beat 2.
+    const note = (step: string, octave: number, string: number, fret: number, slide: string) =>
+      `<note>${string === 3 ? '<chord/>' : ''}<pitch><step>${step}</step><octave>${octave}</octave></pitch><duration>1</duration><type>quarter</type>`
+      + `<notations><slide type="${slide}" number="${string}"/><technical><string>${string}</string><fret>${fret}</fret></technical></notations></note>`;
+    const together = fixture.replace(/<note>[\s\S]*<\/note>/, [
+      note('C', 3, 4, 0, 'start'), note('A', 3, 3, 2, 'start'),
+      note('D', 3, 4, 2, 'stop'), note('B', 3, 3, 4, 'stop'),
+      '<note><rest/><duration>2</duration><type>half</type></note>',
+    ].join(''));
+    const { score } = readMusicXml(together, 'test.xml');
+    const beat = score.tracks[0].staves[0].bars[0].voices[0].beats[0];
+    type Segment = { kind: number; fromNote: { beat: unknown }; text: string | null };
+    const segments = [...new Set(beat.notes.flatMap(item => (item as unknown as { effectSlur?: { segments: Segment[] } }).effectSlur?.segments ?? []))]
+      .filter(segment => segment.fromNote.beat === beat);
+    expect(segments).toHaveLength(2);
+    expect(segments.map(segment => segment.text).sort()).toEqual(['', null]);
+  });
   it('emits changing pitch beats for imported bends', () => {
     const bent = plain.replace('</technical>', '<bend><bend-alter>1</bend-alter></bend></technical>');
     const pitch = events(bent).filter((e): e is midi.NoteBendEvent => e instanceof midi.NoteBendEvent);

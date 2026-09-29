@@ -333,10 +333,21 @@ export function applyTechniques(score: model.Score, tab: model.Staff, staffIndex
   // Version-pinned renderer bridge: custom slur text is internal in 1.8.4.
   // Main-thread rendering preserves it; workers do not serialize this field.
   for (const bar of tab.bars) for (const voice of bar.voices) for (const beat of voice.beats) for (const note of beat.notes) {
-    const slur = (note as model.Note & { effectSlur?: { segments: { fromNote: model.Note; toNote: model.Note; text: string | null }[] } }).effectSlur;
+    const slur = (note as SlurNote).effectSlur;
     for (const segment of slur?.segments ?? []) {
       const span = spans.find(s => s.from === segment.fromNote && s.to === segment.toNote);
       if (span) segment.text = span.label;
     }
   }
+  // Strings sliding together share one "sl.", on the top string's slide.
+  for (const bar of tab.bars) for (const voice of bar.voices) for (const beat of voice.beats) {
+    const slides = [...new Set(beat.notes.flatMap(note => (note as SlurNote).effectSlur?.segments ?? []))]
+      .filter(segment => segment.kind === LEGATO_SLIDE && segment.fromNote.beat === beat)
+      .sort((a, b) => b.fromNote.string - a.fromNote.string);
+    for (const segment of slides.slice(1)) segment.text = '';
+  }
 }
+
+// alphaTab 1.8.4's internal SlurSegmentKind.LegatoSlide.
+const LEGATO_SLIDE = 1;
+type SlurNote = model.Note & { effectSlur?: { segments: { fromNote: model.Note; toNote: model.Note; kind: number; text: string | null }[] } };
