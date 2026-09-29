@@ -221,6 +221,18 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     assert_equal 3, back.map { |note| note[:duration_code] }.uniq.length
   end
 
+  test "keeps a dotted whole note's length for TEF export" do
+    notes = [ { measure: 0, position: 0, duration: 1536, string: 1, fret: 0, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false } ]
+    source = Tef2::Exporter::Model.new(title: "Long", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: [ { numerator: 6, denominator: 4 } ],
+      notes: notes, texts: [], chords: [], lyrics: nil, warnings: [], instrument: {})
+    original = Tef2::TableditV3Parser.parse(Tef2::Exporter::TableditWriter.build(source))[:notes]
+    assert_equal [ [ 31, 1536 ] ], original.map { |note| note.values_at(:duration_code, :tef2_duration) }
+
+    musicxml = Tef2.convert(Tef2::Exporter::TableditWriter.build(source))[:musicxml]
+    exported = Tef2::Exporter.export({ "version" => 2, "title" => "Long", "source" => musicxml }, version: "tef3")
+    assert_equal [ 31 ], Tef2::TableditV3Parser.parse(exported[:bytes])[:notes].map { |note| note[:duration_code] }
+  end
+
   test "keeps hammer-on marks that cannot be drawn for TEF export" do
     notes = [ { measure: 0, position: 0, string: 1, fret: 0, effect1: 1 },
               { measure: 5, position: 0, string: 1, fret: 2, effect1: 1 },
