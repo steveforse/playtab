@@ -26,7 +26,7 @@ export function protectedNoteAttachment(note: Element): string | null {
       // The note's own TEF3 fields (dynamic, pick stroke, raw secondary
       // effects, a fret below the 5th-string capo) go with it; other metadata
       // may describe something else.
-      if (item.localName === 'other-technical' && !/^(?:TEF (?:fingering\s+(?:T|Thumb|[IMRP]|placement \d+)|dynamic \d+|stroke \d+|effect setting \d+|held \d+|tied from previous|legato [12]|slide|effect[23] \d+|below fifth capo \d+|brush|muted)|Playtab (?:check fret|silent))$/i.test(text(item).trim())) return item.localName;
+      if (item.localName === 'other-technical' && !/^(?:TEF (?:fingering\s+(?:T|Thumb|[IMRP]|placement \d+)|dynamic \d+|stroke \d+|effect setting \d+|held \d+|tied from previous|legato [12]|voice [12]|slide|effect[23] \d+|below fifth capo \d+|brush|muted)|Playtab (?:check fret|silent))$/i.test(text(item).trim())) return item.localName;
       if (allowed[item.localName]) {
         const nested = inspect(item);
         if (nested) return nested;

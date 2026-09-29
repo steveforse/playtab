@@ -257,6 +257,30 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     assert_equal fields.(Tef2::TableditV3Parser.parse(bytes)), fields.(Tef2::TableditV3Parser.parse(exported[:bytes]))
   end
 
+  test "joins a pull-off across voices when its note fits the other voice" do
+    # A thumb (voice 2) 2 pulls off to a voice 1 0 on string 3; later a voice
+    # 2 pull-off whose 0 overlaps a voice 2 note cannot move.
+    notes = [ { position: 0, string: 2, fret: 2, voice: 2, effect1: 2 }, { position: 128, string: 2, fret: 0, voice: 1 },
+              { position: 512, string: 2, fret: 2, voice: 2, effect1: 2 }, { position: 640, string: 2, fret: 0, voice: 1 },
+              { position: 640, string: 0, fret: 0, voice: 2 } ].map do |note|
+      { measure: 0, duration: 128, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false }.merge(note)
+    end
+    source = Tef2::Exporter::Model.new(title: "Voices", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: [ { numerator: 4, denominator: 4 } ],
+      notes: notes, texts: [], chords: [], lyrics: nil, warnings: [], instrument: {})
+    bytes = Tef2::Exporter::TableditWriter.build(source)
+    musicxml = Tef2.convert(bytes)[:musicxml]
+    tab = Nokogiri::XML(musicxml).xpath("//note[staff='2' and not(rest)]")
+    third = tab.select { |note| note.at_xpath(".//string").text == "3" }
+    assert_equal %w[start stop], third.first(2).map { |note| note.at_xpath(".//pull-off")&.[]("type") }
+    assert_equal [ "2", "2" ], third.first(2).map { |note| note.at_xpath("voice").text }
+    assert_includes third[1].xpath(".//other-technical").map(&:text), "TEF voice 1"
+    assert_nil third[3].at_xpath(".//pull-off")
+
+    exported = Tef2::Exporter.export({ "version" => 2, "title" => "Voices", "source" => musicxml }, version: "tef3")
+    fields = ->(parsed) { parsed[:notes].map { |note| note.values_at(:position, :string, :voice, :effect1) }.sort }
+    assert_equal fields.(Tef2::TableditV3Parser.parse(bytes)), fields.(Tef2::TableditV3Parser.parse(exported[:bytes]))
+  end
+
   test "keeps each chord note's own length for TEF export" do
     notes = [ { string: 0, duration: 1024 }, { string: 1, duration: 128 }, { string: 2, duration: 256 } ].map do |note|
       { measure: 0, position: 0, fret: 0, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false }.merge(note)

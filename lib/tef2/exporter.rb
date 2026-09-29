@@ -20,7 +20,7 @@ module Tef2
     DEFAULT_INSTRUMENT = { midi_voice: 105, midi_bank: 0, capo: 0, banjo5: 0, clef: 0, middle_c: 0, output: 0x0710 }.freeze
     # TEF metadata written by the importer that export reads back. A silent
     # note needs no field of its own: TEF stores it as the tie it came from.
-    CONSUMED_METADATA = /\A(?:Playtab silent|TEF (?:fingering .+|effect[23] \d+|dynamic \d+|stroke \d+|effect setting \d+|held \d+|tied from previous|legato [12]|slide|grace effect \d+|below fifth capo \d+|let ring|slap|fade (?:in|out)|brush|muted))\z/
+    CONSUMED_METADATA = /\A(?:Playtab silent|TEF (?:fingering .+|effect[23] \d+|dynamic \d+|stroke \d+|effect setting \d+|held \d+|tied from previous|legato [12]|voice [12]|slide|grace effect \d+|below fifth capo \d+|let ring|slap|fade (?:in|out)|brush|muted))\z/
 
     def self.chord_values(chord)
       values = chord[:strings].to_a.first(5)
@@ -140,6 +140,12 @@ module Tef2
         warnings = []
         divisions = 1
         target_staff = measure_nodes.any? { |measure| measure.xpath("./note[staff='2']").any? } ? "2" : nil
+        # The tablature staff's voices by number: the second is TablEdit's
+        # lower voice, whatever its MusicXML number. Counted over the whole
+        # staff, since a measure can hold only the lower voice or start with it.
+        tab_note = ->(note) { target_staff ? note.at_xpath("./staff")&.text == target_staff : note.at_xpath("./notations/technical/string") }
+        voice_order = measure_nodes.flat_map { |measure| measure.xpath("./note").select(&tab_note) }
+          .map { |note| note.at_xpath("./voice")&.text || "1" }.uniq.sort_by { |voice| [ voice.to_i, voice ] }
         tuning = nil
         tempo = nil
         seen_texts = {}
@@ -227,10 +233,6 @@ module Tef2
 
           cursor = 0
           previous_note_position = nil
-          # The tablature staff's voices in the order they first appear: the
-          # second is TablEdit's lower voice, whatever its MusicXML number.
-          tab_notes = measure.xpath("./note").select { |note| target_staff ? note.at_xpath("./staff")&.text == target_staff : note.at_xpath("./notations/technical/string") }
-          voice_order = tab_notes.map { |note| note.at_xpath("./voice")&.text || "1" }.uniq
           # TablEdit stores a grace note on the note it leads into, on the
           # same string, so each grace waits for that note.
           pending_graces = {}
@@ -268,6 +270,8 @@ module Tef2
                   position = chord_note && previous_note_position ? previous_note_position : cursor
                   note = note_from_xml(element, measure_index, position, duration, string, fret)
                   note[:voice] = voice_order.index(element.at_xpath("./voice")&.text || "1") == 1 ? 2 : 1
+                  # A note moved to another voice to join a hammer-on or pull-off.
+                  note[:voice] = metadata_value(element.at_xpath("./notations/technical"), "voice") || note[:voice]
                   (grace = pending_graces.delete(string)) ? note.merge!(grace, grace: true) : note[:grace] = false
                   notes << note
                   cursor += duration unless chord_note

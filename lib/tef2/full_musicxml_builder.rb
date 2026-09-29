@@ -789,6 +789,7 @@ module Tef2
       held = note[:own_duration] || note[:held_ticks]
       metadata << "TEF held #{held}" if tab && held && held != note[:tef2_duration]
       metadata << "TEF legato #{note[:unconnected_legato]}" if tab && note[:unconnected_legato]
+      metadata << "TEF voice #{note[:original_voice]}" if tab && note[:original_voice]
       metadata << "TEF slide" if tab && note[:unconnected_slide]
       metadata.uniq.each { |value| xml.send("other-technical") { xml.text value } }
     end
@@ -908,12 +909,28 @@ module Tef2
       notes.each_with_index.sort_by { |note, index| [ note[:measure], note[:position], index ] }.map(&:first)
     end
 
+    # Whether a note can join another voice: nothing else sounds with it in
+    # its own voice (it is not part of a chord there), and no note of the
+    # other voice overlaps it.
+    def self.fits_voice?(note, voice, notes)
+      start = note[:position]
+      finish = start + note[:tef2_duration].to_i
+      notes.none? do |other|
+        next false if other.equal?(note) || other[:measure] != note[:measure]
+
+        other_finish = other[:position] + other[:tef2_duration].to_i
+        (voice_of(other) == voice_of(note) && other[:position] == start) ||
+          (voice_of(other) == voice && other[:position] < finish && start < other_finish)
+      end
+    end
+
     def self.voice_of(note)
       note[:voice].to_i.positive? ? note[:voice].to_i : 1
     end
 
     def self.build_technique_pairs(notes_by_string)
       pairs = {}
+      all_notes = notes_by_string.values.flatten
 
       notes_by_string.each do |string, string_notes|
         ordered_notes = in_time_order(string_notes)
@@ -930,7 +947,16 @@ module Tef2
           # export writes it back.
           primary = [ note[:technique], note[:effect1] ].find { |value| [ 1, 2 ].include?(value.to_i) }
           note[:unconnected_legato] = primary if primary
-          next unless dest && dest[:measure] - note[:measure] <= LEGATO_BAR_REACH && voice_of(dest) == voice_of(note)
+          reachable = dest && dest[:measure] - note[:measure] <= LEGATO_BAR_REACH
+          # alphaTab joins a hammer-on or pull-off only within one voice.
+          # Where a file splits one line across two voices (thumb notes stems
+          # down, say), the note it ends on moves to the first note's voice
+          # when it fits there; export restores the voice.
+          if reachable && voice_of(dest) != voice_of(note) && fits_voice?(dest, voice_of(note), all_notes)
+            dest[:original_voice] ||= voice_of(dest)
+            dest[:voice] = voice_of(note)
+          end
+          next unless reachable && voice_of(dest) == voice_of(note)
 
           # TEF2 and modern TablEdit use the legato effect values for a
           # shared hammer/pull marker. The effect value is not a reliable
