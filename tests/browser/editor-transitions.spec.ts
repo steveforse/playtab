@@ -45,6 +45,7 @@ test('ED-14 authors a cross-bar hammer-on by pointer and a slide by keyboard, th
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
   await page.getByRole('button', { name: 'Use selected note' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Slide added between the selected notes.' })).toBeVisible();
+  await notation.screenshot({ path: testInfo.outputPath('slide.png') });
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect.poll(() => savedSource).toContain('<slide type="start" number="1"/>');
   expect(savedSource).not.toContain('hammer-on');

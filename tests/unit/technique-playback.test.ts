@@ -55,6 +55,10 @@ describe('technique playback contract', () => {
     const pitch = events(slide).filter((e): e is midi.NoteBendEvent => e instanceof midi.NoteBendEvent);
     expect(new Set(pitch.map(e => e.value)).size).toBeGreaterThan(2);
     expect(pitch.some(e => (e as midi.NoteBendEvent & { isHammerPull?: boolean }).isHammerPull)).toBe(false);
+    // The note a slide arrives at is not picked again.
+    const played = events(slide).filter((e): e is midi.NoteOnEvent => e instanceof midi.NoteOnEvent);
+    const picked = events(plain).filter((e): e is midi.NoteOnEvent => e instanceof midi.NoteOnEvent);
+    expect(played.map(n => n.tick)).toEqual(picked.filter((_, index) => index !== 1).map(n => n.tick));
   });
   it.skipIf(!process.env.PLAYTAB_SKELETON_DANCE_XML)('plays the Skeleton Dance measure 64 pull-off at the open-note onset', () => {
     const xml = fs.readFileSync(process.env.PLAYTAB_SKELETON_DANCE_XML!, 'utf8');
