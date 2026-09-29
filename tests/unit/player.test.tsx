@@ -54,7 +54,7 @@ const alphaTab = vi.hoisted(() => {
 vi.mock('@coderline/alphatab', () => ({
   AlphaTabApi: alphaTab.FakeAlphaTabApi,
   PlayerOutputMode: { WebAudioAudioWorklets: 0, WebAudioScriptProcessor: 1 },
-  model: {},
+  model: { Clef: { Neutral: 0, F4: 3, G2: 4 }, Ottavia: { Regular: 2, _8vb: 3 } },
   midi: {},
 }));
 vi.mock('../../app/frontend/music/alphatab', () => ({ toAlphaTab: alphaTab.toAlphaTab }));
@@ -90,6 +90,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 const preview = {
@@ -114,21 +115,38 @@ function exportScore(format: string) {
 }
 
 describe('notation player', () => {
+  function memoryStorage() {
+    const values = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value) });
+    return values;
+  }
+
   it('shows the banjo part by default, other parts on request, and mixes every part', () => {
+    const stored = memoryStorage();
     const band = { ...preview, id: 'band', filename: `band-${Date.now()}.musicxml`, score: { ...preview.score, tracks: [{ name: 'Banjo' }, { name: 'Guitar' }, { name: 'Bass' }] } };
     const api = readyPlayer(band);
     expect(api.renderScore).toHaveBeenLastCalledWith(band.score, [0]);
-    fireEvent.change(screen.getByLabelText('Parts shown'), { target: { value: 'all' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
     expect(api.renderScore).toHaveBeenLastCalledWith(band.score, [0, 1, 2]);
-    fireEvent.change(screen.getByLabelText('Parts shown'), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guitar' }));
     expect(api.renderScore).toHaveBeenLastCalledWith(band.score, [1]);
+    expect((screen.getByLabelText('Show Guitar') as HTMLInputElement).disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText('Show Bass'));
+    expect(api.renderScore).toHaveBeenLastCalledWith(band.score, [1, 2]);
+    fireEvent.click(screen.getByLabelText('Show Guitar'));
+    expect(api.renderScore).toHaveBeenLastCalledWith(band.score, [2]);
+    expect(stored.get(`playtab.parts.${band.filename}`)).toBe('2');
 
     api.score = { tracks: band.score.tracks };
     fireEvent.click(screen.getByRole('button', { name: 'Banjo only' }));
     expect(api.changeTrackSolo).toHaveBeenCalledWith([band.score.tracks[0]], true);
     expect(api.changeTrackSolo).toHaveBeenCalledWith([band.score.tracks[1]], false);
-    fireEvent.click(screen.getByLabelText('Mute Bass'));
+    fireEvent.click(screen.getByRole('button', { name: 'Mute Bass' }));
+    expect(screen.getByRole('button', { name: 'Mute Bass' }).getAttribute('aria-pressed')).toBe('true');
     expect(api.changeTrackMute).toHaveBeenLastCalledWith([band.score.tracks[2]], true);
+    fireEvent.click(screen.getByRole('button', { name: 'Solo Guitar' }));
+    expect(api.changeTrackSolo).toHaveBeenLastCalledWith([band.score.tracks[2]], false);
+    expect(api.changeTrackSolo).toHaveBeenCalledWith([band.score.tracks[1]], true);
     fireEvent.change(screen.getByLabelText('Guitar volume'), { target: { value: '0.5' } });
     expect(api.changeTrackVolume).toHaveBeenCalledWith([band.score.tracks[1]], 0.5);
     // A reloaded MIDI (every render) gets the mix again.
@@ -137,10 +155,39 @@ describe('notation player', () => {
     expect(api.changeTrackMute).toHaveBeenCalledWith([band.score.tracks[2]], true);
   });
 
-  it('offers no part picker or mixer for a banjo-only score', () => {
+  it('remembers the parts shown, including the older "all" choice', () => {
+    const band = { ...preview, id: 'band-2', filename: `band-all-${Date.now()}.musicxml`, score: { ...preview.score, tracks: [{ name: 'Banjo' }, { name: 'Guitar' }] } };
+    memoryStorage().set(`playtab.parts.${band.filename}`, 'all');
+    const api = readyPlayer(band);
+    expect(api.renderScore).toHaveBeenLastCalledWith(band.score, [0, 1]);
+    expect((screen.getByRole('button', { name: 'Show all' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('offers no parts panel for a banjo-only score', () => {
     readyPlayer(preview);
-    expect(screen.queryByLabelText('Parts shown')).toBeNull();
-    expect(screen.queryByText('Mixer')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Parts' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Show all' })).toBeNull();
+  });
+
+  it('draws standard notation above the tablature when asked', () => {
+    const staff = { showTablature: true, showStandardNotation: false, tuning: [62, 59, 55, 50, 67], bars: [{ clef: 0, clefOttava: 2 }] };
+    const fiddle = { showTablature: true, showStandardNotation: false, tuning: [76, 69, 62, 55], bars: [{ clef: 4, clefOttava: 3 }] };
+    const bass = { showTablature: true, showStandardNotation: false, tuning: [43, 38, 33, 28], bars: [{ clef: 4, clefOttava: 3 }] };
+    const drums = { showTablature: true, showStandardNotation: false, tuning: [50], bars: [] };
+    const notated = { ...preview, id: 'notated', score: { ...preview.score, tracks: [{ name: 'Banjo', staves: [staff] }, { name: 'Fiddle', staves: [fiddle] }, { name: 'Bass', staves: [bass] }, { name: 'Drums', playbackInfo: { primaryChannel: 9 }, staves: [drums] }] } };
+    const onPreferencesChange = vi.fn();
+    render(<Player score={demo} preview={notated} onPreferencesChange={onPreferencesChange} />);
+    const first = alphaTab.FakeAlphaTabApi.latest;
+    fireEvent.click(screen.getByLabelText('Standard notation'));
+    expect(onPreferencesChange).toHaveBeenCalledWith({ showNotation: true });
+    expect(alphaTab.FakeAlphaTabApi.latest).not.toBe(first);
+    expect(staff.showStandardNotation).toBe(true);
+    expect(staff.bars[0]).toEqual({ clef: 4, clefOttava: 3 });
+    expect(fiddle.bars[0]).toEqual({ clef: 4, clefOttava: 2 });
+    expect(bass.bars[0]).toEqual({ clef: 3, clefOttava: 3 });
+    expect(drums.showStandardNotation).toBe(false);
+    fireEvent.click(screen.getByLabelText('Standard notation'));
+    expect(staff.showStandardNotation).toBe(false);
   });
 
   it('updates scores on one alphaTab instance until the renderer mode changes', () => {
