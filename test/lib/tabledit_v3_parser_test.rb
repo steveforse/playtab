@@ -77,7 +77,9 @@ class TableditV3ParserTest < ActiveSupport::TestCase
     assert_equal [ [], [ 0 ], [ 1 ], [ 2 ], [ 3 ], [ 4 ], [ "T" ] ], (0..6).map { |value| Tef2::TableditV3Parser.modern_fingerings(value) }
     assert_equal "é", Tef2::TableditV3Parser.decode_text([ 0xE9 ])
     assert_equal "\u0081", Tef2::TableditV3Parser.decode_text([ 0x81 ])
-    assert_raises(Tef2::TableditV3Parser::Invalid) { Tef2::TableditV3Parser.duration_ticks(16) }
+    assert_raises(Tef2::TableditV3Parser::Invalid) { Tef2::TableditV3Parser.duration_ticks(20) }
+    # 16 is the dotted 64th (other instruments' parts use it).
+    assert_equal 24, Tef2::TableditV3Parser.duration_ticks(16)
     assert_equal 1024, Tef2::TableditV3Parser.duration_ticks(0)
     assert_equal 16, Tef2::TableditV3Parser.duration_ticks(17)
     assert_equal 1536, Tef2::TableditV3Parser.duration_ticks(31)
@@ -94,7 +96,7 @@ class TableditV3ParserTest < ActiveSupport::TestCase
 
     gap = Array.new(0x220, 0)
     put_u32(gap, 0x3C, 0x200); put_u32(gap, 0x200, 0); gap[0x204] = 0x33; put_u32(gap, 0x20C, 0xFFFFFFFF)
-    assert_equal [ [], 1, [], [], [], [], [], [], 0 ], Tef2::TableditV3Parser.parse_contents(gap, measures, 5)
+    assert_equal [ [], 1, [], [], [], [], [], [], [] ], Tef2::TableditV3Parser.parse_contents(gap, measures, 5)
     ending = gap.dup
     ending[0x204, 8] = [ 0xB7, 1, 0xC1, 0, 0, 0, 0, 0 ]
     parsed_ending = Tef2::TableditV3Parser.parse_contents(ending, measures, 5)
@@ -234,6 +236,10 @@ class TableditV3ParserTest < ActiveSupport::TestCase
     assert_equal [ [ 0, 2 ], [ 4, 0 ] ], parsed[:notes].map { |parsed_note| parsed_note.values_at(:string, :fret) }
     assert_equal [ 5, [ 62, 59, 55, 50, 67 ] ], parsed.values_at(:strings, :tuning)
     assert_equal [ "Guitar" ], parsed[:other_instruments]
-    assert_includes Tef2.convert(bytes.pack("C*"))[:warnings], "Only the banjo is imported; other TablEdit instruments (Guitar) and their 1 notes are left out."
+    # The guitar's note becomes its own part, on the guitar's strings.
+    assert_equal [ [ "Guitar", [ [ 2, 3 ] ] ] ], parsed[:other_parts].map { |part| [ part[:name], part[:notes].map { |note| note.values_at(:string, :fret) } ] }
+    document = Nokogiri::XML(Tef2.convert(bytes.pack("C*"))[:musicxml])
+    assert_equal %w[Banjo Guitar], document.xpath("//score-part/part-name").map(&:text)
+    assert_equal [ "3" ], document.xpath("//part[@id='P2']//note[staff='2' and not(rest)]//fret").map(&:text)
   end
 end

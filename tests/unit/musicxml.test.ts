@@ -348,7 +348,7 @@ describe('MusicXML preview', () => {
       const from: any = { string: 2, fret: 0, isStringed: true, beat: firstBeat };
       const to: any = { string: 2, fret: 3, isStringed: true, beat: secondBeat };
       firstBeat.notes = [from]; firstBeat.nextBeat = skipIntermediate ? middleBeat : secondBeat; secondBeat.notes = [to];
-      const tab: any = { bars: [{ voices: [{ beats: skipIntermediate ? [firstBeat, middleBeat, secondBeat] : [firstBeat, secondBeat] }] }] };
+      const tab: any = { tuning: [62, 59, 55, 50, 67], bars: [{ voices: [{ beats: skipIntermediate ? [firstBeat, middleBeat, secondBeat] : [firstBeat, secondBeat] }] }] };
       const score: any = { finish: () => {
         if (connect) {
           from.hammerPullDestination = to;
@@ -400,10 +400,10 @@ describe('MusicXML preview', () => {
     expect(grace.markers.some(marker => marker.grace)).toBe(true);
   });
   it('rejects oversized and structurally unsupported scores', () => {
-    expect(() => readMusicXml('x'.repeat(2_000_001), 'big.xml')).toThrow('2 MB');
+    expect(() => readMusicXml('x'.repeat(8_000_001), 'big.xml')).toThrow('8 MB');
     const loader = vi.spyOn(importer.ScoreLoader, 'loadScoreFromBytes');
     loader.mockReturnValueOnce({ tracks: [], masterBars: [] } as any);
-    expect(() => readMusicXml(fixture(), 'empty.xml')).toThrow('one banjo part');
+    expect(() => readMusicXml(fixture(), 'empty.xml')).toThrow('five-string tablature');
     loader.mockReturnValueOnce({ tracks: [{ staves: [] }], masterBars: [] } as any);
     expect(() => readMusicXml(fixture(), 'no-tab.xml')).toThrow('five-string');
     loader.mockReturnValueOnce({ tracks: [{ staves: [{ tuning: [63, 60, 55, 48, 67] }] }], masterBars: Array.from({ length: 257 }) } as any);

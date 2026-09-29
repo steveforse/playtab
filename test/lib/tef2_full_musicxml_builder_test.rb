@@ -145,6 +145,30 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
     assert_equal [ staff_one ], document.xpath("//backup/duration").map { |node| node.text.to_i }
   end
 
+  test "writes the file's other instruments as parts after the banjo" do
+    banjo_note = { index: 0, component_index: 0, measure: 0, position: 0, string: 4, fret: 2, technique: 0, effect1: 0, tef2_duration: 256, is_chord: false, voice: 1 }
+    guitar_note = { index: 0, component_index: 0, measure: 1, position: 0, string: 4, fret: 2, technique: 0, effect1: 0, tef2_duration: 256, is_chord: false, voice: 1 }
+    parsed = {
+      measures: 2, annotations: {}, texts: [], chords: [], lyrics_text: "", strings: 5, tempo: 120,
+      time_signature: { numerator: 4, denominator: 4 }, tuning: [ 62, 59, 55, 50, 67 ],
+      track_data: [ { capo: 3, banjo5: 3 } ], notes: [ banjo_note ],
+      other_parts: [ { name: "Guitar", strings: 6, tuning: [ 64, 59, 55, 50, 45, 40 ], capo: 0, midi_voice: 25, notes: [ guitar_note ] } ]
+    }
+
+    document = Nokogiri::XML(Tef2::FullMusicxmlBuilder.build(parsed))
+    assert_equal [ [ "P1", "Banjo", "106" ], [ "P2", "Guitar", "26" ] ],
+      document.xpath("//score-part").map { |part| [ part["id"], part.at_xpath("part-name").text, part.at_xpath(".//midi-program").text ] }
+    guitar = document.at_xpath("//part[@id='P2']")
+    assert_equal "6", guitar.at_xpath(".//staff-details/staff-lines").text
+    # Its first measure has no notes: a rest on each staff.
+    assert_equal 2, guitar.xpath("./measure[1]/note[rest]").length
+    # A guitar's 5th string is not a banjo's: its fret is shown as it is and
+    # sounds from its open string.
+    tab = guitar.at_xpath("./measure[2]/note[staff='2' and not(rest)]")
+    assert_equal "2", tab.at_xpath(".//fret").text
+    assert_equal %w[B 2], [ tab.at_xpath("pitch/step").text, tab.at_xpath("pitch/octave").text ]
+  end
+
   test "writes a chord note's grace note before the chord" do
     note = ->(index, string, fret, chord, grace = {}) do
       { index: index, component_index: index, measure: 0, position: 0, string: string, fret: fret, technique: 0, effect1: 0,

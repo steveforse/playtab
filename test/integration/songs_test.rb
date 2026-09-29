@@ -96,9 +96,9 @@ class SongsTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_equal "Score must be an object.", response.parsed_body["error"]
 
-    post api_songs_url, params: { score: { version: 1, title: "x" * 3_000_001 } }, as: :json
+    post api_songs_url, params: { score: { version: 1, title: "x" * (ScoreDocument::MAX_REQUEST_BYTES + 1) } }, as: :json
     assert_response :content_too_large
-    assert_match(/3 MB/, response.parsed_body["error"])
+    assert_match(/10 MB/, response.parsed_body["error"])
   end
 
   test "requires authentication for the library API" do

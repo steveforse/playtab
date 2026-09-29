@@ -64,6 +64,7 @@ module Tef2
       score_marks = parsed[:score_marks] || []
       # TablEdit 3 keeps a key per measure; TEF2 imports keep G major.
       keys = parsed[:measure_keys] || Array.new(measures, 1)
+      other_parts = parsed[:other_parts] || []
 
       builder = Nokogiri::XML::Builder.new(encoding: "UTF-8") do |xml|
         xml.send("score-partwise", version: "3.1") do
@@ -83,6 +84,7 @@ module Tef2
                 xml.send("midi-bank", instrument[:midi_bank].to_i + 1)
               end
             end
+            other_parts.each_with_index { |other, index| write_other_score_part(xml, "P#{index + 2}", other, index) }
           end
 
           xml.part(id: "P1") do
@@ -110,10 +112,36 @@ module Tef2
               end
             end
           end
+
+          # The file's other instruments, one part each, after the banjo:
+          # their own strings and tuning, the banjo's measures, time and key
+          # changes and barlines, and no texts, chords or tempo marks.
+          other_parts.each_with_index do |other, index|
+            xml.part(id: "P#{index + 2}") do
+              measures.times do |m|
+                xml.measure(number: m + 1) do
+                  measure_time_sig = measure_signatures&.fetch(m, time_sig) || time_sig
+                  write_measure_attributes(xml, m, measure_time_sig, tempo, other[:strings], other[:tuning], key: keys[0].to_i, capo: other[:capo].to_i) if m == 0
+                  if m.positive?
+                    key_change = keys[m] != keys[m - 1] ? keys[m].to_i : nil
+                    time_change = measure_signatures && measure_time_sig != measure_signatures[m - 1] ? measure_time_sig : nil
+                    write_measure_changes(xml, key_change, time_change) if key_change || time_change
+                  end
+                  guides ? write_reading_guides(xml, guides, m, location: "left") : write_measure_barlines(xml, m, endings, location: "left")
+                  if other[:notes].any? { |note| note[:measure] == m }
+                    write_measure_notes(xml, m, other[:notes], annotations, [], [], [], other[:strings], other[:tuning], measure_time_sig, capo: nil)
+                  else
+                    write_empty_measure(xml, measure_time_sig)
+                  end
+                  guides ? write_reading_guides(xml, guides, m, location: "right") : write_measure_barlines(xml, m, endings, location: "right")
+                end
+              end
+            end
+          end
         end
       end
       # Unindented: indentation is about 40% of a large score, and the
-      # MusicXML limit is 2 MB. TablEdit texts can hold control characters
+      # MusicXML limit is 8 MB. TablEdit texts can hold control characters
       # (symbol-font glyphs in a text marker); XML 1.0 cannot carry them even
       # as character references, and Nokogiri writes them as they are, so
       # they are dropped here rather than leaving a document no strict
@@ -122,6 +150,31 @@ module Tef2
     end
 
     private
+
+    # A part for one of the file's other instruments (guitar, bass, …).
+    # MIDI channel 10 is General MIDI's drums, so it is skipped.
+    def self.write_other_score_part(xml, id, other, index)
+      name = other[:name].to_s.strip.empty? ? "#{other[:strings]}-string instrument" : other[:name].strip
+      program = other[:midi_voice] || other[:instrument]
+      xml.send("score-part", id: id) do
+        xml.send("part-name", name)
+        xml.send("score-instrument", id: "#{id}-I1") { xml.send("instrument-name", name) }
+        xml.send("midi-instrument", id: "#{id}-I1") do
+          channel = index + 2
+          xml.send("midi-channel", channel >= 10 ? channel + 1 : channel)
+          xml.send("midi-program", program.to_i.clamp(0, 127) + 1)
+          xml.send("midi-bank", other[:midi_bank].to_i + 1)
+        end
+      end
+    end
+
+    # A measure where an instrument has no notes: a rest on both staves.
+    def self.write_empty_measure(xml, time_sig)
+      duration = tef2_to_xml_duration(tef2_ticks_per_measure(time_sig))
+      write_rest(xml, duration, staff: 1)
+      xml.backup { xml.duration duration }
+      write_rest(xml, duration, staff: 2)
+    end
 
     def self.write_measure_attributes(xml, measure_index, time_sig, tempo, strings, tuning, key: 1, capo: 0)
       xml.attributes do
@@ -508,7 +561,7 @@ module Tef2
     # capo from 5th-string frets makes all six mismatched files exact
     # and leaves the other eleven capo files unchanged.
     def self.pitch_fret(string_index, fret, capo)
-      return fret unless capo.positive? && string_index == 4
+      return fret unless capo.to_i.positive? && string_index == 4
       fret >= capo ? fret - capo : fret
     end
 
@@ -518,7 +571,9 @@ module Tef2
     # corpus differs by exactly this. Its pitch still comes from pitch_fret.
     # A fret TablEdit keeps below the 5th-string capo shows its neck fret
     # too, as TablEdit shows it.
+    # A nil capo means the part has no banjo 5th string (another instrument).
     def self.display_fret(string_index, fret, capo)
+      return fret if capo.nil?
       return fret + FIFTH_STRING_NUT if string_index == 4 && fret.between?(1, capo - 1)
       return pitch_fret(string_index, fret, capo) if capo.positive? || string_index != 4
 
@@ -530,7 +585,7 @@ module Tef2
     # the preview plays it from this, and TEF export reads TablEdit's fret
     # back from it.
     def self.write_below_fifth_capo(xml, string_index, fret, capo)
-      return unless string_index == 4 && fret.between?(1, capo - 1)
+      return unless capo && string_index == 4 && fret.between?(1, capo - 1)
 
       xml.send("other-technical") { xml.text "TEF below fifth capo #{fret}" }
     end

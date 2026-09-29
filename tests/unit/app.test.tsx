@@ -1149,8 +1149,8 @@ describe('workspace application', () => {
     openImport();
     selectFile('notes.mid');
     expect((await screen.findByRole('alert')).textContent).toContain('Choose a .tef');
-    selectFile('notes.musicxml', 'x', 2_000_001);
-    expect((await screen.findByRole('alert')).textContent).toContain('smaller than 2 MB');
+    selectFile('notes.musicxml', 'x', 8_000_001);
+    expect((await screen.findByRole('alert')).textContent).toContain('smaller than 8 MB');
 
     selectFile('notes.txt', exportAscii(demo));
     await waitFor(() => expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('notes'));

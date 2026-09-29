@@ -2,10 +2,10 @@ require "tef2"
 
 module Api
   class TefExportsController < ApplicationController
-    MAX_REQUEST_BYTES = 3_000_000
+    MAX_REQUEST_BYTES = ScoreDocument::MAX_REQUEST_BYTES
 
     def create
-      return render json: { error: "Score is too large (3 MB maximum)." }, status: :content_too_large if request.content_length.to_i > MAX_REQUEST_BYTES
+      return render json: { error: "Score is too large (10 MB maximum)." }, status: :content_too_large if request.content_length.to_i > MAX_REQUEST_BYTES
       score = params[:score]
       unless score.is_a?(ActionController::Parameters)
         return render json: { error: "Score must be an object." }, status: :unprocessable_entity

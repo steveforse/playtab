@@ -49,12 +49,12 @@ class Tef2FullParserCoverageTest < ActiveSupport::TestCase
     guitar = { tuning: [ 1, 2, 3, 4, 5, 6 ], percussion: false, name: "Guitar" }
     banjo = { tuning: [ 62, 59, 55, 50, 67 ], percussion: false, name: "Banjo" }
     bass = { tuning: [ 1, 2, 3, 4 ], percussion: false, name: "" }
-    notes = [ { fret: 3, string: 2 }, { fret: 5, string: 7 }, { fret: 0, string: 12 } ]
+    notes = [ { fret: 3, string: 2 }, { fret: 5, string: 7 }, { fret: 0, string: 12 } ].map { |note| note.merge(measure: 0, position: 0) }
     components = ->(*arguments) do
       banjo = arguments.last[:banjo]
       assert_equal 6...11, banjo
       kept = notes.select { |note| banjo.cover?(note[:string]) }.map { |note| note.merge(string: note[:string] - banjo.first) }
-      empty_components.merge(notes: kept, other_notes: notes.length - kept.length, texts: [ { text_id: 0, string: 13 } ])
+      empty_components.merge(notes: kept, other_notes: notes.reject { |note| banjo.cover?(note[:string]) }, texts: [ { text_id: 0, string: 13 } ])
     end
     Tef2::FullParser.stub(:parse_components, components) do
       Tef2::FullParser.stub(:parse_tail, empty_tail.merge(texts: [ "Solo" ], tracks: [ guitar, banjo, bass ])) do
@@ -63,6 +63,9 @@ class Tef2FullParserCoverageTest < ActiveSupport::TestCase
         assert_equal [ 62, 59, 55, 50, 67 ], parsed[:tuning]
         assert_equal [ "Guitar", "4-string instrument" ], parsed[:other_instruments]
         assert_equal 2, parsed[:other_instrument_notes]
+        # The guitar's and the bass's notes become their parts, on their own strings.
+        assert_equal [ [ "Guitar", [ [ 2, 3 ] ] ], [ "", [ [ 1, 0 ] ] ] ],
+          parsed[:other_parts].map { |part| [ part[:name], part[:notes].map { |note| note.values_at(:string, :fret) } ] }
         assert_equal [ 0 ], parsed[:texts].map { |text| text[:string] }
       end
     end

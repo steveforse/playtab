@@ -1,5 +1,6 @@
 import { sourceTabNoteRecords } from './musicxml-editor';
 import { readSourceDocument } from './xml-cache';
+import { scorePart } from './editor/xml';
 
 // These IDs belong to the editing session, not to MusicXML. They are saved in
 // undo snapshots but never written into imported source or the song record.
@@ -26,9 +27,9 @@ function structureRecords(source: string) {
   if (document.getElementsByTagName('parsererror').length || document.documentElement.localName !== 'score-partwise') {
     throw new Error('Invalid MusicXML for source identity mapping.');
   }
-  const part = Array.from(document.getElementsByTagName('*')).find(node => node.localName === 'part');
+  const part = scorePart(document);
   const measures = part ? Array.from(part.childNodes).filter((node): node is Element => node.nodeType === 1 && (node as Element).localName === 'measure') : [];
-  const tabStaff = Array.from(document.getElementsByTagName('*')).find(node => node.localName === 'staff-details'
+  const tabStaff = Array.from(part?.getElementsByTagName('*') ?? []).find(node => node.localName === 'staff-details'
     && Array.from(node.childNodes).some(item => item.nodeType === 1 && (item as Element).localName === 'staff-lines' && item.textContent?.trim() === '5'))?.getAttribute('number') ?? '1';
   const serializer = new XMLSerializer();
   const measureRecords = measures.map((measure, index) => {
@@ -72,9 +73,9 @@ function fingerprint(note: Element, serializer: XMLSerializer) {
 // an explicit carry hint.
 function laneCounts(source: string) {
   const document = readSourceDocument(source);
-  const part = Array.from(document.getElementsByTagName('*')).find(node => node.localName === 'part');
+  const part = scorePart(document);
   const measures = part ? Array.from(part.childNodes).filter((node): node is Element => node.nodeType === 1 && (node as Element).localName === 'measure') : [];
-  const tabStaff = Array.from(document.getElementsByTagName('*')).find(node => node.localName === 'staff-details'
+  const tabStaff = Array.from(part?.getElementsByTagName('*') ?? []).find(node => node.localName === 'staff-details'
     && Array.from(node.childNodes).some(item => item.nodeType === 1 && (item as Element).localName === 'staff-lines' && item.textContent?.trim() === '5'))?.getAttribute('number') ?? '1';
   const counts = new Map<string, number>();
   measures.forEach((measure, measureIndex) => {

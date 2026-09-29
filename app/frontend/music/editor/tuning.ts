@@ -1,6 +1,6 @@
 // Open-string tuning and capo arithmetic shared by import and editing.
 import type { model } from '@coderline/alphatab';
-import { descendants, text } from './xml';
+import { descendants, scorePart, text } from './xml';
 
 // The usual 5th-string spike for a neck capo: the 5th string starts at the
 // 5th fret, so capo 2 pairs with a spike at 7.
@@ -67,7 +67,8 @@ export function openTabTuning(score: model.Score): number[] {
 // The same rule read from a MusicXML document: a five-string tablature with
 // no 5th-string capo writes fretted 5th-string notes at their neck fret.
 export function documentFifthStringNeck(document: Document) {
-  const attributes = descendants(document, 'attributes')[0];
+  const part = scorePart(document);
+  const attributes = part ? descendants(part, 'attributes')[0] : undefined;
   const tunings = attributes ? descendants(attributes, 'staff-tuning') : [];
   if (tunings.length !== 5) return false;
   const capo = Number(text(descendants(attributes!, 'capo')[0])) || 0;

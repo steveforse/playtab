@@ -28,9 +28,13 @@ export function parseDocument(source: string) {
   return document;
 }
 
-// The part is a direct child of score-partwise; avoid walking every element.
+// The banjo part: the first whose staff has five lines (a score can hold
+// other instruments' parts too), else the first part. Parts are direct
+// children of score-partwise; avoid walking every element.
 export function scorePart(document: Document): Element | undefined {
-  return children(document.documentElement).find(item => item.localName === 'part');
+  const parts = children(document.documentElement).filter(item => item.localName === 'part');
+  const fiveLines = (part: Element) => Array.from(part.getElementsByTagName('staff-lines')).some(lines => lines.textContent?.trim() === '5');
+  return parts.find(fiveLines) ?? parts[0];
 }
 
 export const tabStaffCache = new WeakMap<Document, number>();

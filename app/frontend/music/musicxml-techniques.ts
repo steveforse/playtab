@@ -2,7 +2,7 @@ import { Settings, model } from '@coderline/alphatab';
 import type { SilentNote } from './silentPlayback';
 import type { NeckNote } from './editor/tuning';
 
-type Marker = { bar: number; tick: number; staff: number; voice: string; string: number; fret: number; ghost?: boolean; grace?: boolean; kind: string; type: string; number: string };
+type Marker = { part: number; bar: number; tick: number; staff: number; voice: string; string: number; fret: number; ghost?: boolean; grace?: boolean; kind: string; type: string; number: string };
 type PlaytabBeat = model.Beat & { playtabFingerings?: string[]; playtabBaseText?: string };
 const children = (node: Element) => Array.from(node.childNodes).filter((n): n is Element => n.nodeType === 1);
 const child = (node: Element, name: string) => children(node).find(n => n.localName === name);
@@ -20,9 +20,11 @@ export function extractTechniques(source: string) {
   const paletteMarks: PaletteMark[] = [];
   const gradualTempos: GradualTempo[] = [];
   let divisions = 1;
-  const part = child(doc.documentElement, 'part');
-  if (!part) throw new Error('MusicXML has no part.');
-  children(part).filter(n => n.localName === 'measure').forEach((measure, bar) => {
+  const parts = children(doc.documentElement).filter(n => n.localName === 'part');
+  if (!parts.length) throw new Error('MusicXML has no part.');
+  // Each part's marks are kept for its own track.
+  parts.forEach((part, partIndex) => children(part).filter(n => n.localName === 'measure').forEach((measure, bar) => {
+    if (bar === 0) divisions = 1;
     let tick = 0, previousTick = 0;
     for (const item of children(measure)) {
       if (item.localName === 'attributes') divisions = Number(value(item, 'divisions')) || divisions;
@@ -52,7 +54,7 @@ export function extractTechniques(source: string) {
       const bendAlter = bends.length === 1 && !bends[0].attributes.length && children(bends[0]).length === 1
         ? Number(value(bends[0], 'bend-alter')) : NaN;
       if ([1, 2, 3, 4].includes(bendAlter)) {
-        markers.push({ bar, tick: onset, staff: Number(value(item, 'staff') || 1) - 1, voice: value(item, 'voice') || '1',
+        markers.push({ part: partIndex, bar, tick: onset, staff: Number(value(item, 'staff') || 1) - 1, voice: value(item, 'voice') || '1',
           string: Number(value(technical, 'string')), fret: Number(value(technical, 'fret')),
           ghost: child(item, 'notehead')?.getAttribute('parentheses') === 'yes', grace: Boolean(child(item, 'grace')),
           kind: 'playtab-bend', type: '', number: String(bendAlter) });
@@ -98,14 +100,14 @@ export function extractTechniques(source: string) {
           }
         }
         if (kind !== 'hammer-on' && kind !== 'pull-off' && kind !== 'fingering' && kind !== 'tef-fingering' && kind !== 'tef-right-hand' && kind !== 'rake' && kind !== 'check-fret' && kind !== 'silent' && kind !== 'fifth-neck' && kind !== 'tef-strum' && kind !== 'tef-slide' && kind !== 'tef-bend') continue;
-        markers.push({ bar, tick: onset, staff: Number(value(item, 'staff') || 1) - 1, voice: value(item, 'voice') || '1',
+        markers.push({ part: partIndex, bar, tick: onset, staff: Number(value(item, 'staff') || 1) - 1, voice: value(item, 'voice') || '1',
           string: Number(value(technical, 'string')), fret: Number(value(technical, 'fret')),
           ghost: child(item, 'notehead')?.getAttribute('parentheses') === 'yes', grace: Boolean(child(item, 'grace')),
           kind, type: tag.getAttribute('type') || '', number });
         technical.removeChild(tag);
       }
     }
-  });
+  }));
   return { source: new XMLSerializer().serializeToString(doc), markers, lyricsSection, paletteMarks, gradualTempos };
 }
 
@@ -193,7 +195,7 @@ export function markFifthStringNeckNotes(tab: model.Staff, staffIndex: number, m
     if (marker.kind !== 'fifth-neck' || marker.staff !== staffIndex) continue;
     const notes = (tab.bars[marker.bar]?.voices ?? []).flatMap(voice => voice.beats)
       .filter(beat => !beat.graceType && Math.abs(beat.playbackStart - marker.tick) < 0.01)
-      .flatMap(beat => beat.notes).filter(note => note.string === 6 - marker.string && note.fret === marker.fret);
+      .flatMap(beat => beat.notes).filter(note => note.string === tab.tuning.length + 1 - marker.string && note.fret === marker.fret);
     for (const note of notes) (note as NeckNote).playtabFifthStringNeck = true;
   }
 }
@@ -229,7 +231,7 @@ export function applyTechniques(score: model.Score, tab: model.Staff, staffIndex
         : beats.filter(beat => beat.graceType && beat.graceGroup && !beat.graceGroup.isComplete)
       : normalBeats;
     const notes = targetBeats.flatMap(b => b.notes)
-      .filter(n => n.string === 6 - marker.string && n.fret === marker.fret && (marker.ghost === undefined || n.isGhost === marker.ghost));
+      .filter(n => n.string === tab.tuning.length + 1 - marker.string && n.fret === marker.fret && (marker.ghost === undefined || n.isGhost === marker.ghost));
     if (notes.length !== 1) {
       throw new Error(`Cannot uniquely locate a MusicXML technique note (bar ${marker.bar + 1}, tick ${marker.tick}, string ${marker.string}, fret ${marker.fret}, matches ${notes.length}).`);
     }

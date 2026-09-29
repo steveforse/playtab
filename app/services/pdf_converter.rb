@@ -8,7 +8,7 @@ class PdfConverter
   class Unavailable < StandardError; end
 
   MAX_PDF_SIZE = 10_000_000
-  MAX_MUSICXML_SIZE = 2_000_000
+  MAX_MUSICXML_SIZE = ScoreDocument::MAX_SOURCE_BYTES
 
   def self.convert(bytes, filename: "")
     raise Invalid, "PDF upload is empty or too large." unless bytes.is_a?(String) && bytes.bytesize.between?(1, MAX_PDF_SIZE)

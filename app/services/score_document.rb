@@ -4,6 +4,12 @@
 class ScoreDocument
   class Invalid < StandardError; end
 
+  # A whole band arrangement (every TablEdit instrument as a part) runs to a
+  # few MB of MusicXML; keep in sync with MAX_MUSICXML_BYTES in score.ts.
+  MAX_SOURCE_BYTES = 8_000_000
+  # A request carries the source plus its JSON wrapping.
+  MAX_REQUEST_BYTES = 10_000_000
+
   def self.validate!(score)
     fail_with("must be an object") unless score.is_a?(Hash)
     return validate_imported!(score) if score["version"] == 2
@@ -38,7 +44,7 @@ class ScoreDocument
     fail_with("invalid imported filename") unless document["sourceName"].is_a?(String) && document["sourceName"].strip.length.between?(1, 160)
     fail_with("unsupported imported score format") unless %w[musicxml tef pdf].include?(document["sourceFormat"])
     source = document["source"]
-    fail_with("invalid MusicXML source") unless source.is_a?(String) && source.bytesize <= 2_000_000 && source.match?(%r{<score-partwise(?:\s|>)}) && !source.match?(/<!ENTITY/i)
+    fail_with("invalid MusicXML source") unless source.is_a?(String) && source.bytesize <= MAX_SOURCE_BYTES && source.match?(%r{<score-partwise(?:\s|>)}) && !source.match?(/<!ENTITY/i)
     begin
       xml = Nokogiri::XML::Document.parse(source) { |config| config.strict.nonet }
       fail_with("invalid MusicXML root") unless xml.root&.name == "score-partwise"
