@@ -68,6 +68,27 @@ describe('technique playback contract', () => {
     const rise = events(held).filter((e): e is midi.NoteBendEvent => e instanceof midi.NoteBendEvent && e.noteKey === played[2].noteKey && e.value > 2_147_483_648);
     expect(Math.min(...rise.map(e => e.tick))).toBeLessThan(2880);
   });
+  it('spreads a bend and release over the silent note it is tied to', () => {
+    let index = 0;
+    const held = plain.replace(/<\/technical>/g, end => {
+      index++;
+      if (index === 3) return '<bend><bend-alter>2</bend-alter></bend><bend><bend-alter>2</bend-alter><release/></bend>' + end;
+      if (index === 4) return '<other-technical>Playtab silent</other-technical>' + end;
+      return end;
+    });
+    const { score } = readMusicXml(held, 'test.xml');
+    const file = new midi.MidiFile();
+    new midi.MidiFileGenerator(score, new Settings(), new midi.AlphaSynthMidiFileHandler(file)).generate();
+    const events = file.tracks.flatMap(track => track.events);
+    const on = events.filter((e): e is midi.NoteOnEvent => e instanceof midi.NoteOnEvent);
+    expect(on).toHaveLength(3);
+    const bends = events.filter((e): e is midi.NoteBendEvent => e instanceof midi.NoteBendEvent && e.noteKey === on[2].noteKey && e.tick >= 1920);
+    // The bend tops out around where the held note starts and is released by its end.
+    const top = bends.reduce((best, e) => (e.value > best.value ? e : best));
+    expect(top.tick).toBeGreaterThan(2400);
+    expect(top.tick).toBeLessThan(3360);
+    expect(bends.at(-1)!.value).toBeLessThan(top.value);
+  });
   it('emits changing pitch beats for imported bends', () => {
     const bent = plain.replace('</technical>', '<bend><bend-alter>1</bend-alter></bend></technical>');
     const pitch = events(bent).filter((e): e is midi.NoteBendEvent => e instanceof midi.NoteBendEvent);
