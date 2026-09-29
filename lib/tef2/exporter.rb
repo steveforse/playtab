@@ -20,7 +20,7 @@ module Tef2
     DEFAULT_INSTRUMENT = { midi_voice: 105, midi_bank: 0, capo: 0, banjo5: 0, clef: 0, middle_c: 0, output: 0x0710 }.freeze
     # TEF metadata written by the importer that export reads back. A silent
     # note needs no field of its own: TEF stores it as the tie it came from.
-    CONSUMED_METADATA = /\A(?:Playtab silent|TEF (?:fingering .+|effect[23] \d+|dynamic \d+|stroke \d+|effect setting \d+|held \d+|tied from previous|legato [12]|grace effect \d+|let ring|slap|fade (?:in|out)|brush|muted))\z/
+    CONSUMED_METADATA = /\A(?:Playtab silent|TEF (?:fingering .+|effect[23] \d+|dynamic \d+|stroke \d+|effect setting \d+|held \d+|tied from previous|legato [12]|slide|grace effect \d+|let ring|slap|fade (?:in|out)|brush|muted))\z/
 
     def self.chord_values(chord)
       values = chord[:strings].to_a.first(5)
@@ -534,10 +534,12 @@ module Tef2
         technical = element.at_xpath("./notations/technical")
         labels = technical ? technical.xpath("./other-technical").map { |node| node.text.strip } : []
         if (legato = labels.find { |label| label.match?(/\ATEF legato [12]\z/) }) then legato[-1].to_i
+        elsif labels.include?("TEF slide") then 3
         elsif labels.include?("TEF brush") then 5
         elsif labels.include?("TEF muted") then 8
-        elsif technical&.at_xpath("./harmonic/natural") && effect3 != 6 then 6
-        elsif technical&.at_xpath("./harmonic/artificial") && effect3 != 7 then 7
+        # A harmonic both effects mark is drawn once for each.
+        elsif technical && technical.xpath("./harmonic/natural").length > (effect3 == 6 ? 1 : 0) then 6
+        elsif technical && technical.xpath("./harmonic/artificial").length > (effect3 == 7 ? 1 : 0) then 7
         elsif technical&.at_xpath("./tap") then 9
         elsif element.at_xpath("./notations/ornaments/wavy-line") then 10
         elsif element.at_xpath("./notations/ornaments/tremolo") then 11
