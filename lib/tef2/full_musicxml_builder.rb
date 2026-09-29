@@ -507,15 +507,19 @@ module Tef2
     # note shows its neck fret, as TablEdit prints it (2 frets above the
     # 5th string's nut is 7); every mismatched no-capo file in the printed
     # corpus differs by exactly this. Its pitch still comes from pitch_fret.
+    # A fret TablEdit keeps below the 5th-string capo shows its neck fret
+    # too, as TablEdit shows it.
     def self.display_fret(string_index, fret, capo)
+      return fret + FIFTH_STRING_NUT if string_index == 4 && fret.between?(1, capo - 1)
       return pitch_fret(string_index, fret, capo) if capo.positive? || string_index != 4
 
       fret.positive? ? fret + FIFTH_STRING_NUT : fret
     end
 
-    # A fretted 5th-string note below the 5th-string capo is shown unshifted
-    # (see pitch_fret), the same as the note that many frets above the capo;
-    # TEF export reads TablEdit's fret back from this.
+    # A fretted 5th-string note below the 5th-string capo is shown at its
+    # neck fret although the 5th string is otherwise numbered from the capo;
+    # the preview plays it from this, and TEF export reads TablEdit's fret
+    # back from it.
     def self.write_below_fifth_capo(xml, string_index, fret, capo)
       return unless string_index == 4 && fret.between?(1, capo - 1)
 

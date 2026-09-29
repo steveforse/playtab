@@ -17,6 +17,7 @@ export const FIFTH_STRING_NUT = 5;
 
 type OffsetScore = model.Score & { playtabFifthStringOffset?: number; playtabFifthStringNeck?: boolean };
 export type NeckStaff = model.Staff & { playtabFifthStringNeck?: boolean };
+export type NeckNote = model.Note & { playtabFifthStringNeck?: boolean };
 
 // alphaTab applies the capo to every string. A 5th-string capo other than
 // capo + 5 sounds by offsetting the 5th string's playback tuning; the offset

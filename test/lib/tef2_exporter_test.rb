@@ -493,7 +493,7 @@ class Tef2ExporterTest < ActiveSupport::TestCase
       [ 2, 2, 9 ] => [ "7", nil ],   # aligned: 5th-string capo at 7
       [ 2, 0, 3 ] => [ "8", "none" ], # no 5th-string capo under a capo: its neck fret
       [ 0, 2, 9 ] => [ "7", "7" ],    # only the 5th string capoed, at 7
-      [ 3, 3, 2 ] => [ "2", nil ]     # stored below the 5th-string capo: shown as it is
+      [ 3, 3, 2 ] => [ "7", nil ]     # stored below the 5th-string capo: its neck fret, as TablEdit shows it
     }.each do |(capo, banjo5, fret), (shown, field)|
       bytes = build.(capo, banjo5, fret)
       document = Nokogiri::XML(Tef2.convert(bytes)[:musicxml])

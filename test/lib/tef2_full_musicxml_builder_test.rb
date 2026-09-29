@@ -83,8 +83,9 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
     assert_equal "4", document.at_xpath("//staff-details[@number='2']/capo").text
     refute_includes document.xpath("//direction/direction-type/words").map(&:text), "Capo 4"
     # Tab staff frets: 5th string 4 -> 0 (capo-relative, matching the print),
-    # 5th string 1 -> 1 (below the capo, left as stored), string 1 fret 4 -> 4.
-    assert_equal [ "0", "1", "4" ], document.xpath("//note[./staff='2']/notations/technical/fret").map(&:text)
+    # 5th string 1 -> 6 (below the capo: its neck fret, as TablEdit shows
+    # it), string 1 fret 4 -> 4.
+    assert_equal [ "0", "6", "4" ], document.xpath("//note[./staff='2']/notations/technical/fret").map(&:text)
     # Written pitches follow the shown frets (5th string: 67 + 0 = G4); the
     # capo adds the rest on playback.
     tab_pitch = document.xpath("//note[./staff='2']/pitch").first
