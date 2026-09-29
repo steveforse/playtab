@@ -137,6 +137,10 @@ module Tef2
         parts = xml.xpath("/score-partwise/part")
         part = parts.find { |candidate| candidate.at_xpath(".//staff-details/staff-lines")&.text&.strip == "5" } || parts.first
         raise Invalid, "Imported MusicXML has no part." unless part
+        # A score with no five-string part (a tenor banjo or guitar tab) has
+        # its first part as the main one, with that part's strings.
+        part_strings = part.at_xpath(".//staff-details/staff-lines")&.text.to_i
+        part_strings = 5 unless part_strings.between?(1, MAX_OTHER_STRINGS)
         measure_nodes = part.xpath("./measure")
         raise Invalid, "Imported MusicXML has no measures." if measure_nodes.empty? || measure_nodes.length > MAX_MEASURES
 
@@ -162,6 +166,8 @@ module Tef2
         score_marks = []
         tempo_changes = []
         instrument = read_instrument(xml, measure_nodes.first, part["id"])
+        # Only a banjo has a 5th-string capo.
+        instrument = instrument.merge(banjo5: 0) unless part_strings == 5
         capo = instrument[:capo]
         lost_graces = 0
 
@@ -171,7 +177,7 @@ module Tef2
           measures << signature
           fifths = measure.at_xpath("./attributes/key/fifths")&.text
           keys << (fifths ? fifths.to_i.clamp(-7, 7) : keys.last || 0)
-          tuning ||= read_tuning(measure)
+          tuning ||= read_tuning(measure, strings: part_strings)
           tempo ||= read_tempo(measure)
 
           measure.xpath("./direction/direction-type/words").each do |words|
@@ -239,12 +245,13 @@ module Tef2
             end
           end
         end
-        notes, lost_graces = read_part_notes(measure_nodes, target_staff, voice_order, strings: 5, banjo5: instrument[:banjo5] & 0x0F)
+        notes, lost_graces = read_part_notes(measure_nodes, target_staff, voice_order, strings: part_strings, banjo5: part_strings == 5 ? instrument[:banjo5] & 0x0F : nil)
         other_parts = parts.reject { |candidate| candidate.equal?(part) }.filter_map { |other| read_other_part(xml, other, measure_nodes.length) }
 
         raise Invalid, "Imported MusicXML contains no tablature notes." if notes.empty?
         left_out = parts.length - 1 - other_parts.length
         warnings << "#{left_out} other #{left_out == 1 ? 'part is' : 'parts are'} not tablature with the banjo part's measures and #{left_out == 1 ? 'is' : 'are'} not exported." if left_out.positive?
+        raise Invalid, "The main tablature part has no tuning." if tuning.nil? && part_strings != 5
         tuning ||= FullMusicxmlBuilder::DEFAULT_TUNING
         tempo ||= 120
         warnings.concat(loss_warnings(xml, target_staff, notes, measures))
@@ -493,13 +500,15 @@ module Tef2
       end
 
       def validate!
-        raise Invalid, "A TEF export needs five tuning values." unless tuning.length == 5
+        # The main part is a five-string banjo, or another tab instrument in
+        # a score without one.
+        raise Invalid, "A TEF export needs one tuning value per string." unless tuning.length.between?(1, MAX_OTHER_STRINGS)
         raise Invalid, "TEF export supports 1–256 measures." unless measures.length.between?(1, MAX_MEASURES)
         unless tuning.all? { |pitch| pitch.between?(0, 255) }
           raise Invalid, "Tuning contains a pitch outside the TEF range."
         end
         notes.each do |note|
-          raise Invalid, "A note string must be between 1 and 5." unless note[:string].between?(0, 4)
+          raise Invalid, "A note string must be between 1 and #{tuning.length}." unless note[:string].between?(0, tuning.length - 1)
           raise Invalid, "A fret is outside the selected TEF range." unless note[:fret].between?(0, 49)
           raise Invalid, "A note lies outside its measure." unless note[:measure].between?(0, measures.length - 1)
         end
@@ -734,6 +743,7 @@ module Tef2
       LEGACY_HEADER_STYLE = 163
 
       def self.build(model)
+        raise Invalid, "TEF2 export needs a five-string banjo part." unless model.tuning.length == 5
         raise Invalid, "TEF2 export supports 4/4 measures only." unless model.measures.all? { |sig| sig == { numerator: 4, denominator: 4 } }
         model.notes.each do |note|
           raise Invalid, "TEF2 cannot represent frets above 24." if note[:fret] > 24
@@ -973,7 +983,7 @@ module Tef2
       # The file's instruments in TablEdit's order: the banjo and the other
       # parts, each with its first string in TablEdit's shared numbering.
       def self.instrument_layout(model)
-        entries = [ { banjo: true, strings: 5, notes: model.notes } ] + model.other_parts.map { |part| part.merge(banjo: false) }
+        entries = [ { banjo: true, strings: model.tuning.length, notes: model.notes } ] + model.other_parts.map { |part| part.merge(banjo: false) }
         order = model.instrument_order
         if order.is_a?(Array) && order.length == entries.length && order.uniq.length == order.length
           entries = entries.each_with_index.sort_by { |_, index| order[index] }.map(&:first)

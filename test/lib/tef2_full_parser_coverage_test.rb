@@ -70,8 +70,9 @@ class Tef2FullParserCoverageTest < ActiveSupport::TestCase
       end
     end
 
+    # A percussion track alone is no tablature (a four-string track alone is
+    # read as the main part).
     cases = [
-      { tuning: [ 1, 2, 3, 4 ], percussion: false },
       { tuning: [ 1, 2, 3, 4, 5 ], percussion: true }
     ]
     cases.each do |track|

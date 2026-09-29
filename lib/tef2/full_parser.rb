@@ -31,13 +31,17 @@ module Tef2
       tail = parse_tail(bytes, header)
       # A file may hold several instruments (banjo, guitar, bass, …) whose
       # strings are numbered one after another. The first five-string
-      # instrument is imported; notes on the others are left out before
+      # instrument is the banjo part; the others' notes are split off before
       # chords are grouped, so they neither join nor lengthen banjo chords.
-      track = tail[:tracks].find { |candidate| candidate[:tuning]&.length == 5 && !candidate[:percussion] }
-      raise Invalid, "TEF2 does not contain a five-string banjo track" unless track
+      # A file with no five-string instrument (a tenor banjo or guitar tab)
+      # has its first instrument as the main part.
+      pitched = tail[:tracks].reject { |candidate| candidate[:percussion] || candidate[:tuning].to_a.empty? }
+      track = pitched.find { |candidate| candidate[:tuning].length == 5 } || pitched.first
+      raise Invalid, "TEF2 does not contain a fretted instrument track" unless track
 
+      strings = track[:tuning].length
       first_string = tail[:tracks].take_while { |candidate| !candidate.equal?(track) }.sum { |candidate| candidate[:tuning].length }
-      banjo = first_string...(first_string + 5)
+      banjo = first_string...(first_string + strings)
       others = tail[:tracks].reject { |candidate| candidate.equal?(track) }
       components = parse_components(bytes, header, banjo: banjo)
       on_banjo = ->(item) { item.merge(string: banjo.cover?(item[:string]) ? item[:string] - first_string : 0) }
@@ -78,7 +82,7 @@ module Tef2
 
         on_banjo.(component).merge(
           name: definition[:name],
-          strings: definition[:strings].drop(first_string).first(5),
+          strings: definition[:strings].drop(first_string).first(strings),
           first_fret: definition[:first_fret]
         )
       end
@@ -89,7 +93,8 @@ module Tef2
         time_signature: header[:time_signature],
         measure_signatures: measure_signatures(header, components[:time_sig_changes]),
         tempo: header[:tempo],
-        strings: 5,
+        strings: strings,
+        no_banjo: strings != 5,
         tracks: header[:tracks],
         component_count: header[:component_count],
         tuning: track[:tuning],

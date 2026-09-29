@@ -30,9 +30,11 @@ module Tef2
       measures = parse_measures(bytes)
       instruments = parse_instruments(bytes)
       # TablEdit numbers the strings of all its instruments (modules) in one
-      # sequence. Playtab imports the first five-string instrument, the banjo.
-      instrument = instruments.find { |candidate| candidate[:strings] == 5 }
-      raise Invalid, "TablEdit track must contain five strings" unless instrument
+      # sequence. The first five-string instrument is the banjo part; with no
+      # five-string instrument (a tenor banjo or guitar tab) the first one is
+      # the main part.
+      instrument = instruments.find { |candidate| candidate[:strings] == 5 } || instruments.find { |candidate| candidate[:strings].positive? }
+      raise Invalid, "TablEdit file has no fretted instrument" unless instrument
 
       first_string = instruments.take_while { |candidate| !candidate.equal?(instrument) }.sum { |candidate| candidate[:strings] }
       others = instruments.reject { |candidate| candidate.equal?(instrument) }
@@ -75,6 +77,7 @@ module Tef2
         time_signature: measures.first.slice(:numerator, :denominator),
         tempo: read_u16(bytes, 6),
         strings: instrument[:strings],
+        no_banjo: instrument[:strings] != 5,
         tracks: instruments.length,
         component_count: marker_count,
         tuning: instrument[:tuning],

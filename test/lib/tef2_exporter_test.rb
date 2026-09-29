@@ -348,6 +348,25 @@ class Tef2ExporterTest < ActiveSupport::TestCase
       "TEF2 export writes the banjo part only; the other parts (Guitar) are left out."
   end
 
+  test "imports and exports a file with no five-string banjo, whose first instrument is the main part" do
+    note = ->(string, fret, position) { { measure: 0, position: position, duration: 256, string: string, fret: fret, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false } }
+    # A tenor banjo tab: four strings, C G D A.
+    source = Tef2::Exporter::Model.new(title: "Tenor", tempo: 100, tuning: [ 69, 62, 55, 48 ], measures: [ { numerator: 4, denominator: 4 } ],
+      notes: [ note.(0, 2, 0), note.(3, 5, 256) ], texts: [], chords: [], lyrics: nil, warnings: [], instrument: { midi_voice: 105 })
+    bytes = Tef2::Exporter::TableditWriter.build(source)
+    parsed = Tef2::TableditV3Parser.parse(bytes)
+    assert_equal [ 4, true ], parsed.values_at(:strings, :no_banjo)
+    document = Nokogiri::XML(Tef2.convert(bytes)[:musicxml])
+    assert_equal "4", document.at_xpath("//part[@id='P1']//staff-lines").text
+    assert_equal [ "2", "5" ], document.xpath("//note[staff='2' and not(rest)]//fret").map(&:text)
+
+    exported = Tef2::Exporter.export({ "version" => 2, "title" => "Tenor", "source" => document.to_xml }, version: "tef3")
+    assert_equal parsed[:notes].map { |parsed_note| parsed_note.values_at(:string, :fret, :position) },
+      Tef2::TableditV3Parser.parse(exported[:bytes])[:notes].map { |parsed_note| parsed_note.values_at(:string, :fret, :position) }
+    error = assert_raises(Tef2::Exporter::Invalid) { Tef2::Exporter.export({ "version" => 2, "title" => "Tenor", "source" => document.to_xml }, version: "tef2") }
+    assert_equal "TEF2 export needs a five-string banjo part.", error.message
+  end
+
   test "keeps each chord note's own length for TEF export" do
     notes = [ { string: 0, duration: 1024 }, { string: 1, duration: 128 }, { string: 2, duration: 256 } ].map do |note|
       { measure: 0, position: 0, fret: 0, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false }.merge(note)
@@ -719,7 +738,7 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     assert_raises(Tef2::Exporter::Invalid) { Tef2::Exporter.export(native_document.merge("version" => "bad"), version: "tef2") }
 
     base = { title: "x", tempo: 120, measures: [ { numerator: 4, denominator: 4 } ], notes: [], texts: [], chords: [], lyrics: nil, warnings: [] }
-    assert_raises(Tef2::Exporter::Invalid) { Tef2::Exporter::Model.new(**base, tuning: [ 1 ]) }
+    assert_raises(Tef2::Exporter::Invalid) { Tef2::Exporter::Model.new(**base, tuning: []) }
     assert_raises(Tef2::Exporter::Invalid) { Tef2::Exporter::Model.new(**base, tuning: [ 300, 59, 55, 50, 67 ]) }
     bad_note = { measure: 0, position: 0, duration: 256, string: 5, fret: 0 }
     assert_raises(Tef2::Exporter::Invalid) { Tef2::Exporter::Model.new(**base, tuning: [ 62, 59, 55, 50, 67 ], notes: [ bad_note ]) }

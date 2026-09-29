@@ -16,6 +16,8 @@ export type TimedLyric = { measure: number; beat: number; text: string };
 export type ChordDiagramPreview = { name: string; strings: number[]; firstFret: number; barreFrets: number[] };
 export type MusicXmlPreview = {
   id: string;
+  // Why the score cannot be edited (it has no five-string banjo part).
+  readOnlyReason?: string;
   source: string;
   filename: string;
   sourceFormat: MusicXmlSourceFormat;
@@ -186,12 +188,17 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
   // The banjo part (the first with five-string tablature) comes first, where
   // the editor and player look for it; other instruments follow in order.
   const parts = new Map(score.tracks.map((candidate, index) => [candidate, index]));
-  const banjo = score.tracks.find(candidate => candidate.staves.some(s => s.tuning.length === 5));
-  if (!banjo) throw new Error('This file does not contain five-string tablature with explicit tuning.');
+  // A score with no five-string part (a tenor banjo or guitar tab) opens
+  // for viewing and playing with its first tablature part as the main one.
+  const banjo = score.tracks.find(candidate => candidate.staves.some(s => s.tuning.length === 5))
+    ?? score.tracks.find(candidate => candidate.staves.some(s => s.tuning.length > 0));
+  if (!banjo) throw new Error('This file does not contain tablature with explicit tuning.');
+  const readOnlyReason = banjo.staves.some(s => s.tuning.length === 5) ? undefined
+    : 'This score has no five-string banjo part. You can view and play it, but Playtab edits banjo parts only.';
   score.tracks = [banjo, ...score.tracks.filter(candidate => candidate !== banjo)];
   score.tracks.forEach((candidate, index) => { candidate.index = index; });
   const track = score.tracks[0];
-  const tab = track.staves.find(s => s.tuning.length === 5)!;
+  const tab = track.staves.find(s => s.tuning.length === 5) ?? track.staves.find(s => s.tuning.length > 0)!;
   if (score.masterBars.length > 256) throw new Error('Preview is limited to 256 measures.');
   const partMarkers = (candidate: model.Track) => techniques.markers.filter(marker => marker.part === parts.get(candidate));
   markFifthStringNeck(score, tab, source);
@@ -262,7 +269,7 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
   const tuningLabel = [...tab.tuning].reverse().map((n, i) => i === 0 ? names[n % 12].toLowerCase() : names[n % 12]).join(' ');
   applyFifthStringCapo(score, tab, source);
   return {
-    id: previewId(), source, filename, sourceFormat, score, tuningLabel,
+    id: previewId(), source, filename, sourceFormat, score, tuningLabel, readOnlyReason,
     lyricsSection: techniques.lyricsSection, timedLyrics: timedLyricEntries, chordDiagrams: diagramEntries,
     sourceIdentity, sourceIdByModelNoteId, sourceLocationById, sourceIdByLocation, sourceBeatIdByAddress,
   };
