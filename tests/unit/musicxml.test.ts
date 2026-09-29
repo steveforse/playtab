@@ -403,9 +403,9 @@ describe('MusicXML preview', () => {
     expect(() => readMusicXml('x'.repeat(8_000_001), 'big.xml')).toThrow('8 MB');
     const loader = vi.spyOn(importer.ScoreLoader, 'loadScoreFromBytes');
     loader.mockReturnValueOnce({ tracks: [], masterBars: [] } as any);
-    expect(() => readMusicXml(fixture(), 'empty.xml')).toThrow('five-string tablature');
+    expect(() => readMusicXml(fixture(), 'empty.xml')).toThrow('does not contain tablature');
     loader.mockReturnValueOnce({ tracks: [{ staves: [] }], masterBars: [] } as any);
-    expect(() => readMusicXml(fixture(), 'no-tab.xml')).toThrow('five-string');
+    expect(() => readMusicXml(fixture(), 'no-tab.xml')).toThrow('does not contain tablature');
     loader.mockReturnValueOnce({ tracks: [{ staves: [{ tuning: [63, 60, 55, 48, 67] }] }], masterBars: Array.from({ length: 257 }) } as any);
     expect(() => readMusicXml(fixture(), 'too-many.xml')).toThrow('256 measures');
     loader.mockRestore();
