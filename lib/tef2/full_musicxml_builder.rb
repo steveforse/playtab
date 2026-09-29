@@ -905,7 +905,10 @@ module Tef2
             "pull-off"
           end
           next unless kind
-          note.delete(:unconnected_legato)
+          # A TEF3 note can also store the mark as a secondary effect, which
+          # is drawn the same way. Its primary legato then stays metadata so
+          # export can tell which field the drawn mark came from.
+          note.delete(:unconnected_legato) unless note[:modern_tabledit] && secondary_legato?(note)
           pair_num = note[:component_index]
 
           # A note in a chain (0 h 2 p 0) ends one span and starts the next.
@@ -919,6 +922,10 @@ module Tef2
 
     def self.legato_effect(note)
       [ note[:technique], note[:effect1], note[:effect3], note[:effect2].to_i >> 4 ].find { |value| [ 1, 2 ].include?(value.to_i) }
+    end
+
+    def self.secondary_legato?(note)
+      [ note[:effect3], note[:effect2].to_i >> 4 ].any? { |value| [ 1, 2 ].include?(value.to_i) }
     end
 
     def self.build_slide_pairs(notes_by_string)
