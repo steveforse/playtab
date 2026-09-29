@@ -258,6 +258,25 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     assert_equal [ 2, 0, 1, 0, 0, 0 ], back.map { |note| note[:effect3] }
   end
 
+  test "keeps a slide with nothing to slide to and a harmonic marked twice for TEF export" do
+    notes = [ { position: 0, string: 1, fret: 2, effect1: 3 },
+              { position: 0, string: 3, fret: 12, effect1: 6, effect3: 6 },
+              { position: 256, string: 3, fret: 12, effect3: 6 } ].map do |note|
+      { measure: 0, duration: 256, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false }.merge(note)
+    end
+    source = Tef2::Exporter::Model.new(title: "Effects", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: [ { numerator: 4, denominator: 4 } ],
+      notes: notes, texts: [], chords: [], lyrics: nil, warnings: [], instrument: {})
+    bytes = Tef2::Exporter::TableditWriter.build(source)
+    musicxml = Tef2.convert(bytes)[:musicxml]
+    # The slide is the string's last note, so it cannot be drawn.
+    assert_empty Nokogiri::XML(musicxml).xpath("//slide")
+    assert_equal 1, Nokogiri::XML(musicxml).xpath("//note[staff='2']//other-technical[.='TEF slide']").length
+
+    exported = Tef2::Exporter.export({ "version" => 2, "title" => "Effects", "source" => musicxml }, version: "tef3")
+    fields = ->(parsed) { parsed[:notes].map { |note| note.values_at(:string, :effect1, :effect3) }.sort }
+    assert_equal fields.(Tef2::TableditV3Parser.parse(bytes)), fields.(Tef2::TableditV3Parser.parse(exported[:bytes]))
+  end
+
   test "reads and writes back TablEdit strokes and fingerings placed in the notation" do
     notes = [
       { string: 0, fret: 0, stroke: 1 },

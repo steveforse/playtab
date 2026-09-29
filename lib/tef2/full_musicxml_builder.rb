@@ -759,6 +759,7 @@ module Tef2
       held = note[:own_duration] || note[:held_ticks]
       metadata << "TEF held #{held}" if tab && held && held != note[:tef2_duration]
       metadata << "TEF legato #{note[:unconnected_legato]}" if tab && note[:unconnected_legato]
+      metadata << "TEF slide" if tab && note[:unconnected_slide]
       metadata.uniq.each { |value| xml.send("other-technical") { xml.text value } }
     end
 
@@ -937,7 +938,12 @@ module Tef2
           next unless note[:effect1].to_i == 3
 
           destination = ordered_notes[(index + 1)..].find { |candidate| candidate[:tef2_duration].to_i.positive? }
-          next unless destination
+          # A slide from the string's last note has nothing to slide to; it
+          # is kept as metadata so TEF export writes it back.
+          unless destination
+            note[:unconnected_slide] = true
+            next
+          end
 
           number = note[:component_index]
           pairs[[ string, note[:component_index] ]] = { number: number, is_start: true }
