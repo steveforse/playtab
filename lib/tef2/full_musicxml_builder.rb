@@ -708,6 +708,9 @@ module Tef2
       xml.notations do
         xml.tied(type: tie[:is_start] ? "start" : "stop", number: tie[:number]) if tie
         xml.slide(type: "stop", number: note[:component_index]) if grace == "slide"
+        # A slide is a MusicXML notation, where alphaTab and Playtab's editor
+        # read it (inside <technical> it was ignored).
+        xml.slide(type: slide[:is_start] ? "start" : "stop", number: slide[:number]) if slide
         if note[:effect1].to_i == 14 || note[:effect2].to_i >> 4 == 3 || note[:effect3].to_i == 3 || tef3_strum?(note)
           xml.arpeggiate(direction: "down")
         end
@@ -740,11 +743,6 @@ module Tef2
           if tab && note[:untied_from_previous] && !note[:slide_arrival]
             xml.send("other-technical") { xml.text "Playtab silent" }
           end
-          if slide
-            type = slide[:is_start] ? "start" : "stop"
-            xml.slide(type: type, number: slide[:number])
-          end
-
           write_bend_technical(xml, note)
           write_effect_technical(xml, note, tab: tab)
           write_modern_fingerings(xml, note) if tab
