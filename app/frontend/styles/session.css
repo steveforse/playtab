@@ -159,3 +159,10 @@
     margin-left: 0;
   }
 }
+
+/* A score Playtab can show and play but not edit (no five-string banjo part). */
+.read-only-reason {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--faint);
+}

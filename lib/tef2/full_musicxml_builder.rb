@@ -56,9 +56,14 @@ module Tef2
       # to the main capo when the two are aligned). Playtab writes them from
       # the 5th-string capo, so they are shifted by it (see display_fret).
       banjo5 = ((parsed[:track_data] || []).first || {})[:banjo5]
-      fifth_offset = banjo5.nil? ? capo : banjo5.to_i & 0x0F
+      # A file with no five-string banjo has another instrument as its main
+      # part, without a banjo's 5th string.
+      banjo_part = !parsed[:no_banjo]
+      fifth_offset = banjo_part ? (banjo5.nil? ? capo : banjo5.to_i & 0x0F) : nil
       lyrics_text = parsed[:lyrics_text].to_s
       instrument = ((parsed[:track_data] || []).first || {}).merge(aligned_lyrics: parsed[:aligned_lyrics].to_s.delete("\0"))
+      instrument = instrument.except(:banjo5) unless banjo_part
+      main_name = banjo_part ? "Banjo" : instrument[:name].to_s.strip.presence || "#{strings}-string instrument"
       guides = parsed[:reading_guides]
       fingering_marks = parsed[:fingering_marks] || []
       score_marks = parsed[:score_marks] || []
@@ -72,15 +77,15 @@ module Tef2
 
           xml.send("part-list") do
             xml.send("score-part", id: "P1") do
-              xml.send("part-name", "Banjo")
+              xml.send("part-name", main_name)
               xml.send("score-instrument", id: "P1-I1") do
-                xml.send("instrument-name", "Banjo")
+                xml.send("instrument-name", main_name)
               end
               xml.send("midi-instrument", id: "P1-I1") do
                 xml.send("midi-channel", 1)
                 # MusicXML program and bank numbers are one-based; TablEdit's
                 # are zero-based (105 is the General MIDI banjo).
-                xml.send("midi-program", (instrument[:midi_voice] || 105).to_i.clamp(0, 127) + 1)
+                xml.send("midi-program", (instrument[:midi_voice] || (banjo_part ? 105 : instrument[:instrument] || 25)).to_i.clamp(0, 127) + 1)
                 xml.send("midi-bank", instrument[:midi_bank].to_i + 1)
               end
             end

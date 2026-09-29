@@ -22,6 +22,14 @@ describe('multi-part MusicXML', () => {
     expect(banjo.playbackInfo.program).toBe(105);
   });
 
+  it('opens a score with no five-string part for viewing only', () => {
+    const guitarOnly = source.replace(/<score-part id="P2">[\s\S]*?<\/score-part>/, '').replace(/<part id="P2">[\s\S]*?<\/part>/, '');
+    const preview = readMusicXml(guitarOnly, 'guitar.musicxml');
+    expect(preview.score.tracks.map(track => track.staves[0].tuning.length)).toEqual([6]);
+    expect(preview.readOnlyReason).toMatch(/no five-string banjo part/);
+    expect(readMusicXml(source, 'two.musicxml').readOnlyReason).toBeUndefined();
+  });
+
   it('selects only banjo notes and plays every part', () => {
     const { score } = readMusicXml(source, 'two.musicxml');
     expect(new Set(buildSelectionTargets(score).map(target => target.beat.voice.bar.staff.track.index))).toEqual(new Set([0]));
