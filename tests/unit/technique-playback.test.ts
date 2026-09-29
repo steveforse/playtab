@@ -44,6 +44,30 @@ describe('technique playback contract', () => {
     // sound and the open string it pulls off to is struck.
     expect(played.map(n => [n.tick, n.noteKey])).toEqual([[picked[0].tick, picked[0].noteKey], [picked[3].tick, picked[3].noteKey]]);
   });
+  it('holds a bend through the silent note it is tied to', () => {
+    let index = 0;
+    const held = plain.replace(/<\/technical>/g, end => {
+      index++;
+      if (index === 3) return '<bend><bend-alter>2</bend-alter></bend>' + end;
+      if (index === 4) return '<other-technical>Playtab silent</other-technical>' + end;
+      return end;
+    });
+    const events = (xml: string) => {
+      const { score } = readMusicXml(xml, 'test.xml');
+      const file = new midi.MidiFile();
+      new midi.MidiFileGenerator(score, new Settings(), new midi.AlphaSynthMidiFileHandler(file)).generate();
+      return file.tracks.flatMap(track => track.events);
+    };
+    const played = events(held).filter((e): e is midi.NoteOnEvent => e instanceof midi.NoteOnEvent);
+    const picked = events(plain).filter((e): e is midi.NoteOnEvent => e instanceof midi.NoteOnEvent);
+    expect(played.map(n => n.tick)).toEqual(picked.slice(0, 3).map(n => n.tick));
+    // The bent note sounds to the end of the held note, and reaches its
+    // bend within its own beat.
+    const off = events(held).filter(e => /NoteOff/.test(e.constructor.name) && (e as midi.NoteOffEvent).noteKey === played[2].noteKey && e.tick > played[2].tick);
+    expect(Math.min(...off.map(e => e.tick))).toBe(3840);
+    const rise = events(held).filter((e): e is midi.NoteBendEvent => e instanceof midi.NoteBendEvent && e.noteKey === played[2].noteKey && e.value > 2_147_483_648);
+    expect(Math.min(...rise.map(e => e.tick))).toBeLessThan(2880);
+  });
   it('emits changing pitch beats for imported bends', () => {
     const bent = plain.replace('</technical>', '<bend><bend-alter>1</bend-alter></bend></technical>');
     const pitch = events(bent).filter((e): e is midi.NoteBendEvent => e instanceof midi.NoteBendEvent);

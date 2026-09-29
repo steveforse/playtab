@@ -189,6 +189,24 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     assert_equal [ true, false, false, false ], Tef2::TableditV3Parser.parse(exported[:bytes])[:notes].map { |note| note[:tied_from_previous] }
   end
 
+  test "reads a bend tied to a higher fret as the bend held at that fret" do
+    # 10 bent, tied to 11: a half-step bend held; then a plain whole-step bend.
+    notes = [ { position: 0, fret: 10, effect1: 12, tie: true }, { position: 256, fret: 11 }, { position: 512, fret: 7, effect1: 12 } ].map do |note|
+      { measure: 0, duration: 256, string: 1, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false }.merge(note)
+    end
+    source = Tef2::Exporter::Model.new(title: "Bend", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: [ { numerator: 4, denominator: 4 } ],
+      notes: notes, texts: [], chords: [], lyrics: nil, warnings: [], instrument: {})
+    bytes = Tef2::Exporter::TableditWriter.build(source)
+    musicxml = Tef2.convert(bytes)[:musicxml]
+    tab = Nokogiri::XML(musicxml).xpath("//note[staff='2' and not(rest)]")
+    assert_equal [ "1", nil, "2" ], tab.map { |note| note.at_xpath(".//bend-alter")&.text }
+    assert_includes tab[1].xpath(".//other-technical").map(&:text), "Playtab silent"
+
+    exported = Tef2::Exporter.export({ "version" => 2, "title" => "Bend", "source" => musicxml }, version: "tef3")
+    fields = ->(parsed) { parsed[:notes].map { |note| note.values_at(:fret, :effect1, :tie, :tied_from_previous) } }
+    assert_equal fields.(Tef2::TableditV3Parser.parse(bytes)), fields.(Tef2::TableditV3Parser.parse(exported[:bytes]))
+  end
+
   test "keeps each chord note's own length for TEF export" do
     notes = [ { string: 0, duration: 1024 }, { string: 1, duration: 128 }, { string: 2, duration: 256 } ].map do |note|
       { measure: 0, position: 0, fret: 0, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false }.merge(note)
