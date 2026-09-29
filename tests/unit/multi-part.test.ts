@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { midi, Settings } from '@coderline/alphatab';
 import { readMusicXml } from '../../app/frontend/music/musicxml';
 import { buildSelectionTargets } from '../../app/frontend/Player';
+import { addMusicXmlNote } from '../../app/frontend/music/musicxml-editor';
 import './editor/support';
 
 // A score with another instrument's part before the banjo's.
@@ -38,5 +39,37 @@ describe('multi-part MusicXML', () => {
     const keys = file.tracks.flatMap(track => track.events).filter((event): event is midi.NoteOnEvent => event instanceof midi.NoteOnEvent).map(event => event.noteKey);
     // Banjo D4 and B3, and the guitar's C3 (its D3 is hammered, no new pick).
     expect(keys.sort()).toEqual([48, 59, 62]);
+  });
+});
+
+describe('multi-part MusicXML from other programs', () => {
+  // A voice part with no tablature, a banjo with notation and tab staves,
+  // and a bass tab, grouped with a bracket (as MuseScore exports).
+  const band = fs.readFileSync('tests/fixtures/other-program-band.musicxml', 'utf8');
+
+  it('finds the banjo part and keeps the other parts to show and play', () => {
+    const preview = readMusicXml(band, 'band.musicxml');
+    expect(preview.readOnlyReason).toBeUndefined();
+    expect(preview.partIds).toEqual(['P2', 'P1', 'P3']);
+    const [banjo, voice, bass] = preview.score.tracks;
+    expect(banjo.staves.map(staff => staff.tuning.length)).toEqual([5]);
+    expect(voice.staves.every(staff => staff.tuning.length === 0)).toBe(true);
+    expect(bass.staves.map(staff => staff.tuning.length)).toEqual([4]);
+    const file = new midi.MidiFile();
+    new midi.MidiFileGenerator(preview.score, new Settings(), new midi.AlphaSynthMidiFileHandler(file)).generate();
+    const keys = file.tracks.flatMap(track => track.events).filter((event): event is midi.NoteOnEvent => event instanceof midi.NoteOnEvent).map(event => event.noteKey);
+    // Voice G4 B4 D5, banjo D4 B3 twice, bass G2 D2.
+    expect(keys.sort((a, b) => a - b)).toEqual([38, 43, 59, 59, 62, 62, 67, 71, 74]);
+  });
+
+  it('edits the banjo part only', () => {
+    const preview = readMusicXml(band, 'band.musicxml');
+    // The tab staff's notes are in its voice 2 (alphaTab voice index 1).
+    const edited = addMusicXmlNote(band, preview.score, { measure: 0, beat: 0, voice: 1, string: 3, fret: 0 });
+    const parts = (source: string) => [...source.matchAll(/<part id="(P\d)">([\s\S]*?)<\/part>/g)].map(match => [match[1], match[2]]);
+    const before = Object.fromEntries(parts(band));
+    const after = Object.fromEntries(parts(edited));
+    expect(after.P2).not.toBe(before.P2);
+    expect([after.P1, after.P3]).toEqual([before.P1, before.P3]);
   });
 });

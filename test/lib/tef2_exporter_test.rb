@@ -367,6 +367,17 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     assert_equal "TEF2 export needs a five-string banjo part.", error.message
   end
 
+  test "exports a band score from another program, finding the banjo part" do
+    # A voice part with no tablature, the banjo (notation and tab staves)
+    # and a bass tab, as MuseScore exports them.
+    source = Rails.root.join("tests/fixtures/other-program-band.musicxml").read
+    exported = Tef2::Exporter.export({ "version" => 2, "title" => "Band", "source" => source }, version: "tef3")
+    parsed = Tef2::TableditV3Parser.parse(exported[:bytes])
+    assert_equal [ [ 0, 0 ], [ 1, 0 ], [ 0, 0 ], [ 1, 0 ] ], parsed[:notes].map { |note| note.values_at(:string, :fret) }
+    assert_equal [ [ "Bass", 4, [ [ 0, 0 ], [ 1, 0 ] ] ] ], parsed[:other_parts].map { |part| [ part[:name], part[:strings], part[:notes].map { |note| note.values_at(:string, :fret) } ] }
+    assert_includes exported[:warnings], "1 other part is not tablature with the banjo part's measures and is not exported."
+  end
+
   test "keeps each chord note's own length for TEF export" do
     notes = [ { string: 0, duration: 1024 }, { string: 1, duration: 128 }, { string: 2, duration: 256 } ].map do |note|
       { measure: 0, position: 0, fret: 0, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false }.merge(note)
