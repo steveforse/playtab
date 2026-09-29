@@ -3,7 +3,7 @@ module Api
     MAX_SCORE_REQUEST_BYTES = ScoreDocument::MAX_REQUEST_BYTES
 
     def index
-      render json: current_user.songs.order(created_at: :desc).limit(100).select(:id, :title, :created_at)
+      render json: current_user.songs.order(created_at: :desc).limit(100).select(:id, :title, :instruments, :created_at)
     end
 
     def show

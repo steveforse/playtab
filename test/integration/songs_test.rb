@@ -21,6 +21,18 @@ class SongsTest < ActionDispatch::IntegrationTest
     assert_includes response.parsed_body.map { |s| s["id"] }, id
   end
 
+  test "saves and reopens a band arrangement, listing its instruments" do
+    source = Rails.root.join("tests/fixtures/multi-part.musicxml").read
+    document = { version: 2, kind: "musicxml", title: "Two parts", sourceName: "two.tef", sourceFormat: "tef", source: source, warnings: [] }
+    post api_songs_url, params: { score: document }, as: :json
+    assert_response :created
+    id = response.parsed_body["id"]
+    get api_song_url(id), as: :json
+    assert_equal source, response.parsed_body["score"]["source"]
+    get api_songs_url, as: :json
+    assert_equal %w[Guitar Banjo], response.parsed_body.find { |song| song["id"] == id }["instruments"]
+  end
+
   test "updates an existing score" do
     document = { version: 1, title: "Original", tempo: 100,
       tuning: [ 62, 59, 55, 50, 67 ], fretConvention: "relative-to-string-nut",
