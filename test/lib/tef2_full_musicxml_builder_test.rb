@@ -169,6 +169,28 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
     assert_equal %w[B 2], [ tab.at_xpath("pitch/step").text, tab.at_xpath("pitch/octave").text ]
   end
 
+  test "writes a percussion part on the drum channel and leaves it out of TEF export" do
+    hit = { index: 0, component_index: 0, measure: 0, position: 0, string: 1, fret: 6, technique: 0, effect1: 0, tef2_duration: 256, is_chord: false, voice: 1 }
+    banjo_note = hit.merge(string: 0, fret: 0)
+    parsed = {
+      measures: 1, annotations: {}, texts: [], chords: [], lyrics_text: "", strings: 5, tempo: 120,
+      time_signature: { numerator: 4, denominator: 4 }, tuning: [ 62, 59, 55, 50, 67 ], notes: [ banjo_note ],
+      # Two drum lines, tuned an octave below TablEdit's values (61, 49): the
+      # hit at fret 6 on the second line plays key 43.
+      other_parts: [ { name: "", percussion: true, strings: 2, tuning: [ 49, 37 ], capo: 0, instrument: 25, notes: [ hit ] } ]
+    }
+
+    musicxml = Tef2::FullMusicxmlBuilder.build(parsed)
+    document = Nokogiri::XML(musicxml)
+    assert_equal [ "Percussion", "10" ], [ document.at_xpath("//score-part[@id='P2']/part-name").text, document.at_xpath("//score-part[@id='P2']//midi-channel").text ]
+    drum = document.at_xpath("//part[@id='P2']//note[staff='2' and not(rest)]")
+    assert_equal %w[G 2], [ drum.at_xpath("pitch/step").text, drum.at_xpath("pitch/octave").text ]
+
+    exported = Tef2::Exporter.export({ "version" => 2, "title" => "Drums", "source" => musicxml }, version: "tef3")
+    assert_empty Tef2::TableditV3Parser.parse(exported[:bytes])[:other_parts]
+    assert_includes exported[:warnings], "Percussion parts are not exported."
+  end
+
   test "writes a chord note's grace note before the chord" do
     note = ->(index, string, fret, chord, grace = {}) do
       { index: index, component_index: index, measure: 0, position: 0, string: string, fret: fret, technique: 0, effect1: 0,

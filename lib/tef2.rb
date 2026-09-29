@@ -89,9 +89,6 @@ module Tef2
     unless (unknown_annotations - suppressed).empty?
       warnings << "TEF fingering codes without a known finger mapping are shown as TEF code labels."
     end
-    if parsed[:percussion_parts].to_a.any?
-      warnings << "TablEdit percussion parts (#{parsed[:percussion_parts].join(', ')}) are not imported yet."
-    end
     unknown_marks = (parsed[:score_marks] || []).select { |mark| mark[:unknown] }.map { |mark| format("0x%02X", mark[:bytes].first) }
     unless unknown_marks.empty?
       warnings << "TablEdit records of an unknown kind (#{unknown_marks.tally.map { |kind, count| "#{kind} ×#{count}" }.join(', ')}) are kept for TEF export but not shown."

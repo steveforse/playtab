@@ -246,10 +246,13 @@ module Tef2
           end
         end
         notes, lost_graces = read_part_notes(measure_nodes, target_staff, voice_order, strings: part_strings, banjo5: part_strings == 5 ? instrument[:banjo5] & 0x0F : nil)
-        other_parts = parts.reject { |candidate| candidate.equal?(part) }.filter_map { |other| read_other_part(xml, other, measure_nodes.length) }
+        # Percussion (drums on MIDI channel 10) is left out of TEF export.
+        drums = parts.select { |candidate| xml.at_xpath("//score-part[@id='#{candidate['id']}']/midi-instrument/midi-channel")&.text.to_i == 10 }
+        other_parts = (parts.to_a - drums).reject { |candidate| candidate.equal?(part) }.filter_map { |other| read_other_part(xml, other, measure_nodes.length) }
 
         raise Invalid, "Imported MusicXML contains no tablature notes." if notes.empty?
-        left_out = parts.length - 1 - other_parts.length
+        left_out = parts.length - drums.length - 1 - other_parts.length
+        warnings << "Percussion parts are not exported." if drums.any?
         warnings << "#{left_out} other #{left_out == 1 ? 'part is' : 'parts are'} not tablature with the banjo part's measures and #{left_out == 1 ? 'is' : 'are'} not exported." if left_out.positive?
         raise Invalid, "The main tablature part has no tuning." if tuning.nil? && part_strings != 5
         tuning ||= FullMusicxmlBuilder::DEFAULT_TUNING

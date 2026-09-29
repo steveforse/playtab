@@ -48,15 +48,19 @@ module Tef2
       notes = components[:notes]
       other_notes = components[:other_notes] || []
       signatures = measure_signatures(header, components[:time_sig_changes])
-      # The other instruments' notes, each on its own strings. Percussion
-      # parts are not read yet.
-      other_parts = others.reject { |other| other[:percussion] }.map do |other|
+      # The other instruments' notes, each on its own strings. A percussion
+      # track's lines are drums: TablEdit plays a hit at the line's tuning
+      # plus its fret, an octave down (checked against 25 hit pairs in the
+      # MIDI TablEdit exported with the Banjo Hangout files), so its part is
+      # tuned an octave down and plays on the drum channel.
+      other_parts = others.reject { |other| other[:tuning].to_a.empty? }.map do |other|
         start = tail[:tracks].take_while { |candidate| !candidate.equal?(other) }.sum { |candidate| candidate[:tuning].length }
         part_notes = other_notes.select { |note| note[:string].between?(start, start + other[:tuning].length - 1) }
           .map { |note| note.merge(string: note[:string] - start) }
         assign_chord_durations(part_notes)
         infer_annotation_durations(part_notes, signatures)
-        other.merge(strings: other[:tuning].length, notes: part_notes, instrument_index: tail[:tracks].index(other))
+        tuning = other[:percussion] ? other[:tuning].map { |pitch| pitch - 12 } : other[:tuning]
+        other.merge(strings: other[:tuning].length, tuning: tuning, notes: part_notes, instrument_index: tail[:tracks].index(other))
       end
 
       text_values = tail[:texts]
@@ -103,7 +107,6 @@ module Tef2
         other_instrument_notes: other_notes.length,
         other_parts: other_parts,
         instrument_index: tail[:tracks].index(track),
-        percussion_parts: others.select { |other| other[:percussion] }.map { |other| other[:name].to_s.strip.empty? ? "Percussion" : other[:name].strip },
         notes: notes,
         chords: chords,
         tempo_changes: components[:tempo_changes],

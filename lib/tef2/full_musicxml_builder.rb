@@ -157,16 +157,18 @@ module Tef2
     private
 
     # A part for one of the file's other instruments (guitar, bass, …).
-    # MIDI channel 10 is General MIDI's drums, so it is skipped.
+    # MIDI channel 10 is General MIDI's drums: percussion plays there, and
+    # other parts skip it.
     def self.write_other_score_part(xml, id, other, index)
-      name = other[:name].to_s.strip.empty? ? "#{other[:strings]}-string instrument" : other[:name].strip
+      fallback = other[:percussion] ? "Percussion" : "#{other[:strings]}-string instrument"
+      name = other[:name].to_s.strip.empty? ? fallback : other[:name].strip
       program = other[:midi_voice] || other[:instrument]
       xml.send("score-part", id: id) do
         xml.send("part-name", name)
         xml.send("score-instrument", id: "#{id}-I1") { xml.send("instrument-name", name) }
         xml.send("midi-instrument", id: "#{id}-I1") do
           channel = index + 2
-          xml.send("midi-channel", channel >= 10 ? channel + 1 : channel)
+          xml.send("midi-channel", other[:percussion] ? 10 : channel >= 10 ? channel + 1 : channel)
           xml.send("midi-program", program.to_i.clamp(0, 127) + 1)
           xml.send("midi-bank", other[:midi_bank].to_i + 1)
         end
