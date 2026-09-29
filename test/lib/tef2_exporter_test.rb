@@ -207,6 +207,33 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     assert_equal fields.(Tef2::TableditV3Parser.parse(bytes)), fields.(Tef2::TableditV3Parser.parse(exported[:bytes]))
   end
 
+  test "reads and writes TablEdit 2 grace notes and combination effects" do
+    notes = [ { position: 0, fret: 2, grace: true, grace_fret: 0, grace_effect: 1 },
+              { position: 256, fret: 12, effect2: 4, effect3: 6 },
+              { position: 512, fret: 3, grace: true, grace_fret: 2, grace_effect: 5 } ].map do |note|
+      { measure: 0, duration: 256, string: 2, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false }.merge(note)
+    end
+    source = Tef2::Exporter::Model.new(title: "Graces", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: [ { numerator: 4, denominator: 4 } ],
+      notes: notes, texts: [], chords: [], lyrics: nil, warnings: [], instrument: {})
+    bytes = Tef2::Exporter::LegacyWriter.build(source)
+    fields = %i[fret grace grace_note_fret grace_note_effect effect2 effect3]
+    parsed = Tef2::FullParser.parse(bytes)[:notes].sort_by { |note| note[:position] }
+    # The fret byte's flag says whether the last byte is a grace note (0x40)
+    # or the secondary and combination effects (0x80).
+    assert_equal [ [ 2, true, 0, 1, 0, 0 ], [ 12, false, 0, 0, 4, 6 ], [ 3, true, 2, 5, 0, 0 ] ], parsed.map { |note| note.values_at(*fields) }
+
+    document = Nokogiri::XML(Tef2.convert(bytes)[:musicxml])
+    tab = document.xpath("//note[staff='2' and not(rest)]")
+    assert_equal [ "0", "2", "12", "2", "3" ], tab.map { |note| note.at_xpath(".//fret").text }
+    assert_equal [ true, false, false, true, false ], tab.map { |note| note.at_xpath("grace").present? }
+    assert tab[2].at_xpath("./notations/technical/harmonic/natural")
+    assert_equal "yes", tab[2].at_xpath("notehead")["parentheses"]
+
+    exported = Tef2::Exporter.export({ "version" => 2, "title" => "Graces", "source" => document.to_xml }, version: "tef2")
+    back = Tef2::FullParser.parse(exported[:bytes])[:notes].sort_by { |note| note[:position] }
+    assert_equal parsed.map { |note| note.values_at(:fret, :grace, :grace_note_fret, :grace_note_effect) }, back.map { |note| note.values_at(:fret, :grace, :grace_note_fret, :grace_note_effect) }
+  end
+
   test "keeps each chord note's own length for TEF export" do
     notes = [ { string: 0, duration: 1024 }, { string: 1, duration: 128 }, { string: 2, duration: 256 } ].map do |note|
       { measure: 0, position: 0, fret: 0, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false }.merge(note)

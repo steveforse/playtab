@@ -145,6 +145,23 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
     assert_equal [ staff_one ], document.xpath("//backup/duration").map { |node| node.text.to_i }
   end
 
+  test "writes a chord note's grace note before the chord" do
+    note = ->(index, string, fret, chord, grace = {}) do
+      { index: index, component_index: index, measure: 0, position: 0, string: string, fret: fret, technique: 0, effect1: 0,
+        tef2_duration: 256, is_chord: chord, voice: 1 }.merge(grace)
+    end
+    parsed = {
+      measures: 1, annotations: {}, texts: [], chords: [], lyrics_text: "", strings: 5, tempo: 120,
+      time_signature: { numerator: 4, denominator: 4 }, tuning: [ 62, 59, 55, 50, 67 ],
+      notes: [ note.(0, 0, 5, false), note.(1, 2, 7, true, grace: true, grace_note_fret: 5, grace_note_effect: 2) ]
+    }
+
+    tab = Nokogiri::XML(Tef2::FullMusicxmlBuilder.build(parsed)).xpath("//note[staff='2' and not(rest)]")
+    # Written between the chord's notes, the grace note would split the chord.
+    assert_equal [ [ true, false, "5" ], [ false, false, "5" ], [ false, true, "7" ] ],
+      tab.map { |item| [ item.at_xpath("grace").present?, item.at_xpath("chord").present?, item.at_xpath(".//fret").text ] }
+  end
+
   test "uses fret direction for modern legato markers" do
     notes = [
       { component_index: 0, measure: 0, position: 0, absolute_position: 0, string: 2, fret: 0, effect1: 2, effect3: 0, effect2: 0, tef2_duration: 64, modern_tabledit: true },

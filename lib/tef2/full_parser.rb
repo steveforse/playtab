@@ -181,14 +181,21 @@ module Tef2
 
         fret_code = b2 & 0x1F
         if (1..25).cover?(fret_code)
-          # A note component is laid out as fret/effect flag, duration and
-          # dynamic, primary effect, secondary effect.  The high fret bit
-          # means b5 is an annotation value; it does not replace b3's
-          # duration code.
+          # A note component is laid out as fret and flags, duration and
+          # dynamic, primary effect, then b5. The fret byte's flags say what
+          # b5 holds: 0x20 an annotation value (it does not replace b3's
+          # duration code), 0x40 a grace note laid out like TablEdit 3's (grace
+          # effect in the top 3 bits, its fret in the low 5; TablEdit's own
+          # TEF3 save of the same files agrees), 0x80 the secondary effect and
+          # the combination effect, low and high nibble as in TablEdit 3
+          # (printed tabs show 5 brush, 6 harmonic, 9 parentheses, 10 dead).
           annotation = (b2 & 0x20) != 0 ? b5 : nil
+          grace = (b2 & 0x40) != 0 && !annotation
+          effects = (b2 & 0x80) != 0 && !annotation && !grace
           duration_code = b3 & 0x1F
           effect1 = b4
-          effect2 = annotation ? 0 : b5
+          effect2 = annotation || grace ? 0 : (effects ? b5 & 0x0F : b5)
+          effect3 = effects ? b5 >> 4 : 0
 
           note_index = notes.length
           notes << {
@@ -204,11 +211,15 @@ module Tef2
             technique: effect1 & 0x3F,
             effect1: effect1,
             effect2: effect2,
+            effect3: effect3,
             tef2_duration: duration_ticks(duration_code),
             duration_code: duration_code,
             tuplet: tuplet_duration?(duration_code),
             dynamic: b3 >> 5,
-            annotation: annotation
+            annotation: annotation,
+            grace: grace,
+            grace_note_fret: grace ? b5 & 0x1F : 0,
+            grace_note_effect: grace ? b5 >> 5 : 0
           }
           annotations[note_index] = annotation if annotation
         elsif (b2 & 0x1F) == TYPE_TIME_SIG_CHANGE

@@ -337,7 +337,7 @@ module Tef2
       # The divisions staff 1 actually wrote: durations are rounded note by
       # note, so staff 2 must back up by their sum, not the measure length.
       written = 0
-      sorted_notes.each do |note|
+      sorted_notes.each_with_index do |note, note_index|
         tef2_pos = note[:position]
         tef2_dur = note[:tef2_duration]
 
@@ -362,6 +362,7 @@ module Tef2
           xml.backup { xml.duration tef2_to_xml_duration(cursor - tef2_pos) }
           written -= tef2_to_xml_duration(cursor - tef2_pos)
         end
+        write_chord_graces(xml, sorted_notes, note_index, tuning, staff: 1, capo: capo)
 
         write_note_notation(xml, note, technique_pairs, slide_pairs, tie_pairs, tuning, capo: capo)
         written += tef2_to_xml_duration(tef2_dur) unless note[:is_chord]
@@ -395,7 +396,7 @@ module Tef2
       cursor = 0
       metadata_index = 0
 
-      sorted_notes.each do |note|
+      sorted_notes.each_with_index do |note, note_index|
         tef2_pos = note[:position]
         tef2_dur = note[:tef2_duration]
 
@@ -418,6 +419,7 @@ module Tef2
         elsif tef2_pos < cursor && !note[:is_chord]
           xml.backup { xml.duration tef2_to_xml_duration(cursor - tef2_pos) }
         end
+        write_chord_graces(xml, sorted_notes, note_index, tuning, staff: 2, capo: capo)
 
         write_note_tab(xml, note, technique_pairs, slide_pairs, tie_pairs, annotations, strings, tuning, capo: capo)
         cursor = tef2_pos + tef2_dur
@@ -564,8 +566,6 @@ module Tef2
       slide = slide_pairs[pair_key]
       tie = tie_pairs[pair_key]
 
-      write_grace_note(xml, note, tuning, staff: 1, capo: capo) if note[:grace]
-
       xml.note do
         xml.chord if is_chord
         xml.pitch do
@@ -599,8 +599,6 @@ module Tef2
       slide = slide_pairs[pair_key]
       tie = tie_pairs[pair_key]
 
-      write_grace_note(xml, note, tuning, staff: 2, capo: capo) if note[:grace]
-
       xml.note do
         xml.chord if is_chord
         # Tablature staff: pitch is not used, but some importers expect it
@@ -622,6 +620,15 @@ module Tef2
 
         write_note_notations(xml, note, pair, slide, tie, tab: true, annotations: annotations, capo: capo)
       end
+    end
+
+    # The grace notes of a chord's notes come before its first note: written
+    # between two of them, a grace note would split the chord.
+    def self.write_chord_graces(xml, notes, index, tuning, staff:, capo:)
+      return if notes[index][:is_chord]
+
+      chord = [ notes[index] ] + notes[(index + 1)..].take_while { |member| member[:is_chord] }
+      chord.select { |member| member[:grace] }.each { |member| write_grace_note(xml, member, tuning, staff: staff, capo: capo) }
     end
 
     def self.write_grace_note(xml, note, tuning, staff:, capo: 0)
@@ -728,17 +735,17 @@ module Tef2
     # (primary 8) is drawn like a dead note (primary 15).
     def self.write_notehead(xml, note)
       modern = note[:modern_tabledit]
-      if note[:effect2].to_i & 0x0F == 4 || (modern && note[:effect3].to_i == 9)
+      if note[:effect2].to_i & 0x0F == 4 || note[:effect3].to_i == 9
         xml.notehead(parentheses: "yes") { xml.text "normal" }
       elsif note[:effect1].to_i == 15 || (modern ? note[:effect1].to_i == 8 : note[:effect3].to_i == 10)
         xml.notehead { xml.text "x" }
       end
     end
 
-    # A TablEdit 3 brush (primary 5 or combination 5) or rasgueado
-    # (secondary 3), drawn as a strum like a roll.
+    # A brush (combination 5, and in TablEdit 3 also primary 5) or a
+    # TablEdit 3 rasgueado (secondary 3), drawn as a strum like a roll.
     def self.tef3_strum?(note)
-      note[:modern_tabledit] && (note[:effect1].to_i == 5 || note[:effect3].to_i == 5 || note[:effect2].to_i == 3)
+      note[:effect3].to_i == 5 || (note[:modern_tabledit] && (note[:effect1].to_i == 5 || note[:effect2].to_i == 3))
     end
 
     def self.write_effect_technical(xml, note, tab: false)
