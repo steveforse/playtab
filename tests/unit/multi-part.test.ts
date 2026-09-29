@@ -31,6 +31,18 @@ describe('multi-part MusicXML', () => {
     expect(readMusicXml(source, 'two.musicxml').readOnlyReason).toBeUndefined();
   });
 
+  it('plays a percussion part on the drum channel', () => {
+    // Two drum lines tuned C#4 and G2: fret 0 on the lower plays key 43.
+    const drums = source
+      .replace('</part-list>', '<score-part id="P3"><part-name>Percussion</part-name><score-instrument id="P3-I1"><instrument-name>Percussion</instrument-name></score-instrument><midi-instrument id="P3-I1"><midi-channel>10</midi-channel></midi-instrument></score-part></part-list>')
+      .replace('</score-partwise>', `<part id="P3"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>TAB</sign><line>5</line></clef><staff-details><staff-lines>2</staff-lines><staff-tuning line="1"><tuning-step>G</tuning-step><tuning-octave>2</tuning-octave></staff-tuning><staff-tuning line="2"><tuning-step>C</tuning-step><tuning-alter>1</tuning-alter><tuning-octave>4</tuning-octave></staff-tuning></staff-details></attributes><note><pitch><step>G</step><octave>2</octave></pitch><duration>4</duration><voice>1</voice><type>whole</type><notations><technical><string>2</string><fret>0</fret></technical></notations></note></measure></part></score-partwise>`);
+    const { score } = readMusicXml(drums, 'drums.musicxml');
+    const file = new midi.MidiFile();
+    new midi.MidiFileGenerator(score, new Settings(), new midi.AlphaSynthMidiFileHandler(file)).generate();
+    const hits = file.tracks.flatMap(track => track.events).filter((event): event is midi.NoteOnEvent => event instanceof midi.NoteOnEvent && event.channel === 9);
+    expect(hits.map(event => event.noteKey)).toEqual([43]);
+  });
+
   it('selects only banjo notes and plays every part', () => {
     const { score } = readMusicXml(source, 'two.musicxml');
     expect(new Set(buildSelectionTargets(score).map(target => target.beat.voice.bar.staff.track.index))).toEqual(new Set([0]));
