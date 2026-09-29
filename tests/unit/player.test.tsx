@@ -22,6 +22,11 @@ const alphaTab = vi.hoisted(() => {
     postRenderFinished = new EventBus<void>();
     error = new EventBus<{ message?: string }>();
     playbackRangeHighlightChanged = new EventBus<any>();
+    midiLoaded = new EventBus<any>();
+    score: any = null;
+    changeTrackMute = vi.fn();
+    changeTrackSolo = vi.fn();
+    changeTrackVolume = vi.fn();
     boundsLookup = null;
     playbackSpeed = 1;
     masterVolume = 1;
@@ -109,6 +114,35 @@ function exportScore(format: string) {
 }
 
 describe('notation player', () => {
+  it('shows the banjo part by default, other parts on request, and mixes every part', () => {
+    const band = { ...preview, id: 'band', filename: `band-${Date.now()}.musicxml`, score: { ...preview.score, tracks: [{ name: 'Banjo' }, { name: 'Guitar' }, { name: 'Bass' }] } };
+    const api = readyPlayer(band);
+    expect(api.renderScore).toHaveBeenLastCalledWith(band.score, [0]);
+    fireEvent.change(screen.getByLabelText('Parts shown'), { target: { value: 'all' } });
+    expect(api.renderScore).toHaveBeenLastCalledWith(band.score, [0, 1, 2]);
+    fireEvent.change(screen.getByLabelText('Parts shown'), { target: { value: '1' } });
+    expect(api.renderScore).toHaveBeenLastCalledWith(band.score, [1]);
+
+    api.score = { tracks: band.score.tracks };
+    fireEvent.click(screen.getByRole('button', { name: 'Banjo only' }));
+    expect(api.changeTrackSolo).toHaveBeenCalledWith([band.score.tracks[0]], true);
+    expect(api.changeTrackSolo).toHaveBeenCalledWith([band.score.tracks[1]], false);
+    fireEvent.click(screen.getByLabelText('Mute Bass'));
+    expect(api.changeTrackMute).toHaveBeenLastCalledWith([band.score.tracks[2]], true);
+    fireEvent.change(screen.getByLabelText('Guitar volume'), { target: { value: '0.5' } });
+    expect(api.changeTrackVolume).toHaveBeenCalledWith([band.score.tracks[1]], 0.5);
+    // A reloaded MIDI (every render) gets the mix again.
+    api.changeTrackMute.mockClear();
+    act(() => api.midiLoaded.emit());
+    expect(api.changeTrackMute).toHaveBeenCalledWith([band.score.tracks[2]], true);
+  });
+
+  it('offers no part picker or mixer for a banjo-only score', () => {
+    readyPlayer(preview);
+    expect(screen.queryByLabelText('Parts shown')).toBeNull();
+    expect(screen.queryByText('Mixer')).toBeNull();
+  });
+
   it('updates scores on one alphaTab instance until the renderer mode changes', () => {
     const { rerender } = render(<Player score={demo} />);
     const nativeApi = alphaTab.FakeAlphaTabApi.latest;
@@ -117,7 +151,7 @@ describe('notation player', () => {
     rerender(<Player score={{ ...demo, title: 'Edited title' }} />);
     expect(alphaTab.FakeAlphaTabApi.latest).toBe(nativeApi);
     expect(nativeApi.destroy).not.toHaveBeenCalled();
-    expect(nativeApi.renderScore).toHaveBeenCalledWith(expect.any(Object), undefined, { reuseViewport: true });
+    expect(nativeApi.renderScore).toHaveBeenCalledWith(expect.any(Object), [0], { reuseViewport: true });
 
     rerender(<Player score={demo} preview={preview} />);
     const importedApi = alphaTab.FakeAlphaTabApi.latest;
@@ -129,7 +163,7 @@ describe('notation player', () => {
     rerender(<Player score={demo} preview={editedPreview} />);
     expect(alphaTab.FakeAlphaTabApi.latest).toBe(importedApi);
     expect(importedApi.destroy).not.toHaveBeenCalled();
-    expect(importedApi.renderScore).toHaveBeenLastCalledWith(editedPreview.score, undefined, { reuseViewport: true });
+    expect(importedApi.renderScore).toHaveBeenLastCalledWith(editedPreview.score, [0], { reuseViewport: true });
   });
 
   it('disables new audition while updating but keeps Pause and Restart operable', () => {
@@ -903,7 +937,7 @@ describe('notation player', () => {
     const updatedApi = alphaTab.FakeAlphaTabApi.latest;
     expect(updatedApi).not.toBe(api);
     expect((updatedApi.settings as any).core).toMatchObject({ useWorkers: false, enableLazyLoading: false });
-    expect(updatedApi.renderScore).toHaveBeenCalledWith(expect.objectContaining({ stylesheet: expect.objectContaining({ playtabHideTabClef: true }) }));
+    expect(updatedApi.renderScore).toHaveBeenCalledWith(expect.objectContaining({ stylesheet: expect.objectContaining({ playtabHideTabClef: true }) }), [0]);
   });
 
   it('exports TEF2 and TEF3 downloads and shows server loss warnings', async () => {

@@ -150,3 +150,43 @@ main {
     margin-bottom: 18px;
   }
 }
+
+/* Mixer for scores with other instruments' parts. */
+.mixer-control {
+  font-size: 10px;
+  color: var(--label);
+}
+.mixer-control summary {
+  cursor: pointer;
+  padding: 4px 0;
+}
+.mixer {
+  display: grid;
+  gap: 6px;
+  padding-top: 6px;
+}
+.mixer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mixer-part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px 8px;
+}
+.mixer-name {
+  color: var(--ink-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mixer-part input[type="range"] {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+.mixer-note {
+  margin: 0;
+  color: var(--faint);
+}
