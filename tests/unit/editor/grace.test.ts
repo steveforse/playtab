@@ -338,7 +338,13 @@ describe('after-graces', () => {
     expect(beats[2].graceType).toBeTruthy();
     expect(beats[1].notes.every(note => note.slideTarget)).toBe(true);
     expect(beats[2].playbackStart).toBe(1800);
-    expect(noteOns(added)).toContain(1800);
+    // The chord slides into the grace chord: it is not picked again, and
+    // its pitch glides there instead.
+    expect(noteOns(added)).not.toContain(1800);
+    const file = new midi.MidiFile();
+    new midi.MidiFileGenerator(load(added).score, new Settings(), new midi.AlphaSynthMidiFileHandler(file)).generate();
+    const glides = file.tracks.flatMap(track => track.events).filter(event => /NoteBend/.test(event.constructor.name)).map(event => event.tick);
+    expect(glides.some(tick => tick > 960 && tick <= 1800)).toBe(true);
     const info = inspectMusicXmlGraceGroup(added, load(added).score, { measure: 0, beat: 2, voice: 0 }, 'after');
     expect(info).toMatchObject({ destination: 1, first: 2, placement: 'after', readOnly: [] });
     expect(info.graceBeats).toEqual(slideInto);

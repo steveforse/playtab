@@ -200,6 +200,11 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
   tab.index = 0;
   tab.showStandardNotation = false;
   tab.showTablature = true;
+  // alphaTab reads a MusicXML slide as a shift slide, which picks the note
+  // it arrives at again. On the banjo the arrival note is not picked.
+  for (const bar of tab.bars) for (const voice of bar.voices) for (const beat of voice.beats) for (const note of beat.notes) {
+    if (note.slideOutType === model.SlideOutType.Shift) note.slideOutType = model.SlideOutType.Legato;
+  }
   // Playtab previews are banjo arrangements. Imported files often omit a
   // usable General MIDI instrument, while comparison banks may only contain
   // their banjo preset at program 105.
