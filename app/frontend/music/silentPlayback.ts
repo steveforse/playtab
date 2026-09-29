@@ -33,12 +33,15 @@ if (prototype?._generateNote) {
     }
     const held = note.hasBend ? nextOnString(note) as SilentNote | null : null;
     if (!held?.playtabSilent || !note.bendPoints) return generateNote.call(this, note, beatStart, beatDuration, ...rest);
-    // Stretch the note over the held note and keep the bend's rise where it
-    // was: its points are placed along the note's whole length.
+    // Stretch the note over the held note. A bend that holds keeps its rise
+    // where it was (its points are placed along the note's whole length); a
+    // bend and release spreads over both notes, reaching its top about where
+    // the held note starts, as TablEdit plays it.
     const end = held.beat.absolutePlaybackStart + held.beat.playbackDuration;
     const length = end - note.beat.absolutePlaybackStart;
     const points = note.bendPoints;
-    const scale = beatDuration / length;
+    const top = Math.max(...points.map(point => point.value));
+    const scale = points[points.length - 1].value === top ? beatDuration / length : 1;
     note.bendPoints = [...points.map(point => new model.BendPoint(point.offset * scale, point.value)),
       new model.BendPoint(model.BendPoint.MaxPosition, points[points.length - 1].value)];
     try {

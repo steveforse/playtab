@@ -234,6 +234,29 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     assert_equal parsed.map { |note| note.values_at(:fret, :grace, :grace_note_fret, :grace_note_effect) }, back.map { |note| note.values_at(:fret, :grace, :grace_note_fret, :grace_note_effect) }
   end
 
+  test "leaves every note tied from another fret silent except a slide's arrival" do
+    # 2 tied to 4 (never struck), a slide 2 to 5 with 5 tied, and a bend and
+    # release 7 tied to 9.
+    notes = [ { position: 0, fret: 2, tie: true }, { position: 128, fret: 4 },
+              { position: 256, fret: 2, effect1: 3, tie: true }, { position: 384, fret: 5 },
+              { position: 512, fret: 7, effect1: 13, tie: true }, { position: 640, fret: 9 } ].map do |note|
+      { measure: 0, duration: 128, string: 2, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false }.merge(note)
+    end
+    source = Tef2::Exporter::Model.new(title: "Ties", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: [ { numerator: 4, denominator: 4 } ],
+      notes: notes, texts: [], chords: [], lyrics: nil, warnings: [], instrument: {})
+    bytes = Tef2::Exporter::TableditWriter.build(source)
+    musicxml = Tef2.convert(bytes)[:musicxml]
+    tab = Nokogiri::XML(musicxml).xpath("//note[staff='2' and not(rest)]")
+    silent = tab.map { |note| note.xpath(".//other-technical").map(&:text).include?("Playtab silent") }
+    assert_equal [ false, true, false, false, false, true ], silent
+    assert_equal "2", tab[4].at_xpath(".//bend/bend-alter").text
+    assert tab[4].at_xpath(".//bend/release")
+
+    exported = Tef2::Exporter.export({ "version" => 2, "title" => "Ties", "source" => musicxml }, version: "tef3")
+    fields = ->(parsed) { parsed[:notes].map { |note| note.values_at(:fret, :effect1, :tie, :tied_from_previous) } }
+    assert_equal fields.(Tef2::TableditV3Parser.parse(bytes)), fields.(Tef2::TableditV3Parser.parse(exported[:bytes]))
+  end
+
   test "keeps each chord note's own length for TEF export" do
     notes = [ { string: 0, duration: 1024 }, { string: 1, duration: 128 }, { string: 2, duration: 256 } ].map do |note|
       { measure: 0, position: 0, fret: 0, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false }.merge(note)

@@ -29,7 +29,8 @@ class Tef2FullMusicxmlCoverageTest < ActiveSupport::TestCase
     assert_equal 1, document.xpath("//part/measure[2]/attributes/time").length
     assert_equal [ "7", "Tail", "sus" ], document.xpath("//harmony/kind").map { |node| node["text"] }.uniq
     assert_equal [ "hammer-on", "pull-off" ], document.xpath("//part/measure//hammer-on | //part/measure//pull-off").map(&:name).uniq
-    assert_equal 6, document.xpath("//bend").length
+    # A bend and release is two <bend> elements (the bend, then its release).
+    assert_equal 8, document.xpath("//bend").length
     assert_includes document.xpath("//other-technical").map(&:text), "TEF fingering code 9"
     assert_includes document.xpath("//fingering").map(&:text), "2"
     assert_includes document.xpath("//other-technical").map(&:text), "TEF fingering T"

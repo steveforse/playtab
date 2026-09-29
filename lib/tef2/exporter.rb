@@ -492,7 +492,7 @@ module Tef2
         # note's primary effect is then read like any other.
         when "hammer-on", "pull-off" then secondary_legato?(technical) ? primary_effect(element, effect3) : { "hammer-on" => 1, "pull-off" => 2 }[technique.name]
         when "slide" then 3
-        when "bend" then technique.at_xpath("./bend-alter")&.text.to_f == 0.5 ? 4 : (technique.at_xpath("./release") ? 13 : 12)
+        when "bend" then technique.at_xpath("./bend-alter")&.text.to_f == 0.5 ? 4 : (technical.at_xpath("./bend/release") ? 13 : 12)
         else primary_effect(element, effect3)
         end
         # A TEF3 import writes every secondary effect as metadata, so a note
