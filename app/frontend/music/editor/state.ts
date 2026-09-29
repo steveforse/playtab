@@ -4,6 +4,7 @@ import type { SourceIdentityMap } from '../source-identity';
 import { child, children, descendants, directMeasures, ensure, midiToPitch, parseDocument, readDocument, removeChildren, scorePart, setPitch, setText, text } from './xml';
 import { linkedStaffNotes, modelNotes, sourceTabNoteRecords } from './records';
 import { deleteSourceNotes } from './notes';
+import { otherParts } from './parts';
 import { documentFifthStringNeck, neckFretError, writtenFretPitch } from './tuning';
 
 export type TechniqueChoice = 'keep' | 'none' | 'thumb' | 'finger-1' | 'finger-2' | 'finger-3' | 'finger-4' |
@@ -217,8 +218,13 @@ export function setLyrics(document: Document, value: string) {
 }
 
 export function setMeasureCount(document: Document, count: number) {
-  const part = scorePart(document);
-  if (!part) return;
+  const banjo = scorePart(document);
+  if (!banjo) return;
+  // Every part keeps the same measures.
+  for (const part of [banjo, ...otherParts(document)]) addOrRemoveMeasures(document, part, count);
+}
+
+function addOrRemoveMeasures(document: Document, part: Element, count: number) {
   const measures = directMeasures(part);
   while (measures.length > count) part.removeChild(measures.pop()!);
   while (measures.length < count) {

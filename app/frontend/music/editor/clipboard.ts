@@ -7,6 +7,7 @@ import { attachedDependencies, protectedNoteAttachment } from './notes';
 import { effectiveAttributes, spanMarkerKey } from './measures';
 import { tabTuningDetails, type TuningMode } from './settings';
 import { documentFifthStringNeck, openTabTuning, writtenFret, writtenFretPitch } from './tuning';
+import { otherParts } from './parts';
 
 // An in-memory copy of whole measures. It carries its own timing and
 // tuning so it can be pasted into another open song during the session.
@@ -134,6 +135,8 @@ export function pasteMusicXmlMeasures(source: string, score: model.Score, clipbo
   const measures = part ? directMeasures(part) : [];
   if (!part || measures.length !== score.masterBars.length || !measures[measureIndex]) throw new Error('The destination measure cannot be identified safely.');
   if (!clipboard.measures.length) throw new Error('The clipboard is empty.');
+  // Inserted measures would need matching measures in the other parts.
+  if (otherParts(document).length) throw new Error('Inserting pasted measures is not available in a score with other instruments’ parts. Paste over existing measures (Replace) instead.');
   if (measures.length + clipboard.measures.length > 256) {
     throw new Error(`Pasting ${clipboard.measures.length} measures would exceed the 256-measure limit.`);
   }
