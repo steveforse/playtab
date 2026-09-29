@@ -671,7 +671,6 @@ module Tef2
         raise Invalid, "TEF2 export supports 4/4 measures only." unless model.measures.all? { |sig| sig == { numerator: 4, denominator: 4 } }
         model.notes.each do |note|
           raise Invalid, "TEF2 cannot represent frets above 24." if note[:fret] > 24
-          raise Invalid, "TEF2 cannot represent changing voice or grace-note timing." if note[:grace]
         end
 
         components = components_for(model)
@@ -768,9 +767,16 @@ module Tef2
         b0, b1 = logical_position(note)
         fret = note[:fret] + 1
         annotation = note[:annotation]
-        b2 = fret | (annotation ? 0x20 : 0)
+        # The fret byte's flag says what the last byte holds: an annotation,
+        # a grace note (its effect and fret), or the secondary effects.
+        # An annotation leaves no room for a grace note.
+        last, flag = if annotation then [ annotation, 0x20 ]
+        elsif note[:grace] then [ ((note[:grace_effect].to_i & 0x07) << 5) | (note[:grace_fret].to_i & 0x1F), 0x40 ]
+        elsif note[:effect2].to_i.positive? || note[:effect3].to_i.positive? then [ (note[:effect2].to_i & 0x0F) | ((note[:effect3].to_i & 0x0F) << 4), 0x80 ]
+        else [ 0, 0 ]
+        end
         b3 = Binary.duration_code(note[:duration], DURATION_CODES)
-        [ b0, b1, b2, b3, note[:effect1].to_i & 0xFF, annotation || note[:effect2].to_i & 0xFF ]
+        [ b0, b1, fret | flag, b3, note[:effect1].to_i & 0xFF, last ]
       end
 
       # Byte 4 holds TablEdit's text style (3 in every corpus file) and,
