@@ -308,6 +308,22 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     assert_equal fields.(Tef2::TableditV3Parser.parse(bytes)), fields.(Tef2::TableditV3Parser.parse(exported[:bytes]))
   end
 
+  test "exports slides written as notations and as older technical marks" do
+    notes = [ { position: 0, fret: 2, effect1: 3 }, { position: 256, fret: 5 } ].map do |note|
+      { measure: 0, duration: 256, string: 2, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false }.merge(note)
+    end
+    source = Tef2::Exporter::Model.new(title: "Slide", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: [ { numerator: 4, denominator: 4 } ],
+      notes: notes, texts: [], chords: [], lyrics: nil, warnings: [], instrument: {})
+    document = Nokogiri::XML(Tef2.convert(Tef2::Exporter::TableditWriter.build(source))[:musicxml])
+    assert_equal %w[start stop], document.xpath("//note[staff='2']/notations/slide").map { |slide| slide["type"] }
+    older = document.dup
+    older.xpath("//notations/slide").each { |slide| slide.parent.at_xpath("./technical").add_child(slide) }
+    [ document, older ].each do |xml|
+      exported = Tef2::Exporter.export({ "version" => 2, "title" => "Slide", "source" => xml.to_xml }, version: "tef3")
+      assert_equal [ 3, 0 ], Tef2::TableditV3Parser.parse(exported[:bytes])[:notes].map { |note| note[:effect1] }
+    end
+  end
+
   test "keeps each chord note's own length for TEF export" do
     notes = [ { string: 0, duration: 1024 }, { string: 1, duration: 128 }, { string: 2, duration: 256 } ].map do |note|
       { measure: 0, position: 0, fret: 0, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false }.merge(note)

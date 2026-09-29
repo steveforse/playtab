@@ -487,7 +487,10 @@ module Tef2
           [ "TEF fingering T", "TEF fingering code 6" ].include?(node.text.strip)
         end
         right_hand = technical&.xpath("./other-technical")&.filter_map { |node| node.text.strip[/\ATEF fingering ([IMRP])\z/, 1] }&.first
-        technique = element.xpath("./notations/technical/*[self::hammer-on or self::pull-off or self::slide or self::bend]").find do |node|
+        # Slides are notations; scores Playtab saved before also have them
+        # among the technical marks.
+        marks = element.xpath("./notations/technical/*[self::hammer-on or self::pull-off or self::slide or self::bend]").to_a + element.xpath("./notations/slide").to_a
+        technique = marks.find do |node|
           node["type"] != "stop"
         end
         effect3 = metadata_value(technical, "effect3").to_i & 0x0F

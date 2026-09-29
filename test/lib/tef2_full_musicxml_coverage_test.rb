@@ -94,6 +94,8 @@ class Tef2FullMusicxmlCoverageTest < ActiveSupport::TestCase
     document = Nokogiri::XML(Tef2::FullMusicxmlBuilder.build(parsed))
 
     assert_equal 4, document.xpath("//slide").length
+    # Slides are notations, where alphaTab reads them.
+    assert_equal 4, document.xpath("//notations/slide").length
     assert_equal 4, document.xpath("//tied").length
     assert_equal 2, document.xpath("//time-modification").length
     assert_equal 2, document.xpath("//grace").length
