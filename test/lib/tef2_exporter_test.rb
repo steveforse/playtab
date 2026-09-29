@@ -239,6 +239,25 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     assert_equal [ 1, 1, 0 ], Tef2::TableditV3Parser.parse(exported[:bytes])[:notes].map { |note| note[:effect1] }
   end
 
+  test "writes a drawn secondary hammer-on or pull-off back to its own field" do
+    notes = [ { position: 0, fret: 2, effect3: 2 }, { position: 128, fret: 0 },
+              { position: 256, fret: 0, effect1: 1, effect3: 1 }, { position: 384, fret: 2 },
+              { position: 512, fret: 2, effect1: 1 }, { position: 640, fret: 4 } ].map do |note|
+      { measure: 0, string: 1, duration: 128, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false }.merge(note)
+    end
+    source = Tef2::Exporter::Model.new(title: "Legato", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: [ { numerator: 4, denominator: 4 } ],
+      notes: notes, texts: [], chords: [], lyrics: nil, warnings: [], instrument: {})
+    musicxml = Tef2.convert(Tef2::Exporter::TableditWriter.build(source))[:musicxml]
+    # Each legato is drawn, whichever field TablEdit stored it in.
+    assert_equal 2, Nokogiri::XML(musicxml).xpath("//note[staff='2']//hammer-on[@type='start']").length
+    assert_equal 1, Nokogiri::XML(musicxml).xpath("//note[staff='2']//pull-off[@type='start']").length
+
+    exported = Tef2::Exporter.export({ "version" => 2, "title" => "Legato", "source" => musicxml }, version: "tef3")
+    back = Tef2::TableditV3Parser.parse(exported[:bytes])[:notes].sort_by { |note| note[:position] }
+    assert_equal [ 0, 0, 1, 0, 1, 0 ], back.map { |note| note[:effect1] }
+    assert_equal [ 2, 0, 1, 0, 0, 0 ], back.map { |note| note[:effect3] }
+  end
+
   test "reads and writes back TablEdit strokes and fingerings placed in the notation" do
     notes = [
       { string: 0, fret: 0, stroke: 1 },

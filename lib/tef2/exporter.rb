@@ -486,8 +486,9 @@ module Tef2
         end
         effect3 = metadata_value(technical, "effect3").to_i & 0x0F
         effect1 = case technique&.name
-        when "hammer-on" then 1
-        when "pull-off" then 2
+        # The importer also draws a secondary hammer-on or pull-off; the
+        # note's primary effect is then read like any other.
+        when "hammer-on", "pull-off" then secondary_legato?(technical) ? primary_effect(element, effect3) : { "hammer-on" => 1, "pull-off" => 2 }[technique.name]
         when "slide" then 3
         when "bend" then technique.at_xpath("./bend-alter")&.text.to_f == 0.5 ? 4 : (technique.at_xpath("./release") ? 13 : 12)
         else primary_effect(element, effect3)
@@ -544,6 +545,12 @@ module Tef2
         elsif element.at_xpath("./notehead")&.text == "x" && effect3 != 10 then 15
         else 0
         end
+      end
+
+      # A hammer-on or pull-off TablEdit stored as a TEF3 secondary effect
+      # (effect3, or effect2's high nibble).
+      def self.secondary_legato?(technical)
+        [ metadata_value(technical, "effect3").to_i, metadata_value(technical, "effect2").to_i >> 4 ].any? { |value| [ 1, 2 ].include?(value) }
       end
 
       # The secondary effect of MusicXML that did not come from a TEF3
