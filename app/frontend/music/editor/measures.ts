@@ -3,6 +3,7 @@ import type { model } from '@coderline/alphatab';
 import { addTime as addRhythmTime, subtractTime as subtractRhythmTime, durationTime, fillRestTime, rationalTime, compareTime, type DurationDenominator, type RationalTime } from '../../editor/rhythm';
 import { child, children, descendants, directMeasures, parseDocument, readDocument, scorePart, setText, text } from './xml';
 import { beatTime, makeRest, rescaleDivisions, setMeasureDivisions, simpleRest, sourceDivisions } from './time';
+import { alignedOtherParts, partName, renumber, sequentialNumbers } from './parts';
 
 export function insertMusicXmlMeasure(source: string, score: model.Score, measureIndex: number,
   placement: 'before' | 'after'): string {
@@ -24,6 +25,16 @@ export function insertMusicXmlMeasure(source: string, score: model.Score, measur
   const capacity = rationalTime(BigInt(numerator) * 4n, BigInt(denominator));
   const restValues = fillRestTime(capacity);
   if (!restValues.length) throw new Error('The inherited measure has no positive duration.');
+  // Every part gets the new measure, filled with rests in its own voices.
+  const others = alignedOtherParts(document, measures.length);
+  insertRestMeasure(document, part, measureIndex, contextIndex, insertAt, capacity, restValues, false);
+  for (const other of others) insertRestMeasure(document, other, measureIndex, contextIndex, insertAt, capacity, restValues, true);
+  return new XMLSerializer().serializeToString(document);
+}
+
+function insertRestMeasure(document: Document, part: Element, measureIndex: number, contextIndex: number, insertAt: number,
+  capacity: RationalTime, restValues: DurationDenominator[], anyVoice: boolean) {
+  const measures = directMeasures(part);
   const oldDivisions = sourceDivisions(part, contextIndex);
   const gcd = (a: bigint, b: bigint): bigint => b ? gcd(b, a % b) : a;
   const newDivisions = restValues.reduce((value, rest) => {
@@ -41,6 +52,8 @@ export function insertMusicXmlMeasure(source: string, score: model.Score, measur
     if (!Number.isInteger(staff) || staff < 1) throw new Error('This source has an unsupported staff number.');
     lanes.set(`${staff}:${voice}`, { staff, voice });
   }
+  // Another part's measure may hold nothing to copy; it gets one rest.
+  if (!lanes.size && anyVoice) lanes.set('1:1', { staff: 1, voice: '1' });
   if (!lanes.size) throw new Error('The source has no existing voices to fill.');
   const created = document.createElement('measure');
   created.setAttribute('number', String(insertAt + 1));
@@ -62,7 +75,7 @@ export function insertMusicXmlMeasure(source: string, score: model.Score, measur
     for (const value of restValues) created.appendChild(makeRest(document, lane.voice, lane.staff,
       value, ticks(durationTime(value))));
   });
-  const sequential = measures.every((measure, index) => measure.getAttribute('number') === String(index + 1));
+  const sequential = sequentialNumbers(part);
   part.insertBefore(created, measures[insertAt] ?? null);
   if (newDivisions !== oldDivisions) {
     const next = directMeasures(part)[insertAt + 1];
@@ -70,8 +83,7 @@ export function insertMusicXmlMeasure(source: string, score: model.Score, measur
       setMeasureDivisions(next, oldDivisions);
     }
   }
-  if (sequential) directMeasures(part).forEach((measure, index) => measure.setAttribute('number', String(index + 1)));
-  return new XMLSerializer().serializeToString(document);
+  renumber(part, sequential);
 }
 
 export type MeasureDuplication = { source: string; excluded: string[] };
@@ -134,9 +146,31 @@ export function duplicateMusicXmlMeasure(source: string, score: model.Score, mea
     throw new Error('The selected source measure cannot be identified safely.');
   }
   if (measures.length >= 256) throw new Error('A score cannot contain more than 256 measures.');
+  const others = alignedOtherParts(document, measures.length);
+  const { copy, excluded, outgoing } = cleanMeasureCopy(selected);
+  if (outgoing.length) throw new Error(`Duplicating this measure would split a ${outgoing.join(' and ')}. Remove that span first.`);
+  const sequential = sequentialNumbers(part);
+  copy.setAttribute('number', String(measureIndex + 2));
+  part.insertBefore(copy, measures[measureIndex + 1] ?? null);
+  renumber(part, sequential);
+  // The whole band's measure repeats; a span leaving another part's copy is
+  // not continued.
+  for (const other of others) {
+    const own = directMeasures(other);
+    const otherSequential = sequentialNumbers(other);
+    const otherCopy = cleanMeasureCopy(own[measureIndex]).copy;
+    otherCopy.setAttribute('number', String(measureIndex + 2));
+    other.insertBefore(otherCopy, own[measureIndex + 1] ?? null);
+    renumber(other, otherSequential);
+  }
+  return { source: new XMLSerializer().serializeToString(document), excluded: [...excluded] };
+}
+
+// A copy of a measure without what marks one place in the score: spans that
+// leave or enter it, repeats and endings, jumps and cross-measure directions.
+function cleanMeasureCopy(selected: Element) {
   const copy = selected.cloneNode(true) as Element;
   const spans = excludedCopySpans(selected, copy);
-  if (spans.outgoing.length) throw new Error(`Duplicating this measure would split a ${spans.outgoing.join(' and ')}. Remove that span first.`);
   const excluded = new Set(spans.excluded);
   for (const barline of children(copy).filter(item => item.localName === 'barline')) {
     for (const marker of children(barline).filter(item => item.localName === 'repeat' || item.localName === 'ending')) {
@@ -163,11 +197,7 @@ export function duplicateMusicXmlMeasure(source: string, score: model.Score, mea
     }
     if (!children(direction).length) copy.removeChild(direction);
   }
-  const sequential = measures.every((measure, index) => measure.getAttribute('number') === String(index + 1));
-  copy.setAttribute('number', String(measureIndex + 2));
-  part.insertBefore(copy, measures[measureIndex + 1] ?? null);
-  if (sequential) directMeasures(part).forEach((measure, index) => measure.setAttribute('number', String(index + 1)));
-  return { source: new XMLSerializer().serializeToString(document), excluded: [...excluded] };
+  return { copy, excluded, outgoing: spans.outgoing };
 }
 
 export function effectiveAttributes(measures: Element[], throughIndex: number): Element {
@@ -243,6 +273,21 @@ export function deleteMusicXmlMeasure(source: string, score: model.Score, measur
     || descendants(selected, 'bracket').length) {
     throw new Error('This measure touches a cross-measure direction span. Remove that span first.');
   }
+  const others = alignedOtherParts(document, measures.length);
+  const notes = children(selected).filter(item => item.localName === 'note');
+  const noteCount = notes.filter(note => !child(note, 'rest')).length;
+  const restCount = notes.length - noteCount;
+  const labelCount = descendants(selected, 'harmony').length + descendants(selected, 'words').length
+    + descendants(selected, 'lyric').length;
+  // The measure goes from every part.
+  for (const target of [part, ...others]) removeMeasure(document, target, measureIndex);
+  return { source: new XMLSerializer().serializeToString(document), noteCount, restCount, labelCount };
+}
+
+// Removes a measure, restating the timing and tempo it set in the next one.
+function removeMeasure(document: Document, part: Element, measureIndex: number) {
+  const measures = directMeasures(part);
+  const selected = measures[measureIndex];
   const next = measures[measureIndex + 1];
   if (next) {
     const changesAttributes = measureIndex === 0 || children(selected).some(item => item.localName === 'attributes');
@@ -267,15 +312,9 @@ export function deleteMusicXmlMeasure(source: string, score: model.Score, measur
       }
     }
   }
-  const notes = children(selected).filter(item => item.localName === 'note');
-  const noteCount = notes.filter(note => !child(note, 'rest')).length;
-  const restCount = notes.length - noteCount;
-  const labelCount = descendants(selected, 'harmony').length + descendants(selected, 'words').length
-    + descendants(selected, 'lyric').length;
-  const sequential = measures.every((measure, index) => measure.getAttribute('number') === String(index + 1));
+  const sequential = sequentialNumbers(part);
   part.removeChild(selected);
-  if (sequential) directMeasures(part).forEach((measure, index) => measure.setAttribute('number', String(index + 1)));
-  return { source: new XMLSerializer().serializeToString(document), noteCount, restCount, labelCount };
+  renumber(part, sequential);
 }
 
 export type MeterScope = 'this' | 'from';
@@ -402,6 +441,7 @@ export function changeMusicXmlMeter(source: string, score: model.Score, measureI
   }
   const range = meterRange(measures, measureIndex, scope);
   const lastMeasure = range.lastMeasure - 1;
+  const others = alignedOtherParts(document, measures.length);
   const next = measures[lastMeasure + 1];
   if (explicitTime(measures[measureIndex]).length > 1 || next && explicitTime(next).length > 1) {
     throw new Error('Multiple source signatures in a measure cannot be changed safely.');
@@ -417,11 +457,17 @@ export function changeMusicXmlMeter(source: string, score: model.Score, measureI
     }
     const newCapacity = pickupLength ?? nominalNewCapacity;
     resizeMeterBar(document, part, index, oldCapacity, newCapacity);
+    for (const other of others) resizeOtherPart(document, other, index, oldCapacity, newCapacity);
   }
-  setMeasureTime(measures[measureIndex], numerator, denominator);
-  if (scope === 'this' && next && !explicitTime(next).length) {
-    const previous = score.masterBars[lastMeasure + 1];
-    setMeasureTime(next, previous.timeSignatureNumerator, previous.timeSignatureDenominator);
+  for (const target of [part, ...others]) {
+    const own = directMeasures(target);
+    const following = own[lastMeasure + 1];
+    const restore = scope === 'this' && following && !explicitTime(following).length;
+    setMeasureTime(own[measureIndex], numerator, denominator);
+    if (restore) {
+      const previous = score.masterBars[lastMeasure + 1];
+      setMeasureTime(following, previous.timeSignatureNumerator, previous.timeSignatureDenominator);
+    }
   }
   return { source: new XMLSerializer().serializeToString(document), ...range };
 }
@@ -460,7 +506,22 @@ export function changeMusicXmlPickup(source: string, score: model.Score, numerat
   }
   const first = measures[0];
   const oldLength = first.getAttribute('implicit') === 'yes' ? firstLaneLength(first, sourceDivisions(part, 0)) : nominal;
+  const others = alignedOtherParts(document, measures.length);
   resizeMeterBar(document, part, 0, oldLength, actual);
   first.setAttribute('implicit', 'yes');
+  for (const other of others) {
+    resizeOtherPart(document, other, 0, oldLength, actual);
+    directMeasures(other)[0].setAttribute('implicit', 'yes');
+  }
   return new XMLSerializer().serializeToString(document);
+}
+
+// Another part follows a meter change where its measure ends in rests;
+// where its notes would be cut, the change is refused and the part named.
+function resizeOtherPart(document: Document, part: Element, measureIndex: number, oldCapacity: RationalTime, newCapacity: RationalTime) {
+  try {
+    resizeMeterBar(document, part, measureIndex, oldCapacity, newCapacity);
+  } catch (failure) {
+    throw new Error(`${partName(document, part)} cannot follow this change (${(failure as Error).message}). Playtab edits only the banjo part.`);
+  }
 }

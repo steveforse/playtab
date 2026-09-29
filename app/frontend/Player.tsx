@@ -1381,6 +1381,7 @@ export function Player({ score, preview, preferences, onPreferencesChange, editi
       {soundFont.id === preferredSoundFontId && <p className="mixer-note">This sound bank has only a banjo. Choose a General MIDI sound bank to hear the other parts.</p>}
     </div>
   </details>;
+  const partsNote = partNames.length > 1 && editing && <p className="parts-note">Editing the banjo part. {partNames.slice(1).join(', ')} {partNames.length > 2 ? 'are' : 'is'} kept as imported.</p>;
   const partsControl = partNames.length > 1 && !editing && <label>Parts <select aria-label="Parts shown" value={String(shownParts)} onChange={e => choosePart(e.target.value === 'all' ? 'all' : Number(e.target.value))}>
     {partNames.map((name, index) => <option key={index} value={index}>{name}</option>)}
     <option value="all">All parts</option>
@@ -1604,7 +1605,7 @@ export function Player({ score, preview, preferences, onPreferencesChange, editi
             <label>Measures / line <select aria-label="Measures per line" value={barsPerRow} onChange={e => { const value = Number(e.target.value); setBarsPerRow(value); onPreferencesChange?.({ barsPerRow: value }); }}>
               {[1, 2, 3, 4, 5, 6].map(value => <option key={value} value={value}>{value}</option>)}
             </select></label>
-            {partsControl}
+            {partsControl}{partsNote}
             <label className="layout-checkbox"><input aria-label="Hide TAB labels" type="checkbox" checked={hideTabClef} onChange={e => { const value = e.target.checked; setHideTabClef(value); onPreferencesChange?.({ hideTabClef: value }); }} /> Hide TAB labels</label>
             {(preview?.chordDiagrams?.length ?? 0) > 0 && <label className="layout-checkbox"><input aria-label="Show chord diagrams" type="checkbox" checked={showChordDiagrams} onChange={e => { const value = e.target.checked; setShowChordDiagrams(value); onPreferencesChange?.({ showChordDiagrams: value }); }} /> Chord diagrams</label>}
           </>}
