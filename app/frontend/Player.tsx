@@ -7,6 +7,7 @@ import type { Score } from './music/score';
 import { configureChordDiagrams, toImportedScoreDocument, type MusicXmlPreview } from './music/musicxml';
 import { formatSeconds, PlaybackTransport } from './PlaybackTransport';
 import { Icon } from './ui/icons';
+import { PartsPanel, type PartMix } from './PartsPanel';
 import { linearAuditionMidi, scoreHasRepeats, writtenPlaybackRange, type PlaybackEndpoints } from './editor/audition';
 
 export type SoundFontOption = PlaytabSoundFontOption;
@@ -21,9 +22,31 @@ const PLAYBACK_SPEED_STEP = 0.01;
 export type ScoreView = 'continuous' | 'a4-portrait' | 'a4-landscape' | 'letter-portrait' | 'letter-landscape';
 export type ScrollDirection = 'vertical' | 'horizontal';
 
-function renderDocument(instance: AlphaTabApi, score: Score, preview: MusicXmlPreview | null, showChordDiagrams: boolean, hideTabClef: boolean, reuseViewport = false, tracks: number[] = [0]) {
+// Standard notation above each part's tablature, written from its frets.
+// A drum part's tablature lines are drums, not pitches, so it keeps its tab.
+export function showNotation(score: model.Score, show: boolean) {
+  for (const track of score.tracks ?? []) {
+    const drums = track.playbackInfo?.primaryChannel === 9;
+    for (const staff of track.staves ?? []) {
+      if (!staff.showTablature) continue;
+      staff.showStandardNotation = show && !drums;
+      if (!staff.showStandardNotation) continue;
+      // The clef follows the tuning, as each instrument is usually written:
+      // fiddle and mandolin (nothing below G3) at pitch, banjo and guitar an
+      // octave above where they sound, and bass (below E2) on the bass clef.
+      const lowest = Math.min(...staff.tuning);
+      for (const bar of staff.bars) {
+        bar.clef = lowest < 40 ? model.Clef.F4 : model.Clef.G2;
+        bar.clefOttava = lowest >= 55 ? model.Ottavia.Regular : model.Ottavia._8vb;
+      }
+    }
+  }
+}
+
+function renderDocument(instance: AlphaTabApi, score: Score, preview: MusicXmlPreview | null, showChordDiagrams: boolean, hideTabClef: boolean, reuseViewport = false, tracks: number[] = [0], notation = false) {
   const renderedScore = preview ? preview.score : toAlphaTab(score);
   if (preview) configureChordDiagrams(renderedScore, showChordDiagrams);
+  showNotation(renderedScore, notation);
   const stylesheet = renderedScore.stylesheet ?? (renderedScore.stylesheet = {} as typeof renderedScore.stylesheet);
   (stylesheet as typeof stylesheet & { playtabHideTabClef?: boolean }).playtabHideTabClef = hideTabClef;
   const shown = tracks.filter(track => track < (renderedScore.tracks?.length ?? 1));
@@ -174,6 +197,7 @@ export type PlayerPreferences = {
   scrollDirection: ScrollDirection;
   showChordDiagrams: boolean;
   hideTabClef: boolean;
+  showNotation: boolean;
   soundFontId: string;
 };
 const scoreViews: Record<ScoreView, { label: string; width?: string; height?: string; pageSize?: string }> = {
@@ -203,6 +227,7 @@ export function defaultPlayerPreferences(): PlayerPreferences {
     scrollDirection: 'vertical',
     showChordDiagrams: false,
     hideTabClef: false,
+    showNotation: false,
     soundFontId: availableSoundFonts.find(option => option.id === preferredSoundFontId)?.id || availableSoundFonts[0]?.id || 'musescore-general-lite',
   };
 }
@@ -616,8 +641,6 @@ export function downloadBytes(encoded: string, filename: string, type = 'applica
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-type PartsShown = number | 'all';
-type PartMix = { mute: boolean; solo: boolean; volume: number };
 
 // The score's parts: the banjo first, then other instruments.
 function currentPartNames(preview: MusicXmlPreview | null) {
@@ -625,14 +648,15 @@ function currentPartNames(preview: MusicXmlPreview | null) {
   return tracks.length ? tracks.map((track, index) => track.name?.trim() || (index === 0 ? 'Banjo' : `Part ${index + 1}`)) : ['Banjo'];
 }
 
-function storedParts(key: string, count: number): PartsShown {
+// The parts shown, remembered as their indexes ("0,2"; "all" from before).
+function storedParts(key: string, count: number): number[] {
   try {
     const stored = localStorage.getItem(key);
-    if (stored === 'all' && count > 1) return 'all';
-    const index = Number(stored);
-    return Number.isInteger(index) && index > 0 && index < count ? index : 0;
+    if (stored === 'all' && count > 1) return Array.from({ length: count }, (_, index) => index);
+    const indexes = (stored ?? '').split(',').filter(Boolean).map(Number).filter(index => Number.isInteger(index) && index >= 0 && index < count);
+    return indexes.length ? [...new Set(indexes)].sort((a, b) => a - b) : [0];
   } catch {
-    return 0;
+    return [0];
   }
 }
 
@@ -750,6 +774,10 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
   const [exportFormat, setExportFormat] = useState('pdf');
   const [showChordDiagrams, setShowChordDiagrams] = useState(defaults.showChordDiagrams);
   const [hideTabClef, setHideTabClef] = useState(defaults.hideTabClef);
+  // Notation is drawn only for reading: while editing, the tablature alone
+  // is shown, where selections and entry work.
+  const [notationPreference, setNotationPreference] = useState(defaults.showNotation);
+  const notationShown = notationPreference && !editing;
   const [soundFontId, setSoundFontId] = useState(defaults.soundFontId);
   const [playbackHost, setPlaybackHost] = useState<HTMLElement | null>(null);
   const soundFont = availableSoundFonts.find(option => option.id === soundFontId) ?? availableSoundFonts[0] ?? bundledSoundFont;
@@ -760,15 +788,15 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
   // Keyed by the main part too: making another banjo part the one edited
   // shows it.
   const partsKey = `playtab.parts.${preview?.filename ?? ''}${preview?.partIds?.[0] ? `.${preview.partIds[0]}` : ''}`;
-  const [shownParts, setShownParts] = useState<PartsShown>(() => storedParts(partsKey, partNames.length));
+  const [shownParts, setShownParts] = useState<number[]>(() => storedParts(partsKey, partNames.length));
   useEffect(() => { setShownParts(storedParts(partsKey, partNames.length)); }, [partsKey, partNames.length]);
-  const renderTracks = editing || partNames.length < 2 ? [0] : shownParts === 'all' ? partNames.map((_, index) => index) : [shownParts];
+  const renderTracks = editing || partNames.length < 2 ? [0] : shownParts;
   const renderTracksKey = renderTracks.join(',');
   const renderTracksRef = useRef(renderTracks);
   renderTracksRef.current = renderTracks;
-  const choosePart = (value: PartsShown) => {
+  const choosePart = (value: number[]) => {
     setShownParts(value);
-    try { localStorage.setItem(partsKey, String(value)); } catch { /* storage unavailable: the choice lasts this visit */ }
+    try { localStorage.setItem(partsKey, value.join(',')); } catch { /* storage unavailable: the choice lasts this visit */ }
   };
   const [mix, setMix] = useState<PartMix[]>(() => partNames.map(() => ({ mute: false, solo: false, volume: 1 })));
   useEffect(() => { setMix(partNames.map(() => ({ mute: false, solo: false, volume: 1 }))); }, [preview?.id, partNames.length]);
@@ -921,7 +949,7 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
     });
     // alphaTab reloads its MIDI on every render, resetting the mixer.
     instance.midiLoaded.on(() => applyMix(instance, mixRef.current));
-    renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, false, renderTracksRef.current);
+    renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, false, renderTracksRef.current, notationShown);
     renderedDocument.current = { score, preview: currentPreview };
     return () => {
       if (typeof detachNoteMouseDown === 'function') detachNoteMouseDown();
@@ -933,7 +961,7 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
       api.current = null;
       renderedDocument.current = null;
     };
-  }, [previewMode, scoreView, barsPerRow, scrollDirection, showChordDiagrams, hideTabClef, soundFont, audioRetryRevision]);
+  }, [previewMode, scoreView, barsPerRow, scrollDirection, showChordDiagrams, hideTabClef, notationShown, soundFont, audioRetryRevision]);
 
   // Showing other parts draws the same score again with those tracks.
   const renderedTracks = useRef(renderTracksKey);
@@ -941,7 +969,7 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
     const instance = api.current;
     if (!instance || renderedTracks.current === renderTracksKey) return;
     renderedTracks.current = renderTracksKey;
-    renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, false, renderTracksRef.current);
+    renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, false, renderTracksRef.current, notationShown);
   }, [renderTracksKey]);
   useEffect(() => { if (api.current) applyMix(api.current, mix); }, [mix]);
 
@@ -957,7 +985,7 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
     setUpdatingScore(true);
     setPlaybackMessage('Score updated. Press Play to listen.');
     try {
-      renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, true, renderTracksRef.current);
+      renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, true, renderTracksRef.current, notationShown);
     } catch (failure) {
       setUpdatingScore(false);
       renderResultRef.current?.({ ok: false, message: (failure as Error).message || 'The score could not be rendered.' });
@@ -1368,32 +1396,16 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
         {availableSoundFonts.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
       </select>
     </label>;
-  const setPartMix = (index: number, change: Partial<PartMix>) => setMix(current => current.map((part, at) => at === index ? { ...part, ...change } : part));
-  const mixControl = partNames.length > 1 && <details className="mixer-control">
-    <summary>Mixer</summary>
-    <div className="mixer" role="group" aria-label="Mixer">
-      <div className="mixer-actions">
-        <button type="button" onClick={() => setMix(current => current.map((part, index) => ({ ...part, mute: false, solo: index === 0 })))}>Banjo only</button>
-        <button type="button" onClick={() => setMix(current => current.map(part => ({ ...part, mute: false, solo: false })))}>Whole band</button>
-      </div>
-      {partNames.map((name, index) => <div className="mixer-part" key={index}>
-        <span className="mixer-name">{name}</span>
-        <label><input type="checkbox" aria-label={`Mute ${name}`} checked={mix[index]?.mute ?? false} onChange={e => setPartMix(index, { mute: e.target.checked })} /> Mute</label>
-        <label><input type="checkbox" aria-label={`Solo ${name}`} checked={mix[index]?.solo ?? false} onChange={e => setPartMix(index, { solo: e.target.checked })} /> Solo</label>
-        <input type="range" aria-label={`${name} volume`} min="0" max="1" step="0.05" value={mix[index]?.volume ?? 1} onChange={e => setPartMix(index, { volume: Number(e.target.value) })} />
-      </div>)}
-      {soundFont.id === preferredSoundFontId && <p className="mixer-note">This sound bank has only a banjo. Choose a General MIDI sound bank to hear the other parts.</p>}
-    </div>
-  </details>;
-  const partsNote = partNames.length > 1 && editing && <p className="parts-note">Editing the banjo part. {partNames.slice(1).join(', ')} {partNames.length > 2 ? 'are' : 'is'} kept as imported.</p>;
-  const otherBanjo = typeof shownParts === 'number' && shownParts > 0 && !preview?.readOnlyReason
-    && preview?.score.tracks[shownParts]?.staves?.[0]?.tuning?.length === 5;
+  const partsNote = editing
+    ? `Editing the banjo part. ${partNames.slice(1).join(', ')} ${partNames.length > 2 ? 'are' : 'is'} kept as imported.`
+    : soundFont.id === preferredSoundFontId ? 'This sound bank has only a banjo. Choose a General MIDI sound bank to hear the other parts.' : undefined;
+  const partsPanel = partNames.length > 1 && <PartsPanel names={partNames} tracks={preview?.score.tracks ?? []} shown={renderTracks} onShowChange={choosePart}
+    mix={mix} onMixChange={setMix} editing={editing} note={partsNote} />;
+  const otherBanjo = shownParts.length === 1 && shownParts[0] > 0 && !preview?.readOnlyReason
+    && preview?.score.tracks[shownParts[0]]?.staves?.[0]?.tuning?.length === 5;
   const mainPartButton = otherBanjo && onMainPartChange && !editing
-    && <button type="button" onClick={() => onMainPartChange(shownParts as number)}>Edit this banjo part</button>;
-  const partsControl = partNames.length > 1 && !editing && <label>Parts <select aria-label="Parts shown" value={String(shownParts)} onChange={e => choosePart(e.target.value === 'all' ? 'all' : Number(e.target.value))}>
-    {partNames.map((name, index) => <option key={index} value={index}>{name}</option>)}
-    <option value="all">All parts</option>
-  </select></label>;
+    && <button type="button" onClick={() => onMainPartChange(shownParts[0])}>Edit this banjo part</button>;
+  const notationControl = !editing && <label className="layout-checkbox"><input aria-label="Standard notation" type="checkbox" checked={notationPreference} onChange={e => { const value = e.target.checked; setNotationPreference(value); onPreferencesChange?.({ showNotation: value }); }} /> Standard notation</label>;
   const playSelectionDisabled = !selection || !ready || updatingScore || Boolean(error);
   const playingRange = playbackEndpoints && `M${playbackEndpoints.start.measure} B${playbackEndpoints.start.beat}–M${playbackEndpoints.end.measure} B${playbackEndpoints.end.beat}`;
   const playbackPanel = <section className="playback-panel" aria-label="Playback settings">
@@ -1415,7 +1427,7 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
       {clickButton}
     </div>
     {soundBankControl}
-    {mixControl}
+    {partsPanel}
   </section>;
   const chrome = editing ? editChrome : undefined;
   // In the edit workspace playback lives in the title bar: transport, loop,
@@ -1433,7 +1445,7 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
       <button type="button" className="edit-transport-text" aria-haspopup="dialog" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(open => !open)}
         aria-label="Playback settings">{Math.round(baseTempo * speed)} BPM · {Math.round(speed * 100)}%</button>
       {settingsOpen && <div className="edit-popover edit-playback-popover" role="dialog" aria-label="Playback settings">
-        {speedControl}{volumeControl}<div className="player-toggles">{clickButton}</div>{soundBankControl}{mixControl}
+        {speedControl}{volumeControl}<div className="player-toggles">{clickButton}</div>{soundBankControl}{partsPanel}
       </div>}
     </span>
     {retryAudio}
@@ -1582,7 +1594,8 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
             <label>Measures / line <select aria-label="Measures per line" value={barsPerRow} onChange={e => { const value = Number(e.target.value); setBarsPerRow(value); onPreferencesChange?.({ barsPerRow: value }); }}>
               {[1, 2, 3, 4, 5, 6].map(value => <option key={value} value={value}>{value}</option>)}
             </select></label>
-            {partsControl}{mainPartButton}
+            {mainPartButton}
+            {notationControl}
             <label className="layout-checkbox"><input aria-label="Hide TAB labels" type="checkbox" checked={hideTabClef} onChange={e => { const value = e.target.checked; setHideTabClef(value); onPreferencesChange?.({ hideTabClef: value }); }} /> Hide TAB labels</label>
             {(preview?.chordDiagrams?.length ?? 0) > 0 && <label className="layout-checkbox"><input aria-label="Show chord diagrams" type="checkbox" checked={showChordDiagrams} onChange={e => { const value = e.target.checked; setShowChordDiagrams(value); onPreferencesChange?.({ showChordDiagrams: value }); }} /> Chord diagrams</label>}
           </>}
@@ -1613,7 +1626,6 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
             <label>Measures / line <select aria-label="Measures per line" value={barsPerRow} onChange={e => { const value = Number(e.target.value); setBarsPerRow(value); onPreferencesChange?.({ barsPerRow: value }); }}>
               {[1, 2, 3, 4, 5, 6].map(value => <option key={value} value={value}>{value}</option>)}
             </select></label>
-            {partsControl}{mainPartButton}{partsNote}
             <label className="layout-checkbox"><input aria-label="Hide TAB labels" type="checkbox" checked={hideTabClef} onChange={e => { const value = e.target.checked; setHideTabClef(value); onPreferencesChange?.({ hideTabClef: value }); }} /> Hide TAB labels</label>
             {(preview?.chordDiagrams?.length ?? 0) > 0 && <label className="layout-checkbox"><input aria-label="Show chord diagrams" type="checkbox" checked={showChordDiagrams} onChange={e => { const value = e.target.checked; setShowChordDiagrams(value); onPreferencesChange?.({ showChordDiagrams: value }); }} /> Chord diagrams</label>}
           </>}

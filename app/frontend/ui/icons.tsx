@@ -76,6 +76,17 @@ const ICONS = {
   chevron: <path d="m6 9 6 6 6-6" />,
   minus: <path d="M5 12h14" />,
   more: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth={3} />,
+  eye: <><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z" /><circle cx={12} cy={12} r={2.8} /></>,
+  'eye-off': <><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z" /><path d="M4 20 20 4" /></>,
+  notation: <><path d="M3 6h18M3 10h18M3 14h18M3 18h18" strokeWidth={1} /><ellipse cx={10} cy={16} rx={2.6} ry={1.9} transform="rotate(-20 10 16)" fill="currentColor" /><path d="M12.5 15.5V4" /></>,
+  // Parts' instruments, drawn as the instrument's outline.
+  'instrument-banjo': <><circle cx={9} cy={15} r={6} /><circle cx={9} cy={15} r={3.2} fill="currentColor" stroke="none" opacity={0.35} /><path d="M13.3 10.7 20 4" /><path d="m18.5 3 2.5 2.5" /><path d="M7 21.2 11 8.8" strokeWidth={1} /></>,
+  'instrument-guitar': <><path d="M13.5 10.5c-1.8-1.8-4.4-1.2-5 .6-.4 1.2-1.6 1.2-2.6 1.8-2.2 1.3-2.4 4.6-.5 6.6s5.3 1.7 6.6-.5c.6-1 .6-2.2 1.8-2.6 1.8-.6 2.4-3.2.6-5z" /><circle cx={10} cy={14} r={1.3} fill="currentColor" stroke="none" /><path d="M11.5 12.5 20 4" /><path d="m18.5 3 2.5 2.5" /></>,
+  'instrument-mandolin': <><path d="M13 11c-3-3-8.5-1.5-9 3.5-.4 3.7 1.8 6 5.5 5.5 5-.5 6.5-6 3.5-9z" /><circle cx={9} cy={15} r={1.3} fill="currentColor" stroke="none" /><path d="M11 13 20 4" /><path d="m18.5 3 2.5 2.5" /></>,
+  'instrument-fiddle': <><path d="M9 4.5c-2.5 0-3.5 1.6-3.5 3.2 0 1.3 1 2 1 3.3S5 13 5 15.5C5 18.4 6.8 20 9 20s4-1.6 4-4.5-1.5-3.2-1.5-4.5 1-2 1-3.3c0-1.6-1-3.2-3.5-3.2z" /><path d="M9 2v5" /><path d="M15 21 21 3" strokeWidth={1.2} /></>,
+  'instrument-bass': <><path d="M9 6c-3 0-4 2-4 4 0 1.5 1 2.2 1 3.5S4.5 15.5 4.5 18c0 2.5 2 3.5 4.5 3.5s4.5-1 4.5-3.5-1.5-3-1.5-4.5 1-2 1-3.5c0-2-1-4-4-4z" /><path d="M9 1.5v10" /><path d="M9 21.5v1.5" /><path d="M7.5 17h3" strokeWidth={1} /></>,
+  'instrument-drums': <><ellipse cx={11} cy={12} rx={8} ry={3} /><path d="M3 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" /><path d="M7 14.6v6M11 15v6M15 14.6v6" strokeWidth={1} /><path d="m14 10 7-7" /></>,
+  'instrument-other': <>{note(0, true, true, -2)}<path d="M10.6 3.5 18 2v12" /><ellipse cx={15} cy={15} rx={3} ry={2.2} transform="rotate(-20 15 15)" fill="currentColor" /></>,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof ICONS;
