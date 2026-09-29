@@ -36,9 +36,10 @@ class TableditV3ParserTest < ActiveSupport::TestCase
     assert_equal 2, document.xpath("//part/measure").length
     assert_equal "2", document.at_xpath("//part/measure/attributes/time/beats").text
     assert_equal "4", document.at_xpath("//part/measure/attributes/time/beat-type").text
-    # The hammer-on runs from voice 2 into voice 1, which cannot be drawn.
-    assert_empty document.xpath("//hammer-on")
-    assert_equal [ "TEF legato 1" ], document.xpath("//note[staff='2']//other-technical[starts-with(., 'TEF legato')]").map(&:text)
+    # The hammer-on runs from voice 2 into voice 1; the note it ends on joins
+    # voice 2 so it can be drawn, and export restores its voice.
+    assert_equal %w[start stop], document.xpath("//note[staff='2']//hammer-on").map { |mark| mark["type"] }
+    assert_equal [ "TEF voice 1" ], document.xpath("//note[staff='2']//other-technical[starts-with(., 'TEF voice')]").map(&:text)
     assert_equal 2, document.xpath("//bend").length
     assert_equal [ "1" ], document.xpath("//note[staff='2']//fingering").map(&:text)
     assert_empty document.xpath("//technical/notations")

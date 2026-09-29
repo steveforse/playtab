@@ -185,10 +185,15 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
     assert_equal [ [ 2, 0 ], [ 2, 1 ] ], pairs.keys
     assert_equal "pull-off", pairs.fetch([ 2, 1 ]).first[:kind]
 
-    # alphaTab cannot connect notes in different voices.
+    # alphaTab connects notes only within one voice: the note a pull-off ends
+    # on joins the first note's voice when it fits there...
     voices = [ note.(0, 0, 0, 2, effect1: 2, voice: 2), note.(1, 0, 128, 0) ]
-    assert_empty Tef2::FullMusicxmlBuilder.send(:build_technique_pairs, { 2 => voices })
-    assert_equal 2, voices.first[:unconnected_legato]
+    assert_equal [ [ 2, 0 ], [ 2, 1 ] ], Tef2::FullMusicxmlBuilder.send(:build_technique_pairs, { 2 => voices }).keys
+    assert_equal [ 2, 1 ], voices.last.values_at(:voice, :original_voice)
+    # ...and is left undrawn when a note of that voice overlaps it.
+    crowded = [ note.(0, 0, 0, 2, effect1: 2, voice: 2), note.(1, 0, 128, 0), note.(2, 0, 128, 0).merge(string: 0, voice: 2) ]
+    assert_empty Tef2::FullMusicxmlBuilder.send(:build_technique_pairs, { 2 => crowded.first(2), 0 => [ crowded.last ] })
+    assert_equal 2, crowded.first[:unconnected_legato]
   end
 
   test "renders repeat-table volta spans as ending brackets with a single backward repeat" do
