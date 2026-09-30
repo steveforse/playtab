@@ -58,9 +58,6 @@ module Tef2
       if version.to_s == TEF2 && model.reading_list.any? && !LegacyWriter.repeat_table?(model.reading_list)
         warnings << "TEF2 export writes the measures in written order; repeats, endings and jumps are not represented."
       end
-      if version.to_s == TEF2 && model.notes.any? { |note| note[:annotation] && ![ 2, 4 ].include?(note[:annotation]) }
-        warnings << "TEF2 can encode only the imported 1 and 3 fingering markers; other fingering and thumb markers remain unresolved metadata."
-      end
       { bytes: bytes, warnings: warnings.uniq, version: version.to_s }
     rescue Nokogiri::XML::SyntaxError
       raise Invalid, "Imported MusicXML is invalid."
