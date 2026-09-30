@@ -9,6 +9,7 @@ class ScoreDocument
   MAX_SOURCE_BYTES = 8_000_000
   # A request carries the source plus its JSON wrapping.
   MAX_REQUEST_BYTES = 10_000_000
+  FRET_CONVENTIONS = %w[relative-to-string-nut fifth-string-neck].freeze
 
   def self.validate!(score)
     fail_with("must be an object") unless score.is_a?(Hash)
@@ -17,7 +18,10 @@ class ScoreDocument
     fail_with("invalid title") unless score["title"].is_a?(String) && score["title"].strip.length.between?(1, 160)
     fail_with("tempo must be 30–240") unless score["tempo"].is_a?(Integer) && score["tempo"].between?(30, 240)
     fail_with("only open G tuning is supported") unless score["tuning"] == [ 62, 59, 55, 50, 67 ]
-    fail_with("invalid fifth-string convention") unless score["fretConvention"] == "relative-to-string-nut"
+    # A fretted 5th-string note is numbered from that string's own nut, or
+    # (fifth-string-neck, as Playtab shows it) at its neck fret, 6 or higher.
+    fail_with("invalid fifth-string convention") unless FRET_CONVENTIONS.include?(score["fretConvention"])
+    neck = score["fretConvention"] == "fifth-string-neck"
     measures = score["measures"]
     fail_with("must have 1–256 measures") unless measures.is_a?(Array) && measures.length.between?(1, 256)
     measures.each do |measure|
@@ -30,6 +34,7 @@ class ScoreDocument
         fail_with("invalid notes") unless notes.is_a?(Array) && notes.length <= 5
         strings = notes.map do |note|
           fail_with("invalid note") unless note.is_a?(Hash) && note["string"].is_a?(Integer) && note["string"].between?(1, 5) && note["fret"].is_a?(Integer) && note["fret"].between?(0, 22)
+          fail_with("a fretted 5th-string note is at fret 6 or higher") if neck && note["string"] == 5 && note["fret"].between?(1, 5)
           note["string"]
         end
         fail_with("duplicate string in chord") unless strings.uniq == strings

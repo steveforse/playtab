@@ -25,8 +25,14 @@ test('edits, removes and adds a grace group after the last chord of a measure', 
   const text = (value: RegExp) => notation.locator('svg text').filter({ hasText: value });
   await expect(text(/^3$/)).toHaveCount(1, { timeout: 45000 });
   await page.getByRole('button', { name: 'Edit score' }).click();
-  const chordTop = (await text(/^1$/).last().boundingBox())!;
-  await page.mouse.click(chordTop.x + chordTop.width / 2, chordTop.y + chordTop.height / 2);
+  // Edits re-lay the staff out (a slide label above it comes and goes), so
+  // the chord's top note is found again before each click.
+  const clickChordTop = async () => {
+    const box = (await text(/^1$/).last().boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    return box;
+  };
+  const chordTop = await clickChordTop();
   const panel = page.getByRole('complementary', { name: 'Properties' });
   await expect(panel.getByRole('button', { name: 'Edit grace…' })).toBeVisible();
   await panel.getByRole('button', { name: 'Edit grace…' }).click();
@@ -44,13 +50,13 @@ test('edits, removes and adds a grace group after the last chord of a measure', 
   expect(grace.x).toBeGreaterThan(chordTop.x + 30);
   expect(grace.x).toBeLessThan(nextMeasure.x);
 
-  await page.mouse.click(chordTop.x + chordTop.width / 2, chordTop.y + chordTop.height / 2);
+  await clickChordTop();
   await panel.getByRole('button', { name: 'Edit grace…' }).click();
   await dialog.getByRole('button', { name: 'Remove grace group' }).click();
   await expect(text(/^4$/)).toHaveCount(0);
   await expect(text(/^3$/)).toHaveCount(0);
 
-  await page.mouse.click(chordTop.x + chordTop.width / 2, chordTop.y + chordTop.height / 2);
+  await clickChordTop();
   await panel.getByRole('button', { name: 'Add grace…' }).click();
   await expect(page.getByRole('dialog', { name: 'Add grace group' })).toBeVisible();
   await page.getByLabel('Grace position').selectOption('after');
