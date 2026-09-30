@@ -42,6 +42,8 @@ export function SettingsDialog({ target, onApply, onClose, returnFocus }: {
     {target && (() => {
       const { base, info } = target;
       const tuningChanged = draft.tuning.some((value, index) => value !== info.tuning[index]);
+      // The 5th-string capo is a five-string banjo's.
+      const banjo = info.tuning.length === 5;
       let candidate: Candidate | null = null;
       let problem = '';
       try {
@@ -87,12 +89,12 @@ export function SettingsDialog({ target, onApply, onClose, returnFocus }: {
             <option value={0}>None</option>
             {Array.from({ length: CAPO_LIMIT }, (_, index) => index + 1).map(fret => <option key={fret} value={fret}>Fret {fret}</option>)}
           </select></label>
-          <label className="anchor-text">5th-string capo<select aria-label="5th-string capo" value={draft.fifthCapo ?? ''}
+          {banjo && <label className="anchor-text">5th-string capo<select aria-label="5th-string capo" value={draft.fifthCapo ?? ''}
             onChange={event => update({ fifthCapo: event.target.value ? Number(event.target.value) : null })}>
             <option value="">None</option>
             {Array.from({ length: 12 }, (_, index) => index + 6).map(fret => <option key={fret} value={fret}>Fret {fret}</option>)}
-          </select></label>
-          <p className="settings-hint">Frets are relative to the capo. The 5th-string capo follows at capo + 5.</p>
+          </select></label>}
+          <p className="settings-hint">Frets are relative to the capo.{banjo ? ' The 5th-string capo follows at capo + 5.' : ''}</p>
         </fieldset>
         {problem && <p className="alert" role="alert">{problem}</p>}
         {settingsError && <p className="alert" role="alert">{settingsError}</p>}

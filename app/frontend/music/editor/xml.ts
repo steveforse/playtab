@@ -28,13 +28,18 @@ export function parseDocument(source: string) {
   return document;
 }
 
-// The banjo part: the first whose staff has five lines (a score can hold
-// other instruments' parts too), else the first part. Parts are direct
+// The edited part: the first whose staff has five lines (a score can hold
+// other instruments' parts too), else the first fretted part that is not a
+// drum part (General MIDI channel 10), else the first part. Parts are direct
 // children of score-partwise; avoid walking every element.
 export function scorePart(document: Document): Element | undefined {
   const parts = children(document.documentElement).filter(item => item.localName === 'part');
   const fiveLines = (part: Element) => Array.from(part.getElementsByTagName('staff-lines')).some(lines => lines.textContent?.trim() === '5');
-  return parts.find(fiveLines) ?? parts[0];
+  const drums = new Set(children(child(document.documentElement, 'part-list') ?? document.documentElement)
+    .filter(item => item.localName === 'score-part' && Array.from(item.getElementsByTagName('midi-channel')).some(channel => channel.textContent?.trim() === '10'))
+    .map(item => item.getAttribute('id')));
+  const fretted = (part: Element) => !drums.has(part.getAttribute('id')) && part.getElementsByTagName('staff-lines').length > 0;
+  return parts.find(fiveLines) ?? parts.find(fretted) ?? parts[0];
 }
 
 export const tabStaffCache = new WeakMap<Document, number>();

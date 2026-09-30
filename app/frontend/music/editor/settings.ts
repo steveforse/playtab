@@ -131,7 +131,7 @@ export function scoreTuningState(document: Document, score: model.Score) {
   for (const tuning of first ? children(first).filter(item => item.localName === 'staff-tuning') : []) {
     const midi = tuningMidi(tuning);
     const line = Number(tuning.getAttribute('line'));
-    if (midi !== null && line >= 1 && line <= 5) initial[5 - line] = midi;
+    if (midi !== null && line >= 1 && line <= initial.length) initial[initial.length - line] = midi;
   }
   const next = measures.findIndex((measure, index) => index > 0 && tabTuningDetails(measure, tabStaff).length > 0);
   return { part, measures, tabStaff, initial, end: next < 0 ? measures.length : next, firstDetails: first };
@@ -185,8 +185,8 @@ export function applyMusicXmlScoreSettings(source: string, score: model.Score, s
   if (!Number.isInteger(settings.tempo) || settings.tempo < TEMPO_LIMITS.min || settings.tempo > TEMPO_LIMITS.max) {
     throw new Error(`Opening tempo must be a whole number from ${TEMPO_LIMITS.min} to ${TEMPO_LIMITS.max} BPM.`);
   }
-  if (settings.tuning.length !== 5 || settings.tuning.some(value => !Number.isInteger(value) || value < TUNING_LIMITS.min || value > TUNING_LIMITS.max)) {
-    throw new Error('Each of the five open strings must be a note from C2 to C7.');
+  if (settings.tuning.length < 1 || settings.tuning.length > 12 || settings.tuning.some(value => !Number.isInteger(value) || value < TUNING_LIMITS.min || value > TUNING_LIMITS.max)) {
+    throw new Error('Each open string must be a note from C2 to C7.');
   }
   if (settings.mode !== 'frets' && settings.mode !== 'pitches') throw new Error('Choose Keep frets or Keep pitches.');
   if (settings.capo !== undefined && (!Number.isInteger(settings.capo) || settings.capo < 0 || settings.capo > CAPO_LIMIT)) throw new Error(`Capo must be a fret from 0 to ${CAPO_LIMIT}.`);
@@ -206,6 +206,7 @@ export function applyMusicXmlScoreSettings(source: string, score: model.Score, s
     descendants(root, 'movement-title').forEach(item => { item.textContent = title; });
   }
   const { part, measures, tabStaff, initial, end, firstDetails } = scoreTuningState(document, score);
+  if (settings.tuning.length !== initial.length) throw new Error(`This part has ${initial.length} strings; give each of them an open-string note.`);
   if (settings.tempo !== current.tempo) {
     const { measure, onsets } = measureTimeline(part, 0);
     const directives = tempoDirectives(measure, onsets, rational(0n));
@@ -261,8 +262,8 @@ export function applyMusicXmlScoreSettings(source: string, score: model.Score, s
     // A later partial tuning change inherited the old open strings; write
     // them explicitly so that change still means what it meant before.
     const later = tabTuningDetails(measures[end], tabStaff)[0];
-    for (let line = 1; line <= 5; line++) {
-      if (!children(later).some(item => item.localName === 'staff-tuning' && item.getAttribute('line') === String(line))) writeTuning(later, line, initial[5 - line]);
+    for (let line = 1; line <= initial.length; line++) {
+      if (!children(later).some(item => item.localName === 'staff-tuning' && item.getAttribute('line') === String(line))) writeTuning(later, line, initial[initial.length - line]);
     }
   }
   const details = firstDetails ?? (() => {
@@ -271,11 +272,11 @@ export function applyMusicXmlScoreSettings(source: string, score: model.Score, s
     })();
     const created = document.createElement('staff-details');
     if (tabStaff !== 1 || descendants(attributes, 'staves').length) created.setAttribute('number', String(tabStaff));
-    setText(created, 'staff-lines', '5');
+    setText(created, 'staff-lines', String(initial.length));
     attributes.appendChild(created);
     return created;
   })();
-  settings.tuning.forEach((midi, index) => { if (midi !== initial[index] || !firstDetails) writeTuning(details, 5 - index, midi); });
+  settings.tuning.forEach((midi, index) => { if (midi !== initial[index] || !firstDetails) writeTuning(details, initial.length - index, midi); });
   const before = previewTuningConflicts(readDocument(source), initial);
   const conflict = previewTuningConflicts(document, initial).find(item => !before.has(item.key));
   if (conflict) {
@@ -322,7 +323,7 @@ function writeHeaderSettings(document: Document, measure: Element, tabStaff: num
       const target = attributes();
       details = document.createElement('staff-details');
       if (tabStaff !== 1 || descendants(target, 'staves').length) details.setAttribute('number', String(tabStaff));
-      setText(details, 'staff-lines', '5');
+      setText(details, 'staff-lines', String(settings.tuning.length));
       target.appendChild(details);
     }
     const existing = child(details, 'capo');
@@ -339,7 +340,8 @@ function writeHeaderSettings(document: Document, measure: Element, tabStaff: num
     if (legacy?.direction?.parentNode) legacy.direction.parentNode.removeChild(legacy.direction);
   }
   const fifthCapo = settings.fifthCapo !== undefined ? settings.fifthCapo : settings.capo !== undefined && settings.capo !== current.capo ? defaultFifthCapo(capo) : header.fifthCapo;
-  if (fifthCapo !== header.fifthCapo || capo !== header.capo || miscellaneousField(document)) writeFifthCapoField(document, capo, fifthCapo);
+  // A 5th-string capo belongs to a five-string banjo part only.
+  if (settings.tuning.length === 5 && (fifthCapo !== header.fifthCapo || capo !== header.capo || miscellaneousField(document))) writeFifthCapoField(document, capo, fifthCapo);
   if (settings.feel !== undefined && settings.feel !== current.feel) writeFeel(document, measure, settings.feel === 'straight' ? null : settings.feel);
 }
 
@@ -374,7 +376,7 @@ export function previewTuningConflicts(document: Document, fallback: number[]) {
       for (const item of children(details).filter(entry => entry.localName === 'staff-tuning')) {
         const midi = tuningMidi(item);
         const line = Number(item.getAttribute('line'));
-        if (midi !== null && line >= 1 && line <= 5) tuning[5 - line] = midi;
+        if (midi !== null && line >= 1 && line <= tuning.length) tuning[tuning.length - line] = midi;
       }
     }
   }

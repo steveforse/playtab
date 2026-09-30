@@ -8,6 +8,7 @@ import { configureChordDiagrams, toImportedScoreDocument, type MusicXmlPreview }
 import { formatSeconds, PlaybackTransport } from './PlaybackTransport';
 import { Icon } from './ui/icons';
 import { dimOtherParts } from './music/dimParts';
+import { playerString, staffStrings } from './music/editor/strings';
 import { PartsPanel, type PartChange, type PartMix } from './PartsPanel';
 import { linearAuditionMidi, scoreHasRepeats, writtenPlaybackRange, type PlaybackEndpoints } from './editor/audition';
 
@@ -99,8 +100,7 @@ function locationForBeat(beat: model.Beat) {
 
 export function selectionFromNote(note: model.Note, mappingReason?: string): ScoreSelection {
   const location = locationForBeat(note.beat);
-  const modelString = note.string;
-  const string = modelString >= 1 && modelString <= 5 ? 6 - modelString : null;
+  const string = playerString(note);
   return {
     ...location,
     noteId: note.id,
@@ -128,7 +128,7 @@ function uniqueBeats(voice: model.Voice) {
 
 export function buildSelectionTargets(score: model.Score): SelectionTarget[] {
   const targets: SelectionTarget[] = [];
-  // Only the banjo part (the first track) is selected and edited.
+  // Only the edited part (the first track) is selected and edited.
   score.tracks.slice(0, 1).forEach(track => track.staves.forEach(staff => staff.bars.forEach(bar => bar.voices.forEach(voice => {
     uniqueBeats(voice).forEach(beat => {
       const occupiedStrings = new Set<number>();
@@ -137,9 +137,9 @@ export function buildSelectionTargets(score: model.Score): SelectionTarget[] {
         if (selection.string !== null) occupiedStrings.add(selection.string);
         targets.push({ selection, beat, note });
       });
-      // Every beat exposes all five tab-string positions as navigation and
-      // insertion targets. A missing note is still a real place in the grid.
-      for (let string = 1; string <= 5; string++) {
+      // Every beat exposes each of its part's string positions as navigation
+      // and insertion targets. A missing note is still a real place in the grid.
+      for (let string = 1; string <= staffStrings(staff); string++) {
         if (!occupiedStrings.has(string)) targets.push({ selection: selectionFromBeat(beat, beat.isRest ? 'rest' : 'empty', string), beat, note: null });
       }
     });
@@ -341,13 +341,15 @@ function scorePoint(root: HTMLElement, event: MouseEvent, view: ScoreView) {
   return elementPoint(surface, event);
 }
 
-function clampTabString(value: number) {
-  return Math.max(1, Math.min(5, Math.round(value)));
+function clampTabString(value: number, strings: number) {
+  return Math.max(1, Math.min(strings, Math.round(value)));
 }
 
 function editingStringRows(lookup: NonNullable<AlphaTabApi['boundsLookup']>, beat: model.Beat) {
   const samples: Array<{ string: number; y: number }> = [];
   const staff = beat.voice.bar.staff;
+  // The staff's height spans the gaps between its string lines.
+  const lineGaps = Math.max(1, staffStrings(staff) - 1);
   for (const system of lookup.staffSystems) {
     // A model staff spans every system in the score; only the rendered row
     // containing this beat can supply its string coordinates.
@@ -357,9 +359,9 @@ function editingStringRows(lookup: NonNullable<AlphaTabApi['boundsLookup']>, bea
         for (const beatBounds of bar.beats) {
           if (beatBounds.beat.voice.bar.staff !== staff || !beatBounds.notes) continue;
           for (const noteBounds of beatBounds.notes) {
-            const modelString = noteBounds.note.string;
-            if (modelString < 1 || modelString > 5) continue;
-            samples.push({ string: 6 - modelString, y: noteBounds.noteHeadBounds.y + noteBounds.noteHeadBounds.h / 2 });
+            const string = playerString(noteBounds.note);
+            if (string === null) continue;
+            samples.push({ string, y: noteBounds.noteHeadBounds.y + noteBounds.noteHeadBounds.h / 2 });
           }
         }
       }
@@ -382,12 +384,12 @@ function editingStringRows(lookup: NonNullable<AlphaTabApi['boundsLookup']>, bea
     // tab staff uses a stable line spacing, so extrapolate the other strings.
     const row = rowCenters[0];
     const beatBounds = lookup.findBeat(beat);
-    const spacing = beatBounds && beatBounds.visualBounds.h > 0 ? beatBounds.visualBounds.h / 4 : 14;
+    const spacing = beatBounds && beatBounds.visualBounds.h > 0 ? beatBounds.visualBounds.h / lineGaps : 14;
     return { top: row.y - (row.string - 1) * spacing, spacing };
   }
   const beatBounds = lookup.findBeat(beat);
   if (beatBounds && beatBounds.visualBounds.h > 0) {
-    const spacing = beatBounds.visualBounds.h / 4;
+    const spacing = beatBounds.visualBounds.h / lineGaps;
     return { top: beatBounds.visualBounds.y, spacing };
   }
   return { top: 0, spacing: 14 };
@@ -395,7 +397,7 @@ function editingStringRows(lookup: NonNullable<AlphaTabApi['boundsLookup']>, bea
 
 function editingStringAtY(lookup: NonNullable<AlphaTabApi['boundsLookup']>, beat: model.Beat, y: number) {
   const rows = editingStringRows(lookup, beat);
-  return clampTabString((y - rows.top) / rows.spacing + 1);
+  return clampTabString((y - rows.top) / rows.spacing + 1, staffStrings(beat.voice.bar.staff));
 }
 
 export type SelectionScope = 'beat' | 'measure';
@@ -1236,7 +1238,8 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
     const sameBeat = (target: SelectionTarget) => sameLocation(target.selection, current);
     if (direction === 'up' || direction === 'down') {
       const currentString = current.string ?? 1;
-      const nextString = Math.max(1, Math.min(5, currentString + (direction === 'up' ? -1 : 1)));
+      const strings = staffStrings(api.current?.score?.tracks?.[0]?.staves?.[0]);
+      const nextString = Math.max(1, Math.min(strings, currentString + (direction === 'up' ? -1 : 1)));
       const candidates = targets.filter(target => sameBeat(target) && target.selection.string === nextString);
       const nearest = candidates[0] ?? targets.filter(target => sameBeat(target) && target.selection.string !== null)
         .sort((a, b) => Math.abs((a.selection.string ?? 1) - nextString) - Math.abs((b.selection.string ?? 1) - nextString))[0];
@@ -1418,7 +1421,7 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
       </select>
     </label>;
   const partsNote = editing
-    ? `Editing the banjo part. ${partNames.slice(1).join(', ')} ${partNames.length > 2 ? 'are' : 'is'} kept as imported.`
+    ? `Editing ${partNames[0]}. ${partNames.slice(1).join(', ')} ${partNames.length > 2 ? 'are' : 'is'} kept as imported.`
     : soundFont.id === preferredSoundFontId ? 'This sound bank has only a banjo. Choose a General MIDI sound bank to hear the other parts.' : undefined;
   const partsColumn = editing ? editChrome?.parts ?? null : null;
   const partsPanel = partNames.length > 1 && <PartsPanel collapsible={Boolean(partsColumn)} names={partNames} tracks={preview?.score.tracks ?? []} shown={renderTracks} onShowChange={choosePart}

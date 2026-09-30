@@ -13,10 +13,11 @@ export type GraceDialogTarget = { base: MusicXmlPreview; selection: { measure: n
 // Add or edit the grace group before a beat, or after it (an after-grace);
 // the Position menu switches between the two groups of the same beat. The rewritten source is
 // previewed live; onApply and onRemove return an error or null.
-export function GraceDialog({ target, onApply, onRemove, onClose, returnFocus }: {
+export function GraceDialog({ target, onApply, onRemove, onClose, returnFocus, strings = 5 }: {
   target: GraceDialogTarget | null; onApply: (candidate: string, events: GraceBeatSpec[], placement: GracePlacement) => string | null;
   onRemove: (placement: GracePlacement) => string | null;
   onClose: () => void; returnFocus?: RefObject<HTMLElement | null>;
+  strings?: number;
 }) {
   const ref = useModalDialog(target !== null, returnFocus);
   const [placement, setPlacement] = useState<GracePlacement>('before');
@@ -72,7 +73,7 @@ export function GraceDialog({ target, onApply, onRemove, onClose, returnFocus }:
           <label>String<select aria-label={`Grace note ${beatIndex + 1} string ${noteIndex + 1}`} value={note.string}
             onChange={change => updateGraceBeat(beatIndex, current => ({ ...current, notes: current.notes.map((item, at) =>
               at === noteIndex ? { ...item, string: Number(change.target.value) } : item) }))}>
-            {[1, 2, 3, 4, 5].map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+            {Array.from({ length: strings }, (_, index) => index + 1).map(value => <option key={value} value={value}>{value}</option>)}</select></label>
           <label>Fret<input aria-label={`Grace note ${beatIndex + 1} fret ${noteIndex + 1}`} inputMode="numeric" type="number" min={0} max={36} value={note.fret}
             onChange={change => updateGraceBeat(beatIndex, current => ({ ...current, notes: current.notes.map((item, at) =>
               at === noteIndex ? { ...item, fret: Number(change.target.value) } : item) }))} /></label>
@@ -88,9 +89,9 @@ export function GraceDialog({ target, onApply, onRemove, onClose, returnFocus }:
             onClick={() => updateGraceBeat(beatIndex, current => ({ ...current, notes: current.notes.filter((_, at) => at !== noteIndex) }))}>Remove string</button>}
         </div>)}
         <div className="grace-beat-actions">
-          <button type="button" aria-label={`Add string to grace note ${beatIndex + 1}`} disabled={graceBeat.notes.length >= 5}
+          <button type="button" aria-label={`Add string to grace note ${beatIndex + 1}`} disabled={graceBeat.notes.length >= strings}
             onClick={() => updateGraceBeat(beatIndex, current => {
-              const unused = [1, 2, 3, 4, 5].find(value => !current.notes.some(item => item.string === value))!;
+              const unused = Array.from({ length: strings }, (_, index) => index + 1).find(value => !current.notes.some(item => item.string === value))!;
               return { ...current, notes: [...current.notes, { string: unused, fret: 0, transition: 'none' }] };
             })}>Add string</button>
           {graceBeats.length > 1 && <button type="button" aria-label={`Remove grace note ${beatIndex + 1}`}

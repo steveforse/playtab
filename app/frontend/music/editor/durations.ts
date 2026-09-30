@@ -2,6 +2,7 @@
 import type { model } from '@coderline/alphatab';
 import { DURATION_DENOMINATORS, REST_SPACE_ERROR, durationTime, fillRestTime, planDurationChange, rationalTime, compareTime, type DurationDenominator, type RationalTime } from '../../editor/rhythm';
 import { child, children, descendants, directMeasures, ensure, parseDocument, readDocument, removeChildren, scorePart, setText, sourceTabStaff, text } from './xml';
+import { noteMember, staffStrings } from './strings';
 import { sourceBeatGroups } from './records';
 import { addTime, beatTime, makeRest, rescaleDivisions, rhythmLanes, simpleRest, sourceDivisions, subtractTime, timingBoundary, type RhythmPosition, writeDuration } from './time';
 import { protectedNoteAttachment, replaceRestWithNote } from './notes';
@@ -45,7 +46,7 @@ export function changeMusicXmlDuration(source: string, score: model.Score, posit
     const technical = child(child(note, 'notations') ?? note, 'technical');
     return `${text(child(technical ?? note, 'string'))}:${text(child(technical ?? note, 'fret'))}`;
   }).sort();
-  const renderedMembers = rendered.notes.map(note => `${6 - note.string}:${note.fret}`).sort();
+  const renderedMembers = rendered.notes.map(noteMember).sort();
   if (sourceMembers.join('|') !== renderedMembers.join('|') || Boolean(child(target[0], 'rest')) !== Boolean(rendered.isRest)) {
     throw new Error('The selected source beat does not match the rendered score. Rhythm editing is blocked here.');
   }
@@ -124,7 +125,7 @@ export function insertMusicXmlBeat(source: string, score: model.Score, options: 
   const { measure: measureIndex, beat: beatIndex, voice: voiceIndex, placement, kind, denominator, dotted } = options;
   if (!DURATION_DENOMINATORS.includes(denominator)) throw new Error('Unsupported note duration.');
   if (placement !== 'before' && placement !== 'after' || kind !== 'note' && kind !== 'rest') throw new Error('Invalid beat insertion choice.');
-  if (kind === 'note' && (!Number.isInteger(options.string) || options.string! < 1 || options.string! > 5
+  if (kind === 'note' && (!Number.isInteger(options.string) || options.string! < 1 || options.string! > staffStrings(score.tracks?.[0]?.staves?.[0])
     || !Number.isInteger(options.fret) || options.fret! < 0 || options.fret! > 36)) throw new Error('Choose a valid string and fret for the new note.');
   const rendered = score.tracks?.[0]?.staves?.[0]?.bars?.[measureIndex]?.voices?.[voiceIndex]?.beats?.[beatIndex];
   if (!rendered || rendered.graceType) throw new Error('Select an ordinary beat before inserting another beat.');
@@ -139,7 +140,7 @@ export function insertMusicXmlBeat(source: string, score: model.Score, options: 
     const technical = child(child(note, 'notations') ?? note, 'technical');
     return `${text(child(technical ?? note, 'string'))}:${text(child(technical ?? note, 'fret'))}`;
   }).sort();
-  if (sourceMembers.join('|') !== rendered.notes.map(note => `${6 - note.string}:${note.fret}`).sort().join('|')
+  if (sourceMembers.join('|') !== rendered.notes.map(noteMember).sort().join('|')
     || Boolean(child(target[0], 'rest')) !== Boolean(rendered.isRest)) {
     throw new Error('The selected source beat does not match the rendered score.');
   }
@@ -255,7 +256,7 @@ export function createMusicXmlTriplet(source: string, score: model.Score, positi
     const technical = child(child(note, 'notations') ?? note, 'technical');
     return `${text(child(technical ?? note, 'string'))}:${text(child(technical ?? note, 'fret'))}`;
   }).sort();
-  if (sourceMembers.join('|') !== rendered.notes.map(note => `${6 - note.string}:${note.fret}`).sort().join('|')
+  if (sourceMembers.join('|') !== rendered.notes.map(noteMember).sort().join('|')
     || Boolean(child(target[0], 'rest')) !== Boolean(rendered.isRest)) {
     throw new Error('The selected source beat does not match the rendered score.');
   }
@@ -365,7 +366,7 @@ export function removeMusicXmlTriplet(source: string, score: model.Score, positi
     const technical = child(child(note, 'notations') ?? note, 'technical');
     return `${text(child(technical ?? note, 'string'))}:${text(child(technical ?? note, 'fret'))}`;
   }).sort();
-  if (selectedMembers.join('|') !== rendered.notes.map(note => `${6 - note.string}:${note.fret}`).sort().join('|')
+  if (selectedMembers.join('|') !== rendered.notes.map(noteMember).sort().join('|')
     || Boolean(child(selected[0], 'rest')) !== Boolean(rendered.isRest)) {
     throw new Error('The selected source triplet child does not match the rendered score.');
   }

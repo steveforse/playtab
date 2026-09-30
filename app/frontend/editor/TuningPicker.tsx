@@ -37,7 +37,9 @@ const capital = (value: string) => value.charAt(0).toUpperCase() + value.slice(1
 export function TuningPicker({ tuning, capo, onChange, label = '', children }: {
   tuning: number[]; capo?: number; onChange: (tuning: number[], capo?: number) => void; label?: string; children?: ReactNode;
 }) {
-  const preset = tuningPreset(tuning, capo);
+  // The named tunings are banjo tunings; other parts list their strings.
+  const banjo = tuning.length === 5;
+  const preset = banjo ? tuningPreset(tuning, capo) : undefined;
   const presets = TUNING_PRESETS.filter(item => capo !== undefined || item.capo === undefined);
   // A capo preset sets its capo; leaving one for a plain preset removes the
   // capo it added, while a plain-to-plain change keeps the current capo.
@@ -47,15 +49,15 @@ export function TuningPicker({ tuning, capo, onChange, label = '', children }: {
   return <>
     <div className="settings-tuning-top"><label className="anchor-text">Preset<select aria-label={capital(`${prefix}tuning preset`)} value={preset?.name ?? ''}
       onChange={event => { const chosen = presets.find(item => item.name === event.target.value); if (chosen) choose(chosen); }}>
-      {!preset && <option value="">Custom — {tuning.length === 5 ? tuningLetters(tuning) : ''}</option>}
-      {presets.map(item => <option key={item.name} value={item.name}>{presetLabel(item)}</option>)}
+      {!preset && <option value="">Custom — {banjo ? tuningLetters(tuning) : tuning.map(note => midiName(note).replace(/\d+$/, '')).join(' ')}</option>}
+      {banjo && presets.map(item => <option key={item.name} value={item.name}>{presetLabel(item)}</option>)}
     </select></label>{children}</div>
     <div className="settings-strings" role="group" aria-label={capital(`${prefix}open strings`)}>
-      {[5, 4, 3, 2, 1].map(string => {
+      {tuning.map((_, index) => tuning.length - index).map(string => {
         const value = tuning[string - 1];
         // An octave either side of the current note; Up/Down step a semitone.
         const notes = Array.from({ length: 25 }, (_, index) => value - 12 + index).filter(note => note >= TUNING_LIMITS.min && note <= TUNING_LIMITS.max);
-        return <label key={string} className="settings-string"><span>{string === 5 ? '5th' : string}</span>
+        return <label key={string} className="settings-string"><span>{banjo && string === 5 ? '5th' : string}</span>
           <select aria-label={capital(`${prefix}string ${string} note`)} value={value}
             onChange={event => onChange(tuning.map((item, index) => index === string - 1 ? Number(event.target.value) : item))}>
             {notes.map(note => <option key={note} value={note}>{midiName(note)}</option>)}

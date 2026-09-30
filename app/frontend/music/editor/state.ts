@@ -5,6 +5,7 @@ import { child, children, descendants, directMeasures, ensure, midiToPitch, pars
 import { linkedStaffNotes, modelNotes, sourceTabNoteRecords } from './records';
 import { deleteSourceNotes } from './notes';
 import { otherParts } from './parts';
+import { noteMember, playerString } from './strings';
 import { documentFifthStringNeck, neckFretError, writtenFretPitch } from './tuning';
 
 export type TechniqueChoice = 'keep' | 'none' | 'thumb' | 'finger-1' | 'finger-2' | 'finger-3' | 'finger-4' |
@@ -92,7 +93,7 @@ export function musicXmlEditorState(source: string, score: model.Score, sourceId
   const annotations = descendants(document.documentElement, 'words').map(text).filter(Boolean);
   const chords = descendants(document.documentElement, 'harmony').map(chordName);
   const notes = renderedNotes.map(({ note, measure, beat, voice }, renderedIndex) => {
-    const candidates = (sourceByLocation.get(`${measure}:${beat}:${6 - note.string}:${note.fret}`) ?? [])
+    const candidates = (sourceByLocation.get(`${measure}:${beat}:${noteMember(note)}`) ?? [])
       .filter(candidate => candidate.grace === Boolean(note.beat.graceType));
     const voiceCandidates = candidates.filter(candidate => candidate.voice === String(voice + 1));
     const matched = voiceCandidates.length === 1 ? voiceCandidates[0] : candidates.length === 1 ? candidates[0] : null;
@@ -102,7 +103,7 @@ export function musicXmlEditorState(source: string, score: model.Score, sourceId
       measure,
       beat,
       voice,
-      string: matched?.string ?? 6 - note.string,
+      string: matched?.string ?? playerString(note) ?? 1,
       fret: note.fret,
       technique: sourceNote ? techniqueOf(sourceNote) : 'none',
       modelNoteId: note.id,
@@ -317,10 +318,12 @@ export function applyScoreSettings(document: Document, state: MusicXmlEditorStat
     }
   }
   if (!original || JSON.stringify(state.tuning) !== JSON.stringify(original.tuning)) {
-    const tunings = descendants(root, 'staff-tuning').filter(item => (item.parentNode?.parentNode as Element | null)?.localName === 'attributes');
+    // Only the edited part's tuning; other parts keep theirs.
+    const part = scorePart(document);
+    const tunings = part ? descendants(part, 'staff-tuning').filter(item => (item.parentNode?.parentNode as Element | null)?.localName === 'attributes') : [];
     tunings.forEach(tuning => {
       const line = Number(tuning.getAttribute('line') || '1');
-      const midi = state.tuning[5 - line];
+      const midi = state.tuning[state.tuning.length - line];
       if (Number.isInteger(midi)) {
         const pitch = midiToPitch(midi);
         setText(tuning, 'tuning-step', pitch.step);
@@ -343,7 +346,7 @@ export function applyMusicXmlEdits(source: string, state: MusicXmlEditorState, n
   }
   const sourceRecords = sourceTabNoteRecords(document);
   const sourceNotes = sourceRecords.map(record => record.note);
-  const tuning = state.tuning.length === 5 ? state.tuning : [62, 59, 55, 50, 67];
+  const tuning = state.tuning.length ? state.tuning : [62, 59, 55, 50, 67];
   const deletedNoteIndexes = new Set(state.notes.filter(edit => edit.deleted).map(edit => edit.index));
   const pairedDeletions: Element[] = [];
   state.notes.forEach(edit => {

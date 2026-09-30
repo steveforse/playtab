@@ -1,6 +1,7 @@
 // Adding and removing notes while keeping rhythm and dependent spans intact.
 import type { model } from '@coderline/alphatab';
 import { child, children, descendants, directMeasures, ensure, parseDocument, placeLyric, removeChildren, scorePart, setPitch, setText, sourceTabStaff, text } from './xml';
+import { noteMember, playerString } from './strings';
 import { linkedStaffNotes, sourceBeatGroups } from './records';
 import { timingBoundary } from './time';
 import { documentFifthStringNeck, neckFretError, openTabTuning, writtenFretPitch } from './tuning';
@@ -116,7 +117,7 @@ export function removeMusicXmlNotes(source: string, score: model.Score, position
     const technical = child(child(note, 'notations') ?? note, 'technical');
     return `${text(child(technical ?? note, 'string'))}:${text(child(technical ?? note, 'fret'))}`;
   }).sort();
-  const renderedMembers = beat.notes.map(note => `${6 - note.string}:${note.fret}`).sort();
+  const renderedMembers = beat.notes.map(noteMember).sort();
   if (sourceMembers.join('|') !== renderedMembers.join('|')) throw new Error('The source chord does not match the selected beat.');
   const selected = position.string === undefined ? group : group.filter(note => {
     const technical = child(child(note, 'notations') ?? note, 'technical');
@@ -207,7 +208,7 @@ export function addMusicXmlNote(source: string, score: model.Score, position: No
   const measure = part && directMeasures(part)[position.measure];
   const beat = score.tracks?.[0]?.staves?.[0]?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
   if (!measure || !beat || beat.graceType) throw new Error('This source beat cannot be mapped safely for note insertion.');
-  if (beat.notes.some(note => 6 - note.string === position.string)) throw new Error('This string already has a note at this beat.');
+  if (beat.notes.some(note => playerString(note) === position.string)) throw new Error('This string already has a note at this beat.');
   const tabStaff = sourceTabStaff(document);
   const tabGroups = sourceBeatGroups(measure, tabStaff, String(position.voice + 1));
   const group = tabGroups[position.beat];
@@ -240,7 +241,7 @@ export function addMusicXmlNote(source: string, score: model.Score, position: No
       const technical = child(child(note, 'notations') ?? note, 'technical');
       return `${text(child(technical ?? note, 'string'))}:${text(child(technical ?? note, 'fret'))}`;
     }).sort();
-    const renderedMembers = beat.notes.map(note => `${6 - note.string}:${note.fret}`).sort();
+    const renderedMembers = beat.notes.map(noteMember).sort();
     if (sourceMembers.join('|') !== renderedMembers.join('|')) throw new Error('The source chord does not match the selected beat.');
     const linked = linkedStaffNotes(document);
     const paired = linked(group[0]);

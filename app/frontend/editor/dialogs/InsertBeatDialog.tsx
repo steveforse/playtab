@@ -6,9 +6,10 @@ import { useModalDialog } from '../useModalDialog';
 export type InsertBeatDraft = Omit<InsertBeatOptions, 'measure' | 'beat' | 'voice'>;
 
 // Inserts a note or rest before or after the selected beat.
-export function InsertBeatDialog({ open, initialString, error, onInsert, onClose, returnFocus }: {
+export function InsertBeatDialog({ open, initialString, error, onInsert, onClose, returnFocus, strings = 5 }: {
   open: boolean; initialString: number; error: string; onInsert: (draft: InsertBeatDraft) => void; onClose: () => void;
   returnFocus?: RefObject<HTMLElement | null>;
+  strings?: number;
 }) {
   const ref = useModalDialog(open, returnFocus);
   const [draft, setDraft] = useState<InsertBeatDraft>({ placement: 'after', kind: 'rest', denominator: 4, dotted: false, string: 1, fret: 0 });
@@ -23,7 +24,7 @@ export function InsertBeatDialog({ open, initialString, error, onInsert, onClose
       <label>Duration<select value={draft.denominator} onChange={event => setDraft(current => ({ ...current, denominator: Number(event.target.value) as DurationDenominator }))}>{DURATION_DENOMINATORS.map(value => <option key={value} value={value}>{value === 1 ? '1' : `1/${value}`}</option>)}</select></label>
       <label className="insert-dialog-check"><input type="checkbox" checked={draft.dotted} onChange={event => setDraft(current => ({ ...current, dotted: event.target.checked }))} />Dotted</label>
       {draft.kind === 'note' && <>
-        <label>String<select value={draft.string} onChange={event => setDraft(current => ({ ...current, string: Number(event.target.value) }))}>{[1, 2, 3, 4, 5].map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+        <label>String<select value={draft.string} onChange={event => setDraft(current => ({ ...current, string: Number(event.target.value) }))}>{Array.from({ length: strings }, (_, index) => index + 1).map(value => <option key={value} value={value}>{value}</option>)}</select></label>
         <label>Fret<input type="number" inputMode="numeric" min={0} max={36} step={1} value={draft.fret} onChange={event => setDraft(current => ({ ...current, fret: Number(event.target.value) }))} /></label>
       </>}
     </div>

@@ -29,7 +29,7 @@ export function effectiveTabTuning(measures: Element[], throughIndex: number, ta
       for (const item of children(details).filter(entry => entry.localName === 'staff-tuning')) {
         const midi = tuningMidi(item);
         const line = Number(item.getAttribute('line'));
-        if (midi !== null && line >= 1 && line <= 5) tuning[5 - line] = midi;
+        if (midi !== null && line >= 1 && line <= tuning.length) tuning[tuning.length - line] = midi;
       }
     }
   }
