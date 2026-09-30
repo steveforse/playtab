@@ -466,7 +466,9 @@ module Tef2
 
         write_note_notation(xml, note, technique_pairs, slide_pairs, tie_pairs, tuning, capo: capo)
         written += tef2_to_xml_duration(tef2_dur) unless note[:is_chord]
-        cursor = tef2_pos + tef2_dur
+        # Time moves on by a chord's first note alone, as MusicXML reads it;
+        # a member's own length (an annotation's longer hold) does not.
+        cursor = tef2_pos + tef2_dur unless note[:is_chord] && tef2_pos < cursor
       end
 
       while metadata_index < metadata_positions.length
@@ -522,7 +524,7 @@ module Tef2
         write_chord_graces(xml, sorted_notes, note_index, tuning, staff: 2, capo: capo)
 
         write_note_tab(xml, note, technique_pairs, slide_pairs, tie_pairs, annotations, strings, tuning, capo: capo)
-        cursor = tef2_pos + tef2_dur
+        cursor = tef2_pos + tef2_dur unless note[:is_chord] && tef2_pos < cursor
       end
 
       while metadata_index < metadata_positions.length
