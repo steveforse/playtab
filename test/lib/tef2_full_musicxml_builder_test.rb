@@ -174,7 +174,7 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
     assert_equal %w[B 2], [ tab.at_xpath("pitch/step").text, tab.at_xpath("pitch/octave").text ]
   end
 
-  test "writes a percussion part on the drum channel and leaves it out of TEF export" do
+  test "writes a percussion part on the drum channel and exports it as a TablEdit drum kit" do
     hit = { index: 0, component_index: 0, measure: 0, position: 0, string: 1, fret: 6, technique: 0, effect1: 0, tef2_duration: 256, is_chord: false, voice: 1 }
     banjo_note = hit.merge(string: 0, fret: 0)
     parsed = {
@@ -192,8 +192,13 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
     assert_equal %w[G 2], [ drum.at_xpath("pitch/step").text, drum.at_xpath("pitch/octave").text ]
 
     exported = Tef2::Exporter.export({ "version" => 2, "title" => "Drums", "source" => musicxml }, version: "tef3")
-    assert_empty Tef2::TableditV3Parser.parse(exported[:bytes])[:other_parts]
-    assert_includes exported[:warnings], "Percussion parts are not exported."
+    drums = Tef2::TableditV3Parser.parse(exported[:bytes])[:other_parts]
+    # Read back as a drum kit with TablEdit's lines (61, 49) and the same hit.
+    assert_equal [ [ true, [ 49, 37 ], [ [ 1, 6 ] ] ] ], drums.map { |part| [ part[:percussion], part[:tuning], part[:notes].map { |note| note.values_at(:string, :fret) } ] }
+    assert_not_includes exported[:warnings], "Percussion parts are not exported."
+    instruments = Tef2::TableditV3Parser.parse_instruments(exported[:bytes].bytes)
+    assert_equal [ false, true ], instruments.map { |instrument| instrument[:percussion] }
+    assert_equal [ 61, 49 ], instruments.last[:tuning]
   end
 
   test "writes a chord note's grace note before the chord" do

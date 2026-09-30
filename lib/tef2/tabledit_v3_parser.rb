@@ -33,7 +33,10 @@ module Tef2
       # sequence. The first five-string instrument is the banjo part; with no
       # five-string instrument (a tenor banjo or guitar tab) the first one is
       # the main part.
-      instrument = instruments.find { |candidate| candidate[:strings] == 5 } || instruments.find { |candidate| candidate[:strings].positive? }
+      # A drum kit is the main part only when there is nothing else.
+      pitched = instruments.reject { |candidate| candidate[:percussion] }
+      instrument = pitched.find { |candidate| candidate[:strings] == 5 } || pitched.find { |candidate| candidate[:strings].positive? } ||
+        instruments.find { |candidate| candidate[:strings].positive? }
       raise Invalid, "TablEdit file has no fretted instrument" unless instrument
 
       first_string = instruments.take_while { |candidate| !candidate.equal?(instrument) }.sum { |candidate| candidate[:strings] }
@@ -42,12 +45,16 @@ module Tef2
         parse_contents(bytes, measures, instruments.sum { |candidate| candidate[:strings] }, first_string: first_string, banjo_strings: instrument[:strings])
       raise Invalid, "TablEdit file contains no notes" if notes.empty?
 
-      # The other instruments' notes, each on its own strings.
+      # The other instruments' notes, each on its own strings. A drum kit's
+      # lines are drums: TablEdit plays a hit at the line's tuning plus its
+      # fret, an octave down (as in TEF2), so its part is tuned an octave
+      # down and plays on the drum channel.
       other_parts = others.map do |other|
         start = instruments.take_while { |candidate| !candidate.equal?(other) }.sum { |candidate| candidate[:strings] }
         part_notes = other_notes.select { |note| note[:string].between?(start, start + other[:strings] - 1) }
           .each_with_index.map { |note, index| note.merge(string: note[:string] - start, index: index) }
-        other.merge(notes: assign_chord_durations(link_ties(part_notes)), instrument_index: instruments.index(other))
+        tuning = other[:percussion] ? other[:tuning].map { |pitch| pitch - 12 } : other[:tuning]
+        other.merge(tuning: tuning, notes: assign_chord_durations(link_ties(part_notes)), instrument_index: instruments.index(other))
       end
 
       text_values = parse_texts(bytes)
@@ -176,7 +183,9 @@ module Tef2
         reader.require!(68)
         strings = reader.u16
         first_string = reader.u16
-        reader.skip(2)
+        # The top bit of the fifth byte marks a drum kit.
+        kind = reader.u8
+        reader.skip(1)
         reader.skip(2)
         midi_voice = reader.u8
         midi_bank = reader.u8
@@ -193,6 +202,7 @@ module Tef2
         {
           strings: strings,
           first_string: first_string,
+          percussion: kind.anybits?(0x80),
           midi_voice: midi_voice,
           midi_bank: midi_bank,
           banjo5: banjo5,
