@@ -68,7 +68,7 @@ module Tef2
 
     class Model
       attr_reader :title, :tempo, :tuning, :measures, :notes, :texts, :chords, :lyrics, :aligned_lyrics, :warnings, :title_information, :instrument, :reading_list, :keys, :fingering_marks,
-                  :score_marks, :tempo_changes, :other_parts, :instrument_order
+                  :score_marks, :tempo_changes, :other_parts, :instrument_order, :tef2_marks, :repeats_kept
 
       def self.from(document, edited_banjo = false)
         unless document.is_a?(Hash)
@@ -178,6 +178,7 @@ module Tef2
         seen_chords = {}
         fingering_marks = []
         score_marks = []
+        tef2_marks = []
         tempo_changes = []
         instrument = read_instrument(xml, measure_nodes.first, part["id"])
         # Only a banjo has a 5th-string capo.
@@ -224,6 +225,13 @@ module Tef2
             change = { measure: measure_index, position: position, string: 0, tempo: bpm.clamp(1, 0xFFFF),
                        duration: direction["data-playtab-tempo-duration"].to_i.clamp(0, 255) }
             tempo_changes << change if bpm.positive? && !tempo_changes.include?(change)
+          end
+          measure.xpath("./direction[direction-type/other-direction]").each do |direction|
+            raw = direction.at_xpath("./direction-type/other-direction").text.strip[/\ATEF2 mark ((?:\h\h ){3}\h\h)\z/, 1]
+            next unless raw
+
+            tef2_marks << { measure: measure_index, position: xml_ticks(direction.at_xpath("./offset")&.text.to_i, divisions),
+                            string: direction["data-playtab-string"].to_i, bytes: raw.split.map(&:hex) }
           end
           measure.xpath("./direction[direction-type/other-direction]").each do |direction|
             raw = direction.at_xpath("./direction-type/other-direction").text.strip[/\ATEF mark ((?:\h\h ){7}\h\h)\z/, 1]
@@ -279,6 +287,13 @@ module Tef2
         warnings.concat(loss_warnings(xml, target_staff, notes, measures))
         warnings << "Some grace notes are not represented: TablEdit keeps one grace note before a note on the same string." if lost_graces.positive?
         reading_list = ReadingList.sequences(ReadingList.playback_order(reading_bars(measure_nodes)))
+        # TablEdit's own playing order, kept from an import while the
+        # score's repeat signs still give the order they gave then.
+        kept = xml.at_xpath("//miscellaneous-field[@name='playtab-tef-reading-list']")&.text
+        shown = xml.at_xpath("//miscellaneous-field[@name='playtab-tef-reading-shown']")&.text
+        counted = xml.at_xpath("//miscellaneous-field[@name='playtab-tef-reading-measures']")&.text
+        repeats_kept = !kept.nil? && shown.to_s == ReadingList.format(reading_list) && counted.to_i == measure_nodes.length
+        reading_list = ReadingList.parse(kept) if repeats_kept
         if reading_list.length > ReadingList::MAX_SEQUENCES
           warnings << "The playing order needs more than #{ReadingList::MAX_SEQUENCES} reading-list ranges; the TEF plays in written order."
           reading_list = []
@@ -298,6 +313,8 @@ module Tef2
           warnings: warnings.uniq,
           instrument: instrument,
           reading_list: reading_list,
+          tef2_marks: tef2_marks,
+          repeats_kept: repeats_kept ? true : false,
           keys: keys,
           fingering_marks: fingering_marks,
           score_marks: score_marks,
@@ -507,7 +524,7 @@ module Tef2
         nil
       end
 
-      def initialize(title:, tempo:, tuning:, measures:, notes:, texts:, chords:, lyrics:, warnings:, aligned_lyrics: nil, title_information: {}, instrument: {}, reading_list: [], keys: [], fingering_marks: [], score_marks: [], tempo_changes: [], other_parts: [], instrument_order: nil)
+      def initialize(title:, tempo:, tuning:, measures:, notes:, texts:, chords:, lyrics:, warnings:, aligned_lyrics: nil, title_information: {}, instrument: {}, reading_list: [], keys: [], fingering_marks: [], score_marks: [], tempo_changes: [], other_parts: [], instrument_order: nil, tef2_marks: [], repeats_kept: false)
         @other_parts = other_parts
         @instrument_order = instrument_order
         @title = title
@@ -521,6 +538,8 @@ module Tef2
         @warnings = warnings
         @instrument = DEFAULT_INSTRUMENT.merge(instrument)
         @reading_list = reading_list
+        @tef2_marks = tef2_marks
+        @repeats_kept = repeats_kept
         @keys = keys
         @aligned_lyrics = aligned_lyrics.to_s
         @title_information = title_information
@@ -894,6 +913,23 @@ module Tef2
         chord_records = chord_table(model)
         chords = model.chords.select { |chord| chord_records.include?(chord_record(chord)) }
         add_marker_entries(entries, occupied, chords, lines, grid) { |item, _index| chord_component(item, chord_records.index(chord_record(item)), grid) }
+        # A TEF2 file's own marks go back where they were; its repeat signs
+        # only while the score's repeats are as imported.
+        model.tef2_marks.each do |mark|
+          next if mark[:bytes].first == FullParser::TYPE_ENDING_ALT && !model.repeats_kept
+          next if mark[:measure].to_i >= model.measures.length
+
+          # A note in its place moves it to another string at that moment.
+          wanted = mark[:string].to_i.clamp(0, grid.strings - 1)
+          placed = ([ wanted ] + (0...grid.strings).to_a).uniq.lazy.map { |string| mark.merge(string: string) }
+            .find { |candidate| !occupied[candidate_position(candidate, grid)] }
+          next unless placed
+
+          position = candidate_position(placed, grid)
+          b0, b1 = logical_position(placed, grid)
+          entries << [ position, [ b0, b1, *mark[:bytes] ] ]
+          occupied[position] = true
+        end
         # TablEdit puts tempo changes on any string, several at one moment.
         add_marker_entries(entries, occupied, model.tempo_changes, lines + (0...grid.strings).to_a, grid) { |item, _index| tempo_component(item, grid) }
         entries.sort_by(&:first).map { |_position, component| component }

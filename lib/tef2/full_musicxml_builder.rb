@@ -74,6 +74,7 @@ module Tef2
       guides = parsed[:reading_guides]
       fingering_marks = parsed[:fingering_marks] || []
       score_marks = parsed[:score_marks] || []
+      tef2_marks = parsed[:tef2_marks] || []
       # TablEdit 3 keeps a key per measure; TEF2 imports keep G major.
       keys = parsed[:measure_keys] || Array.new(measures, 1)
       other_parts = parsed[:other_parts] || []
@@ -113,6 +114,7 @@ module Tef2
                 guides ? write_reading_guides(xml, guides, m, location: "left") : write_measure_barlines(xml, m, endings, location: "left")
                 write_fingering_marks(xml, fingering_marks.select { |mark| mark[:measure] == m })
                 write_score_marks(xml, score_marks.select { |mark| mark[:measure] == m })
+                write_tef2_marks(xml, tef2_marks.select { |mark| mark[:measure] == m })
                 # Tempo changes sit at the start of the measure with an absolute
                 # offset; written in the note stream as well, alphaTab would
                 # count their position twice.
@@ -245,6 +247,20 @@ module Tef2
     # Marks from TablEdit's palettes that Playtab does not draw yet (musical
     # signs such as fermatas, accents, crescendo markers, legato controllers,
     # beam breaks, special characters), kept byte for byte for TEF3 export.
+    # TEF2's repeat signs, fingering marks on strings with no note and
+    # other marks, kept byte for byte (with the string across every part)
+    # for TEF2 export; the repeats themselves are drawn from the playing
+    # order.
+    def self.write_tef2_marks(xml, marks)
+      marks.each do |mark|
+        xml.direction("data-playtab-string" => mark[:string]) do
+          xml.send("direction-type") { xml.send("other-direction", "TEF2 mark #{mark[:bytes].map { |byte| format('%02X', byte) }.join(' ')}") }
+          xml.offset tef2_to_xml_duration(mark[:position]) if mark[:position].to_i.positive?
+          xml.staff 2
+        end
+      end
+    end
+
     def self.write_score_marks(xml, marks)
       marks.each do |mark|
         xml.direction("data-playtab-string" => mark[:string]) do
