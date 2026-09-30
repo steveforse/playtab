@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { readMusicXml } from '../../../app/frontend/music/musicxml';
 import { changeMusicXmlMeter, deleteMusicXmlMeasure, duplicateMusicXmlMeasure, insertMusicXmlMeasure } from '../../../app/frontend/music/editor/measures';
 import { addMusicXmlRepeat } from '../../../app/frontend/music/editor/repeats';
-import { addMusicXmlPart, chosenSoundParts, setEditedPart, setPartInstrument } from '../../../app/frontend/music/editor/parts';
+import { addMusicXmlPart, chosenSoundParts, moveMusicXmlPart, partNoteCount, removeMusicXmlPart, setEditedPart, setPartInstrument } from '../../../app/frontend/music/editor/parts';
 import { parseDocument, sourceTabStaff } from '../../../app/frontend/music/editor/xml';
 import { addMusicXmlNote } from '../../../app/frontend/music/musicxml-editor';
 import { copyMusicXmlMeasures, pasteMusicXmlMeasures } from '../../../app/frontend/music/editor/clipboard';
@@ -187,5 +187,40 @@ describe('adding a part', () => {
     expect(() => addMusicXmlPart(band, score(band), { ...mandolin, tuning: [20] })).toThrow('from B0 to C7');
     expect(() => addMusicXmlPart(band, score(band), { ...mandolin, program: 200 })).toThrow('Choose a sound');
     expect(() => addMusicXmlPart(band, score(band), { ...mandolin, capo: 13 })).toThrow('Capo must be');
+  });
+});
+
+describe('removing and moving parts', () => {
+  const ids = (source: string) => [...source.matchAll(/<part id="(P\d)"/g)].map(match => match[1]);
+  const listedIds = (source: string) => [...source.matchAll(/<score-part id="(P\d)"/g)].map(match => match[1]);
+  const ordered = band.replace('<work>', '<identification><miscellaneous><miscellaneous-field name="playtab-tef-instrument-order">1,0</miscellaneous-field><miscellaneous-field name="playtab-chosen-sounds">P2</miscellaneous-field></miscellaneous></identification><work>');
+
+  it('removes a part and what refers to it, keeping one part to edit', () => {
+    expect(partNoteCount(band, 'P2')).toBe(8);
+    const removed = removeMusicXmlPart(ordered, 'P2');
+    expect([ids(removed), listedIds(removed)]).toEqual([['P1'], ['P1']]);
+    expect(removed).toContain('<miscellaneous-field name="playtab-tef-instrument-order">0</miscellaneous-field>');
+    expect(removed).toContain('<miscellaneous-field name="playtab-chosen-sounds"/>');
+    expect(() => removeMusicXmlPart(removed, 'P1')).toThrow('at least one part to edit');
+    expect(() => removeMusicXmlPart(band, 'P7')).toThrow('no longer in the score');
+
+    // Removing the edited part edits another.
+    const guitar = setEditedPart(band, 'P2');
+    const withoutGuitar = removeMusicXmlPart(guitar, 'P2');
+    expect(withoutGuitar).not.toContain('playtab-edited-part');
+    expect(readMusicXml(withoutGuitar, 'band.musicxml').partIds).toEqual(['P1']);
+  });
+
+  it('moves a part, which then shows and exports in its new place', () => {
+    const moved = moveMusicXmlPart(ordered, 'P2', 'up');
+    expect([ids(moved), listedIds(moved)]).toEqual([['P2', 'P1'], ['P2', 'P1']]);
+    expect(moved).not.toContain('playtab-tef-instrument-order');
+    // The banjo is still edited (first track); the guitar is shown first.
+    const preview = readMusicXml(moved, 'band.musicxml');
+    expect(preview.partIds).toEqual(['P1', 'P2']);
+    expect(preview.partOrder).toEqual([1, 0]);
+    expect(moveMusicXmlPart(moved, 'P2', 'up')).toBe(moved);
+    expect(ids(moveMusicXmlPart(moved, 'P2', 'down'))).toEqual(['P1', 'P2']);
+    expect(() => moveMusicXmlPart(band, 'P9', 'up')).toThrow('no longer in the score');
   });
 });

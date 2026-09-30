@@ -346,6 +346,13 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     fields = ->(result) { [ result[:notes].map { |parsed_note| parsed_note.values_at(:string, :fret, :position) }, result[:instrument_index],
       result[:other_parts].map { |part| [ part[:name], part[:tuning], part[:instrument_index], part[:notes].map { |parsed_note| parsed_note.values_at(:string, :fret, :position) } ] } ] }
     assert_equal fields.(parsed), fields.(back)
+    # Without TablEdit's order (parts moved in Playtab), instruments follow
+    # the order of the parts: here the guitar before the banjo.
+    moved = Nokogiri::XML(musicxml)
+    moved.at_xpath("//miscellaneous-field[@name='playtab-tef-instrument-order']")&.remove
+    moved.at_xpath("//part[@id='P1']").add_previous_sibling(moved.at_xpath("//part[@id='P2']"))
+    guitar_first = Tef2::TableditV3Parser.parse(Tef2::Exporter.export({ "version" => 2, "title" => "Band", "source" => moved.to_xml }, version: "tef3")[:bytes])
+    assert_equal [ 1, [ 0 ] ], [ guitar_first[:instrument_index], guitar_first[:other_parts].map { |other| other[:instrument_index] } ]
     # A part renamed and given another sound in Playtab keeps both.
     renamed = musicxml.sub("<part-name>Band</part-name>", "<part-name>Lead banjo</part-name>").sub(%r{(<score-part id="P1">.*?<midi-program>)\d+}m, "\\123")
     lead = Tef2::TableditV3Parser.parse(Tef2::Exporter.export({ "version" => 2, "title" => "Band", "source" => renamed }, version: "tef3")[:bytes])[:track_data].first

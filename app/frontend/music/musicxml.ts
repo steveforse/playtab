@@ -20,6 +20,9 @@ export type MusicXmlPreview = {
   readOnlyReason?: string;
   // The MusicXML part id of each track (the main part first).
   partIds?: string[];
+  // Each track's place among the file's parts (tracks put the edited part
+  // first; parts are shown in the file's order).
+  partOrder?: number[];
   source: string;
   filename: string;
   sourceFormat: MusicXmlSourceFormat;
@@ -285,6 +288,7 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
   return {
     id: previewId(), source, filename, sourceFormat, score, tuningLabel, readOnlyReason,
     partIds: score.tracks.map(candidate => sourcePartIds[parts.get(candidate) ?? -1] ?? ''),
+    partOrder: score.tracks.map((candidate, index) => parts.get(candidate) ?? index),
     lyricsSection: techniques.lyricsSection, timedLyrics: timedLyricEntries, chordDiagrams: diagramEntries,
     sourceIdentity, sourceIdByModelNoteId, sourceLocationById, sourceIdByLocation, sourceBeatIdByAddress,
   };

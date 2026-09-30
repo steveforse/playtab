@@ -287,6 +287,32 @@ describe('notation player', () => {
     expect(stored.get(`playtab.parts.${filename}`)).toBe('P1,P3');
   });
 
+  it('lists and draws parts in the file\'s order, and moves or removes them', () => {
+    const stored = memoryStorage();
+    const filename = `band-order-${Date.now()}.musicxml`;
+    stored.set(`playtab.parts.${filename}`, 'all');
+    // The banjo is edited (first track) but second in the file.
+    const band = { ...preview, id: 'band-8', filename, partIds: ['P2', 'P1', 'P3'], partOrder: [1, 0, 2], score: { ...preview.score, tracks: [{ name: 'Banjo' }, { name: 'Guitar' }, { name: 'Bass' }] } };
+    const onMovePart = vi.fn();
+    const onRemovePart = vi.fn();
+    render(<Player score={demo} preview={band} onMovePart={onMovePart} onRemovePart={onRemovePart} onPartChange={() => true} />);
+    const api = alphaTab.FakeAlphaTabApi.latest;
+    expect(api.renderScore).toHaveBeenLastCalledWith(band.score, [1, 0, 2]);
+    const panel = screen.getByRole('region', { name: 'Parts' });
+    expect(within(panel).getAllByRole('listitem').map(row => row.textContent?.match(/^(Guitar|Banjo|Bass)/)?.[0])).toEqual(['Guitar', 'Banjo', 'Bass']);
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Rename or change the sound of Guitar' }));
+    expect((within(panel).getByRole('button', { name: 'Move Guitar up' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Move Guitar down' }));
+    expect(onMovePart).toHaveBeenLastCalledWith(1, 'down');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Remove Guitar…' }));
+    expect(onRemovePart).toHaveBeenLastCalledWith(1, expect.any(HTMLElement));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Rename or change the sound of Bass' }));
+    expect((within(panel).getByRole('button', { name: 'Move Bass down' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Move Bass up' }));
+    expect(onMovePart).toHaveBeenLastCalledWith(2, 'up');
+  });
+
   it('offers no parts panel for a banjo-only score', () => {
     readyPlayer(preview);
     expect(screen.queryByRole('region', { name: 'Parts' })).toBeNull();
@@ -539,6 +565,47 @@ describe('notation player', () => {
     detach();
     fireEvent.mouseMove(window, { clientX: 50, clientY: 20, buttons: 1 });
     expect(onSelection).toHaveBeenCalledTimes(count);
+  });
+
+  it('finds the part under the pointer when other parts are drawn around the edited one', () => {
+    const root = document.createElement('div');
+    const surface = document.createElement('div');
+    surface.className = 'at-surface';
+    vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, right: 200, bottom: 200 } as DOMRect);
+    root.append(surface);
+    // The guitar (track 1) is drawn above the edited banjo (track 0).
+    const beatOf = (track: number) => ({ index: 0, isRest: false, notes: [], voice: { index: 0, bar: { index: 0, staff: { index: 0, tuning: [60, 60, 60, 60, 60], track: { index: track } } } } }) as any;
+    const guitar = beatOf(1);
+    const banjo = beatOf(0);
+    const barOf = (beat: any, y: number) => ({ visualBounds: { y, h: 40 }, beats: [{ beat }], findBeatAtPos: () => ({ beat }) });
+    const bars = [barOf(guitar, 20), barOf(banjo, 100)];
+    const bounds = (beat: any) => ({ beat, visualBounds: { y: beat === guitar ? 20 : 100, h: 40 }, barBounds: { masterBarBounds: { bars } } });
+    const api = new alphaTab.FakeAlphaTabApi();
+    // alphaTab reports the guitar's beat wherever the point is.
+    (api as any).boundsLookup = { staffSystems: [], getBeatAtPos: vi.fn(() => guitar), findBeat: vi.fn(bounds), getNoteAtPos: vi.fn(() => null) };
+    const onSelection = vi.fn();
+    const onContext = vi.fn(() => true);
+    const onOtherPart = vi.fn();
+    const detach = createEditingStaffInteractionHandler(root, api as any, 'continuous', onSelection, onContext, () => false, onOtherPart);
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: 104 });
+    expect(onSelection).toHaveBeenLastCalledWith(expect.objectContaining({ track: 1, measure: 1, beat: 1, kind: 'empty' }), false, 'beat');
+    fireEvent.mouseUp(window);
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: 30 });
+    expect(onOtherPart).toHaveBeenLastCalledWith(1, expect.objectContaining({ track: 2, measure: 1, beat: 1 }));
+    // Dragging onto the guitar does not extend a banjo selection.
+    fireEvent.mouseMove(window, { clientX: 60, clientY: 30, buttons: 1 });
+    expect(onSelection).toHaveBeenCalledTimes(1);
+    fireEvent.mouseUp(window);
+    // Above the top staff is the banjo's measure.
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: 5 });
+    expect(onSelection).toHaveBeenLastCalledWith(expect.objectContaining({ track: 1, measure: 1 }), false, 'measure');
+    fireEvent.mouseUp(window);
+    // The editor menu opens for the banjo only.
+    fireEvent.contextMenu(root, { button: 2, clientX: 20, clientY: 30 });
+    expect(onContext).not.toHaveBeenCalled();
+    fireEvent.contextMenu(root, { button: 2, clientX: 20, clientY: 110 });
+    expect(onContext).toHaveBeenCalledWith(expect.objectContaining({ track: 1 }), 'beat', 20, 110);
+    detach();
   });
 
   it('opens the editor menu from a right-click, a long-press or the keyboard, and leaves other menus alone', () => {
