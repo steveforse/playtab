@@ -253,6 +253,15 @@ module Tef2
       backwards_first ? backwards || forwards : forwards || backwards
     end
 
+    # A reading list as text ("1-8,1-24") and back.
+    def self.format(sequences)
+      sequences.map { |from, to| "#{from}-#{to}" }.join(",")
+    end
+
+    def self.parse(text)
+      text.to_s.split(",").filter_map { |range| range.match(/\A(\d+)-(\d+)\z/)&.captures&.map(&:to_i) }
+    end
+
     # Splits a playing order (0-based measures) into 1-based reading-list
     # ranges. The written order alone needs no list.
     def self.sequences(order)

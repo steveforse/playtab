@@ -10,7 +10,11 @@ class Tef2ServicesCoverageTest < ActiveSupport::TestCase
       Tef2::FullParser.stub(:parse, parsed) do
         Tef2::FullMusicxmlBuilder.stub(:build, "<score-partwise/>") do
           result = Tef2.try_full_parse("bytes")
-          assert_equal "<score-partwise/>", result[:musicxml]
+          # TablEdit's playing order is kept, with the order the score shows.
+          document = Nokogiri::XML(result[:musicxml])
+          assert_equal "1-2", document.at_xpath("//miscellaneous-field[@name='playtab-tef-reading-list']").text
+          assert_equal "", document.at_xpath("//miscellaneous-field[@name='playtab-tef-reading-shown']").text
+          assert_equal "0", document.at_xpath("//miscellaneous-field[@name='playtab-tef-reading-measures']").text
           # The repeat table entry decodes fully, and the capo's 5th-string
           # numbering matches the printed tab: only the unknown code is noted.
           assert_equal [ "TEF fingering codes without a known finger mapping are shown as TEF code labels." ], result[:warnings]

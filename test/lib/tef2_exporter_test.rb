@@ -409,6 +409,38 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     assert_equal [ [ 0, 512, 118 ], [ 0, 512, 120 ], [ 1, 0, 300 ] ], parsed[:tempo_changes].map { |change| change.values_at(:measure, :position, :tempo) }.sort
   end
 
+  test "keeps a TEF2 file's playing order, repeat signs and marks until its repeats are edited" do
+    note = ->(measure, string, fret) { { measure: measure, position: 0, duration: 256, string: string, fret: fret, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false } }
+    # A playing order repeat signs cannot show (1-2 twice, then 1-4), a
+    # forward repeat sign, and a fingering mark on a string with no note.
+    marks = [ { measure: 0, position: 0, string: 1, bytes: [ 94, 1, 64, 1 ] }, { measure: 2, position: 512, string: 3, bytes: [ 62, 0, 0, 6 ] } ]
+    source = Tef2::Exporter::Model.new(title: "Order", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: Array.new(4) { { numerator: 4, denominator: 4 } },
+      notes: (0..3).map { |measure| note.(measure, 0, measure) }, texts: [], chords: [], lyrics: nil, warnings: [], instrument: {},
+      reading_list: [ [ 1, 2 ], [ 1, 2 ], [ 1, 4 ] ], tef2_marks: marks, repeats_kept: true)
+    original = Tef2::FullParser.parse(Tef2::Exporter::LegacyWriter.build(source))
+    musicxml = Tef2.convert(Tef2::Exporter::LegacyWriter.build(source))[:musicxml]
+    back = Tef2::FullParser.parse(Tef2::Exporter.export({ "version" => 2, "title" => "Order", "source" => musicxml }, version: "tef2")[:bytes])
+    order = ->(parsed) { parsed[:repeats].map { |repeat| repeat.values_at(:start, :length) } }
+    marked = ->(parsed) { parsed[:tef2_marks].map { |mark| mark.values_at(:measure, :bytes) } }
+    assert_equal [ [ 1, 2 ], [ 1, 2 ], [ 1, 4 ] ], order.(back)
+    assert_equal marked.(original), marked.(back)
+    # Editing the repeats (now measures 1-2 played twice) writes what the
+    # score shows and drops the old repeat signs; other marks stay.
+    edited = Nokogiri::XML(musicxml)
+    edited.xpath("//barline[repeat or ending]").each(&:remove)
+    edited.xpath("//measure[1]").each { |measure| measure.add_child('<barline location="left"><repeat direction="forward"/></barline>') }
+    edited.xpath("//measure[2]").each { |measure| measure.add_child('<barline location="right"><repeat direction="backward"/></barline>') }
+    after = Tef2::FullParser.parse(Tef2::Exporter.export({ "version" => 2, "title" => "Order", "source" => edited.to_xml }, version: "tef2")[:bytes])
+    assert_equal [ [ 1, 2 ], [ 1, 4 ] ], order.(after)
+    assert_equal [ [ 2, [ 62, 0, 0, 6 ] ] ], marked.(after)
+    # A measure more, repeats unchanged: the measures are renumbered, so the
+    # old order is not written.
+    longer = Nokogiri::XML(musicxml)
+    longer.xpath("//part").each { |part| part.add_child(part.at_xpath("measure[4]").dup) }
+    grown = Tef2::FullParser.parse(Tef2::Exporter.export({ "version" => 2, "title" => "Order", "source" => longer.to_xml }, version: "tef2")[:bytes])
+    assert_not_equal [ [ 1, 2 ], [ 1, 2 ], [ 1, 4 ] ], order.(grown)
+  end
+
   test "reads a five-line drum kit listed before the banjo as drums, not as the banjo" do
     note = ->(string, fret, position) { { measure: 0, position: position, duration: 256, string: string, fret: fret, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false } }
     kit = { name: "Standard Set", strings: 5, tuning: [ 61, 54, 53, 49, 44 ], capo: 0, midi_voice: 0, midi_bank: 0, percussion: true, notes: [ note.(4, 3, 0) ] }

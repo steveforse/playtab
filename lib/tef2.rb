@@ -65,6 +65,32 @@ module Tef2
     warnings
   end
 
+  # TablEdit's playing order is kept as written, with the order the
+  # score's repeat signs give, so export can write TablEdit's own back while
+  # the repeats are unedited (some orders cannot be drawn as repeat signs).
+  def self.keep_reading_list(musicxml, order)
+    document = Nokogiri::XML(musicxml)
+    measures = document.xpath("/score-partwise/part[1]/measure")
+    shown = ReadingList.sequences(ReadingList.playback_order(Exporter::Model.reading_bars(measures)))
+    root = document.root
+    identification = root.at_xpath("./identification") || begin
+      node = Nokogiri::XML::Node.new("identification", document)
+      anchor = root.at_xpath("./movement-title") || root.at_xpath("./work")
+      anchor ? anchor.add_next_sibling(node) : root.prepend_child(node)
+      node
+    end
+    miscellaneous = identification.at_xpath("./miscellaneous") || identification.add_child(Nokogiri::XML::Node.new("miscellaneous", document))
+    # The measure count too: inserting or removing measures renumbers them.
+    { "playtab-tef-reading-list" => ReadingList.format(order), "playtab-tef-reading-shown" => ReadingList.format(shown),
+      "playtab-tef-reading-measures" => measures.length.to_s }.each do |name, value|
+      field = Nokogiri::XML::Node.new("miscellaneous-field", document)
+      field["name"] = name
+      field.content = value
+      miscellaneous.add_child(field)
+    end
+    document.to_xml(save_with: Nokogiri::XML::Node::SaveOptions::AS_XML)
+  end
+
   # Full native TEF2 parser (complete implementation)
   def self.try_full_parse(bytes)
     tabledit_v3 = TableditV3Parser.tabledit_v3?(bytes)
@@ -77,6 +103,10 @@ module Tef2
     repeat_warnings = tabledit_v3 ? apply_reading_list(parsed) : apply_tef2_repeats(parsed)
 
     musicxml = FullMusicxmlBuilder.build(parsed)
+    raw_order = tabledit_v3 ? parsed[:reading_list].to_a : parsed[:repeats].reject { |entry| entry[:start].zero? && entry[:length].zero? }.map { |entry| [ entry[:start], entry[:length] ] }
+    # A file with no playing order plays by its repeat signs; that is kept
+    # too, so export writes the signs back rather than an order.
+    musicxml = keep_reading_list(musicxml, raw_order)
     # Warnings name what a reader of the imported score would miss, checked
     # against the printed PDFs of the private corpus. Annotation codes that
     # TefView does not draw, effect codes with no printed mark (kept as TEF

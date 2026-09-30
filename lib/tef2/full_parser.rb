@@ -112,6 +112,7 @@ module Tef2
         tempo_changes: components[:tempo_changes],
         time_sig_changes: components[:time_sig_changes],
         endings: components[:endings],
+        tef2_marks: components[:marks],
         repeats: tail[:repeats],
         texts: texts,
         lyrics_text: tail[:lyrics_text],
@@ -170,6 +171,7 @@ module Tef2
       tempo_changes = []
       time_sig_changes = []
       endings = []
+      marks = []
       texts = []
       annotations = {}
       measure_base = 0
@@ -265,6 +267,9 @@ module Tef2
         elsif b2 == TYPE_TEMPO_CHANGE
           tempo_changes << { measure: measure, position: position, tempo: (b4 << 8) | b3, type: :tempo_change }
         elsif b2 == TYPE_ENDING_ALT || (b2 & 0x1F) == TYPE_ENDING
+          # Kept as written too: repeat signs, fingering marks on strings
+          # with no note (62) and other marks, for TEF2 export.
+          marks << { measure: measure, position: position, string: string, bytes: [ b2, b3, b4, b5 ] }
           flags = b2 == TYPE_ENDING_ALT ? b4 : 0
           endings << {
             measure: measure,
@@ -288,7 +293,7 @@ module Tef2
       notes = assign_chord_durations(notes)
       infer_annotation_durations(notes, measure_signatures(header, time_sig_changes))
       { notes: notes, chords: chords, texts: texts, tempo_changes: tempo_changes, time_sig_changes: time_sig_changes,
-        endings: endings, annotations: annotations, other_notes: other_notes }
+        endings: endings, marks: marks, annotations: annotations, other_notes: other_notes }
     end
 
     def self.measure_signatures(header, changes)
