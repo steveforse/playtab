@@ -2054,7 +2054,7 @@ describe('workspace application', () => {
     const fetchMock = vi.fn().mockResolvedValue(response([]));
     vi.stubGlobal('fetch', fetchMock);
     createBlankMusicXml.mockImplementation((options: { title: string; measures: number; tuning: number[] }) => {
-      if (options.measures > 256) throw new Error('A score needs 1 to 256 measures.');
+      if (options.measures > 512) throw new Error('A score needs 1 to 512 measures.');
       return `<score-partwise blank="${options.title}" tuning="${options.tuning.join(',')}"/>`;
     });
     readMusicXml.mockImplementation((value: string, filename: string, format: string) => ({ ...preview, source: value, filename, sourceFormat: format, score: { title: 'ignored', masterBars: [{}],
@@ -2069,9 +2069,9 @@ describe('workspace application', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('heading', { name: score.title })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /New score/ }));
-    fireEvent.change(within(dialog).getByLabelText('New score measures'), { target: { value: '300' } });
+    fireEvent.change(within(dialog).getByLabelText('New score measures'), { target: { value: '600' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create score' }));
-    expect(within(dialog).getByRole('alert').textContent).toContain('1 to 256 measures');
+    expect(within(dialog).getByRole('alert').textContent).toContain('1 to 512 measures');
     fireEvent.change(within(dialog).getByLabelText('New score measures'), { target: { value: '4' } });
     fireEvent.change(within(dialog).getByLabelText('New score title'), { target: { value: ' Cluck Old Hen ' } });
     fireEvent.change(within(dialog).getByLabelText('New score beats'), { target: { value: '3' } });

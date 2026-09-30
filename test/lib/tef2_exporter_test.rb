@@ -409,6 +409,21 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     assert_equal [ [ 0, 512, 118 ], [ 0, 512, 120 ], [ 1, 0, 300 ] ], parsed[:tempo_changes].map { |change| change.values_at(:measure, :position, :tempo) }.sort
   end
 
+  test "writes scores longer than 256 measures to TEF2 and TEF3" do
+    note = ->(measure) { { measure: measure, position: 0, duration: 256, string: measure % 5, fret: measure % 7, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false } }
+    source = Tef2::Exporter::Model.new(title: "Long", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: Array.new(300) { { numerator: 4, denominator: 4 } },
+      notes: (0...300).map(&note), texts: [], chords: [], lyrics: nil, warnings: [], instrument: {})
+    written = (0...300).map { |measure| [ measure, measure % 5, measure % 7 ] }
+
+    # TEF2 positions wrap past 65,536 units; TEF3 counts measures in two bytes.
+    tef2 = Tef2::FullParser.parse(Tef2::Exporter::LegacyWriter.build(source))
+    tef3 = Tef2::TableditV3Parser.parse(Tef2::Exporter::TableditWriter.build(source))
+    [ tef2, tef3 ].each do |parsed|
+      assert_equal 300, parsed[:measures]
+      assert_equal written, parsed[:notes].map { |parsed_note| parsed_note.values_at(:measure, :string, :fret) }
+    end
+  end
+
   test "keeps a TEF2 file's playing order, repeat signs and marks until its repeats are edited" do
     note = ->(measure, string, fret) { { measure: measure, position: 0, duration: 256, string: string, fret: fret, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false } }
     # A playing order repeat signs cannot show (1-2 twice, then 1-4), a

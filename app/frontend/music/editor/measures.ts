@@ -4,6 +4,7 @@ import { addTime as addRhythmTime, subtractTime as subtractRhythmTime, durationT
 import { child, children, descendants, directMeasures, parseDocument, readDocument, scorePart, setText, text } from './xml';
 import { beatTime, makeRest, rescaleDivisions, setMeasureDivisions, simpleRest, sourceDivisions } from './time';
 import { alignedOtherParts, partName, renumber, sequentialNumbers } from './parts';
+import { MAX_MEASURES } from '../score';
 
 export function insertMusicXmlMeasure(source: string, score: model.Score, measureIndex: number,
   placement: 'before' | 'after'): string {
@@ -12,7 +13,7 @@ export function insertMusicXmlMeasure(source: string, score: model.Score, measur
   const part = scorePart(document);
   const measures = part ? directMeasures(part) : [];
   if (!part || !measures[measureIndex] || !score.masterBars[measureIndex]) throw new Error('The selected measure cannot be identified safely.');
-  if (measures.length >= 256) throw new Error('A score cannot contain more than 256 measures.');
+  if (measures.length >= MAX_MEASURES) throw new Error(`A score cannot contain more than ${MAX_MEASURES} measures.`);
   if (measures.length !== score.masterBars.length) throw new Error('The source measure count does not match the rendered score.');
   const insertAt = measureIndex + (placement === 'after' ? 1 : 0);
   const contextIndex = placement === 'before' && measureIndex > 0 ? measureIndex - 1 : measureIndex;
@@ -145,7 +146,7 @@ export function duplicateMusicXmlMeasure(source: string, score: model.Score, mea
   if (!part || !selected || !score.masterBars[measureIndex] || measures.length !== score.masterBars.length) {
     throw new Error('The selected source measure cannot be identified safely.');
   }
-  if (measures.length >= 256) throw new Error('A score cannot contain more than 256 measures.');
+  if (measures.length >= MAX_MEASURES) throw new Error(`A score cannot contain more than ${MAX_MEASURES} measures.`);
   const others = alignedOtherParts(document, measures.length);
   const { copy, excluded, outgoing } = cleanMeasureCopy(selected);
   if (outgoing.length) throw new Error(`Duplicating this measure would split a ${outgoing.join(' and ')}. Remove that span first.`);

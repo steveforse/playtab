@@ -85,8 +85,8 @@ describe('stored score validation', () => {
     expect(() => validateScore({ ...demo, tempo: 96.5 })).toThrow('Tempo');
     expect(() => validateScore({ ...demo, tempo: 241 })).toThrow('Tempo');
     expect(() => validateScore({ ...demo, fretConvention: 'absolute' as never })).toThrow('Frets');
-    expect(() => validateScore({ ...demo, measures: [] })).toThrow('1–256');
-    expect(() => validateScore({ ...demo, measures: Array.from({ length: 257 }, () => demo.measures[0]) })).toThrow('1–256');
+    expect(() => validateScore({ ...demo, measures: [] })).toThrow('1–512');
+    expect(() => validateScore({ ...demo, measures: Array.from({ length: 513 }, () => demo.measures[0]) })).toThrow('1–512');
     expect(() => validateScore({ ...demo, measures: [{ beats: [] }] })).toThrow('4, 8, or 16');
     expect(() => validateScore({ ...demo, measures: [{ beats: Array.from({ length: 4 }, (_, index) => ({ duration: index === 0 ? 8 : 4, notes: [] })) }] })).toThrow('durations');
     expect(() => validateScore({ ...demo, measures: [{ beats: [{ duration: 8, notes: [] }, { duration: 8, notes: [] }, { duration: 8, notes: [] }, { duration: 8, notes: [] }] }] })).toThrow('durations');

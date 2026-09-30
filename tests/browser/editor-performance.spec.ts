@@ -52,9 +52,9 @@ async function measure(page: Page, measures: number) {
   return { measures, selectionP95: Math.round(p95(selection)), editP95: Math.round(p95(edits)), editMax: Math.round(Math.max(...edits)), samples: edits.length };
 }
 
-test('ED-24 records selection and single-fret edit latency on 100 and 256 bars', async ({ page }, testInfo) => {
+test('ED-24 records selection and single-fret edit latency on 100, 256 and 512 bars', async ({ page }, testInfo) => {
   test.setTimeout(600_000);
-  const results = [await measure(page, 100), await measure(page, 256)];
+  const results = [await measure(page, 100), await measure(page, 256), await measure(page, 512)];
   await testInfo.attach('performance.json', { body: JSON.stringify(results, null, 2), contentType: 'application/json' });
   console.log(JSON.stringify(results));
 });

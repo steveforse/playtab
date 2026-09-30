@@ -6,7 +6,7 @@ module Tef2
   class Parser
     HEADER_SIZE = 258
     COMPONENT_SIZE = 6
-    MAX_MEASURES = 256
+    MAX_MEASURES = 512
     MAX_COMPONENTS = 8192
     MAX_FILE_SIZE = 100_000
     MIN_FILE_SIZE = 258

@@ -1,6 +1,7 @@
 import { useEffect, useState, type RefObject } from 'react';
 import { OPEN_G_TUNING } from '../../music/musicxml';
 import { INSTRUMENT_PRESETS } from '../../music/instruments';
+import { MAX_MEASURES } from '../../music/score';
 import { TuningPicker } from '../TuningPicker';
 import { useModalDialog } from '../useModalDialog';
 
@@ -28,7 +29,7 @@ export function NewScoreDialog({ open, onCreate, onClose, returnFocus }: {
     <div className="insert-dialog-fields">
       <label>Tempo (BPM)<input aria-label="New score tempo" type="number" inputMode="numeric" min={30} max={240} value={newScoreDraft.tempo}
         onChange={event => { setNewScoreError(''); setNewScoreDraft(draft => ({ ...draft, tempo: event.target.value })); }} /></label>
-      <label>Measures<input aria-label="New score measures" type="number" inputMode="numeric" min={1} max={256} value={newScoreDraft.measures}
+      <label>Measures<input aria-label="New score measures" type="number" inputMode="numeric" min={1} max={MAX_MEASURES} value={newScoreDraft.measures}
         onChange={event => { setNewScoreError(''); setNewScoreDraft(draft => ({ ...draft, measures: event.target.value })); }} /></label>
       <label>Beats<select aria-label="New score beats" value={newScoreDraft.numerator} onChange={event => setNewScoreDraft(draft => ({ ...draft, numerator: event.target.value }))}>
         {Array.from({ length: 12 }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}</select></label>

@@ -75,16 +75,16 @@ describe('ED-12 measure insertion', () => {
     expect(measures[2].getElementsByTagName('divisions')[0].textContent).toBe('1');
   });
 
-  it('rejects insertion beyond the 256-measure limit', () => {
+  it('rejects insertion beyond the 512-measure limit', () => {
     const original = readMusicXml(rich, 'rich.musicxml');
     const xml = new DOMParser().parseFromString(rich, 'application/xml');
     const part = xml.getElementsByTagName('part')[0];
     const template = xml.getElementsByTagName('measure')[1];
-    for (let index = 2; index < 256; index++) part.appendChild(template.cloneNode(true));
+    for (let index = 2; index < 512; index++) part.appendChild(template.cloneNode(true));
     const full = new XMLSerializer().serializeToString(xml);
     const score = Object.assign(Object.create(Object.getPrototypeOf(original.score)), original.score,
-      { masterBars: Array(256).fill(original.score.masterBars[1]) });
-    expect(() => insertMusicXmlMeasure(full, score, 0, 'after')).toThrow('256 measures');
+      { masterBars: Array(512).fill(original.score.masterBars[1]) });
+    expect(() => insertMusicXmlMeasure(full, score, 0, 'after')).toThrow('512 measures');
   });
 });
 

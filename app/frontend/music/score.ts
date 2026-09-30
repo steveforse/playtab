@@ -18,6 +18,8 @@ export const FIFTH_STRING_NUT = 5;
 // A whole band arrangement runs to a few MB of MusicXML; keep in sync with
 // ScoreDocument::MAX_SOURCE_BYTES.
 export const MAX_MUSICXML_BYTES = 8_000_000;
+// The most measures a score may have; keep in sync with ScoreDocument.
+export const MAX_MEASURES = 512;
 
 export type ImportedScoreDocument = {
   version: 2;
@@ -44,7 +46,7 @@ export function validateScore(value: unknown): asserts value is Score {
   if (JSON.stringify(score.tuning) !== JSON.stringify(OPEN_G)) fail('This first version supports open G tuning only.');
   if (score.fretConvention !== 'fifth-string-neck' && score.fretConvention !== 'relative-to-string-nut') fail('Frets must use a known numbering.');
   const neck = score.fretConvention === 'fifth-string-neck';
-  if (!Array.isArray(score.measures) || score.measures.length < 1 || score.measures.length > 256) fail('Use 1–256 measures.');
+  if (!Array.isArray(score.measures) || score.measures.length < 1 || score.measures.length > MAX_MEASURES) fail(`Use 1–${MAX_MEASURES} measures.`);
   for (const measure of score.measures) {
     if (!measure || !Array.isArray(measure.beats) || ![4, 8, 16].includes(measure.beats.length)) fail('Each 4/4 measure needs 4, 8, or 16 equal beats.');
     for (const beat of measure.beats) {

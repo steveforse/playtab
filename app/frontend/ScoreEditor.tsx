@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { musicXmlEditorState, type MusicXmlEditorState, type TechniqueChoice } from './music/musicxml-editor';
-import { validateScore, type Score } from './music/score';
+import { MAX_MEASURES, validateScore, type Score } from './music/score';
 import type { MusicXmlPreview } from './music/musicxml';
 
 type Props = {
@@ -49,7 +49,7 @@ function NativeEditor({ score, onApply }: { score: Score; onApply: (score: Score
     <div className="editor-fields">
       <label>Score title<input aria-label="Score title" value={draft.title} maxLength={160} onChange={event => change({ ...draft, title: event.target.value })} /></label>
       <label>Tempo<input aria-label="Score tempo" type="number" min={30} max={240} value={draft.tempo} onChange={event => change({ ...draft, tempo: Number(event.target.value) })} /></label>
-      <label>Measures<input aria-label="Measure count" type="number" min={1} max={256} value={draft.measures.length} onChange={event => setMeasureCount(Number(event.target.value))} /></label>
+      <label>Measures<input aria-label="Measure count" type="number" min={1} max={MAX_MEASURES} value={draft.measures.length} onChange={event => setMeasureCount(Number(event.target.value))} /></label>
     </div>
     <div className="editor-measures">
       {draft.measures.map((measure, measureIndex) => <details key={measureIndex} open={measureIndex === 0}>
@@ -85,7 +85,7 @@ function ImportedEditor({ preview, onApply }: { preview: MusicXmlPreview; onAppl
     <div className="editor-fields">
       <label>Score title<input aria-label="Score title" value={draft.title} maxLength={160} onChange={event => change(updateImported(draft, { title: event.target.value }))} /></label>
       <label>Tempo<input aria-label="Score tempo" type="number" min={30} max={240} value={draft.tempo} onChange={event => change(updateImported(draft, { tempo: Number(event.target.value) }))} /></label>
-      <label>Measures<input aria-label="Measure count" type="number" min={1} max={256} value={draft.measureCount} onChange={event => change(updateImported(draft, { measureCount: Number(event.target.value) }))} /></label>
+      <label>Measures<input aria-label="Measure count" type="number" min={1} max={MAX_MEASURES} value={draft.measureCount} onChange={event => change(updateImported(draft, { measureCount: Number(event.target.value) }))} /></label>
     </div>
     <fieldset className="editor-fieldset"><legend>Tuning (MIDI pitch)</legend><div className="editor-tuning">{draft.tuning.map((pitch, index) => <label key={index}>String {index + 1}<input aria-label={`Tuning string ${index + 1}`} type="number" min={36} max={96} value={pitch} onChange={event => change(updateImported(draft, { tuning: draft.tuning.map((item, i) => i === index ? Number(event.target.value) : item) }))} /></label>)}</div></fieldset>
     <div className="editor-text-fields">
