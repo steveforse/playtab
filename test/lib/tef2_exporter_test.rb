@@ -381,6 +381,19 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     assert_equal [ [ 0, 2 ], [ 1, 0 ] ], Tef2::FullParser.parse(lead[:bytes])[:notes].map { |note| note.values_at(:string, :fret) }
   end
 
+  test "reads a five-line drum kit listed before the banjo as drums, not as the banjo" do
+    note = ->(string, fret, position) { { measure: 0, position: position, duration: 256, string: string, fret: fret, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false } }
+    kit = { name: "Standard Set", strings: 5, tuning: [ 61, 54, 53, 49, 44 ], capo: 0, midi_voice: 0, midi_bank: 0, percussion: true, notes: [ note.(4, 3, 0) ] }
+    source = Tef2::Exporter::Model.new(title: "Kit first", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: [ { numerator: 4, denominator: 4 } ],
+      notes: [ note.(0, 2, 0) ], texts: [], chords: [], lyrics: nil, warnings: [], instrument: {}, other_parts: [ kit ], instrument_order: [ 1, 0 ])
+    parsed = Tef2::TableditV3Parser.parse(Tef2::Exporter::TableditWriter.build(source))
+    assert_equal [ [ 0, 2 ] ], parsed[:notes].map { |parsed_note| parsed_note.values_at(:string, :fret) }
+    assert_equal [ [ true, 0, [ 49, 42, 41, 37, 32 ] ] ], parsed[:other_parts].map { |part| [ part[:percussion], part[:instrument_index], part[:tuning] ] }
+    # The bass drum: lane 5 (TablEdit 44) at fret 3, an octave down.
+    musicxml = Nokogiri::XML(Tef2.convert(Tef2::Exporter::TableditWriter.build(source))[:musicxml])
+    assert_equal "10", musicxml.at_xpath("//score-part[part-name='Standard Set']//midi-channel").text
+  end
+
   test "imports and exports a file with no five-string banjo, whose first instrument is the main part" do
     note = ->(string, fret, position) { { measure: 0, position: position, duration: 256, string: string, fret: fret, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false } }
     # A tenor banjo tab: four strings, C G D A.

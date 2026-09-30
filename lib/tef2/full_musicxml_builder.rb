@@ -186,7 +186,8 @@ module Tef2
     # 5th-string frets from its 5th-string capo, at the neck without one.
     # Other instruments have no banjo 5th string (nil).
     def self.other_fifth_offset(other)
-      return unless other[:strings] == 5
+      # A five-line drum kit has no banjo 5th string.
+      return if other[:strings] != 5 || other[:percussion]
 
       other[:banjo5].nil? ? other[:capo].to_i : other[:banjo5].to_i & 0x0F
     end

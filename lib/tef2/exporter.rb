@@ -136,8 +136,10 @@ module Tef2
         # The banjo part: the first with five staff lines (a score can hold
         # other instruments' parts too).
         parts = xml.xpath("/score-partwise/part")
-        five_lines = ->(candidate) { candidate.at_xpath(".//staff-details/staff-lines")&.text&.strip == "5" }
-        part = parts.find(&five_lines) || parts.first
+        # Drum parts play on MIDI channel 10; a five-line drum kit is no banjo.
+        drum = ->(candidate) { xml.at_xpath("//score-part[@id='#{candidate['id']}']/midi-instrument/midi-channel")&.text.to_i == 10 }
+        five_lines = ->(candidate) { candidate.at_xpath(".//staff-details/staff-lines")&.text&.strip == "5" && !drum.call(candidate) }
+        part = parts.find(&five_lines) || parts.reject(&drum).first || parts.first
         # The banjo part chosen for editing in Playtab, when asked for.
         edited_id = xml.at_xpath("//miscellaneous-field[@name='playtab-edited-part']")&.text.to_s.strip
         edited = edited_banjo && parts.find { |candidate| candidate["id"] == edited_id }
@@ -252,10 +254,8 @@ module Tef2
           end
         end
         notes, lost_graces = read_part_notes(measure_nodes, target_staff, voice_order, strings: part_strings, banjo5: part_strings == 5 ? instrument[:banjo5] & 0x0F : nil)
-        # Percussion (drums on MIDI channel 10) is left out of TEF export.
-        drums = parts.select { |candidate| xml.at_xpath("//score-part[@id='#{candidate['id']}']/midi-instrument/midi-channel")&.text.to_i == 10 }
-        exported = (parts.to_a - drums).reject { |candidate| candidate.equal?(part) }.filter_map do |other|
-          read = read_other_part(xml, other, measure_nodes.length)
+        exported = parts.reject { |candidate| candidate.equal?(part) }.filter_map do |other|
+          read = read_other_part(xml, other, measure_nodes.length, percussion: drum.call(other))
           [ other, read ] if read
         end
         other_parts = exported.map(&:last)
@@ -265,8 +265,7 @@ module Tef2
         document_order = positions.map { |position| positions.sort.index(position) }
 
         raise Invalid, "Imported MusicXML contains no tablature notes." if notes.empty?
-        left_out = parts.length - drums.length - 1 - other_parts.length
-        warnings << "Percussion parts are not exported." if drums.any?
+        left_out = parts.length - 1 - other_parts.length
         warnings << "#{left_out} other #{left_out == 1 ? 'part is' : 'parts are'} not tablature with the banjo part's measures and #{left_out == 1 ? 'is' : 'are'} not exported." if left_out.positive?
         raise Invalid, "The main tablature part has no tuning." if tuning.nil? && part_strings != 5
         tuning ||= FullMusicxmlBuilder::DEFAULT_TUNING
@@ -367,7 +366,7 @@ module Tef2
 
       # Another instrument's part, when it is tablature with the banjo's
       # measures: its strings, tuning, capo, sound and notes.
-      def self.read_other_part(xml, part, measure_count)
+      def self.read_other_part(xml, part, measure_count, percussion: false)
         measure_nodes = part.xpath("./measure")
         return unless measure_nodes.length == measure_count
 
@@ -379,20 +378,23 @@ module Tef2
         tab_note = ->(note) { target_staff ? note.at_xpath("./staff")&.text == target_staff : note.at_xpath("./notations/technical/string") }
         voice_order = measure_nodes.flat_map { |measure| measure.xpath("./note").select(&tab_note) }
           .map { |note| note.at_xpath("./voice")&.text || "1" }.uniq.sort_by { |voice| [ voice.to_i, voice ] }
-        capo = measure_nodes.first.at_xpath("./attributes/staff-details/capo")&.text.to_i.clamp(0, 24)
+        capo = percussion ? 0 : measure_nodes.first.at_xpath("./attributes/staff-details/capo")&.text.to_i.clamp(0, 24)
         # A second banjo's 5th-string frets are written from its capo too.
-        notes, = read_part_notes(measure_nodes, target_staff, voice_order, strings: strings, banjo5: strings == 5 ? capo : nil)
+        notes, = read_part_notes(measure_nodes, target_staff, voice_order, strings: strings, banjo5: strings == 5 && !percussion ? capo : nil)
         listed = xml.at_xpath("//score-part[@id='#{part['id']}']")
         program = listed&.at_xpath("./midi-instrument/midi-program")&.text&.to_i
         bank = listed&.at_xpath("./midi-instrument/midi-bank")&.text&.to_i
         name = listed&.at_xpath("./part-name")&.text.to_s.strip
         {
-          # An unnamed TablEdit instrument is shown as "6-string instrument".
-          name: name == "#{strings}-string instrument" ? "" : name,
+          # An unnamed TablEdit instrument is shown as "6-string instrument",
+          # or "Percussion" for a drum kit.
+          name: name == "#{strings}-string instrument" || (percussion && name == "Percussion") ? "" : name,
           strings: strings,
-          tuning: tuning,
+          # TablEdit plays a drum an octave below its line's tuning.
+          tuning: percussion ? tuning.map { |pitch| pitch + 12 } : tuning,
           capo: capo,
-          midi_voice: program.nil? ? 25 : (program - 1).clamp(0, 127),
+          percussion: percussion,
+          midi_voice: program.nil? ? (percussion ? 0 : 25) : (program - 1).clamp(0, 127),
           midi_bank: bank.nil? ? 0 : (bank - 1).clamp(0, 255),
           notes: notes.each_with_index { |note, index| note[:index] = index }
         }
@@ -1040,6 +1042,8 @@ module Tef2
             model.tuning.each_with_index { |pitch, index| record[20 + index] = 96 - pitch }
             record[32, 36] = Binary.text(instrument[:name].to_s.empty? ? model.title : instrument[:name], 36)
           else
+            # The top bit of the fifth byte marks a drum kit.
+            record[4] = 0x80 if entry[:percussion]
             record[8] = entry[:midi_voice].to_i
             record[9] = entry[:midi_bank].to_i
             Binary.u16(record, 12, entry[:capo].to_i)
