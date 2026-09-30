@@ -12,7 +12,7 @@ module Tef2
 
     TEF2 = "tef2"
     TEF3 = "tef3"
-    MAX_MEASURES = 256
+    MAX_MEASURES = 512
     TEF2_TICKS_PER_QUARTER = 256
     TEF3_UNITS_PER_QUARTER = 16
     # TablEdit's default note dynamic; nearly every note in real files has it.
@@ -550,7 +550,7 @@ module Tef2
         # The main part is a five-string banjo, or another tab instrument in
         # a score without one.
         raise Invalid, "A TEF export needs one tuning value per string." unless tuning.length.between?(1, MAX_OTHER_STRINGS)
-        raise Invalid, "TEF export supports 1–256 measures." unless measures.length.between?(1, MAX_MEASURES)
+        raise Invalid, "TEF export supports 1–#{MAX_MEASURES} measures." unless measures.length.between?(1, MAX_MEASURES)
         unless tuning.all? { |pitch| pitch.between?(0, 255) }
           raise Invalid, "Tuning contains a pitch outside the TEF range."
         end
@@ -1175,7 +1175,7 @@ module Tef2
       def self.measures_section(model)
         # The table records are eight bytes, while the table's declared
         # structure size is twelve in files written by TablEdit.
-        bytes = [ 12, 0, model.measures.length, 0, 0, 0, 0, 0 ]
+        bytes = [ 12, 0, model.measures.length & 0xFF, model.measures.length >> 8, 0, 0, 0, 0 ]
         model.measures.each_with_index do |signature, index|
           bytes.concat([ 0, 0, model.keys[index].to_i & 0xFF, 0, signature[:denominator], signature[:numerator], 0, 0 ])
         end

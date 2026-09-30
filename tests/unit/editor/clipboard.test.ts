@@ -126,7 +126,7 @@ describe('ED-20 copy and paste whole measures', () => {
     expect(new DOMParser().parseFromString(waltz, 'application/xml').getElementsByTagName('measure')[2].getElementsByTagName('time')).toHaveLength(1);
     const again = pasteMusicXmlMeasures(tie, score(tie), tieClip, 1, 'insert', 'frets');
     expect(score(again).masterBars).toHaveLength(3);
-    expect(() => pasteMusicXmlMeasures(tie, score(tie), { ...tieClip, measures: Array(255).fill(tieClip.measures[0]) }, 0, 'insert', 'frets')).toThrow('256-measure limit');
+    expect(() => pasteMusicXmlMeasures(tie, score(tie), { ...tieClip, measures: Array(511).fill(tieClip.measures[0]) }, 0, 'insert', 'frets')).toThrow('512-measure limit');
     expect(() => pasteMusicXmlMeasures(tie, score(tie), { ...tieClip, measures: [] }, 0, 'insert', 'frets')).toThrow('clipboard is empty');
   });
 

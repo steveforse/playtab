@@ -9,6 +9,8 @@ class ScoreDocument
   MAX_SOURCE_BYTES = 8_000_000
   # A request carries the source plus its JSON wrapping.
   MAX_REQUEST_BYTES = 10_000_000
+  # Keep in sync with MAX_MEASURES in score.ts.
+  MAX_MEASURES = 512
   FRET_CONVENTIONS = %w[relative-to-string-nut fifth-string-neck].freeze
 
   def self.validate!(score)
@@ -23,7 +25,7 @@ class ScoreDocument
     fail_with("invalid fifth-string convention") unless FRET_CONVENTIONS.include?(score["fretConvention"])
     neck = score["fretConvention"] == "fifth-string-neck"
     measures = score["measures"]
-    fail_with("must have 1–256 measures") unless measures.is_a?(Array) && measures.length.between?(1, 256)
+    fail_with("must have 1–#{MAX_MEASURES} measures") unless measures.is_a?(Array) && measures.length.between?(1, MAX_MEASURES)
     measures.each do |measure|
       fail_with("invalid measure") unless measure.is_a?(Hash) && measure["beats"].is_a?(Array)
       beats = measure["beats"]

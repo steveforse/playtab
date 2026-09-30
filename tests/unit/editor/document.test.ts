@@ -32,12 +32,12 @@ describe('ED-21 blank scores', () => {
     expect(odd.score.masterBars[0].calculateDuration()).toBe(2400);
     expect(odd.score.tracks[0].staves[0].bars[0].voices[0].beats.map(beat => beat.duration)).toEqual([2, 8]);
     expect(odd.score.tracks[0].staves[0].tuning).toEqual([62, 60, 55, 48, 67]);
-    expect(readMusicXml(blank({ numerator: 3, measures: 256 }), 'big.musicxml').score.masterBars).toHaveLength(256);
+    expect(readMusicXml(blank({ numerator: 3, measures: 512 }), 'big.musicxml').score.masterBars).toHaveLength(512);
   });
 
   it('validates every field before creating anything', () => {
     for (const [change, message] of [[{ title: ' ' }, 'Title must be 1–160'], [{ tempo: 241 }, '30 to 240 BPM'], [{ numerator: 13 }, 'time signature'],
-      [{ denominator: 3 }, 'time signature'], [{ measures: 0 }, '1 to 256 measures'], [{ measures: 257 }, '1 to 256 measures'],
+      [{ denominator: 3 }, 'time signature'], [{ measures: 0 }, '1 to 512 measures'], [{ measures: 513 }, '1 to 512 measures'],
       [{ tuning: [] }, 'one to twelve open strings'], [{ tuning: [62, 59, 55, 50, 22] }, 'MIDI pitch from 23 to 96']] as const) {
       expect(() => blank(change as Partial<Parameters<typeof createBlankMusicXml>[0]>)).toThrow(message);
     }

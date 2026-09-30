@@ -9,6 +9,7 @@ import { effectiveAttributes, firstLaneLength, spanMarkerKey } from './measures'
 import { tabTuningDetails, type TuningMode } from './settings';
 import { documentFifthStringNeck, openTabTuning, writtenFret, writtenFretPitch } from './tuning';
 import { alignedOtherParts, otherParts, partName } from './parts';
+import { MAX_MEASURES } from '../score';
 
 // An in-memory copy of whole measures. It carries its own timing and
 // tuning so it can be pasted into another open song during the session.
@@ -248,8 +249,8 @@ export function pasteMusicXmlMeasures(source: string, score: model.Score, clipbo
   const measures = part ? directMeasures(part) : [];
   if (!part || measures.length !== score.masterBars.length || !measures[measureIndex]) throw new Error('The destination measure cannot be identified safely.');
   if (!clipboard.measures.length) throw new Error('The clipboard is empty.');
-  if (measures.length + clipboard.measures.length > 256) {
-    throw new Error(`Pasting ${clipboard.measures.length} measures would exceed the 256-measure limit.`);
+  if (measures.length + clipboard.measures.length > MAX_MEASURES) {
+    throw new Error(`Pasting ${clipboard.measures.length} measures would exceed the ${MAX_MEASURES}-measure limit.`);
   }
   const tabStaff = sourceTabStaff(document);
   const staves = staffNumbers(measures);

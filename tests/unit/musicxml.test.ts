@@ -406,8 +406,8 @@ describe('MusicXML preview', () => {
     expect(() => readMusicXml(fixture(), 'empty.xml')).toThrow('does not contain tablature');
     loader.mockReturnValueOnce({ tracks: [{ staves: [] }], masterBars: [] } as any);
     expect(() => readMusicXml(fixture(), 'no-tab.xml')).toThrow('does not contain tablature');
-    loader.mockReturnValueOnce({ tracks: [{ staves: [{ tuning: [63, 60, 55, 48, 67] }] }], masterBars: Array.from({ length: 257 }) } as any);
-    expect(() => readMusicXml(fixture(), 'too-many.xml')).toThrow('256 measures');
+    loader.mockReturnValueOnce({ tracks: [{ staves: [{ tuning: [63, 60, 55, 48, 67] }] }], masterBars: Array.from({ length: 513 }) } as any);
+    expect(() => readMusicXml(fixture(), 'too-many.xml')).toThrow('512 measures');
     loader.mockRestore();
   });
   it('uses the filename when the MusicXML title is blank', () => {

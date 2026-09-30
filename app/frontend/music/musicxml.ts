@@ -1,6 +1,6 @@
 import { importer, model, Settings } from '@coderline/alphatab';
 import { extractTechniques, applyTechniques, markFifthStringNeckNotes, applyPaletteMarks, applyGradualTempos } from './musicxml-techniques';
-import { MAX_MUSICXML_BYTES, normalizeScore, pitch as notePitch, type ImportedScoreDocument, type Score } from './score';
+import { MAX_MEASURES, MAX_MUSICXML_BYTES, normalizeScore, pitch as notePitch, type ImportedScoreDocument, type Score } from './score';
 import { createSourceIdentityMap, reconcileSourceIdentityMap, sourceBeatIdsByAddress, type IdentityCarry, type SourceIdentityMap } from './source-identity';
 import { musicXmlEditorState } from './musicxml-editor';
 import { durationTime, fillRestTime, rationalTime } from '../editor/rhythm';
@@ -211,7 +211,7 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
   score.tracks.forEach((candidate, index) => { candidate.index = index; });
   const track = score.tracks[0];
   const tab = track.staves.find(s => s.tuning.length === 5) ?? track.staves.find(s => s.tuning.length > 0)!;
-  if (score.masterBars.length > 256) throw new Error('Preview is limited to 256 measures.');
+  if (score.masterBars.length > MAX_MEASURES) throw new Error(`Preview is limited to ${MAX_MEASURES} measures.`);
   const partMarkers = (candidate: model.Track) => techniques.markers.filter(marker => marker.part === parts.get(candidate));
   // A drum part's five lanes are not a banjo's strings.
   if (!drums(track)) markFifthStringNeck(score, tab, source);
@@ -350,7 +350,7 @@ export function createBlankMusicXml(options: BlankScoreOptions): string {
   if (!Number.isInteger(options.numerator) || options.numerator < 1 || options.numerator > 12 || ![2, 4, 8, 16].includes(options.denominator)) {
     throw new Error('Choose a time signature from 1 to 12 beats of 2, 4, 8, or 16.');
   }
-  if (!Number.isInteger(options.measures) || options.measures < 1 || options.measures > 256) throw new Error('A score needs 1 to 256 measures.');
+  if (!Number.isInteger(options.measures) || options.measures < 1 || options.measures > MAX_MEASURES) throw new Error(`A score needs 1 to ${MAX_MEASURES} measures.`);
   if (options.tuning.length < 1 || options.tuning.length > 12 || options.tuning.some(midi => !Number.isInteger(midi) || midi < 23 || midi > 96)) {
     throw new Error('A part needs one to twelve open strings, each a MIDI pitch from 23 to 96.');
   }

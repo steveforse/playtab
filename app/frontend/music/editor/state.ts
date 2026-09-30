@@ -3,6 +3,7 @@ import type { model } from '@coderline/alphatab';
 import type { SourceIdentityMap } from '../source-identity';
 import { child, children, descendants, directMeasures, ensure, midiToPitch, parseDocument, readDocument, removeChildren, scorePart, setPitch, setText, text } from './xml';
 import { linkedStaffNotes, modelNotes, sourceTabNoteRecords } from './records';
+import { MAX_MEASURES } from '../score';
 import { deleteSourceNotes } from './notes';
 import { otherParts } from './parts';
 import { noteMember, playerString } from './strings';
@@ -403,7 +404,7 @@ export function applyMusicXmlEdits(source: string, state: MusicXmlEditorState, n
     if (!original || state.lyricsSection !== original.lyricsSection) setLyrics(document, state.lyricsSection);
     if (!original || JSON.stringify(state.annotations) !== JSON.stringify(original.annotations)) setWords(document, state.annotations);
     if (!original || JSON.stringify(state.chords) !== JSON.stringify(original.chords)) setChords(document, state.chords);
-    if (!original || state.measureCount !== original.measureCount) setMeasureCount(document, Math.max(1, Math.min(256, Math.round(state.measureCount))));
+    if (!original || state.measureCount !== original.measureCount) setMeasureCount(document, Math.max(1, Math.min(MAX_MEASURES, Math.round(state.measureCount))));
   }
   return new XMLSerializer().serializeToString(document);
 }

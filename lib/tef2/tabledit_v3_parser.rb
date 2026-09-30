@@ -9,7 +9,7 @@ module Tef2
   class TableditV3Parser
     MAGIC = "debt".b.freeze
     MAGICS = [ MAGIC, "tbed".b ].freeze
-    MAX_MEASURES = 256
+    MAX_MEASURES = 512
     MAX_RECORDS = 100_000
     TEF2_TICKS_PER_QUARTER = 256
     TABLEDIT_UNITS_PER_WHOLE = 64
