@@ -399,6 +399,16 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     assert_equal notes.map { |item| item.slice(*fields).merge(annotation: item[:annotation]) }, back[:notes].sort_by { |item| item[:string] }.map { |item| item.slice(*fields) }
   end
 
+  test "writes tempo changes to TEF2, several at one moment on different strings" do
+    note = ->(string, fret, position) { { measure: 0, position: position, duration: 256, string: string, fret: fret, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false } }
+    changes = [ { measure: 0, position: 512, string: 0, tempo: 118, duration: 0 }, { measure: 0, position: 512, string: 0, tempo: 120, duration: 0 },
+                { measure: 1, position: 0, string: 0, tempo: 300, duration: 4 } ]
+    source = Tef2::Exporter::Model.new(title: "Tempo", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: Array.new(2) { { numerator: 4, denominator: 4 } },
+      notes: [ note.(0, 2, 0) ], texts: [], chords: [], lyrics: nil, warnings: [], instrument: {}, tempo_changes: changes)
+    parsed = Tef2::FullParser.parse(Tef2::Exporter::LegacyWriter.build(source))
+    assert_equal [ [ 0, 512, 118 ], [ 0, 512, 120 ], [ 1, 0, 300 ] ], parsed[:tempo_changes].map { |change| change.values_at(:measure, :position, :tempo) }.sort
+  end
+
   test "reads a five-line drum kit listed before the banjo as drums, not as the banjo" do
     note = ->(string, fret, position) { { measure: 0, position: position, duration: 256, string: string, fret: fret, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false } }
     kit = { name: "Standard Set", strings: 5, tuning: [ 61, 54, 53, 49, 44 ], capo: 0, midi_voice: 0, midi_bank: 0, percussion: true, notes: [ note.(4, 3, 0) ] }
@@ -689,7 +699,11 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     common = Tef2::Exporter::Model.new(title: "Common", tempo: 96, tuning: [ 62, 59, 55, 50, 67 ], measures: Array.new(2) { { numerator: 4, denominator: 4 } },
       notes: notes.first(2), texts: [], chords: [], lyrics: nil, warnings: [], tempo_changes: [ { measure: 1, position: 0, string: 0, tempo: 150 } ])
     tef2 = Tef2::Exporter.export({ "version" => 2, "title" => "Common", "source" => Tef2.convert(Tef2::Exporter::TableditWriter.build(common))[:musicxml] }, version: "tef2")
-    assert_includes tef2[:warnings], "TEF2 export keeps the opening tempo and leaves out TablEdit palette marks."
+    assert_equal [ [ 1, 0, 150 ] ], Tef2::FullParser.parse(tef2[:bytes])[:tempo_changes].map { |change| change.values_at(:measure, :position, :tempo) }
+    # Palette marks and a gradual change are TablEdit 3's alone.
+    tef2 = Tef2::Exporter.export({ "version" => 2, "title" => "Meters", "source" => imported }, version: "tef2")
+    assert_includes tef2[:warnings], "TEF2 export leaves out TablEdit palette marks."
+    assert_includes tef2[:warnings], "TEF2 has no gradual tempo changes; each one is written as a change at its start."
   end
 
   test "writes the tablature staff's second voice as TablEdit's lower voice" do
