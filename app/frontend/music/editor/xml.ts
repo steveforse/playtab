@@ -36,13 +36,16 @@ export function editedPartField(document: Document): Element | undefined {
   return miscellaneous && children(miscellaneous).find(item => item.localName === 'miscellaneous-field' && item.getAttribute('name') === EDITED_PART_FIELD);
 }
 
-// Fretted parts that are not drum parts (General MIDI channel 10) can be
-// edited.
-export function editablePart(document: Document, part: Element): boolean {
+// A drum part plays on General MIDI channel 10; its tab lines are drums.
+export function drumPart(document: Document, part: Element): boolean {
   const listed = children(child(document.documentElement, 'part-list') ?? document.documentElement)
     .find(item => item.localName === 'score-part' && item.getAttribute('id') === part.getAttribute('id'));
-  const drums = listed && Array.from(listed.getElementsByTagName('midi-channel')).some(channel => channel.textContent?.trim() === '10');
-  return !drums && part.getElementsByTagName('staff-lines').length > 0;
+  return Boolean(listed && Array.from(listed.getElementsByTagName('midi-channel')).some(channel => channel.textContent?.trim() === '10'));
+}
+
+// Tablature parts (strings, or a drum part's lanes) can be edited.
+export function editablePart(_document: Document, part: Element): boolean {
+  return part.getElementsByTagName('staff-lines').length > 0;
 }
 
 // The edited part: the one chosen for editing, else the first whose staff
@@ -57,7 +60,9 @@ export function scorePart(document: Document): Element | undefined {
     if (part && editablePart(document, part)) return part;
   }
   const fiveLines = (part: Element) => Array.from(part.getElementsByTagName('staff-lines')).some(lines => lines.textContent?.trim() === '5');
-  return parts.find(part => fiveLines(part) && editablePart(document, part)) ?? parts.find(part => editablePart(document, part)) ?? parts[0];
+  // Unless chosen, a drum part is edited only when there is nothing else.
+  const fretted = (part: Element) => editablePart(document, part) && !drumPart(document, part);
+  return parts.find(part => fiveLines(part) && fretted(part)) ?? parts.find(fretted) ?? parts.find(part => editablePart(document, part)) ?? parts[0];
 }
 
 export const tabStaffCache = new WeakMap<Document, number>();

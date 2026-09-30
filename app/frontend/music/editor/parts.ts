@@ -60,7 +60,8 @@ export function copyRepeatBarlines(document: Document) {
   }
 }
 
-// Any fretted part that is not a drum part can be the one edited. The choice
+// Any part written as tablature (a drum part's lanes too) can be the one
+// edited. The choice
 // is kept in the score (the order of its parts does not change) and read by
 // scorePart.
 export function setEditedPart(source: string, partId: string): string {
@@ -69,7 +70,7 @@ export function setEditedPart(source: string, partId: string): string {
   const parts = children(root).filter(item => item.localName === 'part');
   const target = parts.find(item => item.getAttribute('id') === partId);
   if (!target) throw new Error('That part is no longer in the score.');
-  if (!editablePart(document, target)) throw new Error('Only a fretted part can be edited; drum parts cannot be edited yet.');
+  if (!editablePart(document, target)) throw new Error('Only a part written as tablature can be edited.');
   const current = scorePart(document);
   if (target === current) return source;
   // A 5th-string capo apart from the capo is kept for one banjo part only;

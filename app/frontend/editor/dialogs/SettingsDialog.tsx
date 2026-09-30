@@ -48,8 +48,10 @@ export function SettingsDialog({ target, onApply, onClose, returnFocus }: {
     {target && (() => {
       const { base, info } = target;
       const tuningChanged = draft.tuning.some((value, index) => value !== info.tuning[index]);
-      // The 5th-string capo is a five-string banjo's.
-      const banjo = info.tuning.length === 5;
+      // The 5th-string capo is a five-string banjo's; a drum part has lanes
+      // of drums and no capo.
+      const drums = base.score.tracks[0]?.playbackInfo?.primaryChannel === 9;
+      const banjo = info.tuning.length === 5 && !drums;
       let candidate: Candidate | null = null;
       let problem = '';
       try {
@@ -93,17 +95,17 @@ export function SettingsDialog({ target, onApply, onClose, returnFocus }: {
           {draft.sound !== null && <label className="anchor-text">Sound<select aria-label="Part sound" value={draft.sound}
             onChange={event => update({ sound: Number(event.target.value) })}><SoundOptions /></select></label>}
         </fieldset>
-        <fieldset className="settings-section settings-tuning"><legend>Tuning</legend>
-          <TuningPicker tuning={draft.tuning} capo={draft.capo}
+        <fieldset className="settings-section settings-tuning"><legend>{drums ? 'Drum lanes' : 'Tuning'}</legend>
+          <TuningPicker drums={drums} tuning={draft.tuning} capo={draft.capo}
             onChange={(tuning, capo = draft.capo) => update(capo === draft.capo ? { tuning } : { tuning, capo, fifthCapo: defaultFifthCapo(capo) })}>
           <div className="settings-mode" role="radiogroup" aria-label="When tuning changes">
-            <label><input type="radio" name="tuning-mode" checked={draft.mode === 'frets'} onChange={() => update({ mode: 'frets' })} />Keep frets (pitches change)</label>
-            <label><input type="radio" name="tuning-mode" checked={draft.mode === 'pitches'} onChange={() => update({ mode: 'pitches' })} />Keep pitches (frets change)</label>
+            <label><input type="radio" name="tuning-mode" checked={draft.mode === 'frets'} onChange={() => update({ mode: 'frets' })} />{drums ? 'Keep hits on their lanes (drums change)' : 'Keep frets (pitches change)'}</label>
+            <label><input type="radio" name="tuning-mode" checked={draft.mode === 'pitches'} onChange={() => update({ mode: 'pitches' })} />{drums ? 'Keep each hit\'s drum' : 'Keep pitches (frets change)'}</label>
           </div>
           </TuningPicker>
           <p className="settings-hint">{tuningChanged ? 'Tuning applies to' : 'A tuning change would apply to'} measures 1–{last}{last < measures ? `; measure ${last + 1} changes tuning again and is not affected` : ''}.</p>
         </fieldset>
-        <fieldset className="settings-section settings-capo"><legend>Capo</legend>
+        {!drums && <fieldset className="settings-section settings-capo"><legend>Capo</legend>
           <label className="anchor-text">Capo<select aria-label="Capo" value={draft.capo}
             onChange={event => { const capo = Number(event.target.value); update({ capo, fifthCapo: defaultFifthCapo(capo) }); }}>
             <option value={0}>None</option>
@@ -115,7 +117,7 @@ export function SettingsDialog({ target, onApply, onClose, returnFocus }: {
             {Array.from({ length: 12 }, (_, index) => index + 6).map(fret => <option key={fret} value={fret}>Fret {fret}</option>)}
           </select></label>}
           <p className="settings-hint">Frets are relative to the capo.{banjo ? ' The 5th-string capo follows at capo + 5.' : ''}</p>
-        </fieldset>
+        </fieldset>}
         {problem && <p className="alert" role="alert">{problem}</p>}
         {settingsError && <p className="alert" role="alert">{settingsError}</p>}
         <div className="duplicate-dialog-actions">

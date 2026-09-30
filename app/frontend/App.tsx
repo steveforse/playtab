@@ -1042,14 +1042,14 @@ export function App() {
     try {
       const base = textBase();
       const added = addMusicXmlPart(base.source, base.score, part);
-      const nextSource = editMode && !part.drums ? setEditedPart(added.source, added.partId) : added.source;
+      const nextSource = editMode ? setEditedPart(added.source, added.partId) : added.source;
       const nextPreview = withPreviewTitle(readMusicXml(nextSource, base.filename, base.sourceFormat,
         base.sourceIdentity ? { source: base.source, map: base.sourceIdentity } : undefined), base.score.title);
       const name = part.name.replace(/\s+/g, ' ').trim();
-      const after = editMode && !part.drums && selection ? selectionAtPosition({ ...selection, voice: 1 }, score, nextPreview, {}) : null;
+      const after = editMode && selection ? selectionAtPosition({ ...selection, voice: 1 }, score, nextPreview, {}) : null;
       remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: after, sourceIdentity: nextPreview.sourceIdentity }, `Add ${name}`);
       setPreview(nextPreview); setSelection(after); setPassage(null); setAddPartOpen(false); setError('');
-      setMessage(editMode && !part.drums ? `${name} added. Editing ${name}.` : `${name} added.`);
+      setMessage(editMode ? `${name} added. Editing ${name}.` : `${name} added.`);
       return null;
     } catch (failure) { return (failure as Error).message; }
   }
@@ -1620,7 +1620,7 @@ export function App() {
   const durationText = selectedRhythm?.denominator
     ? `${selectedRhythm.denominator === 1 ? 'whole' : `1/${selectedRhythm.denominator}`}${'.'.repeat(selectedRhythm.dots)}${selectedRhythm.rest ? ' rest' : ''}` : null;
   const selectionStatus = passage ? rangeDescription(passage, wholeRange, preview?.source) : selection
-    ? [`M${selection.measure} B${selection.beat}${selection.string !== null ? ` S${selection.string}` : ''}`,
+    ? [`M${selection.measure} B${selection.beat}${selection.string !== null ? ` ${selectedDetails?.drums ? 'L' : 'S'}${selection.string}` : ''}`,
       selection.fret !== null ? `fret ${selection.fret}` : null, selectedDetails?.pitchValue != null ? selectedDetails.pitch : null, durationText]
       .filter(Boolean).join(' · ')
     : 'Nothing selected';
@@ -1669,7 +1669,11 @@ export function App() {
             <p className="properties-hint">Select a note or empty string position to begin editing.</p>
             <p className="properties-hint">Click above the staff or double-click an empty spot to select a measure; Shift-click extends.</p>
           </div> : <>
-            <SelectionInspector strings={editedStrings} selection={selection} details={selectedDetails} measureCount={measureCount} beatCount={selectedBeatCount}
+            <SelectionInspector strings={editedStrings} onDrum={key => {
+              // A drum hit is the lane's open drum plus a fret.
+              const open = selection.string !== null ? selectedDetails?.tuning?.[selection.string - 1] : undefined;
+              if (open !== undefined) updateSelectionFret(selection, key - open);
+            }} selection={selection} details={selectedDetails} measureCount={measureCount} beatCount={selectedBeatCount}
               onNavigate={navigateInspector} fretDraft={fretDraft} onFretDraft={setFretDraft}
               moveString={moveString} onMoveString={setMoveString} moveMode={moveMode} onMoveMode={setMoveMode} moveOutcome={moveOutcome} commands={commands} />
             {selectedRhythm && <RhythmTools rhythm={selectedRhythm} triplet={selectedTriplet} tupletLocked={selectedTupletLocked} commands={commands} />}

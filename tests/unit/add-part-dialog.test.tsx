@@ -38,7 +38,7 @@ describe('Add part dialog', () => {
     fireEvent.change(within(dialog).getByLabelText('Instrument'), { target: { value: 'drums' } });
     expect(within(dialog).queryByLabelText('Tuning preset')).toBeNull();
     expect(within(dialog).queryByLabelText('Part sound')).toBeNull();
-    expect(dialog.textContent).toContain('Drum notes cannot be entered yet.');
+    expect(dialog.textContent).toContain('Choose other drums for its lanes in Score settings.');
     onAdd.mockReturnValueOnce('A score can have at most 16 parts.');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add part' }));
     expect(onAdd).toHaveBeenLastCalledWith({ name: 'Drums', tuning: [42, 38, 36], program: 0, drums: true, capo: 0 });

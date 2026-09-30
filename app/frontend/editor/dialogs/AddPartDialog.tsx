@@ -48,7 +48,7 @@ export function AddPartDialog({ open, partNames, onAdd, onClose, returnFocus }: 
       </select></label>}
     </fieldset>
     {preset.drums
-      ? <p className="settings-hint">A drum part has a line each for the hi-hat, snare and bass drum. Drum notes cannot be entered yet.</p>
+      ? <p className="settings-hint">A drum part has a lane each for the hi-hat, snare and bass drum. Choose other drums for its lanes in Score settings.</p>
       : <fieldset className="settings-section settings-tuning"><legend>Tuning</legend>
         <TuningPicker tuning={draft.tuning} onChange={tuning => update({ tuning })} />
       </fieldset>}

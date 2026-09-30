@@ -197,22 +197,24 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
   // A score with no five-string part (a tenor banjo or guitar tab) has its
   // first fretted part, not a drum part, as the edited one.
   const drums = (candidate: model.Track) => candidate.playbackInfo?.primaryChannel === 9;
-  const editable = (candidate: model.Track) => !drums(candidate) && candidate.staves.some(s => s.tuning.length > 0);
+  const editable = (candidate: model.Track) => candidate.staves.some(s => s.tuning.length > 0);
   // The part chosen for editing (see scorePart) comes first.
   const chosenId = /<miscellaneous-field\s+name="playtab-edited-part"\s*>([^<]*)</.exec(source)?.[1]?.trim();
   const chosen = chosenId ? score.tracks.find(candidate => sourcePartIds[parts.get(candidate) ?? -1] === chosenId && editable(candidate)) : undefined;
+  // Unless chosen, a drum part is edited only when there is nothing else.
   const banjo = chosen ?? score.tracks.find(candidate => !drums(candidate) && candidate.staves.some(s => s.tuning.length === 5))
-    ?? score.tracks.find(editable)
-    ?? score.tracks.find(candidate => candidate.staves.some(s => s.tuning.length > 0));
+    ?? score.tracks.find(candidate => !drums(candidate) && editable(candidate))
+    ?? score.tracks.find(editable);
   if (!banjo) throw new Error('This file does not contain tablature with explicit tuning.');
-  const readOnlyReason = drums(banjo) ? 'This score has only a drum part. You can view and play it, but Playtab does not edit drum parts yet.' : undefined;
+  const readOnlyReason = undefined;
   score.tracks = [banjo, ...score.tracks.filter(candidate => candidate !== banjo)];
   score.tracks.forEach((candidate, index) => { candidate.index = index; });
   const track = score.tracks[0];
   const tab = track.staves.find(s => s.tuning.length === 5) ?? track.staves.find(s => s.tuning.length > 0)!;
   if (score.masterBars.length > 256) throw new Error('Preview is limited to 256 measures.');
   const partMarkers = (candidate: model.Track) => techniques.markers.filter(marker => marker.part === parts.get(candidate));
-  markFifthStringNeck(score, tab, source);
+  // A drum part's five lanes are not a banjo's strings.
+  if (!drums(track)) markFifthStringNeck(score, tab, source);
   markFifthStringNeckNotes(tab, tab.index, partMarkers(track));
 
   // TuxGuitar exports standard notation and TAB as separate, duplicated staves.
@@ -241,7 +243,7 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
   // A sound chosen for the banjo part in Playtab is kept.
   const chosenSounds = /<miscellaneous-field\s+name="playtab-chosen-sounds"\s*>([^<]*)</.exec(source)?.[1]?.split(',').map(id => id.trim()) ?? [];
   // Only a five-string part is taken for a banjo; other parts keep their sound.
-  if (tab.tuning.length === 5 && !chosenSounds.includes(sourcePartIds[parts.get(track) ?? -1] ?? '')) configureImportedPlayback(track);
+  if (tab.tuning.length === 5 && !drums(track) && !chosenSounds.includes(sourcePartIds[parts.get(track) ?? -1] ?? '')) configureImportedPlayback(track);
   configureJumps(score);
   score.title = (score.title.trim() || filename.replace(/\.(musicxml|xml)$/i, '')).slice(0, 160);
   applyTechniques(score, tab, originalStaffIndex, partMarkers(track));
@@ -253,7 +255,7 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
     const staffIndex = otherTab.index;
     // A second banjo writes fretted 5th-string notes at their neck fret
     // when it has no capo, as the banjo part does.
-    if (otherTab.tuning.length === 5 && !otherTab.capo) (otherTab as NeckStaff).playtabFifthStringNeck = true;
+    if (otherTab.tuning.length === 5 && !otherTab.capo && !drums(other)) (otherTab as NeckStaff).playtabFifthStringNeck = true;
     tabOnly(otherTab);
     try {
       applyTechniques(score, otherTab, staffIndex, partMarkers(other));

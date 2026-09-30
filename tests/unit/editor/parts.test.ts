@@ -115,7 +115,7 @@ describe('choosing which banjo part to edit', () => {
     expect(() => setEditedPart(three, 'P9')).toThrow('no longer in the score');
     const drums = three.replace('<score-part id="P2"><part-name>Guitar</part-name></score-part>',
       '<score-part id="P2"><part-name>Guitar</part-name><midi-instrument id="P2-I1"><midi-channel>10</midi-channel></midi-instrument></score-part>');
-    expect(() => setEditedPart(drums, 'P2')).toThrow('drum parts cannot be edited');
+    expect(readMusicXml(setEditedPart(drums, 'P2'), 'three.musicxml').partIds?.[0]).toBe('P2');
     const ownFifthCapo = three.replace('</miscellaneous>', '<miscellaneous-field name="playtab-fifth-string-capo">10</miscellaneous-field></miscellaneous>');
     expect(() => setEditedPart(ownFifthCapo, 'P3')).toThrow('own 5th-string capo');
     expect(() => setEditedPart(ownFifthCapo, 'P2')).not.toThrow();
@@ -200,7 +200,7 @@ describe('adding a part', () => {
     const preview = readMusicXml(source, 'band.musicxml');
     expect(preview.score.tracks[2].playbackInfo.primaryChannel).toBe(9);
     expect(source).toContain('<miscellaneous-field name="playtab-tef-instrument-order">1,0,2</miscellaneous-field>');
-    expect(() => setEditedPart(source, 'P3')).toThrow('drum parts cannot be edited');
+    expect(readMusicXml(setEditedPart(source, 'P3'), 'band.musicxml').score.tracks[0].playbackInfo.primaryChannel).toBe(9);
   });
 
   it('refuses a part without a name, strings or sound', () => {

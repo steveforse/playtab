@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { TUNING_LIMITS } from '../music/musicxml-editor';
 import { midiName } from './labels';
 import { tuningsFor } from '../music/instruments';
+import { DRUM_KEYS, drumName } from '../music/drums';
 
 // Open strings 1–5 (1 is the highest-pitched long string, 5 the short drone).
 // Some named tunings are another tuning played with a capo (the 5th-string
@@ -38,9 +39,21 @@ const capital = (value: string) => value.charAt(0).toUpperCase() + value.slice(1
 
 // A preset menu plus one compact note menu per string (5th string first).
 // Editing a string by hand turns the preset into "Custom".
-export function TuningPicker({ tuning, capo, onChange, label = '', children }: {
+export function TuningPicker({ tuning, capo, onChange, label = '', children, drums = false }: {
   tuning: number[]; capo?: number; onChange: (tuning: number[], capo?: number) => void; label?: string; children?: ReactNode;
+  // A drum part: each lane is a General MIDI drum, chosen by name.
+  drums?: boolean;
 }) {
+  const prefixed = label ? `${label} ` : '';
+  if (drums) return <div className="settings-strings settings-lanes" role="group" aria-label={capital(`${prefixed}lanes`)}>
+    {tuning.map((key, index) => <label key={index} className="settings-string settings-lane"><span>Lane {index + 1}</span>
+      <select aria-label={capital(`${prefixed}lane ${index + 1} drum`)} value={key}
+        onChange={event => onChange(tuning.map((item, at) => at === index ? Number(event.target.value) : item))}>
+        {!DRUM_KEYS.includes(key) && <option value={key}>{drumName(key)}</option>}
+        {DRUM_KEYS.map(drum => <option key={drum} value={drum}>{drumName(drum)}</option>)}
+      </select></label>)}
+    {children}
+  </div>;
   // Five strings take the banjo's named tunings; other parts take those of
   // instruments with their number of strings.
   const banjo = tuning.length === 5;
