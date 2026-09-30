@@ -194,8 +194,12 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
   // A score with no five-string part (a tenor banjo or guitar tab) has its
   // first fretted part, not a drum part, as the edited one.
   const drums = (candidate: model.Track) => candidate.playbackInfo?.primaryChannel === 9;
-  const banjo = score.tracks.find(candidate => candidate.staves.some(s => s.tuning.length === 5))
-    ?? score.tracks.find(candidate => !drums(candidate) && candidate.staves.some(s => s.tuning.length > 0))
+  const editable = (candidate: model.Track) => !drums(candidate) && candidate.staves.some(s => s.tuning.length > 0);
+  // The part chosen for editing (see scorePart) comes first.
+  const chosenId = /<miscellaneous-field\s+name="playtab-edited-part"\s*>([^<]*)</.exec(source)?.[1]?.trim();
+  const chosen = chosenId ? score.tracks.find(candidate => sourcePartIds[parts.get(candidate) ?? -1] === chosenId && editable(candidate)) : undefined;
+  const banjo = chosen ?? score.tracks.find(candidate => !drums(candidate) && candidate.staves.some(s => s.tuning.length === 5))
+    ?? score.tracks.find(editable)
     ?? score.tracks.find(candidate => candidate.staves.some(s => s.tuning.length > 0));
   if (!banjo) throw new Error('This file does not contain tablature with explicit tuning.');
   const readOnlyReason = drums(banjo) ? 'This score has only a drum part. You can view and play it, but Playtab does not edit drum parts yet.' : undefined;

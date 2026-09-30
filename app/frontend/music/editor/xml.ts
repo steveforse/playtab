@@ -28,18 +28,36 @@ export function parseDocument(source: string) {
   return document;
 }
 
-// The edited part: the first whose staff has five lines (a score can hold
-// other instruments' parts too), else the first fretted part that is not a
-// drum part (General MIDI channel 10), else the first part. Parts are direct
-// children of score-partwise; avoid walking every element.
+// The part chosen for editing, kept in the score's identification.
+export const EDITED_PART_FIELD = 'playtab-edited-part';
+
+export function editedPartField(document: Document): Element | undefined {
+  const miscellaneous = child(child(document.documentElement, 'identification') ?? document.documentElement, 'miscellaneous');
+  return miscellaneous && children(miscellaneous).find(item => item.localName === 'miscellaneous-field' && item.getAttribute('name') === EDITED_PART_FIELD);
+}
+
+// Fretted parts that are not drum parts (General MIDI channel 10) can be
+// edited.
+export function editablePart(document: Document, part: Element): boolean {
+  const listed = children(child(document.documentElement, 'part-list') ?? document.documentElement)
+    .find(item => item.localName === 'score-part' && item.getAttribute('id') === part.getAttribute('id'));
+  const drums = listed && Array.from(listed.getElementsByTagName('midi-channel')).some(channel => channel.textContent?.trim() === '10');
+  return !drums && part.getElementsByTagName('staff-lines').length > 0;
+}
+
+// The edited part: the one chosen for editing, else the first whose staff
+// has five lines (a score can hold other instruments' parts too), else the
+// first editable part, else the first part. Parts are direct children of
+// score-partwise; avoid walking every element.
 export function scorePart(document: Document): Element | undefined {
   const parts = children(document.documentElement).filter(item => item.localName === 'part');
+  const chosen = text(editedPartField(document));
+  if (chosen) {
+    const part = parts.find(item => item.getAttribute('id') === chosen);
+    if (part && editablePart(document, part)) return part;
+  }
   const fiveLines = (part: Element) => Array.from(part.getElementsByTagName('staff-lines')).some(lines => lines.textContent?.trim() === '5');
-  const drums = new Set(children(child(document.documentElement, 'part-list') ?? document.documentElement)
-    .filter(item => item.localName === 'score-part' && Array.from(item.getElementsByTagName('midi-channel')).some(channel => channel.textContent?.trim() === '10'))
-    .map(item => item.getAttribute('id')));
-  const fretted = (part: Element) => !drums.has(part.getAttribute('id')) && part.getElementsByTagName('staff-lines').length > 0;
-  return parts.find(fiveLines) ?? parts.find(fretted) ?? parts[0];
+  return parts.find(part => fiveLines(part) && editablePart(document, part)) ?? parts.find(part => editablePart(document, part)) ?? parts[0];
 }
 
 export const tabStaffCache = new WeakMap<Document, number>();

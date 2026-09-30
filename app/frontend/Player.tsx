@@ -413,22 +413,41 @@ function onEditedPart(beat: model.Beat) {
   return (beat.voice?.bar?.staff?.track?.index ?? 0) === 0;
 }
 
+// A fretted part that is not a drum part can be edited.
+export function editableTrack(track: Partial<model.Track> | undefined) {
+  return Boolean(track && track.playbackInfo?.primaryChannel !== 9 && track.staves?.some(staff => (staff.tuning?.length ?? 0) > 0));
+}
+
 export function createEditingStaffInteractionHandler(root: HTMLElement, api: AlphaTabApi, view: ScoreView, onSelection: (selection: ScoreSelection, extend: boolean, scope?: SelectionScope) => void,
-  onContext?: (selection: ScoreSelection, scope: SelectionScope, x: number, y: number) => boolean, suppressKeyboardMenu: () => boolean = () => false) {
+  onContext?: (selection: ScoreSelection, scope: SelectionScope, x: number, y: number) => boolean, suppressKeyboardMenu: () => boolean = () => false,
+  onOtherPart?: (trackIndex: number, selection: ScoreSelection) => void) {
   let dragStart: { x: number; y: number } | null = null;
-  const hitAt = (event: MouseEvent): { selection: ScoreSelection; scope: SelectionScope } | null => {
+  // A point on another part drawn around the edited one: its note or string
+  // position there, found in that part's own bar.
+  const otherPartAt = (lookup: NonNullable<AlphaTabApi['boundsLookup']>, beatBounds: NonNullable<ReturnType<NonNullable<AlphaTabApi['boundsLookup']>['findBeat']>>, point: { x: number; y: number }) => {
+    const bars = beatBounds.barBounds?.masterBarBounds?.bars ?? [];
+    const bar = [...bars].reverse().find(item => point.y >= item.visualBounds.y);
+    const beat = bar?.findBeatAtPos(point.x)?.beat;
+    if (!beat || onEditedPart(beat)) return null;
+    const note = lookup.getNoteAtPos(beat, point.x, point.y);
+    const selection = note ? selectionFromNote(note) : selectionFromBeat(beat, beat.isRest ? 'rest' : 'empty', editingStringAtY(lookup, beat, point.y));
+    return { track: beat.voice.bar.staff.track.index, selection };
+  };
+  const hitAt = (event: MouseEvent): { selection: ScoreSelection; scope: SelectionScope; otherPart?: number } | null => {
     const point = scorePoint(root, event, view);
     const lookup = api.boundsLookup;
     if (!point || !lookup) return null;
     const beat = lookup.getBeatAtPos(point.x, point.y);
     const beatBounds = beat && lookup.findBeat(beat);
     if (!beat || !beatBounds) return null;
-    // Other parts shown around the edited part are for reference only;
-    // alphaTab can report the edited part's beat for a point on the staff
-    // of a part drawn below it.
-    if (!onEditedPart(beat)) return null;
+    // A point on another part shown around the edited part picks that part
+    // to edit; alphaTab can report the edited part's beat for a point on
+    // the staff of a part drawn below it.
     const nextPart = beatBounds.barBounds?.masterBarBounds?.bars?.[1]?.visualBounds;
-    if (nextPart && point.y >= nextPart.y) return null;
+    if (!onEditedPart(beat) || (nextPart && point.y >= nextPart.y)) {
+      const other = otherPartAt(lookup, beatBounds, point);
+      return other ? { selection: other.selection, scope: 'beat', otherPart: other.track } : null;
+    }
     const note = lookup.getNoteAtPos(beat, point.x, point.y);
     if (note) {
       const source = note as model.Note & { playtabMappingReason?: string };
@@ -446,6 +465,7 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
     const hit = hitAt(event);
     if (!hit) return;
     event.preventDefault();
+    if (hit.otherPart !== undefined) { onOtherPart?.(hit.otherPart, hit.selection); return; }
     // Resolve populated note heads here as well as through alphaTab's beat.
     // SVG glyphs (clefs, stems, and labels) can sit above a note's text in the
     // DOM, so relying only on alphaTab's noteMouseDown event leaves real mouse
@@ -459,7 +479,7 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
   const onMouseMove = (event: MouseEvent) => {
     if (!dragStart || (event.buttons & 1) === 0 || Math.hypot(event.clientX - dragStart.x, event.clientY - dragStart.y) < 6) return;
     const hit = hitAt(event);
-    if (!hit) return;
+    if (!hit || hit.otherPart !== undefined) return;
     event.preventDefault();
     onSelection(hit.selection, true, hit.scope);
   };
@@ -471,7 +491,7 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
   let pressedAt = 0;
   const openContext = (event: MouseEvent, point: { x: number; y: number } = { x: event.clientX, y: event.clientY }) => {
     const hit = onContext && hitAt(event);
-    return Boolean(hit && onContext!(hit.selection, hit.scope, point.x, point.y));
+    return Boolean(hit && hit.otherPart === undefined && onContext!(hit.selection, hit.scope, point.x, point.y));
   };
   const onContextMenu = (event: MouseEvent) => {
     if (Date.now() - pressedAt < 800) { event.preventDefault(); return; }
@@ -666,17 +686,22 @@ function currentPartNames(preview: MusicXmlPreview | null) {
   return tracks.length ? tracks.map((track, index) => track.name?.trim() || (index === 0 ? 'Banjo' : `Part ${index + 1}`)) : ['Banjo'];
 }
 
-// The parts shown, remembered as their indexes ("0,2"; "all" from before).
-function storedParts(key: string, count: number): number[] {
+// The parts shown, remembered by part id ("P1,P3"; indexes and "all" from
+// before).
+function storedParts(key: string, ids: string[]): string[] {
   try {
     const stored = localStorage.getItem(key);
-    if (stored === 'all' && count > 1) return Array.from({ length: count }, (_, index) => index);
-    const indexes = (stored ?? '').split(',').filter(Boolean).map(Number).filter(index => Number.isInteger(index) && index >= 0 && index < count);
-    return indexes.length ? [...new Set(indexes)].sort((a, b) => a - b) : [0];
+    if (stored === 'all' && ids.length > 1) return ids;
+    const chosen = (stored ?? '').split(',').filter(Boolean)
+      .map(entry => ids.includes(entry) ? entry : /^\d+$/.test(entry) ? ids[Number(entry)] : undefined)
+      .filter((id): id is string => id !== undefined);
+    return chosen.length ? [...new Set(chosen)] : ids.slice(0, 1);
   } catch {
-    return [0];
+    return ids.slice(0, 1);
   }
 }
+
+const UNMIXED: PartMix = { mute: false, solo: false, volume: 1 };
 
 function applyMix(instance: AlphaTabApi, mix: PartMix[]) {
   const tracks = instance.score?.tracks ?? [];
@@ -689,13 +714,14 @@ function applyMix(instance: AlphaTabApi, mix: PartMix[]) {
   });
 }
 
-export function Player({ score, preview, preferences, onPreferencesChange, onMainPartChange, onPartChange, editing = false, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, onSelectionDelete, historyRevision = 0, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, controlsRef }: {
+export function Player({ score, preview, preferences, onPreferencesChange, onEditPart, onPartChange, editing = false, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, onSelectionDelete, historyRevision = 0, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, controlsRef }: {
   score: Score;
   preview?: MusicXmlPreview | null;
   preferences?: PlayerPreferences;
   onPreferencesChange?: (changes: Partial<PlayerPreferences>) => void;
-  // Make another five-string part the banjo part that is edited.
-  onMainPartChange?: (trackIndex: number) => void;
+  // Edit another part (from the parts list, a click on its note, or
+  // Alt+Up/Down), selecting a place in it.
+  onEditPart?: (trackIndex: number, selection?: ScoreSelection | null) => void;
   // Rename a part or choose its sound; true once the change is made.
   onPartChange?: (trackIndex: number, change: PartChange) => boolean;
   editing?: boolean;
@@ -729,6 +755,8 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
   const api = useRef<AlphaTabApi | null>(null);
   const renderedDocument = useRef<{ score: Score; preview: MusicXmlPreview | null } | null>(null);
   const editingRef = useRef(editing);
+  const editPartRef = useRef(onEditPart);
+  editPartRef.current = onEditPart;
   const selectionRef = useRef<ScoreSelection | null>(selection);
   const passageRef = useRef<PlaybackEndpoints | null>(passage);
   const rangeAnchor = useRef<PlaybackEndpoints | null>(null);
@@ -805,11 +833,15 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
   // shown by default (and always while editing); the choice is remembered
   // per song. Every part plays, through the mixer.
   const partNames = currentPartNames(preview ?? null);
-  // Keyed by the main part too: making another banjo part the one edited
-  // shows it.
-  const partsKey = `playtab.parts.${preview?.filename ?? ''}${preview?.partIds?.[0] ? `.${preview.partIds[0]}` : ''}`;
-  const [shownParts, setShownParts] = useState<number[]>(() => storedParts(partsKey, partNames.length));
-  useEffect(() => { setShownParts(storedParts(partsKey, partNames.length)); }, [partsKey, partNames.length]);
+  // Parts are known by their ids, so what is shown and the mix follow a
+  // part when another becomes the edited (first) part.
+  const partIds = partNames.map((_, index) => preview?.partIds?.[index] || String(index));
+  const partIdsKey = partIds.join(',');
+  const partsKey = `playtab.parts.${preview?.filename ?? ''}`;
+  const [shownIds, setShownIds] = useState<string[]>(() => storedParts(partsKey, partIds));
+  useEffect(() => { setShownIds(storedParts(partsKey, partIds)); }, [partsKey, partIdsKey]);
+  const shownIndexes = partIds.flatMap((id, index) => shownIds.includes(id) ? [index] : []);
+  const shownParts = shownIndexes.length ? shownIndexes : [0];
   // While editing, the edited part (the first) is always shown, with any
   // other parts chosen drawn in grey around it.
   const renderTracks = partNames.length < 2 ? [0] : editing ? [0, ...shownParts.filter(index => index > 0)] : shownParts;
@@ -818,11 +850,15 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
   const renderTracksRef = useRef(renderTracks);
   renderTracksRef.current = renderTracks;
   const choosePart = (value: number[]) => {
-    setShownParts(value);
-    try { localStorage.setItem(partsKey, value.join(',')); } catch { /* storage unavailable: the choice lasts this visit */ }
+    const ids = value.map(index => partIds[index]);
+    setShownIds(ids);
+    try { localStorage.setItem(partsKey, ids.join(',')); } catch { /* storage unavailable: the choice lasts this visit */ }
   };
-  const [mix, setMix] = useState<PartMix[]>(() => partNames.map(() => ({ mute: false, solo: false, volume: 1 })));
-  useEffect(() => { setMix(partNames.map(() => ({ mute: false, solo: false, volume: 1 }))); }, [partsKey, partNames.length]);
+  const [mixById, setMixById] = useState<Record<string, PartMix>>({});
+  useEffect(() => { setMixById({}); }, [partsKey]);
+  const mix = partIds.map(id => mixById[id] ?? UNMIXED);
+  const setMix = (next: PartMix[]) => setMixById(Object.fromEntries(partIds.map((id, index) => [id, next[index] ?? UNMIXED])));
+  const mixKey = JSON.stringify(mix);
   const mixRef = useRef(mix);
   mixRef.current = mix;
   const currentPreview = preview ?? null;
@@ -913,7 +949,10 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
       }
       contextMenuRef.current({ x, y, scope });
       return true;
-    }, () => Date.now() - keyboardMenuAt.current < 1000);
+    }, () => Date.now() - keyboardMenuAt.current < 1000, (trackIndex, selection) => {
+      staffHandledAt = Date.now();
+      if (editingRef.current) editPartRef.current?.(trackIndex, selection);
+    });
     let detachPaginatedInteraction: (() => void) | undefined;
     let detachPaginatedSelection: (() => void) | undefined;
     if (scoreView !== 'continuous') {
@@ -994,7 +1033,7 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
     renderedTracks.current = renderTracksKey;
     renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, false, renderTracksRef.current, notationShown, editingRef.current);
   }, [renderTracksKey]);
-  useEffect(() => { if (api.current) applyMix(api.current, mix); }, [mix]);
+  useEffect(() => { if (api.current) applyMix(api.current, mix); }, [mixKey]);
 
   // Keep the existing surface mounted so the document height cannot collapse on each edit.
   useLayoutEffect(() => {
@@ -1259,7 +1298,7 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
     selectionCallbackRef.current?.((sameString ?? nextLocation).selection);
   }
 
-  function handleEditorKeyDown(event: { key: string; preventDefault: () => void; target?: EventTarget | null; shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean }) {
+  function handleEditorKeyDown(event: { key: string; preventDefault: () => void; target?: EventTarget | null; shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean }) {
     if (!editingRef.current) return;
     const key = event.key.toLowerCase();
     const command = Boolean(event.ctrlKey || event.metaKey);
@@ -1287,6 +1326,14 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
     if (key === ' ' && event.target instanceof Node && element.current?.contains(event.target)) {
       event.preventDefault();
       if (updatingScoreRef.current) api.current?.pause(); else api.current?.playPause();
+      return;
+    }
+    if (event.altKey && (key === 'arrowup' || key === 'arrowdown')) {
+      // The previous or next part shown becomes the edited part.
+      event.preventDefault();
+      const shown = renderTracksRef.current.filter(index => index > 0 && editableTrack(api.current?.score?.tracks?.[index]));
+      const next = key === 'arrowdown' ? shown[0] : shown[shown.length - 1];
+      if (next !== undefined) editPartRef.current?.(next, selectionRef.current);
       return;
     }
     if (key === 'arrowleft' || key === 'arrowright' || key === 'arrowup' || key === 'arrowdown') {
@@ -1425,11 +1472,8 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
     : soundFont.id === preferredSoundFontId ? 'This sound bank has only a banjo. Choose a General MIDI sound bank to hear the other parts.' : undefined;
   const partsColumn = editing ? editChrome?.parts ?? null : null;
   const partsPanel = partNames.length > 1 && <PartsPanel collapsible={Boolean(partsColumn)} names={partNames} tracks={preview?.score.tracks ?? []} shown={renderTracks} onShowChange={choosePart}
-    mix={mix} onMixChange={setMix} onPartChange={onPartChange} editing={editing} note={partsNote} />;
-  const otherBanjo = shownParts.length === 1 && shownParts[0] > 0 && !preview?.readOnlyReason
-    && preview?.score.tracks[shownParts[0]]?.staves?.[0]?.tuning?.length === 5;
-  const mainPartButton = otherBanjo && onMainPartChange && !editing
-    && <button type="button" onClick={() => onMainPartChange(shownParts[0])}>Edit this banjo part</button>;
+    mix={mix} onMixChange={setMix} onPartChange={onPartChange} editing={editing} note={partsNote}
+    editable={partNames.map((_, index) => !preview?.readOnlyReason && editableTrack(preview?.score.tracks[index]))} onEditPart={onEditPart ? index => onEditPart(index) : undefined} />;
   const notationControl = !editing && <label className="layout-checkbox"><input aria-label="Standard notation" type="checkbox" checked={notationPreference} onChange={e => { const value = e.target.checked; setNotationPreference(value); onPreferencesChange?.({ showNotation: value }); }} /> Standard notation</label>;
   const playSelectionDisabled = !selection || !ready || updatingScore || Boolean(error);
   const playingRange = playbackEndpoints && `M${playbackEndpoints.start.measure} B${playbackEndpoints.start.beat}–M${playbackEndpoints.end.measure} B${playbackEndpoints.end.beat}`;
@@ -1620,7 +1664,6 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
             <label>Measures / line <select aria-label="Measures per line" value={barsPerRow} onChange={e => { const value = Number(e.target.value); setBarsPerRow(value); onPreferencesChange?.({ barsPerRow: value }); }}>
               {[1, 2, 3, 4, 5, 6].map(value => <option key={value} value={value}>{value}</option>)}
             </select></label>
-            {mainPartButton}
             {notationControl}
             <label className="layout-checkbox"><input aria-label="Hide TAB labels" type="checkbox" checked={hideTabClef} onChange={e => { const value = e.target.checked; setHideTabClef(value); onPreferencesChange?.({ hideTabClef: value }); }} /> Hide TAB labels</label>
             {(preview?.chordDiagrams?.length ?? 0) > 0 && <label className="layout-checkbox"><input aria-label="Show chord diagrams" type="checkbox" checked={showChordDiagrams} onChange={e => { const value = e.target.checked; setShowChordDiagrams(value); onPreferencesChange?.({ showChordDiagrams: value }); }} /> Chord diagrams</label>}

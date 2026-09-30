@@ -77,7 +77,7 @@ export function partInstrument(track: Partial<model.Track> | undefined, index: n
 // each sounds. Clicking a part shows it alone; its eye adds it to the parts
 // shown. While editing, the edited part (the first) is always shown and the
 // eyes add other parts, drawn in grey around it.
-export function PartsPanel({ names, tracks, shown, onShowChange, mix, onMixChange, onPartChange, editing, note, collapsible = false }: {
+export function PartsPanel({ names, tracks, shown, onShowChange, mix, onMixChange, onPartChange, editing, note, collapsible = false, editable = [], onEditPart }: {
   names: string[];
   tracks: Partial<model.Track>[];
   shown: number[];
@@ -90,6 +90,9 @@ export function PartsPanel({ names, tracks, shown, onShowChange, mix, onMixChang
   note?: string;
   // The editor's parts column can fold to the parts' icons.
   collapsible?: boolean;
+  // Which parts can be edited, and choosing one to edit.
+  editable?: boolean[];
+  onEditPart?: (index: number) => void;
 }) {
   const setPart = (index: number, change: Partial<PartMix>) => onMixChange(mix.map((part, at) => at === index ? { ...part, ...change } : part));
   const toggleShown = (index: number) => {
@@ -127,12 +130,18 @@ export function PartsPanel({ names, tracks, shown, onShowChange, mix, onMixChang
         const part = mix[index] ?? { mute: false, solo: false, volume: 1 };
         return <li key={index} className={`part-row${visible ? ' part-row-shown' : ''}${edited ? ' part-row-edited' : ''}${part.mute ? ' part-row-muted' : ''}`}
           aria-current={edited ? 'true' : undefined}>
-          {editing
+          {editing && (edited || !editable[index] || !onEditPart)
             ? <span className="part-name" title={edited ? `Editing ${name}` : name}><Icon name={partInstrument(tracks[index], index)} size={22} /><span>{name}</span>{edited && <small className="part-badge">Editing</small>}</span>
+            : editing
+            ? <button type="button" className="part-name" aria-label={`Edit ${name}`} title={`Edit ${name}`} onClick={() => onEditPart!(index)}>
+              <Icon name={partInstrument(tracks[index], index)} size={22} /><span>{name}</span>
+            </button>
             : <button type="button" className="part-name" aria-pressed={visible && shown.length === 1} title={`Show only ${name}`} onClick={() => onShowChange([index])}>
               <Icon name={partInstrument(tracks[index], index)} size={22} /><span>{name}</span>
             </button>}
           <div className="part-tools">
+            {!editing && editable[index] && onEditPart && <button type="button" className="part-edit" aria-label={`Edit ${name}`} title={`Edit ${name}`}
+              onClick={() => onEditPart(index)}><Icon name="edit-tools" size={15} /></button>}
             {onPartChange && <button type="button" className="part-edit" aria-label={`Rename or change the sound of ${name}`} title="Name and sound"
               aria-expanded={detailsOpen === index} onClick={() => setDetailsOpen(open => open === index ? null : index)}><Icon name="settings" size={15} /></button>}
             <label className="part-eye" title={edited ? `${name} is being edited` : visible ? `Hide ${name}` : `Show ${name}`}>

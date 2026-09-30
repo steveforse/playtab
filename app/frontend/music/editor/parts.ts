@@ -2,7 +2,7 @@
 // arrangement). The editor edits only the banjo part; these helpers keep
 // the other parts' measures in step when a measure is added, removed,
 // resized or given repeats, and name them when they cannot follow.
-import { child, children, descendants, directMeasures, parseDocument, scorePart, text } from './xml';
+import { child, children, descendants, directMeasures, EDITED_PART_FIELD, editablePart, editedPartField, parseDocument, scorePart, text } from './xml';
 import { ensureHeader } from './settings';
 
 export function otherParts(document: Document): Element[] {
@@ -56,35 +56,32 @@ export function copyRepeatBarlines(document: Document) {
   }
 }
 
-// With several five-string parts (lead and backup banjo), the one edited
-// is the first. Moving another to the front makes it the banjo part; the
-// TablEdit instrument order kept for TEF export follows the parts.
-export function makeMainBanjoPart(source: string, partId: string): string {
+// Any fretted part that is not a drum part can be the one edited. The choice
+// is kept in the score (the order of its parts does not change) and read by
+// scorePart.
+export function setEditedPart(source: string, partId: string): string {
   const document = parseDocument(source);
   const root = document.documentElement;
   const parts = children(root).filter(item => item.localName === 'part');
   const target = parts.find(item => item.getAttribute('id') === partId);
   if (!target) throw new Error('That part is no longer in the score.');
-  if (!Array.from(target.getElementsByTagName('staff-lines')).some(lines => lines.textContent?.trim() === '5')) {
-    throw new Error('Only a five-string banjo part can be the part you edit.');
+  if (!editablePart(document, target)) throw new Error('Only a fretted part can be edited; drum parts cannot be edited yet.');
+  const current = scorePart(document);
+  if (target === current) return source;
+  // A 5th-string capo apart from the capo is kept for one banjo part only;
+  // it would carry over to another banjo.
+  const fiveLines = Array.from(target.getElementsByTagName('staff-lines')).some(lines => lines.textContent?.trim() === '5');
+  if (fiveLines && descendants(root, 'miscellaneous-field').some(field => field.getAttribute('name') === 'playtab-fifth-string-capo')) {
+    throw new Error('The banjo part has its own 5th-string capo setting, which Playtab keeps for one banjo part only, so another banjo part cannot be edited.');
   }
-  if (target === parts[0]) return source;
-  // A 5th-string capo apart from the capo is kept for the banjo part only;
-  // it would carry over to the other banjo.
-  if (descendants(root, 'miscellaneous-field').some(field => field.getAttribute('name') === 'playtab-fifth-string-capo')) {
-    throw new Error('The banjo part has its own 5th-string capo setting, which Playtab keeps for one banjo part only, so another part cannot be made the one you edit.');
-  }
-  const order = descendants(root, 'miscellaneous-field').find(field => field.getAttribute('name') === 'playtab-tef-instrument-order');
-  const indices = order?.textContent?.split(',').map(Number);
-  if (order && indices?.length === parts.length) {
-    const from = parts.indexOf(target);
-    order.textContent = [indices[from], ...indices.filter((_, index) => index !== from)].join(',');
-  }
-  const list = child(root, 'part-list');
-  const listed = list && children(list).find(item => item.localName === 'score-part' && item.getAttribute('id') === partId);
-  const firstListed = list && children(list).find(item => item.localName === 'score-part');
-  if (list && listed && firstListed && listed !== firstListed) list.insertBefore(listed, firstListed);
-  root.insertBefore(target, parts[0]);
+  const field = editedPartField(document) ?? (() => {
+    const identification = ensureHeader(document, 'identification');
+    const miscellaneous = child(identification, 'miscellaneous') ?? identification.appendChild(document.createElement('miscellaneous'));
+    const created = miscellaneous.appendChild(document.createElement('miscellaneous-field'));
+    created.setAttribute('name', EDITED_PART_FIELD);
+    return created;
+  })();
+  field.textContent = partId;
   return new XMLSerializer().serializeToString(document);
 }
 

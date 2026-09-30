@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 // BW-01: a band score's parts beside the score while editing.
-test('shows the parts beside the score while editing, with other parts dimmed and not editable', async ({ page }) => {
+test('shows the parts beside the score while editing, with other parts dimmed around the edited part', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto('/');
   await page.getByRole('button', { name: '＋ Import a tab' }).click();
@@ -21,14 +21,12 @@ test('shows the parts beside the score while editing, with other parts dimmed an
 
   await parts.getByLabel('Show Guitar').check({ force: true });
   const notation = page.getByTestId('notation');
-  // Only the guitar plays fret 3: a click on it selects nothing.
-  const guitarFret = notation.locator('svg text').filter({ hasText: /^3$/ }).first();
-  await expect(guitarFret).toBeVisible();
-  await guitarFret.click();
+  // The guitar (the only part playing fret 3) is drawn with the banjo; a
+  // click on it edits it (BW-03, editor-switch-part.spec.ts).
+  await expect(notation.locator('svg text').filter({ hasText: /^3$/ }).first()).toBeVisible();
   const status = page.getByRole('status', { name: 'Editor status' });
-  await expect(status).toContainText('Nothing selected');
   await notation.locator('svg text').filter({ hasText: /^0$/ }).first().click();
-  await expect(status).not.toContainText('Nothing selected');
+  await expect(status).toContainText('Banjo: M1 B1');
 
   await parts.getByRole('button', { name: 'Mute Guitar' }).click();
   await column.getByRole('button', { name: 'Collapse parts' }).click();

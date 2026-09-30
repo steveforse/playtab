@@ -237,6 +237,40 @@ describe('notation player', () => {
     Object.values(hosts).forEach(host => host.remove());
   });
 
+  it('chooses the part to edit from the parts list and with Alt+Up/Down', () => {
+    memoryStorage();
+    const fretted = (strings: number) => [{ tuning: Array.from({ length: strings }, () => 60) }];
+    const band = { ...preview, id: 'band-5', filename: `band-switch-${Date.now()}.musicxml`, partIds: ['P1', 'P2', 'P3', 'P4'], score: { ...preview.score, tracks: [
+      { name: 'Banjo', staves: fretted(5) }, { name: 'Guitar', staves: fretted(6) }, { name: 'Kit', playbackInfo: { primaryChannel: 9 }, staves: fretted(2) }, { name: 'Bass', staves: fretted(4) },
+    ] } };
+    const onEditPart = vi.fn();
+    const { rerender } = render(<Player score={demo} preview={band} onEditPart={onEditPart} />);
+    const panel = screen.getByRole('region', { name: 'Parts' });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Edit Guitar' }));
+    expect(onEditPart).toHaveBeenLastCalledWith(1);
+    expect(within(panel).queryByRole('button', { name: 'Edit Kit' })).toBeNull();
+
+    const selection = { track: 1, staff: 1, measure: 2, beat: 1, voice: 1, string: 3, fret: 0, kind: 'note' as const, noteId: 1, graceIndex: null, graceGroupId: null };
+    rerender(<Player score={demo} preview={band} onEditPart={onEditPart} editing selection={selection} />);
+    const api = alphaTab.FakeAlphaTabApi.latest;
+    api.score = band.score;
+    const editing = screen.getByRole('region', { name: 'Parts' });
+    expect(within(editing).queryByRole('button', { name: 'Edit Banjo' })).toBeNull();
+    fireEvent.click(within(editing).getByRole('button', { name: 'Edit Bass' }));
+    expect(onEditPart).toHaveBeenLastCalledWith(3);
+
+    // Alt+Down and Alt+Up go to the next and previous shown part that can be edited.
+    fireEvent.click(within(editing).getByLabelText('Show Kit'));
+    fireEvent.click(within(editing).getByLabelText('Show Bass'));
+    fireEvent.keyDown(screen.getByTestId('notation'), { key: 'ArrowDown', altKey: true });
+    expect(onEditPart).toHaveBeenLastCalledWith(3, selection);
+    fireEvent.click(within(editing).getByLabelText('Show Guitar'));
+    fireEvent.keyDown(screen.getByTestId('notation'), { key: 'ArrowDown', altKey: true });
+    expect(onEditPart).toHaveBeenLastCalledWith(1, selection);
+    fireEvent.keyDown(screen.getByTestId('notation'), { key: 'ArrowUp', altKey: true });
+    expect(onEditPart).toHaveBeenLastCalledWith(3, selection);
+  });
+
   it('offers no parts panel for a banjo-only score', () => {
     readyPlayer(preview);
     expect(screen.queryByRole('region', { name: 'Parts' })).toBeNull();

@@ -10,7 +10,7 @@ import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, i
   type Feel, type MeasureClipboard, type MeasureCut, type NoteTransition, type TransitionKind, type LocalTempoInfo, type ScoreSettingsInfo, type BeatLyric, type LyricSyllabic, type AnchorItem, type AnchorKind, type ChordSpelling, type FrettingHand, type NoteBend, type PickingHand, type GraceBeatSpec, type GracePlacement, type RepeatEndings, type RepeatRegion, type TiePosition } from './music/musicxml-editor';
 import { documentKey, emptyHistory, record, travel, type Snapshot } from './editor/history';
 import type { DurationDenominator } from './editor/rhythm';
-import { makeMainBanjoPart, setPartInstrument } from './music/editor/parts';
+import { setEditedPart, setPartInstrument } from './music/editor/parts';
 import { playerString, staffStrings } from './music/editor/strings';
 import type { PartChange } from './PartsPanel';
 import type { PlaybackEndpoints } from './editor/audition';
@@ -513,17 +513,28 @@ export function App() {
     }, note => { note.fret = fret; }, after, `Change fret to ${fret}`, group)) return;
     setSelection(after);
   }
-  // Another five-string part becomes the banjo part to edit (a file with
-  // lead and backup banjos); it is shown, and the change can be undone.
-  function makeMainPart(trackIndex: number) {
+  // Another part becomes the one edited (from the parts list, a click on
+  // one of its notes, or Alt+Up/Down); the selection moves into it at the
+  // same place, and the change can be undone. From viewing, it opens the
+  // editor.
+  function editPart(trackIndex: number, at?: ScoreSelection | null) {
     if (!preview?.partIds?.[trackIndex]) return;
+    if (pendingFretRef.current && !commitPendingFret()) return;
     try {
-      const nextSource = makeMainBanjoPart(preview.source, preview.partIds[trackIndex]);
-      const nextPreview = withPreviewTitle(readMusicXml(nextSource, preview.filename, preview.sourceFormat), preview.score.title);
-      remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: null, sourceIdentity: nextPreview.sourceIdentity }, `Edit ${nextPreview.score.tracks[0]?.name || 'another banjo part'}`);
-      setSelection(null);
-      setPreview(nextPreview);
+      if (trackIndex > 0) {
+        const nextSource = setEditedPart(preview.source, preview.partIds[trackIndex]);
+        const nextPreview = withPreviewTitle(readMusicXml(nextSource, preview.filename, preview.sourceFormat), preview.score.title);
+        const voice = Math.min(at?.voice ?? 1, nextPreview.score.tracks[0]?.staves[0]?.bars[(at?.measure ?? 1) - 1]?.voices.length ?? 1);
+        const after = at ? selectionAtPosition({ ...at, track: 1, staff: 1, voice }, score, nextPreview, {}) : null;
+        remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: after, sourceIdentity: nextPreview.sourceIdentity },
+          `Edit ${nextPreview.score.tracks[0]?.name.replaceAll('\u00a0', ' ') || 'another part'}`);
+        setSelection(after);
+        setPassage(null);
+        setPreview(nextPreview);
+        setMessage(`Editing ${nextPreview.score.tracks[0]?.name.replaceAll('\u00a0', ' ') || 'another part'}.`);
+      }
       setError('');
+      if (!editMode) toggleEditMode();
     } catch (error) { setError((error as Error).message); }
   }
   // A part's name or sound changes in the file; no note moves, and the
@@ -1532,11 +1543,14 @@ export function App() {
   // notation editors use, e.g. "M3 B2 S4 · fret 5 · G3 · 1/8".
   const durationText = selectedRhythm?.denominator
     ? `${selectedRhythm.denominator === 1 ? 'whole' : `1/${selectedRhythm.denominator}`}${'.'.repeat(selectedRhythm.dots)}${selectedRhythm.rest ? ' rest' : ''}` : null;
-  const statusSelection = passage ? rangeDescription(passage, wholeRange, preview?.source) : selection
+  const selectionStatus = passage ? rangeDescription(passage, wholeRange, preview?.source) : selection
     ? [`M${selection.measure} B${selection.beat}${selection.string !== null ? ` S${selection.string}` : ''}`,
       selection.fret !== null ? `fret ${selection.fret}` : null, selectedDetails?.pitchValue != null ? selectedDetails.pitch : null, durationText]
       .filter(Boolean).join(' · ')
     : 'Nothing selected';
+  // A band score names the part being edited.
+  const editedName = (preview?.score.tracks?.length ?? 0) > 1 ? preview!.score.tracks[0].name.replaceAll('\u00a0', ' ').trim() : '';
+  const statusSelection = editedName ? `${editedName}: ${selectionStatus}` : selectionStatus;
   const typingHere = typedFret !== null && selection !== null && typedFret.key === positionKey(selection);
   const statusKeys = passage ? 'Shift+←/→ extend · Ctrl+C copy · Del clear · Esc deselect'
     : typingHere ? 'Type another digit for a two-digit fret'
@@ -1644,7 +1658,7 @@ export function App() {
           score={score}
           preview={preview}
           preferences={playerPreferences}
-          onMainPartChange={makeMainPart}
+          onEditPart={editPart}
           onPartChange={changePart}
           onPreferencesChange={changes => setPlayerPreferences(current => ({ ...current, ...changes }))}
           editing={editMode}
