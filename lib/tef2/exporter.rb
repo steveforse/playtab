@@ -49,8 +49,11 @@ module Tef2
       if version.to_s == TEF2 && model.notes.any? { |note| note[:voice] == 2 }
         warnings << "TEF2 export writes the second voice's notes into the first voice."
       end
-      if version.to_s == TEF2 && (model.tempo_changes.any? || model.score_marks.any? || model.fingering_marks.any?)
-        warnings << "TEF2 export keeps the opening tempo and leaves out TablEdit palette marks."
+      if version.to_s == TEF2 && (model.score_marks.any? || model.fingering_marks.any?)
+        warnings << "TEF2 export leaves out TablEdit palette marks."
+      end
+      if version.to_s == TEF2 && model.tempo_changes.any? { |change| change[:duration].to_i.positive? }
+        warnings << "TEF2 has no gradual tempo changes; each one is written as a change at its start."
       end
       if version.to_s == TEF2 && model.reading_list.any? && !LegacyWriter.repeat_table?(model.reading_list)
         warnings << "TEF2 export writes the measures in written order; repeats, endings and jumps are not represented."
@@ -891,6 +894,8 @@ module Tef2
         chord_records = chord_table(model)
         chords = model.chords.select { |chord| chord_records.include?(chord_record(chord)) }
         add_marker_entries(entries, occupied, chords, lines, grid) { |item, _index| chord_component(item, chord_records.index(chord_record(item)), grid) }
+        # TablEdit puts tempo changes on any string, several at one moment.
+        add_marker_entries(entries, occupied, model.tempo_changes, lines + (0...grid.strings).to_a, grid) { |item, _index| tempo_component(item, grid) }
         entries.sort_by(&:first).map { |_position, component| component }
       end
 
@@ -920,7 +925,7 @@ module Tef2
       def self.add_marker_entries(entries, occupied, items, lines = (0..4).to_a, grid = Grid.new(5, 256, []))
         seen = {}
         items.each_with_index do |item, index|
-          key = [ item[:measure].to_i, item[:position].to_i, item[:text] || item[:name] ]
+          key = [ item[:measure].to_i, item[:position].to_i, item[:text] || item[:name] || item[:tempo] ]
           next if seen[key]
 
           positioned, position = available_marker_position(item, occupied, lines, grid)
@@ -936,6 +941,7 @@ module Tef2
         measure = item[:measure].to_i
         base_units = item[:position].to_i / 4
         room = grid.units - grid.offset(measure)
+        lines = lines.uniq
         preferred = lines[item[:string].to_i.clamp(0, lines.length - 1)]
         units = (base_units...room).to_a + (0...[ base_units, room ].min).to_a
         units.each do |position_units|
@@ -987,6 +993,13 @@ module Tef2
       def self.text_component(text, index, grid = Grid.new(5, 256, []))
         b0, b1 = logical_position(text, grid)
         [ b0, b1, FullParser::TYPE_TEXT, index, text[:below] ? 0x23 : 0x03, 0 ]
+      end
+
+      # A tempo change: type 254 and the tempo in bytes 3 and 4.
+      def self.tempo_component(change, grid = Grid.new(5, 256, []))
+        b0, b1 = logical_position(change, grid)
+        tempo = change[:tempo].to_i.clamp(1, 0xFFFF)
+        [ b0, b1, FullParser::TYPE_TEMPO_CHANGE, tempo & 0xFF, tempo >> 8, 0 ]
       end
 
       def self.chord_component(chord, index, grid = Grid.new(5, 256, []))
