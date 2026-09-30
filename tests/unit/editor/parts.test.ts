@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { readMusicXml } from '../../../app/frontend/music/musicxml';
 import { changeMusicXmlMeter, deleteMusicXmlMeasure, duplicateMusicXmlMeasure, insertMusicXmlMeasure } from '../../../app/frontend/music/editor/measures';
 import { addMusicXmlRepeat } from '../../../app/frontend/music/editor/repeats';
-import { chosenSoundParts, makeMainBanjoPart, setPartInstrument } from '../../../app/frontend/music/editor/parts';
+import { chosenSoundParts, setEditedPart, setPartInstrument } from '../../../app/frontend/music/editor/parts';
 import { addMusicXmlNote } from '../../../app/frontend/music/musicxml-editor';
 import { copyMusicXmlMeasures, pasteMusicXmlMeasures } from '../../../app/frontend/music/editor/clipboard';
 import './support';
@@ -69,17 +69,33 @@ describe('choosing which banjo part to edit', () => {
     .replace('</score-partwise>', `${new XMLSerializer().serializeToString(part(band, 'P1')).replace('id="P1"', 'id="P3"').replace(/<fret>0<\/fret>/g, '<fret>2</fret>')}</score-partwise>`)
     .replace('<work>', '<identification><miscellaneous><miscellaneous-field name="playtab-tef-instrument-order">1,2,0</miscellaneous-field></miscellaneous></identification><work>');
 
-  it('moves another five-string part first, with the TablEdit order', () => {
+  it('edits another part without changing the order of the parts', () => {
     const preview = readMusicXml(three, 'three.musicxml');
     expect(preview.partIds).toEqual(['P1', 'P2', 'P3']);
-    const moved = makeMainBanjoPart(three, 'P3');
-    const next = readMusicXml(moved, 'three.musicxml');
+    const backup = setEditedPart(three, 'P3');
+    const next = readMusicXml(backup, 'three.musicxml');
     expect(next.partIds).toEqual(['P3', 'P1', 'P2']);
     expect(next.score.tracks[0].name.replace(/\s+/g, ' ')).toBe('Backup banjo');
-    expect(moved).toContain('<miscellaneous-field name="playtab-tef-instrument-order">0,1,2</miscellaneous-field>');
-    expect(() => makeMainBanjoPart(three, 'P2')).toThrow('Only a five-string banjo part');
+    // The file keeps its parts, and the TablEdit order, as they were.
+    expect([...backup.matchAll(/<part id="(P\d)"/g)].map(match => match[1])).toEqual(['P1', 'P2', 'P3']);
+    expect(backup).toContain('<miscellaneous-field name="playtab-tef-instrument-order">1,2,0</miscellaneous-field>');
+    expect(backup).toContain('<miscellaneous-field name="playtab-edited-part">P3</miscellaneous-field>');
+    // An edit now changes the backup banjo only.
+    const edited = addMusicXmlNote(backup, next.score, { measure: 1, beat: 0, voice: 0, string: 2, fret: 3 });
+    expect(serialized(edited, 'P1')).toBe(serialized(backup, 'P1'));
+    expect(serialized(edited, 'P3')).not.toBe(serialized(backup, 'P3'));
+
+    // A guitar can be edited too; choosing the edited part again changes nothing.
+    const guitar = setEditedPart(backup, 'P2');
+    expect(readMusicXml(guitar, 'three.musicxml').score.tracks[0].staves[0].tuning).toHaveLength(6);
+    expect(setEditedPart(guitar, 'P2')).toBe(guitar);
+    expect(() => setEditedPart(three, 'P9')).toThrow('no longer in the score');
+    const drums = three.replace('<score-part id="P2"><part-name>Guitar</part-name></score-part>',
+      '<score-part id="P2"><part-name>Guitar</part-name><midi-instrument id="P2-I1"><midi-channel>10</midi-channel></midi-instrument></score-part>');
+    expect(() => setEditedPart(drums, 'P2')).toThrow('drum parts cannot be edited');
     const ownFifthCapo = three.replace('</miscellaneous>', '<miscellaneous-field name="playtab-fifth-string-capo">10</miscellaneous-field></miscellaneous>');
-    expect(() => makeMainBanjoPart(ownFifthCapo, 'P3')).toThrow('own 5th-string capo');
+    expect(() => setEditedPart(ownFifthCapo, 'P3')).toThrow('own 5th-string capo');
+    expect(() => setEditedPart(ownFifthCapo, 'P2')).not.toThrow();
   });
 
   it('renames a part and chooses its sound without touching its notes', () => {
