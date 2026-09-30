@@ -31,6 +31,11 @@ class SongsTest < ActionDispatch::IntegrationTest
     assert_equal source, response.parsed_body["score"]["source"]
     get api_songs_url, as: :json
     assert_equal %w[Guitar Banjo], response.parsed_body.find { |song| song["id"] == id }["instruments"]
+    # A part added (or renamed) in Playtab updates the library's list when saved.
+    added = source.sub("</part-list>", "<score-part id=\"P9\"><part-name>Mandolin</part-name></score-part></part-list>")
+    patch api_song_url(id), params: { score: document.merge(source: added), revision: 0 }, as: :json
+    assert_response :success
+    assert_equal %w[Guitar Banjo Mandolin], response.parsed_body["instruments"]
   end
 
   test "updates an existing score" do

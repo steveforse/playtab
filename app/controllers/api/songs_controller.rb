@@ -51,7 +51,7 @@ module Api
 
     def save_song(song, status)
       if song.save
-        render json: { id: song.id, title: song.title, revision: song.lock_version }, status: status
+        render json: { id: song.id, title: song.title, revision: song.lock_version, instruments: song.instruments }, status: status
       else
         render json: { error: song.errors.full_messages.join(". ") }, status: :unprocessable_entity
       end

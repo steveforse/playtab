@@ -76,6 +76,7 @@ import {
   cssLengthInPixels,
   defaultPlayerPreferences,
   downloadBytes,
+  downloadMixedMidi,
   mapPaginatedSelection,
   paginateAlphaTabSurface,
   paginatedCursorPosition,
@@ -311,6 +312,38 @@ describe('notation player', () => {
     expect((within(panel).getByRole('button', { name: 'Move Bass down' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(panel).getByRole('button', { name: 'Move Bass up' }));
     expect(onMovePart).toHaveBeenLastCalledWith(2, 'up');
+  });
+
+  it('writes the mix into a MIDI file and restores the playback volumes', () => {
+    const tracks = [0, 1, 2].map(() => ({ playbackInfo: { volume: 15 } }));
+    const heard: number[][] = [];
+    const instance = { score: { tracks }, downloadMidi: vi.fn(() => heard.push(tracks.map(track => track.playbackInfo.volume))) } as any;
+    downloadMixedMidi(instance, [{ mute: false, solo: false, volume: 0.5 }, { mute: true, solo: false, volume: 1 }, { mute: false, solo: false, volume: 1 }]);
+    downloadMixedMidi(instance, [{ mute: false, solo: false, volume: 1 }, { mute: false, solo: true, volume: 1 }, { mute: false, solo: false, volume: 1 }]);
+    expect(heard).toEqual([[8, 0, 15], [0, 15, 0]]);
+    expect(tracks.map(track => track.playbackInfo.volume)).toEqual([15, 15, 15]);
+  });
+
+  it('prints the parts drawn in grey around the edited part plainly', () => {
+    vi.useFakeTimers();
+    memoryStorage();
+    const band = { ...preview, id: 'band-9', filename: `band-print-${Date.now()}.musicxml`, lyricsSection: '', score: { ...preview.score, tracks: [{ name: 'Banjo' }, { name: 'Guitar' }] } };
+    const hosts = { transport: document.createElement('div'), view: document.createElement('div'), export: document.createElement('div'), parts: document.createElement('div') };
+    Object.values(hosts).forEach(host => document.body.appendChild(host));
+    render(<Player score={demo} preview={band} editing editChrome={hosts} />);
+    const api = alphaTab.FakeAlphaTabApi.latest;
+    act(() => { api.playerReady.emit(); api.renderFinished.emit(); });
+    fireEvent.click(within(hosts.parts).getByLabelText('Show Guitar'));
+    api.score = band.score;
+    dimming.dimOtherParts.mockClear();
+    fireEvent.click(within(hosts.export).getByRole('button', { name: 'Export' }));
+    fireEvent.change(screen.getByLabelText('Export format'), { target: { value: 'pdf' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Export file', exact: true }));
+    expect(dimming.dimOtherParts).toHaveBeenLastCalledWith(band.score, false);
+    expect(api.print).toHaveBeenCalled();
+    act(() => { vi.advanceTimersByTime(5000); });
+    expect(dimming.dimOtherParts).toHaveBeenLastCalledWith(band.score, true);
+    Object.values(hosts).forEach(host => host.remove());
   });
 
   it('offers no parts panel for a banjo-only score', () => {
