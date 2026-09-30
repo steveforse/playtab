@@ -248,7 +248,15 @@ module Tef2
         notes, lost_graces = read_part_notes(measure_nodes, target_staff, voice_order, strings: part_strings, banjo5: part_strings == 5 ? instrument[:banjo5] & 0x0F : nil)
         # Percussion (drums on MIDI channel 10) is left out of TEF export.
         drums = parts.select { |candidate| xml.at_xpath("//score-part[@id='#{candidate['id']}']/midi-instrument/midi-channel")&.text.to_i == 10 }
-        other_parts = (parts.to_a - drums).reject { |candidate| candidate.equal?(part) }.filter_map { |other| read_other_part(xml, other, measure_nodes.length) }
+        exported = (parts.to_a - drums).reject { |candidate| candidate.equal?(part) }.filter_map do |other|
+          read = read_other_part(xml, other, measure_nodes.length)
+          [ other, read ] if read
+        end
+        other_parts = exported.map(&:last)
+        # Without TablEdit's own order (kept from an import until parts are
+        # moved), instruments follow the order of the parts.
+        positions = [ part, *exported.map(&:first) ].map { |node| parts.index(node) }
+        document_order = positions.map { |position| positions.sort.index(position) }
 
         raise Invalid, "Imported MusicXML contains no tablature notes." if notes.empty?
         left_out = parts.length - drums.length - 1 - other_parts.length
@@ -284,7 +292,7 @@ module Tef2
           score_marks: score_marks,
           tempo_changes: tempo_changes,
           other_parts: other_parts,
-          instrument_order: xml.at_xpath("//miscellaneous-field[@name='playtab-tef-instrument-order']")&.text.to_s.split(",").map(&:to_i).presence
+          instrument_order: xml.at_xpath("//miscellaneous-field[@name='playtab-tef-instrument-order']")&.text.to_s.split(",").map(&:to_i).presence || document_order
         )
       end
 

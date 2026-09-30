@@ -296,6 +296,17 @@ button.part-name {
   width: 100%;
   min-width: 0;
 }
+.part-details-order {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+}
+.part-details-order .part-remove {
+  margin-left: auto;
+  color: var(--danger-ink);
+}
 .part-details-note {
   margin: 0;
   color: var(--faint);

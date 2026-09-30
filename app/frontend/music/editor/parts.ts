@@ -247,3 +247,71 @@ export function addMusicXmlPart(source: string, score: model.Score, spec: NewPar
   if (order && indices?.length === parts.length) order.textContent = [...indices, parts.length].join(',');
   return { source: new XMLSerializer().serializeToString(document), partId };
 }
+
+const partElements = (document: Document) => children(document.documentElement).filter(item => item.localName === 'part');
+const listedPart = (document: Document, partId: string) =>
+  children(child(document.documentElement, 'part-list') ?? document.documentElement).find(item => item.localName === 'score-part' && item.getAttribute('id') === partId);
+const miscellaneousField = (document: Document, name: string) =>
+  descendants(document.documentElement, 'miscellaneous-field').find(field => field.getAttribute('name') === name);
+
+// The notes a part holds, for confirming its removal.
+export function partNoteCount(source: string, partId: string): number {
+  const part = partElements(parseDocument(source)).find(item => item.getAttribute('id') === partId);
+  return part ? descendants(part, 'note').filter(note => !child(note, 'rest')).length : 0;
+}
+
+// Removes a part. A score keeps at least one part that can be edited; if the
+// edited part goes, the next one that can be edited is edited instead.
+export function removeMusicXmlPart(source: string, partId: string): string {
+  const document = parseDocument(source);
+  const root = document.documentElement;
+  const parts = partElements(document);
+  const target = parts.find(item => item.getAttribute('id') === partId);
+  if (!target) throw new Error('That part is no longer in the score.');
+  if (!parts.some(item => item !== target && editablePart(document, item))) {
+    throw new Error('A score needs at least one part to edit, so this part cannot be removed.');
+  }
+  const index = parts.indexOf(target);
+  root.removeChild(target);
+  const listed = listedPart(document, partId);
+  listed?.parentNode?.removeChild(listed);
+  if (text(editedPartField(document)) === partId) {
+    const field = editedPartField(document)!;
+    field.parentNode?.removeChild(field);
+  }
+  const chosen = miscellaneousField(document, CHOSEN_SOUNDS_FIELD);
+  if (chosen) chosen.textContent = text(chosen).split(',').map(id => id.trim()).filter(id => id && id !== partId).join(',');
+  // The remaining parts keep their TablEdit order.
+  const order = miscellaneousField(document, 'playtab-tef-instrument-order');
+  const indices = order?.textContent?.split(',').map(Number);
+  if (order && indices?.length === parts.length) {
+    const kept = indices.filter((_, at) => at !== index);
+    order.textContent = kept.map(value => kept.filter(other => other < value).length).join(',');
+  }
+  return new XMLSerializer().serializeToString(document);
+}
+
+// Moves a part before the one above it or after the one below it. The
+// order of parts is the order they are shown, printed and exported in, so
+// a TablEdit instrument order kept from an import no longer applies.
+export function moveMusicXmlPart(source: string, partId: string, direction: 'up' | 'down'): string {
+  const document = parseDocument(source);
+  const root = document.documentElement;
+  const parts = partElements(document);
+  const index = parts.findIndex(item => item.getAttribute('id') === partId);
+  if (index < 0) throw new Error('That part is no longer in the score.');
+  const neighbour = parts[index + (direction === 'up' ? -1 : 1)];
+  if (!neighbour) return source;
+  const target = parts[index];
+  if (direction === 'up') root.insertBefore(target, neighbour);
+  else root.insertBefore(target, neighbour.nextSibling);
+  const listed = listedPart(document, partId);
+  const other = listedPart(document, neighbour.getAttribute('id') ?? '');
+  if (listed && other) {
+    if (direction === 'up') other.parentNode!.insertBefore(listed, other);
+    else other.parentNode!.insertBefore(listed, other.nextSibling);
+  }
+  const order = miscellaneousField(document, 'playtab-tef-instrument-order');
+  order?.parentNode?.removeChild(order);
+  return new XMLSerializer().serializeToString(document);
+}

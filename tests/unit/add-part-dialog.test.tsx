@@ -2,7 +2,7 @@
 import React from 'react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AddPartDialog, unusedPartName } from '../../app/frontend/editor/dialogs/AddPartDialog';
+import { AddPartDialog, RemovePartDialog, unusedPartName } from '../../app/frontend/editor/dialogs/AddPartDialog';
 
 Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value() { this.open = true; } });
 Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value() { this.open = false; } });
@@ -48,5 +48,18 @@ describe('Add part dialog', () => {
 
     rerender(<AddPartDialog open={false} partNames={['Banjo']} onAdd={onAdd} onClose={() => undefined} />);
     expect(screen.queryByRole('button', { name: 'Add part' })).toBeNull();
+  });
+
+  it('confirms removing a part with its note count', () => {
+    const onConfirm = vi.fn();
+    const { rerender } = render(<RemovePartDialog pending={{ name: 'Guitar', notes: 8, edited: true }} onConfirm={onConfirm} onClose={() => undefined} />);
+    const dialog = screen.getByRole('dialog', { name: 'Remove part' });
+    expect(within(dialog).getByRole('heading').textContent).toBe('Remove Guitar?');
+    expect(dialog.textContent).toContain('its 8 notes');
+    expect(dialog.textContent).toContain('another part will be edited instead');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove part' }));
+    expect(onConfirm).toHaveBeenCalledOnce();
+    rerender(<RemovePartDialog pending={{ name: 'Bass', notes: 1, edited: false }} onConfirm={onConfirm} onClose={() => undefined} />);
+    expect(screen.getByRole('dialog', { name: 'Remove part' }).textContent).toContain('its 1 note from');
   });
 });

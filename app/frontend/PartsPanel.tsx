@@ -26,7 +26,11 @@ export function SoundOptions() {
 }
 
 // Renames a part and chooses its sound; a drum part keeps the drum kit.
-function PartDetails({ name, sound, onSave, onCancel }: { name: string; sound: number | null; onSave: (change: PartChange) => void; onCancel: () => void }) {
+function PartDetails({ name, sound, onSave, onCancel, onMove, onRemove }: {
+  name: string; sound: number | null; onSave: (change: PartChange) => void; onCancel: () => void;
+  onMove?: { up?: () => void; down?: () => void };
+  onRemove?: (opener: HTMLElement) => void;
+}) {
   const [draftName, setDraftName] = useState(name);
   const [draftSound, setDraftSound] = useState(sound);
   const submit = (event: FormEvent) => {
@@ -45,6 +49,13 @@ function PartDetails({ name, sound, onSave, onCancel }: { name: string; sound: n
       <button type="button" onClick={onCancel}>Cancel</button>
       <button type="submit" className="primary">Save</button>
     </div>
+    {(onMove || onRemove) && <div className="part-details-order">
+      {onMove && <>
+        <button type="button" disabled={!onMove.up} onClick={() => onMove.up?.()} aria-label={`Move ${name} up`}>Move up</button>
+        <button type="button" disabled={!onMove.down} onClick={() => onMove.down?.()} aria-label={`Move ${name} down`}>Move down</button>
+      </>}
+      {onRemove && <button type="button" className="part-remove" onClick={event => onRemove(event.currentTarget)} aria-label={`Remove ${name}…`}>Remove…</button>}
+    </div>}
   </form>;
 }
 
@@ -77,7 +88,7 @@ export function partInstrument(track: Partial<model.Track> | undefined, index: n
 // each sounds. Clicking a part shows it alone; its eye adds it to the parts
 // shown. While editing, the edited part (the first) is always shown and the
 // eyes add other parts, drawn in grey around it.
-export function PartsPanel({ names, tracks, shown, onShowChange, mix, onMixChange, onPartChange, editing, note, collapsible = false, editable = [], onEditPart, onAddPart }: {
+export function PartsPanel({ names, tracks, shown, onShowChange, mix, onMixChange, onPartChange, editing, note, collapsible = false, editable = [], onEditPart, onAddPart, order, onMovePart, onRemovePart }: {
   names: string[];
   tracks: Partial<model.Track>[];
   shown: number[];
@@ -94,6 +105,10 @@ export function PartsPanel({ names, tracks, shown, onShowChange, mix, onMixChang
   editable?: boolean[];
   onEditPart?: (index: number) => void;
   onAddPart?: (opener: HTMLElement) => void;
+  // The order parts are listed in (the file's), and moving or removing one.
+  order?: number[];
+  onMovePart?: (index: number, direction: 'up' | 'down') => void;
+  onRemovePart?: (index: number, opener: HTMLElement) => void;
 }) {
   const setPart = (index: number, change: Partial<PartMix>) => onMixChange(mix.map((part, at) => at === index ? { ...part, ...change } : part));
   const toggleShown = (index: number) => {
@@ -101,6 +116,7 @@ export function PartsPanel({ names, tracks, shown, onShowChange, mix, onMixChang
     if (next.length) onShowChange(next);
   };
   const allShown = shown.length === names.length;
+  const listed = order ?? names.map((_, index) => index);
   const [detailsOpen, setDetailsOpen] = useState<number | null>(null);
   const [collapsed, setCollapsed] = useState(() => {
     try { return collapsible && localStorage.getItem(COLLAPSED_KEY) === 'true'; } catch { return false; }
@@ -112,7 +128,7 @@ export function PartsPanel({ names, tracks, shown, onShowChange, mix, onMixChang
   if (collapsible && collapsed) return <section className="parts-panel parts-panel-collapsed" aria-label="Parts">
     <button type="button" className="parts-fold" aria-label="Expand parts" title="Expand parts" aria-expanded={false} onClick={() => fold(false)}><Icon name="chevron" size={16} /></button>
     <ul className="parts-list">
-      {names.map((name, index) => <li key={index} className={`part-row${shown.includes(index) ? ' part-row-shown' : ''}${editing && index === 0 ? ' part-row-edited' : ''}${mix[index]?.mute ? ' part-row-muted' : ''}`}
+      {listed.map(index => ({ name: names[index], index })).map(({ name, index }) => <li key={index} className={`part-row${shown.includes(index) ? ' part-row-shown' : ''}${editing && index === 0 ? ' part-row-edited' : ''}${mix[index]?.mute ? ' part-row-muted' : ''}`}
         title={`${name}${editing && index === 0 ? ' (editing)' : ''}${mix[index]?.mute ? ' (muted)' : ''}`}>
         <Icon name={partInstrument(tracks[index], index)} size={22} /><span className="visually-hidden">{name}</span>
       </li>)}
@@ -125,7 +141,8 @@ export function PartsPanel({ names, tracks, shown, onShowChange, mix, onMixChang
       <button type="button" className="parts-link" disabled={allShown} onClick={() => onShowChange(names.map((_, index) => index))}>Show all</button>
     </div>
     <ul className="parts-list">
-      {names.map((name, index) => {
+      {listed.map(index => {
+        const name = names[index];
         const visible = shown.includes(index);
         const edited = editing && index === 0;
         const part = mix[index] ?? { mute: false, solo: false, volume: 1 };
@@ -156,6 +173,11 @@ export function PartsPanel({ names, tracks, shown, onShowChange, mix, onMixChang
             <input type="range" aria-label={`${name} volume`} min="0" max="1" step="0.05" value={part.volume} onChange={e => setPart(index, { volume: Number(e.target.value) })} />
           </div>
           {detailsOpen === index && onPartChange && <PartDetails key={`${name}-${partSound(tracks[index])}`} name={name} sound={partSound(tracks[index])}
+            onMove={onMovePart && {
+              up: listed.indexOf(index) > 0 ? () => onMovePart(index, 'up') : undefined,
+              down: listed.indexOf(index) < listed.length - 1 ? () => onMovePart(index, 'down') : undefined,
+            }}
+            onRemove={onRemovePart && (opener => onRemovePart(index, opener))}
             onCancel={() => setDetailsOpen(null)}
             onSave={change => { if (!change.name && change.program === undefined) setDetailsOpen(null); else if (onPartChange(index, change)) setDetailsOpen(null); }} />}
         </li>;

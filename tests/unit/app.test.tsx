@@ -23,7 +23,13 @@ const { inspectMusicXmlNoteTechniques, setMusicXmlBend, setMusicXmlHand } = vi.h
 const { applyMusicXmlGraceGroup, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, removeMusicXmlGrace } = vi.hoisted(() => ({
   applyMusicXmlGraceGroup: vi.fn(), inspectMusicXmlGraceGroup: vi.fn(), removeMusicXmlGraceGroup: vi.fn(), removeMusicXmlGrace: vi.fn() }));
 vi.mock('../../app/frontend/Player', () => ({
-  Player: ({ onPreferencesChange, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, selection, onSelectionDelete, editing, exportBlockedReason, onRenderResult, onContextMenu, controlsRef }: any) => <>
+  Player: ({ onPreferencesChange, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, selection, onSelectionDelete, editing, exportBlockedReason, onRenderResult, onContextMenu, controlsRef,
+    onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange }: any) => <>
+    <button type="button" data-testid="edit-part" onClick={() => onEditPart?.(1, selection)}>Edit part 2</button>
+    <button type="button" data-testid="add-part" onClick={event => onAddPart?.(event.currentTarget)}>Add part here</button>
+    <button type="button" data-testid="move-part" onClick={() => onMovePart?.(1, 'up')}>Move part 2</button>
+    <button type="button" data-testid="remove-part" onClick={event => onRemovePart?.(1, event.currentTarget)}>Remove part 2</button>
+    <button type="button" data-testid="rename-part" onClick={() => onPartChange?.(1, { name: 'Lead' })}>Rename part 2</button>
     {controlsRef && (controlsRef.current = { canPlay: true, playFrom: () => { (window as any).__played = 'from'; }, playSelection: () => { (window as any).__played = 'selection'; } }) && null}
     <button type="button" data-testid="context-beat" onClick={() => onContextMenu?.({ x: 5, y: 5, scope: 'beat' })}>Context beat</button>
     <button type="button" data-testid="context-range" onClick={() => onContextMenu?.({ x: 5, y: 5, scope: 'range' })}>Context range</button>
@@ -50,6 +56,15 @@ vi.mock('../../app/frontend/Player', () => ({
     hideTabClef: false, soundFontId: 'musescore-general-lite',
   }),
 }));
+const partMocks = vi.hoisted(() => ({
+  setEditedPart: vi.fn((source: string) => `${source}<!--edited-->`),
+  addMusicXmlPart: vi.fn((source: string) => ({ source: `${source}<!--added-->`, partId: 'P3' })),
+  moveMusicXmlPart: vi.fn((source: string) => `${source}<!--moved-->`),
+  removeMusicXmlPart: vi.fn((source: string) => `${source}<!--removed-->`),
+  partNoteCount: vi.fn(() => 8),
+  setPartInstrument: vi.fn((source: string) => `${source}<!--renamed-->`),
+}));
+vi.mock('../../app/frontend/music/editor/parts', async importOriginal => ({ ...(await importOriginal<object>()), ...partMocks }));
 vi.mock('../../app/frontend/music/musicxml', () => ({
   readMusicXml, promoteNativeScore, createBlankMusicXml, OPEN_G_TUNING: [62, 59, 55, 50, 67],
   toImportedScoreDocument: (preview: any, warnings: string[]) => ({
@@ -486,6 +501,50 @@ describe('workspace application', () => {
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add grace…' }));
     expect(screen.getByRole('alert').textContent).toContain('Apply the pending fret');
+  });
+
+  it('adds, switches, renames, moves and removes parts, each as one undo step', async () => {
+    const source = '<score-partwise version="4.0"><part id="P1"/><part id="P2"/></score-partwise>';
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, partIds: ['P1', 'P2'],
+      score: { ...preview.score, tracks: [{ name: 'Banjo', staves: [{ tuning: [62, 59, 55, 50, 67], bars: [] }] }, { name: 'Guitar', staves: [{ tuning: [64, 59, 55, 50, 45, 40], bars: [] }] }] } }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('band.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+
+    // Editing another part from viewing opens the editor on it.
+    fireEvent.click(screen.getByTestId('edit-part'));
+    expect(partMocks.setEditedPart).toHaveBeenLastCalledWith(source, 'P2');
+    expect(screen.getByRole('button', { name: 'Done editing' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Undo' }).getAttribute('title')).toMatch(/^Undo: Edit /);
+
+    fireEvent.click(screen.getByTestId('rename-part'));
+    expect(partMocks.setPartInstrument).toHaveBeenLastCalledWith(expect.stringContaining('edited'), 'P2', { name: 'Lead' });
+    fireEvent.click(screen.getByTestId('move-part'));
+    expect(partMocks.moveMusicXmlPart).toHaveBeenLastCalledWith(expect.stringContaining('renamed'), 'P2', 'up');
+
+    fireEvent.click(screen.getByTestId('add-part'));
+    const add = screen.getByRole('dialog', { name: 'Add part' });
+    fireEvent.change(within(add).getByLabelText('Instrument'), { target: { value: 'mandolin' } });
+    fireEvent.click(within(add).getByRole('button', { name: 'Add part' }));
+    expect(partMocks.addMusicXmlPart).toHaveBeenLastCalledWith(expect.stringContaining('moved'), expect.anything(), expect.objectContaining({ name: 'Mandolin', tuning: [76, 69, 62, 55] }));
+    // In the editor the new part is edited at once.
+    expect(partMocks.setEditedPart).toHaveBeenLastCalledWith(expect.stringContaining('added'), 'P3');
+    expect(screen.getByRole('status', { name: 'Editor status' }).textContent).toContain('Mandolin added. Editing Mandolin.');
+
+    fireEvent.click(screen.getByTestId('remove-part'));
+    const removal = screen.getByRole('dialog', { name: 'Remove part' });
+    expect(removal.textContent).toContain('its 8 notes');
+    fireEvent.click(within(removal).getByRole('button', { name: 'Remove part' }));
+    expect(partMocks.removeMusicXmlPart).toHaveBeenLastCalledWith(expect.stringContaining('edited'), 'P2');
+    expect(screen.getByRole('button', { name: 'Undo' }).getAttribute('title')).toMatch(/Remove Guitar/);
+
+    // A refused change is reported.
+    partMocks.moveMusicXmlPart.mockImplementationOnce(() => { throw new Error('That part is no longer in the score.'); });
+    fireEvent.click(screen.getByTestId('move-part'));
+    expect(screen.getByRole('alert').textContent).toContain('no longer in the score');
   });
 
   it('edits an existing grace group, and keeps a read-only one unless it is removed whole', async () => {

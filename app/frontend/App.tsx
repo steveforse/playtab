@@ -10,8 +10,8 @@ import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, i
   type Feel, type MeasureClipboard, type MeasureCut, type NoteTransition, type TransitionKind, type LocalTempoInfo, type ScoreSettingsInfo, type BeatLyric, type LyricSyllabic, type AnchorItem, type AnchorKind, type ChordSpelling, type FrettingHand, type NoteBend, type PickingHand, type GraceBeatSpec, type GracePlacement, type RepeatEndings, type RepeatRegion, type TiePosition } from './music/musicxml-editor';
 import { documentKey, emptyHistory, record, travel, type Snapshot } from './editor/history';
 import type { DurationDenominator } from './editor/rhythm';
-import { addMusicXmlPart, setEditedPart, setPartInstrument, type NewPart } from './music/editor/parts';
-import { AddPartDialog } from './editor/dialogs/AddPartDialog';
+import { addMusicXmlPart, moveMusicXmlPart, partNoteCount, removeMusicXmlPart, setEditedPart, setPartInstrument, type NewPart } from './music/editor/parts';
+import { AddPartDialog, RemovePartDialog } from './editor/dialogs/AddPartDialog';
 import { playerString, staffStrings } from './music/editor/strings';
 import type { PartChange } from './PartsPanel';
 import type { PlaybackEndpoints } from './editor/audition';
@@ -210,6 +210,7 @@ export function App() {
   const [cutTarget, setCutTarget] = useState<CutTarget | null>(null);
   const [settingsTarget, setSettingsTarget] = useState<SettingsTarget | null>(null);
   const [addPartOpen, setAddPartOpen] = useState(false);
+  const [partRemoval, setPartRemoval] = useState<{ index: number; name: string; notes: number; edited: boolean } | null>(null);
   const [tempoTarget, setTempoTarget] = useState<TempoTarget | null>(null);
   const [feelTarget, setFeelTarget] = useState<FeelTarget | null>(null);
   const [bendTarget, setBendTarget] = useState<BendTarget | null>(null);
@@ -1051,6 +1052,42 @@ export function App() {
       return null;
     } catch (failure) { return (failure as Error).message; }
   }
+  // Moving a part changes the order parts are shown, printed and exported in.
+  function movePart(trackIndex: number, direction: 'up' | 'down') {
+    const partId = preview?.partIds?.[trackIndex];
+    if (!preview || !partId) return;
+    try {
+      const nextSource = moveMusicXmlPart(preview.source, partId, direction);
+      if (nextSource === preview.source) return;
+      const nextPreview = withPreviewTitle(readMusicXml(nextSource, preview.filename, preview.sourceFormat,
+        preview.sourceIdentity ? { source: preview.source, map: preview.sourceIdentity } : undefined), preview.score.title);
+      const name = (preview.score.tracks[trackIndex]?.name ?? 'part').replaceAll('\u00a0', ' ');
+      remember({ document: toImportedScoreDocument(nextPreview, warnings), selection, sourceIdentity: nextPreview.sourceIdentity }, `Move ${name} ${direction}`);
+      setPreview(nextPreview); setError('');
+    } catch (failure) { setError((failure as Error).message); }
+  }
+  function requestPartRemoval(trackIndex: number, opener: HTMLElement) {
+    const partId = preview?.partIds?.[trackIndex];
+    if (!preview || !partId) return;
+    if (pendingFret) { setError('Apply the pending fret before removing a part.'); return; }
+    textOpener.current = opener;
+    setPartRemoval({ index: trackIndex, name: (preview.score.tracks[trackIndex]?.name ?? 'this part').replaceAll('\u00a0', ' '),
+      notes: partNoteCount(preview.source, partId), edited: trackIndex === 0 });
+  }
+  function removePart() {
+    const partId = partRemoval && preview?.partIds?.[partRemoval.index];
+    if (!preview || !partRemoval || !partId) return;
+    try {
+      const nextSource = removeMusicXmlPart(preview.source, partId);
+      const nextPreview = withPreviewTitle(readMusicXml(nextSource, preview.filename, preview.sourceFormat,
+        preview.sourceIdentity ? { source: preview.source, map: preview.sourceIdentity } : undefined), preview.score.title);
+      const after = partRemoval.edited ? null : selection;
+      remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: after, sourceIdentity: nextPreview.sourceIdentity }, `Remove ${partRemoval.name}`);
+      setPreview(nextPreview); setSelection(after); if (partRemoval.edited) setPassage(null);
+      setMessage(`${partRemoval.name} removed.`); setError('');
+    } catch (failure) { setError((failure as Error).message); }
+    setPartRemoval(null);
+  }
   function openSettingsDialog(opener: HTMLElement) {
     if (pendingFret) { setError('Apply the pending fret before changing score settings.'); return; }
     try {
@@ -1685,6 +1722,8 @@ export function App() {
           preferences={playerPreferences}
           onEditPart={editPart}
           onAddPart={openAddPartDialog}
+          onMovePart={movePart}
+          onRemovePart={requestPartRemoval}
           onPartChange={changePart}
           onPreferencesChange={changes => setPlayerPreferences(current => ({ ...current, ...changes }))}
           editing={editMode}
@@ -1746,6 +1785,7 @@ export function App() {
     <KeyboardHelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
     <AddPartDialog open={addPartOpen} partNames={(preview?.score.tracks ?? []).map(track => (track.name ?? '').replaceAll('\u00a0', ' '))} onAdd={addPart}
       onClose={() => setAddPartOpen(false)} returnFocus={textOpener} />
+    <RemovePartDialog pending={partRemoval} onConfirm={removePart} onClose={() => setPartRemoval(null)} returnFocus={textOpener} />
     <SettingsDialog target={settingsTarget} onApply={applySettings} onClose={() => setSettingsTarget(null)} returnFocus={textOpener} />
     <TempoDialog target={tempoTarget} onApply={applyTempo} onClose={() => setTempoTarget(null)} returnFocus={textOpener} />
     <FeelDialog target={feelTarget} onApply={applyFeel} onClose={() => setFeelTarget(null)} returnFocus={textOpener} />

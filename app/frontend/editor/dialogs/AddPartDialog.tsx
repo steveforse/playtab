@@ -60,3 +60,19 @@ export function AddPartDialog({ open, partNames, onAdd, onClose, returnFocus }: 
     </>}
   </dialog>;
 }
+
+// Removing a part: a destructive confirmation that focuses Cancel.
+export function RemovePartDialog({ pending, onConfirm, onClose, returnFocus }: {
+  pending: { name: string; notes: number; edited: boolean } | null; onConfirm: () => void; onClose: () => void;
+  returnFocus?: RefObject<HTMLElement | null>;
+}) {
+  const ref = useModalDialog(pending !== null, returnFocus);
+  return <dialog ref={ref} className="duplicate-dialog" aria-label="Remove part" onCancel={event => { event.preventDefault(); onClose(); }}>
+    {pending && <>
+      <h2>Remove {pending.name}?</h2>
+      <p>This removes the part and its {pending.notes} {pending.notes === 1 ? 'note' : 'notes'} from the score. Undo can restore it during this editing session.</p>
+      {pending.edited && <p>You are editing this part; another part will be edited instead.</p>}
+      <div className="duplicate-dialog-actions"><button type="button" data-dialog-first onClick={onClose}>Cancel</button><button type="button" onClick={onConfirm}>Remove part</button></div>
+    </>}
+  </dialog>;
+}
