@@ -222,6 +222,55 @@ button.part-name {
 .part-row-muted .part-name {
   opacity: 0.55;
 }
+.part-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.part-edit {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+}
+.part-edit[aria-expanded="true"] {
+  background: var(--accent);
+}
+.part-details {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 10px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--field);
+  font-size: 11px;
+  color: var(--label);
+}
+.part-details label {
+  display: grid;
+  gap: 3px;
+}
+.part-details input,
+.part-details select {
+  width: 100%;
+  min-width: 0;
+}
+.part-details-note {
+  margin: 0;
+  color: var(--faint);
+}
+.part-details-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
 .part-eye {
   display: grid;
   place-items: center;

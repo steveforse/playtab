@@ -338,12 +338,18 @@ class Tef2ExporterTest < ActiveSupport::TestCase
       parsed[:other_parts].map { |part| [ part[:name], part[:strings], part[:instrument_index], part[:notes].map { |parsed_note| parsed_note.values_at(:string, :fret) } ] }
 
     musicxml = Tef2.convert(bytes)[:musicxml]
-    assert_equal %w[Banjo Guitar], Nokogiri::XML(musicxml).xpath("//score-part/part-name").map(&:text)
+    # The banjo instrument had no name of its own, so it was written with
+    # the title; beside other parts the file's name is kept.
+    assert_equal %w[Band Guitar], Nokogiri::XML(musicxml).xpath("//score-part/part-name").map(&:text)
     exported = Tef2::Exporter.export({ "version" => 2, "title" => "Band", "source" => musicxml }, version: "tef3")
     back = Tef2::TableditV3Parser.parse(exported[:bytes])
     fields = ->(result) { [ result[:notes].map { |parsed_note| parsed_note.values_at(:string, :fret, :position) }, result[:instrument_index],
       result[:other_parts].map { |part| [ part[:name], part[:tuning], part[:instrument_index], part[:notes].map { |parsed_note| parsed_note.values_at(:string, :fret, :position) } ] } ] }
     assert_equal fields.(parsed), fields.(back)
+    # A part renamed and given another sound in Playtab keeps both.
+    renamed = musicxml.sub("<part-name>Band</part-name>", "<part-name>Lead banjo</part-name>").sub(%r{(<score-part id="P1">.*?<midi-program>)\d+}m, "\\123")
+    lead = Tef2::TableditV3Parser.parse(Tef2::Exporter.export({ "version" => 2, "title" => "Band", "source" => renamed }, version: "tef3")[:bytes])[:track_data].first
+    assert_equal [ "Lead banjo", 22 ], lead.values_at(:name, :midi_voice)
     assert_includes Tef2::Exporter.export({ "version" => 2, "title" => "Band", "source" => musicxml }, version: "tef2")[:warnings],
       "TEF2 export writes the banjo part only; the other parts (Guitar) are left out."
   end

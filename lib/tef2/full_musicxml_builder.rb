@@ -63,7 +63,14 @@ module Tef2
       lyrics_text = parsed[:lyrics_text].to_s
       instrument = ((parsed[:track_data] || []).first || {}).merge(aligned_lyrics: parsed[:aligned_lyrics].to_s.delete("\0"))
       instrument = instrument.except(:banjo5) unless banjo_part
-      main_name = banjo_part ? "Banjo" : instrument[:name].to_s.strip.presence || "#{strings}-string instrument"
+      # Beside other parts the banjo part keeps its name from the file, which
+      # may name what it plays ("Vocals"); alone it is simply the banjo.
+      file_name = instrument[:name].to_s.strip.presence
+      main_name = if banjo_part
+        (parsed[:other_parts] || []).any? && file_name || "Banjo"
+      else
+        file_name || "#{strings}-string instrument"
+      end
       guides = parsed[:reading_guides]
       fingering_marks = parsed[:fingering_marks] || []
       score_marks = parsed[:score_marks] || []

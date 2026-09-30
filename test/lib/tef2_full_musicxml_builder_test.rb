@@ -160,6 +160,11 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
       document.xpath("//score-part").map { |part| [ part["id"], part.at_xpath("part-name").text, part.at_xpath(".//midi-program").text ] }
     guitar = document.at_xpath("//part[@id='P2']")
     assert_equal "6", guitar.at_xpath(".//staff-details/staff-lines").text
+    # Beside other parts, the banjo part keeps the file's name for it.
+    parsed[:track_data] = [ { capo: 3, banjo5: 3, name: "Vocals..." } ]
+    assert_equal "Vocals...", Nokogiri::XML(Tef2::FullMusicxmlBuilder.build(parsed)).at_xpath("//score-part[@id='P1']/part-name").text
+    parsed[:other_parts] = []
+    assert_equal "Banjo", Nokogiri::XML(Tef2::FullMusicxmlBuilder.build(parsed)).at_xpath("//score-part[@id='P1']/part-name").text
     # Its first measure has no notes: a rest on each staff.
     assert_equal 2, guitar.xpath("./measure[1]/note[rest]").length
     # A guitar's 5th string is not a banjo's: its fret is shown as it is and

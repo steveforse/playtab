@@ -1,7 +1,51 @@
+import { useState, type FormEvent } from 'react';
 import type { model } from '@coderline/alphatab';
+import { COMMON_BAND_SOUNDS, GENERAL_MIDI_FAMILIES, GENERAL_MIDI_SOUNDS } from './music/general-midi';
 import { Icon, type IconName } from './ui/icons';
 
 export type PartMix = { mute: boolean; solo: boolean; volume: number };
+export type PartChange = { name?: string; program?: number };
+
+// The sound a part plays: its General MIDI program, or null for drums,
+// which play General MIDI's drum kit.
+export function partSound(track: Partial<model.Track> | undefined): number | null {
+  if (!track || track.playbackInfo?.primaryChannel === 9) return null;
+  return track.playbackInfo?.program ?? null;
+}
+
+function SoundOptions() {
+  return <>
+    <optgroup label="Common in a band">
+      {COMMON_BAND_SOUNDS.map(program => <option key={`common-${program}`} value={program}>{GENERAL_MIDI_SOUNDS[program]}</option>)}
+    </optgroup>
+    {GENERAL_MIDI_FAMILIES.map((family, group) => <optgroup key={family} label={family}>
+      {GENERAL_MIDI_SOUNDS.slice(group * 8, group * 8 + 8).map((sound, offset) => <option key={sound} value={group * 8 + offset}>{sound}</option>)}
+    </optgroup>)}
+  </>;
+}
+
+// Renames a part and chooses its sound; a drum part keeps the drum kit.
+function PartDetails({ name, sound, onSave, onCancel }: { name: string; sound: number | null; onSave: (change: PartChange) => void; onCancel: () => void }) {
+  const [draftName, setDraftName] = useState(name);
+  const [draftSound, setDraftSound] = useState(sound);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const change: PartChange = {};
+    if (draftName.trim() !== name) change.name = draftName;
+    if (draftSound !== null && draftSound !== sound) change.program = draftSound;
+    onSave(change);
+  };
+  return <form className="part-details" aria-label={`${name} details`} onSubmit={submit}>
+    <label>Name <input type="text" aria-label="Part name" value={draftName} maxLength={60} required onChange={e => setDraftName(e.target.value)} /></label>
+    {sound === null
+      ? <p className="part-details-note">Drum parts play the drum kit.</p>
+      : <label>Sound <select aria-label="Part sound" value={draftSound ?? 0} onChange={e => setDraftSound(Number(e.target.value))}><SoundOptions /></select></label>}
+    <div className="part-details-actions">
+      <button type="button" onClick={onCancel}>Cancel</button>
+      <button type="submit" className="primary">Save</button>
+    </div>
+  </form>;
+}
 
 // The instrument a part is played on, from its name or General MIDI program,
 // for the icon beside it.
@@ -31,13 +75,15 @@ export function partInstrument(track: Partial<model.Track> | undefined, index: n
 // Every part of a score with other instruments: which are shown, and how
 // each sounds. Clicking a part shows it alone; its eye adds it to the parts
 // shown. While editing only the banjo part is shown, so only the mix changes.
-export function PartsPanel({ names, tracks, shown, onShowChange, mix, onMixChange, editing, note }: {
+export function PartsPanel({ names, tracks, shown, onShowChange, mix, onMixChange, onPartChange, editing, note }: {
   names: string[];
   tracks: Partial<model.Track>[];
   shown: number[];
   onShowChange: (shown: number[]) => void;
   mix: PartMix[];
   onMixChange: (mix: PartMix[]) => void;
+  // Renames a part or changes its sound; true once the change is made.
+  onPartChange?: (index: number, change: PartChange) => boolean;
   editing: boolean;
   note?: string;
 }) {
@@ -47,6 +93,7 @@ export function PartsPanel({ names, tracks, shown, onShowChange, mix, onMixChang
     if (next.length) onShowChange(next);
   };
   const allShown = shown.length === names.length;
+  const [detailsOpen, setDetailsOpen] = useState<number | null>(null);
   return <section className="parts-panel" aria-label="Parts">
     <div className="parts-heading">
       <span className="sidebar-section">PARTS</span>
@@ -62,20 +109,27 @@ export function PartsPanel({ names, tracks, shown, onShowChange, mix, onMixChang
             : <button type="button" className="part-name" aria-pressed={visible && shown.length === 1} title={`Show only ${name}`} onClick={() => onShowChange([index])}>
               <Icon name={partInstrument(tracks[index], index)} size={22} /><span>{name}</span>
             </button>}
-          {!editing && <label className="part-eye" title={visible ? `Hide ${name}` : `Show ${name}`}>
-            <input type="checkbox" aria-label={`Show ${name}`} checked={visible} disabled={visible && shown.length === 1} onChange={() => toggleShown(index)} />
-            <Icon name={visible ? 'eye' : 'eye-off'} size={15} />
-          </label>}
+          <div className="part-tools">
+            {onPartChange && <button type="button" className="part-edit" aria-label={`Rename or change the sound of ${name}`} title="Name and sound"
+              aria-expanded={detailsOpen === index} onClick={() => setDetailsOpen(open => open === index ? null : index)}><Icon name="settings" size={15} /></button>}
+            {!editing && <label className="part-eye" title={visible ? `Hide ${name}` : `Show ${name}`}>
+              <input type="checkbox" aria-label={`Show ${name}`} checked={visible} disabled={visible && shown.length === 1} onChange={() => toggleShown(index)} />
+              <Icon name={visible ? 'eye' : 'eye-off'} size={15} />
+            </label>}
+          </div>
           <div className="part-mix">
             <button type="button" className="part-mute" aria-label={`Mute ${name}`} aria-pressed={part.mute} onClick={() => setPart(index, { mute: !part.mute })}>M</button>
             <button type="button" className="part-solo" aria-label={`Solo ${name}`} aria-pressed={part.solo} onClick={() => setPart(index, { solo: !part.solo })}>S</button>
             <input type="range" aria-label={`${name} volume`} min="0" max="1" step="0.05" value={part.volume} onChange={e => setPart(index, { volume: Number(e.target.value) })} />
           </div>
+          {detailsOpen === index && onPartChange && <PartDetails key={`${name}-${partSound(tracks[index])}`} name={name} sound={partSound(tracks[index])}
+            onCancel={() => setDetailsOpen(null)}
+            onSave={change => { if (!change.name && change.program === undefined) setDetailsOpen(null); else if (onPartChange(index, change)) setDetailsOpen(null); }} />}
         </li>;
       })}
     </ul>
     <div className="parts-actions">
-      <button type="button" onClick={() => onMixChange(mix.map((part, index) => ({ ...part, mute: false, solo: index === 0 })))}>Banjo only</button>
+      <button type="button" onClick={() => onMixChange(mix.map((part, index) => ({ ...part, mute: false, solo: index === 0 })))}>{names[0]} only</button>
       <button type="button" onClick={() => onMixChange(mix.map(part => ({ ...part, mute: false, solo: false })))}>Whole band</button>
     </div>
     {note && <p className="parts-note">{note}</p>}

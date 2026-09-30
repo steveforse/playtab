@@ -230,7 +230,9 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
   // Playtab previews are banjo arrangements. Imported files often omit a
   // usable General MIDI instrument, while comparison banks may only contain
   // their banjo preset at program 105. Other parts keep their instruments.
-  configureImportedPlayback(track);
+  // A sound chosen for the banjo part in Playtab is kept.
+  const chosenSounds = /<miscellaneous-field\s+name="playtab-chosen-sounds"\s*>([^<]*)</.exec(source)?.[1]?.split(',').map(id => id.trim()) ?? [];
+  if (!chosenSounds.includes(sourcePartIds[parts.get(track) ?? -1] ?? '')) configureImportedPlayback(track);
   configureJumps(score);
   score.title = (score.title.trim() || filename.replace(/\.(musicxml|xml)$/i, '')).slice(0, 160);
   applyTechniques(score, tab, originalStaffIndex, partMarkers(track));

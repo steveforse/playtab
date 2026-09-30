@@ -422,7 +422,11 @@ module Tef2
         capo ||= first_measure.xpath("./direction/direction-type/words").filter_map { |words| words.text.strip[/\ACapo (\d+)\z/i, 1]&.to_i }.first
         field = ->(name) { xml.at_xpath("//miscellaneous-field[@name='#{name}']")&.text.to_i }
         capo = capo.to_i.clamp(0, 24)
+        # A part name other than Playtab's own "Banjo" is the file's (or
+        # was given in Playtab), and names the TablEdit instrument.
+        name = listed&.at_xpath("./part-name")&.text.to_s.strip
         {
+          name: name == "Banjo" ? "" : name,
           midi_voice: program.nil? || legacy ? 105 : (program - 1).clamp(0, 127),
           midi_bank: bank.nil? ? 0 : (bank - 1).clamp(0, 255),
           capo: capo,
@@ -1020,7 +1024,7 @@ module Tef2
             record[15] = instrument[:clef]
             Binary.u16(record, 16, instrument[:output])
             model.tuning.each_with_index { |pitch, index| record[20 + index] = 96 - pitch }
-            record[32, 36] = Binary.text(model.title, 36)
+            record[32, 36] = Binary.text(instrument[:name].to_s.empty? ? model.title : instrument[:name], 36)
           else
             record[8] = entry[:midi_voice].to_i
             record[9] = entry[:midi_bank].to_i

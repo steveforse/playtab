@@ -3,6 +3,7 @@
 // the other parts' measures in step when a measure is added, removed,
 // resized or given repeats, and name them when they cannot follow.
 import { child, children, descendants, directMeasures, parseDocument, scorePart, text } from './xml';
+import { ensureHeader } from './settings';
 
 export function otherParts(document: Document): Element[] {
   const banjo = scorePart(document);
@@ -84,5 +85,69 @@ export function makeMainBanjoPart(source: string, partId: string): string {
   const firstListed = list && children(list).find(item => item.localName === 'score-part');
   if (list && listed && firstListed && listed !== firstListed) list.insertBefore(listed, firstListed);
   root.insertBefore(target, parts[0]);
+  return new XMLSerializer().serializeToString(document);
+}
+
+// Parts whose sound was chosen in Playtab. The banjo part otherwise plays
+// the banjo sound whatever its file says (see configureImportedPlayback).
+export const CHOSEN_SOUNDS_FIELD = 'playtab-chosen-sounds';
+export const PART_NAME_LIMIT = 60;
+
+export function chosenSoundParts(document: Document): string[] {
+  const field = descendants(document, 'miscellaneous-field').find(item => item.getAttribute('name') === CHOSEN_SOUNDS_FIELD);
+  return text(field).split(',').map(id => id.trim()).filter(Boolean);
+}
+
+// Renames a part and sets the General MIDI sound (zero-based program) it
+// plays with. Only the part list changes: no note moves.
+export function setPartInstrument(source: string, partId: string, change: { name?: string; program?: number }): string {
+  const document = parseDocument(source);
+  const root = document.documentElement;
+  const list = child(root, 'part-list');
+  const listed = list && children(list).find(item => item.localName === 'score-part' && item.getAttribute('id') === partId);
+  if (!list || !listed) throw new Error('That part is no longer in the score.');
+  const scoreInstrument = () => {
+    const existing = child(listed, 'score-instrument');
+    if (existing) return existing;
+    const created = document.createElement('score-instrument');
+    created.setAttribute('id', `${partId}-I1`);
+    listed.insertBefore(created, children(listed).find(item => ['player', 'midi-device', 'midi-instrument'].includes(item.localName)) ?? null);
+    return created;
+  };
+  if (change.name !== undefined) {
+    const name = change.name.replace(/\s+/g, ' ').trim();
+    if (!name) throw new Error('Give the part a name.');
+    if (name.length > PART_NAME_LIMIT) throw new Error(`A part name can be at most ${PART_NAME_LIMIT} characters.`);
+    const partName = child(listed, 'part-name') ?? listed.insertBefore(document.createElement('part-name'), listed.firstChild);
+    partName.textContent = name;
+    const instrumentName = child(scoreInstrument(), 'instrument-name') ?? scoreInstrument().appendChild(document.createElement('instrument-name'));
+    instrumentName.textContent = name;
+  }
+  if (change.program !== undefined) {
+    if (!Number.isInteger(change.program) || change.program < 0 || change.program > 127) throw new Error('Choose a sound from the list.');
+    let midi = child(listed, 'midi-instrument');
+    if (!midi) {
+      const used = descendants(list, 'midi-channel').map(item => Number(text(item)));
+      const channel = Array.from({ length: 16 }, (_, index) => index + 1).find(value => value !== 10 && !used.includes(value)) ?? 1;
+      midi = listed.appendChild(document.createElement('midi-instrument'));
+      midi.setAttribute('id', scoreInstrument().getAttribute('id') ?? `${partId}-I1`);
+      midi.appendChild(document.createElement('midi-channel')).textContent = String(channel);
+    }
+    if (text(child(midi, 'midi-channel')) === '10') throw new Error('A drum part plays drum sounds.');
+    const program = child(midi, 'midi-program') ?? midi.insertBefore(document.createElement('midi-program'), children(midi).find(item => !['midi-channel', 'midi-name', 'midi-bank'].includes(item.localName)) ?? null);
+    program.textContent = String(change.program + 1);
+    // General MIDI sounds are in the first bank.
+    const bank = child(midi, 'midi-bank');
+    if (bank) bank.textContent = '1';
+    const chosen = chosenSoundParts(document);
+    if (!chosen.includes(partId)) {
+      const identification = ensureHeader(document, 'identification');
+      const miscellaneous = child(identification, 'miscellaneous') ?? identification.appendChild(document.createElement('miscellaneous'));
+      const field = descendants(miscellaneous, 'miscellaneous-field').find(item => item.getAttribute('name') === CHOSEN_SOUNDS_FIELD)
+        ?? miscellaneous.appendChild(document.createElement('miscellaneous-field'));
+      field.setAttribute('name', CHOSEN_SOUNDS_FIELD);
+      field.textContent = [...chosen, partId].join(',');
+    }
+  }
   return new XMLSerializer().serializeToString(document);
 }

@@ -163,6 +163,41 @@ describe('notation player', () => {
     expect((screen.getByRole('button', { name: 'Show all' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('renames a part and chooses its sound, but not the sound of a drum part', () => {
+    memoryStorage();
+    const band = { ...preview, id: 'band-3', filename: `band-sound-${Date.now()}.musicxml`, score: { ...preview.score, tracks: [
+      { name: 'Vocals', playbackInfo: { program: 105 } }, { name: 'Harmonica', playbackInfo: { program: 24 } }, { name: 'Kit', playbackInfo: { primaryChannel: 9, program: 0 } },
+    ] } };
+    const onPartChange = vi.fn(() => true);
+    render(<Player score={demo} preview={band} onPartChange={onPartChange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Rename or change the sound of Harmonica' }));
+    const form = screen.getByRole('form', { name: 'Harmonica details' });
+    expect((within(form).getByLabelText('Part sound') as HTMLSelectElement).value).toBe('24');
+    fireEvent.change(within(form).getByLabelText('Part sound'), { target: { value: '105' } });
+    fireEvent.change(within(form).getByLabelText('Part name'), { target: { value: 'Banjo' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save' }));
+    expect(onPartChange).toHaveBeenLastCalledWith(1, { name: 'Banjo', program: 105 });
+    expect(screen.queryByRole('form', { name: 'Harmonica details' })).toBeNull();
+
+    // Saving with nothing changed just closes the form.
+    fireEvent.click(screen.getByRole('button', { name: 'Rename or change the sound of Vocals' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onPartChange).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rename or change the sound of Kit' }));
+    const drums = screen.getByRole('form', { name: 'Kit details' });
+    expect(within(drums).queryByLabelText('Part sound')).toBeNull();
+    expect(within(drums).getByText('Drum parts play the drum kit.')).toBeTruthy();
+    // A refused change keeps the form open.
+    onPartChange.mockReturnValueOnce(false);
+    fireEvent.change(within(drums).getByLabelText('Part name'), { target: { value: 'Drums' } });
+    fireEvent.click(within(drums).getByRole('button', { name: 'Save' }));
+    expect(onPartChange).toHaveBeenLastCalledWith(2, { name: 'Drums' });
+    expect(screen.getByRole('form', { name: 'Kit details' })).toBeTruthy();
+    fireEvent.click(within(drums).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('form', { name: 'Kit details' })).toBeNull();
+  });
+
   it('offers no parts panel for a banjo-only score', () => {
     readyPlayer(preview);
     expect(screen.queryByRole('region', { name: 'Parts' })).toBeNull();

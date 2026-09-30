@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { readMusicXml } from '../../../app/frontend/music/musicxml';
 import { changeMusicXmlMeter, deleteMusicXmlMeasure, duplicateMusicXmlMeasure, insertMusicXmlMeasure } from '../../../app/frontend/music/editor/measures';
 import { addMusicXmlRepeat } from '../../../app/frontend/music/editor/repeats';
-import { makeMainBanjoPart } from '../../../app/frontend/music/editor/parts';
+import { chosenSoundParts, makeMainBanjoPart, setPartInstrument } from '../../../app/frontend/music/editor/parts';
 import { addMusicXmlNote } from '../../../app/frontend/music/musicxml-editor';
 import { copyMusicXmlMeasures, pasteMusicXmlMeasures } from '../../../app/frontend/music/editor/clipboard';
 import './support';
@@ -80,5 +80,39 @@ describe('choosing which banjo part to edit', () => {
     expect(() => makeMainBanjoPart(three, 'P2')).toThrow('Only a five-string banjo part');
     const ownFifthCapo = three.replace('</miscellaneous>', '<miscellaneous-field name="playtab-fifth-string-capo">10</miscellaneous-field></miscellaneous>');
     expect(() => makeMainBanjoPart(ownFifthCapo, 'P3')).toThrow('own 5th-string capo');
+  });
+
+  it('renames a part and chooses its sound without touching its notes', () => {
+    const named = setPartInstrument(band, 'P2', { name: '  Lead   guitar ' });
+    const renamed = readMusicXml(named, 'band.musicxml');
+    expect(renamed.score.tracks.map(track => track.name.replaceAll('\u00a0', ' '))).toEqual(['Banjo', 'Lead guitar']);
+    expect(serialized(named, 'P2')).toBe(serialized(band, 'P2'));
+
+    // A part with no MIDI instrument gets one on a free channel (never the
+    // drums' channel 10); the banjo part's chosen sound is kept on reading.
+    const sounded = setPartInstrument(setPartInstrument(named, 'P2', { program: 22 }), 'P1', { program: 22 });
+    const document = new DOMParser().parseFromString(sounded, 'application/xml');
+    expect(Array.from(document.getElementsByTagName('midi-instrument')).map(item => [item.getAttribute('id'), item.textContent]))
+      .toEqual([['P1-I1', '223'], ['P2-I1', '123']]);
+    expect(chosenSoundParts(document)).toEqual(['P2', 'P1']);
+    // The new identification header sits in its MusicXML place.
+    const headers = ['<work>', '<identification>', '<part-list>'].map(tag => sounded.indexOf(tag));
+    expect(headers[0]).toBeGreaterThan(-1);
+    expect(headers).toEqual([...headers].sort((a, b) => a - b));
+    const { score: chosen } = readMusicXml(sounded, 'band.musicxml');
+    expect(chosen.tracks.map(track => track.playbackInfo.program)).toEqual([22, 22]);
+    // Without a chosen sound the banjo part plays the banjo.
+    expect(readMusicXml(setPartInstrument(named, 'P2', { program: 22 }), 'band.musicxml').score.tracks[0].playbackInfo.program).toBe(105);
+  });
+
+  it('refuses an empty name, an unknown sound or part, and a new sound for drums', () => {
+    expect(() => setPartInstrument(band, 'P2', { name: '  ' })).toThrow('Give the part a name');
+    expect(() => setPartInstrument(band, 'P2', { name: 'x'.repeat(61) })).toThrow('at most 60');
+    expect(() => setPartInstrument(band, 'P2', { program: 128 })).toThrow('Choose a sound');
+    expect(() => setPartInstrument(band, 'P9', { name: 'Fiddle' })).toThrow('no longer in the score');
+    const drums = band.replace('<score-part id="P2"><part-name>Guitar</part-name></score-part>',
+      '<score-part id="P2"><part-name>Drums</part-name><score-instrument id="P2-I1"><instrument-name>Drums</instrument-name></score-instrument><midi-instrument id="P2-I1"><midi-channel>10</midi-channel><midi-bank>1</midi-bank><midi-program>1</midi-program></midi-instrument></score-part>');
+    expect(() => setPartInstrument(drums, 'P2', { program: 24 })).toThrow('drum sounds');
+    expect(setPartInstrument(drums, 'P2', { name: 'Kit' })).toContain('<instrument-name>Kit</instrument-name>');
   });
 });
