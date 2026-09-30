@@ -22,7 +22,7 @@ module Tef2
     DEFAULT_INSTRUMENT = { midi_voice: 105, midi_bank: 0, capo: 0, banjo5: 0, clef: 0, middle_c: 0, output: 0x0710 }.freeze
     # TEF metadata written by the importer that export reads back. A silent
     # note needs no field of its own: TEF stores it as the tie it came from.
-    CONSUMED_METADATA = /\A(?:Playtab silent|TEF (?:fingering .+|effect[23] \d+|dynamic \d+|stroke \d+|effect setting \d+|held \d+|tied from previous|legato [12]|voice [12]|slide|grace effect \d+|below fifth capo \d+|let ring|slap|fade (?:in|out)|brush|muted))\z/
+    CONSUMED_METADATA = /\A(?:Playtab silent|TEF (?:fingering .+|annotation \d+|duration code \d+ of \d+|effect[123] \d+|dynamic \d+|stroke \d+|effect setting \d+|held \d+|tied from previous|legato [12]|voice [12]|slide|grace effect \d+|below fifth capo \d+|let ring|slap|fade (?:in|out)|brush|muted))\z/
 
     def self.chord_values(chord)
       values = chord[:strings].to_a.first(5)
@@ -599,6 +599,11 @@ module Tef2
         when "bend" then technique.at_xpath("./bend-alter")&.text.to_f == 0.5 ? 4 : (technical.at_xpath("./bend/release") ? 13 : 12)
         else primary_effect(element, effect3)
         end
+        # A TEF2 primary effect with no rendering of its own (or with flag
+        # bits) comes back as written while the note keeps its hammer-on,
+        # pull-off, slide or bend (or none).
+        raw_effect1 = metadata_value(technical, "effect1")
+        effect1 = raw_effect1 if raw_effect1 && structural_effect(raw_effect1 & 0x3F) == structural_effect(effect1)
         # A TEF3 import writes every secondary effect as metadata, so a note
         # with a raw combination effect but no secondary one had none.
         effect2 = metadata_value(technical, "effect2") || (effect3.positive? ? 0 : secondary_effect(element, technical))
@@ -607,6 +612,16 @@ module Tef2
         elsif fingering.to_i.between?(1, 4)
           { 1 => 2, 2 => 3, 3 => 4, 4 => 5 }[fingering.to_i]
         end
+        # A TEF2 annotation shown like another code, placed above or not
+        # shown comes back as written while its fingering is unchanged.
+        raw_annotation = metadata_value(technical, "annotation") || metadata_value(technical, "fingering code")
+        if raw_annotation
+          shown = raw_annotation == 6 ? "T" : FullMusicxmlBuilder::FINGERING_ANNOTATIONS[raw_annotation] || FullMusicxmlBuilder.placed_fingering(raw_annotation)
+          annotation = raw_annotation if shown.to_s == (thumb ? "T" : fingering)
+        end
+        # A TEF2 chord member's own duration code, while the note keeps the
+        # length it was written at.
+        raw_duration = technical&.xpath("./other-technical")&.filter_map { |node| node.text.strip.match(/\ATEF duration code (\d+) of (\d+)\z/) }&.first
         {
           measure: measure,
           position: position,
@@ -628,8 +643,14 @@ module Tef2
           right_hand: thumb ? "T" : right_hand,
           tie: element.xpath("./notations/tied[@type='start' or @type='continue']").any?,
           tied_from_previous: technical&.xpath("./other-technical")&.any? { |node| node.text.strip == "TEF tied from previous" },
-          tuplet: element.at_xpath("./time-modification") != nil
+          tuplet: element.at_xpath("./time-modification") != nil,
+          duration_code: (raw_duration[1].to_i if raw_duration && raw_duration[2].to_i == (metadata_value(technical, "held") || duration))
         }
+      end
+
+      # The effects the notation shows as a connection or bend.
+      def self.structural_effect(value)
+        [ 1, 2, 3, 4, 12, 13 ].include?(value) ? value : 0
       end
 
       # TablEdit primary effects other than the editable hammer-on,
@@ -906,7 +927,10 @@ module Tef2
         elsif note[:effect2].to_i.positive? || note[:effect3].to_i.positive? then [ (note[:effect2].to_i & 0x0F) | ((note[:effect3].to_i & 0x0F) << 4), 0x80 ]
         else [ 0, 0 ]
         end
-        b3 = Binary.duration_code(note[:duration], DURATION_CODES)
+        # Byte 3: the duration code (a chord member's own, or a tuplet one
+        # for a note in a tuplet) and the dynamic in its top bits.
+        code = note[:duration_code] || FullParser.duration_code_for(note[:duration], tuplet: note[:tuplet] ? true : false)
+        b3 = (code & 0x1F) | ((note.fetch(:dynamic, DEFAULT_DYNAMIC).to_i & 0x07) << 5)
         [ b0, b1, fret | flag, b3, note[:effect1].to_i & 0xFF, last ]
       end
 

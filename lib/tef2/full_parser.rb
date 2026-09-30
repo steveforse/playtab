@@ -332,6 +332,12 @@ module Tef2
       [ ticks.round, 1 ].max
     end
 
+    # The code TEF2 export writes for a length: the nearest code, a tuplet
+    # one for a note in a tuplet, the lowest of equals.
+    def self.duration_code_for(ticks, tuplet: false)
+      (0..31).select { |code| tuplet_duration?(code) == tuplet }.min_by { |code| [ (duration_ticks(code) - ticks.to_i).abs, code ] }
+    end
+
     def self.tuplet_duration?(code)
       code % 3 == 2 && ![ 20, 23, 26, 29 ].include?(code)
     end
