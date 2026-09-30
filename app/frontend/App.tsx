@@ -11,7 +11,8 @@ import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, i
 import { documentKey, emptyHistory, record, travel, type Snapshot } from './editor/history';
 import type { DurationDenominator } from './editor/rhythm';
 import { addMusicXmlPart, moveMusicXmlPart, partNoteCount, removeMusicXmlPart, setEditedPart, setPartInstrument, type NewPart } from './music/editor/parts';
-import { AddPartDialog, RemovePartDialog } from './editor/dialogs/AddPartDialog';
+import { AddPartDialog, RemovePartDialog, unusedPartName } from './editor/dialogs/AddPartDialog';
+import { INSTRUMENT_PRESETS } from './music/instruments';
 import { playerString, staffStrings } from './music/editor/strings';
 import type { PartChange } from './PartsPanel';
 import type { PlaybackEndpoints } from './editor/audition';
@@ -1297,9 +1298,22 @@ export function App() {
     let source: string;
     const title = newScoreDraft.title.trim();
     try {
+      const main = INSTRUMENT_PRESETS.find(item => item.id === newScoreDraft.instrument && !item.drums) ?? INSTRUMENT_PRESETS[0];
       source = createBlankMusicXml({ title, tempo: Number(newScoreDraft.tempo), numerator: Number(newScoreDraft.numerator),
         denominator: Number(newScoreDraft.denominator), measures: Number(newScoreDraft.measures),
-        tuning: newScoreDraft.tuning });
+        tuning: newScoreDraft.tuning, part: main.id === 'banjo' ? undefined : { name: main.name, program: main.program } });
+      // The other instruments chosen become parts after the first, which is
+      // the part edited.
+      const names = [main.name];
+      for (const id of newScoreDraft.others) {
+        const preset = INSTRUMENT_PRESETS.find(item => item.id === id);
+        if (!preset) continue;
+        const name = unusedPartName(preset.name, names);
+        names.push(name);
+        source = addMusicXmlPart(source, readMusicXml(source, 'new.musicxml', 'musicxml').score,
+          { name, tuning: [...preset.tuning], program: preset.program, drums: preset.drums }).source;
+      }
+      if (names.length > 1) source = setEditedPart(source, 'P1');
     } catch (failure) { return (failure as Error).message; }
     setNewScoreOpen(false);
     requestLeave(() => {
