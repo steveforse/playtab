@@ -283,6 +283,51 @@
   background: #f1f4ec;
   border-left: 1px solid var(--rule);
 }
+/* A band score's parts, in a column left of the score while editing. */
+.shell.edit-mode:has(.edit-parts) {
+  --edit-parts: 250px;
+}
+.shell.edit-mode:has(.edit-parts .parts-panel-collapsed) {
+  --edit-parts: 56px;
+}
+.shell.edit-mode:has(.edit-parts) main {
+  padding-left: var(--edit-parts);
+}
+.shell.edit-mode:has(.edit-parts) .edit-chrome {
+  margin-left: calc(-1 * var(--edit-parts));
+}
+.edit-parts {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--edit-ribbon));
+  left: 0;
+  bottom: 0;
+  z-index: 20;
+  width: var(--edit-parts);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 13px;
+  background: #f1f4ec;
+  border-right: 1px solid var(--rule);
+}
+.edit-parts .parts-panel-collapsed {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+.edit-parts .parts-panel-collapsed .parts-list {
+  margin: 0;
+  border: 0;
+}
+.parts-panel-collapsed .part-row {
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  border-radius: 8px;
+  border: 0;
+}
+.edit-parts:has(.parts-panel-collapsed) {
+  padding-inline: 6px;
+}
 .edit-properties .editor-sidebar {
   display: block;
   margin: 0;

@@ -193,6 +193,7 @@ export function App() {
   const [transportHost, setTransportHost] = useState<HTMLElement | null>(null);
   const [viewHost, setViewHost] = useState<HTMLElement | null>(null);
   const [exportHost, setExportHost] = useState<HTMLElement | null>(null);
+  const [partsHost, setPartsHost] = useState<HTMLElement | null>(null);
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return;
     const query = window.matchMedia('(max-width: 800px)');
@@ -1558,6 +1559,9 @@ export function App() {
         '-', 'paste-passage', '-', { label: 'Measure', items: measureEntries }, '-', 'play-from-here', 'play-selection']
       : ['edit-fret', 'insert-beat', '-', durationEntries, textEntries, '-', 'paste-passage', '-', { label: 'Measure', items: measureEntries }, '-', 'play-from-here', 'play-selection'];
   const scoreTitle = preview?.score.title ?? score.title;
+  // A band score's parts stay in a column beside the score while editing
+  // (in the playback settings on a narrow screen).
+  const bandColumn = editMode && !narrow && (preview?.score.tracks?.length ?? 1) > 1;
   const editorTools = <section className="editor-sidebar" aria-label="Edit tools">
         <div className="editor-selection" aria-label="Selection inspector">
           {passage && <div className="properties-range">
@@ -1662,7 +1666,7 @@ export function App() {
           onSelectionDelete={current => { if (passage) openClearRange(document.activeElement instanceof HTMLElement ? document.activeElement : null); else requestRemoval(current); }}
           exportBlockedReason={pendingFret ? 'Apply or clear the pending fret before exporting.' : null}
           historyRevision={historyRevision}
-          editChrome={editMode ? { transport: transportHost, view: viewHost, export: exportHost } : undefined}
+          editChrome={editMode ? { transport: transportHost, view: viewHost, export: exportHost, parts: bandColumn ? partsHost : null } : undefined}
           onRenderResult={handleRenderResult}
           sessionKey={session.current}
         />
@@ -1677,6 +1681,7 @@ export function App() {
       <ContextMenu at={editMode ? contextMenu : null} entries={contextEntries} commands={commands} label="Score actions"
         onClose={() => { setContextMenu(null); documentRefocus(); }} />
     </main>
+    {bandColumn && <div className="edit-parts" ref={setPartsHost} />}
     {editMode && (!narrow || toolsOpen) && <aside id="edit-properties" className={narrow ? 'edit-properties edit-properties-sheet' : 'edit-properties'} aria-label="Properties">
       {narrow && <div className="edit-sheet-header"><strong>Properties</strong>
         <button type="button" onClick={() => { setToolsOpen(false); document.querySelector<HTMLElement>('.edit-tools-toggle')?.focus(); }}>Close</button></div>}

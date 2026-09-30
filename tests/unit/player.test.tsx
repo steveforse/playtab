@@ -58,6 +58,8 @@ vi.mock('@coderline/alphatab', () => ({
   midi: {},
 }));
 vi.mock('../../app/frontend/music/alphatab', () => ({ toAlphaTab: alphaTab.toAlphaTab }));
+const dimming = vi.hoisted(() => ({ dimOtherParts: vi.fn() }));
+vi.mock('../../app/frontend/music/dimParts', () => dimming);
 const audition = vi.hoisted(() => ({
   writtenPlaybackRange: vi.fn(() => ({ startTick: 0, endTick: 480 })),
   scoreHasRepeats: vi.fn(() => false),
@@ -196,6 +198,43 @@ describe('notation player', () => {
     expect(screen.getByRole('form', { name: 'Kit details' })).toBeTruthy();
     fireEvent.click(within(drums).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('form', { name: 'Kit details' })).toBeNull();
+  });
+
+  it('keeps the parts in the editor column, with other parts shown dimmed around the edited one', () => {
+    const stored = memoryStorage();
+    const band = { ...preview, id: 'band-4', filename: `band-edit-${Date.now()}.musicxml`, score: { ...preview.score, tracks: [{ name: 'Banjo' }, { name: 'Guitar' }, { name: 'Bass' }] } };
+    const hosts = { transport: document.createElement('div'), view: document.createElement('div'), export: document.createElement('div'), parts: document.createElement('div') };
+    Object.values(hosts).forEach(host => document.body.appendChild(host));
+    const { rerender } = render(<Player score={demo} preview={band} editing editChrome={hosts} />);
+    const api = alphaTab.FakeAlphaTabApi.latest;
+    const column = within(hosts.parts);
+    expect(column.getByRole('region', { name: 'Parts' })).toBeTruthy();
+    expect(column.getByText('Editing')).toBeTruthy();
+    expect((column.getByLabelText('Show Banjo') as HTMLInputElement).disabled).toBe(true);
+    // The parts list is not repeated in the playback settings.
+    fireEvent.click(within(hosts.transport).getByRole('button', { name: 'Playback settings' }));
+    expect(within(hosts.transport).queryByRole('region', { name: 'Parts' })).toBeNull();
+
+    fireEvent.click(column.getByLabelText('Show Bass'));
+    expect(api.renderScore).toHaveBeenLastCalledWith(band.score, [0, 2]);
+    expect(dimming.dimOtherParts).toHaveBeenLastCalledWith(band.score, true);
+    expect(stored.get(`playtab.parts.${band.filename}`)).toBe('0,2');
+    // Clicking a part's name while editing does not hide the edited part.
+    expect(column.queryByRole('button', { name: 'Guitar' })).toBeNull();
+
+    fireEvent.click(column.getByRole('button', { name: 'Collapse parts' }));
+    expect(stored.get('playtab.partsCollapsed')).toBe('true');
+    expect(column.queryByRole('button', { name: 'Mute Bass' })).toBeNull();
+    expect(column.getByText('Guitar')).toBeTruthy();
+    fireEvent.click(column.getByRole('button', { name: 'Expand parts' }));
+    expect(column.getByRole('button', { name: 'Mute Bass' })).toBeTruthy();
+
+    // Leaving the editor keeps the parts shown.
+    rerender(<Player score={demo} preview={band} editChrome={hosts} />);
+    expect(api.renderScore).toHaveBeenLastCalledWith(band.score, [0, 2]);
+    expect(dimming.dimOtherParts).toHaveBeenLastCalledWith(band.score, false);
+    expect(within(hosts.parts).queryByRole('region', { name: 'Parts' })).toBeNull();
+    Object.values(hosts).forEach(host => host.remove());
   });
 
   it('offers no parts panel for a banjo-only score', () => {
