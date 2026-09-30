@@ -10,7 +10,8 @@ import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, i
   type Feel, type MeasureClipboard, type MeasureCut, type NoteTransition, type TransitionKind, type LocalTempoInfo, type ScoreSettingsInfo, type BeatLyric, type LyricSyllabic, type AnchorItem, type AnchorKind, type ChordSpelling, type FrettingHand, type NoteBend, type PickingHand, type GraceBeatSpec, type GracePlacement, type RepeatEndings, type RepeatRegion, type TiePosition } from './music/musicxml-editor';
 import { documentKey, emptyHistory, record, travel, type Snapshot } from './editor/history';
 import type { DurationDenominator } from './editor/rhythm';
-import { setEditedPart, setPartInstrument } from './music/editor/parts';
+import { addMusicXmlPart, setEditedPart, setPartInstrument, type NewPart } from './music/editor/parts';
+import { AddPartDialog } from './editor/dialogs/AddPartDialog';
 import { playerString, staffStrings } from './music/editor/strings';
 import type { PartChange } from './PartsPanel';
 import type { PlaybackEndpoints } from './editor/audition';
@@ -208,6 +209,7 @@ export function App() {
   const [pasteTarget, setPasteTarget] = useState<PasteTarget | null>(null);
   const [cutTarget, setCutTarget] = useState<CutTarget | null>(null);
   const [settingsTarget, setSettingsTarget] = useState<SettingsTarget | null>(null);
+  const [addPartOpen, setAddPartOpen] = useState(false);
   const [tempoTarget, setTempoTarget] = useState<TempoTarget | null>(null);
   const [feelTarget, setFeelTarget] = useState<FeelTarget | null>(null);
   const [bendTarget, setBendTarget] = useState<BendTarget | null>(null);
@@ -1026,6 +1028,29 @@ export function App() {
       return null;
     } catch (failure) { return (failure as Error).message; }
   }
+  function openAddPartDialog(opener: HTMLElement) {
+    if (pendingFret) { setError('Apply the pending fret before adding a part.'); return; }
+    textOpener.current = opener;
+    setAddPartOpen(true);
+    setError('');
+  }
+  // A new part of rests; in the editor it becomes the edited part, ready to
+  // fill in. One undo step removes it.
+  function addPart(part: NewPart): string | null {
+    try {
+      const base = textBase();
+      const added = addMusicXmlPart(base.source, base.score, part);
+      const nextSource = editMode && !part.drums ? setEditedPart(added.source, added.partId) : added.source;
+      const nextPreview = withPreviewTitle(readMusicXml(nextSource, base.filename, base.sourceFormat,
+        base.sourceIdentity ? { source: base.source, map: base.sourceIdentity } : undefined), base.score.title);
+      const name = part.name.replace(/\s+/g, ' ').trim();
+      const after = editMode && !part.drums && selection ? selectionAtPosition({ ...selection, voice: 1 }, score, nextPreview, {}) : null;
+      remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: after, sourceIdentity: nextPreview.sourceIdentity }, `Add ${name}`);
+      setPreview(nextPreview); setSelection(after); setPassage(null); setAddPartOpen(false); setError('');
+      setMessage(editMode && !part.drums ? `${name} added. Editing ${name}.` : `${name} added.`);
+      return null;
+    } catch (failure) { return (failure as Error).message; }
+  }
   function openSettingsDialog(opener: HTMLElement) {
     if (pendingFret) { setError('Apply the pending fret before changing score settings.'); return; }
     try {
@@ -1560,7 +1585,7 @@ export function App() {
     beginTransition, changeSelectedDuration, changeSelectedTriplet, checkFret, clipboard, confirmSelectedFret, copyPassage, focusFretEntry, fretDraft, graceReason, history,
     insertSelectedMeasure, measureCount, moveHistory, moveOutcome, moveSelectedString, noteSelected, onSelection, openAnchorDialog, openBendDialog,
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
-    openPickupDialog, openRepeatDialog, openSettingsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
+    openPickupDialog, openRepeatDialog, openSettingsDialog, openAddPartDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
     selectedHasAfterGrace, selectedHasGrace, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleSecondVoice, tupletReason, updateSelectionFret
@@ -1613,7 +1638,7 @@ export function App() {
             </CommandGroup>
           </>}
         </div>
-        <div className="editor-score-tools"><CommandButton id="score-settings" command={commands['score-settings']} /></div>
+        <div className="editor-score-tools"><CommandButton id="score-settings" command={commands['score-settings']} /><CommandButton id="add-part" command={commands['add-part']} /></div>
       </section>;
   return <div className={editMode ? 'shell edit-mode' : 'shell'}>
     <aside className="sidebar">
@@ -1659,6 +1684,7 @@ export function App() {
           preview={preview}
           preferences={playerPreferences}
           onEditPart={editPart}
+          onAddPart={openAddPartDialog}
           onPartChange={changePart}
           onPreferencesChange={changes => setPlayerPreferences(current => ({ ...current, ...changes }))}
           editing={editMode}
@@ -1718,6 +1744,8 @@ export function App() {
     <CutDialog target={cutTarget} onConfirm={confirmCut} onClose={() => setCutTarget(null)} returnFocus={textOpener} />
     <NewScoreDialog open={newScoreOpen} onCreate={createNewScore} onClose={() => setNewScoreOpen(false)} returnFocus={newScoreOpener} />
     <KeyboardHelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
+    <AddPartDialog open={addPartOpen} partNames={(preview?.score.tracks ?? []).map(track => (track.name ?? '').replaceAll('\u00a0', ' '))} onAdd={addPart}
+      onClose={() => setAddPartOpen(false)} returnFocus={textOpener} />
     <SettingsDialog target={settingsTarget} onApply={applySettings} onClose={() => setSettingsTarget(null)} returnFocus={textOpener} />
     <TempoDialog target={tempoTarget} onApply={applyTempo} onClose={() => setTempoTarget(null)} returnFocus={textOpener} />
     <FeelDialog target={feelTarget} onApply={applyFeel} onClose={() => setFeelTarget(null)} returnFocus={textOpener} />

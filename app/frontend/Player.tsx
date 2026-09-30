@@ -714,7 +714,7 @@ function applyMix(instance: AlphaTabApi, mix: PartMix[]) {
   });
 }
 
-export function Player({ score, preview, preferences, onPreferencesChange, onEditPart, onPartChange, editing = false, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, onSelectionDelete, historyRevision = 0, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, controlsRef }: {
+export function Player({ score, preview, preferences, onPreferencesChange, onEditPart, onAddPart, onPartChange, editing = false, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, onSelectionDelete, historyRevision = 0, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, controlsRef }: {
   score: Score;
   preview?: MusicXmlPreview | null;
   preferences?: PlayerPreferences;
@@ -722,6 +722,7 @@ export function Player({ score, preview, preferences, onPreferencesChange, onEdi
   // Edit another part (from the parts list, a click on its note, or
   // Alt+Up/Down), selecting a place in it.
   onEditPart?: (trackIndex: number, selection?: ScoreSelection | null) => void;
+  onAddPart?: (opener: HTMLElement) => void;
   // Rename a part or choose its sound; true once the change is made.
   onPartChange?: (trackIndex: number, change: PartChange) => boolean;
   editing?: boolean;
@@ -839,7 +840,17 @@ export function Player({ score, preview, preferences, onPreferencesChange, onEdi
   const partIdsKey = partIds.join(',');
   const partsKey = `playtab.parts.${preview?.filename ?? ''}`;
   const [shownIds, setShownIds] = useState<string[]>(() => storedParts(partsKey, partIds));
-  useEffect(() => { setShownIds(storedParts(partsKey, partIds)); }, [partsKey, partIdsKey]);
+  // A part added to the score is shown with the parts already shown.
+  const knownIds = useRef({ key: partsKey, ids: partIds });
+  useEffect(() => {
+    const known = knownIds.current;
+    const added = known.key === partsKey ? partIds.filter(id => !known.ids.includes(id)) : [];
+    knownIds.current = { key: partsKey, ids: partIds };
+    const stored = storedParts(partsKey, partIds);
+    const shown = added.length ? [...new Set([...stored, ...added])] : stored;
+    setShownIds(shown);
+    if (added.length) { try { localStorage.setItem(partsKey, shown.join(',')); } catch { /* storage unavailable: the choice lasts this visit */ } }
+  }, [partsKey, partIdsKey]);
   const shownIndexes = partIds.flatMap((id, index) => shownIds.includes(id) ? [index] : []);
   const shownParts = shownIndexes.length ? shownIndexes : [0];
   // While editing, the edited part (the first) is always shown, with any
@@ -1473,7 +1484,8 @@ export function Player({ score, preview, preferences, onPreferencesChange, onEdi
   const partsColumn = editing ? editChrome?.parts ?? null : null;
   const partsPanel = partNames.length > 1 && <PartsPanel collapsible={Boolean(partsColumn)} names={partNames} tracks={preview?.score.tracks ?? []} shown={renderTracks} onShowChange={choosePart}
     mix={mix} onMixChange={setMix} onPartChange={onPartChange} editing={editing} note={partsNote}
-    editable={partNames.map((_, index) => !preview?.readOnlyReason && editableTrack(preview?.score.tracks[index]))} onEditPart={onEditPart ? index => onEditPart(index) : undefined} />;
+    editable={partNames.map((_, index) => !preview?.readOnlyReason && editableTrack(preview?.score.tracks[index]))} onEditPart={onEditPart ? index => onEditPart(index) : undefined}
+    onAddPart={onAddPart} />;
   const notationControl = !editing && <label className="layout-checkbox"><input aria-label="Standard notation" type="checkbox" checked={notationPreference} onChange={e => { const value = e.target.checked; setNotationPreference(value); onPreferencesChange?.({ showNotation: value }); }} /> Standard notation</label>;
   const playSelectionDisabled = !selection || !ready || updatingScore || Boolean(error);
   const playingRange = playbackEndpoints && `M${playbackEndpoints.start.measure} B${playbackEndpoints.start.beat}–M${playbackEndpoints.end.measure} B${playbackEndpoints.end.beat}`;

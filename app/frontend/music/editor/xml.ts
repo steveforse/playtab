@@ -66,9 +66,13 @@ export function sourceTabStaff(document: Document): number {
   return derived(tabStaffCache, document, () => computeTabStaff(document));
 }
 
+// The edited part's tablature staff: the one given string tunings (a part
+// can also have a standard-notation staff), else the one given staff lines.
 export function computeTabStaff(document: Document): number {
-  const details = descendants(document.documentElement, 'staff-details').find(item => text(child(item, 'staff-lines')) === '5');
-  return Number(details?.getAttribute('number') || '1');
+  const part = scorePart(document);
+  const details = part ? descendants(part, 'staff-details') : [];
+  const tab = details.find(item => child(item, 'staff-tuning')) ?? details.find(item => child(item, 'staff-lines'));
+  return Number(tab?.getAttribute('number') || '1');
 }
 
 export function midiToPitch(midi: number) {

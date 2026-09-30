@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import { readMusicXml } from '../../../app/frontend/music/musicxml';
 import { changeMusicXmlMeter, deleteMusicXmlMeasure, duplicateMusicXmlMeasure, insertMusicXmlMeasure } from '../../../app/frontend/music/editor/measures';
 import { addMusicXmlRepeat } from '../../../app/frontend/music/editor/repeats';
-import { chosenSoundParts, setEditedPart, setPartInstrument } from '../../../app/frontend/music/editor/parts';
+import { addMusicXmlPart, chosenSoundParts, setEditedPart, setPartInstrument } from '../../../app/frontend/music/editor/parts';
+import { parseDocument, sourceTabStaff } from '../../../app/frontend/music/editor/xml';
 import { addMusicXmlNote } from '../../../app/frontend/music/musicxml-editor';
 import { copyMusicXmlMeasures, pasteMusicXmlMeasures } from '../../../app/frontend/music/editor/clipboard';
 import './support';
@@ -130,5 +131,61 @@ describe('choosing which banjo part to edit', () => {
       '<score-part id="P2"><part-name>Drums</part-name><score-instrument id="P2-I1"><instrument-name>Drums</instrument-name></score-instrument><midi-instrument id="P2-I1"><midi-channel>10</midi-channel><midi-bank>1</midi-bank><midi-program>1</midi-program></midi-instrument></score-part>');
     expect(() => setPartInstrument(drums, 'P2', { program: 24 })).toThrow('drum sounds');
     expect(setPartInstrument(drums, 'P2', { name: 'Kit' })).toContain('<instrument-name>Kit</instrument-name>');
+  });
+});
+
+describe('adding a part', () => {
+  const mandolin = { name: 'Mandolin', tuning: [76, 69, 62, 55], program: 25 };
+
+  it('adds a part of rests after the others, with the score\'s meters and repeats', () => {
+    // A 3/4 second measure and a repeat around measures 2–3.
+    const meter = changeMusicXmlMeter(band, score(band), 1, 3, 4, 'this').source;
+    const repeated = addMusicXmlRepeat(meter, score(meter), 1, 2, 2);
+    const { source, partId } = addMusicXmlPart(repeated, score(repeated), mandolin);
+    expect(partId).toBe('P3');
+    const preview = readMusicXml(source, 'band.musicxml');
+    expect(preview.partIds).toEqual(['P1', 'P2', 'P3']);
+    const added = preview.score.tracks[2];
+    expect(added.name.replaceAll('\u00a0', ' ')).toBe('Mandolin');
+    expect(added.staves[0].tuning).toEqual([76, 69, 62, 55]);
+    expect(added.playbackInfo.program).toBe(25);
+    expect(added.playbackInfo.primaryChannel).not.toBe(9);
+    // Rests fill each measure exactly: 4/4, 3/4, then 4/4.
+    expect(added.staves[0].bars.map(bar => bar.voices[0].beats.every(beat => beat.isRest))).toEqual([true, true, true]);
+    expect(added.staves[0].bars.map(bar => bar.voices[0].beats.reduce((sum, beat) => sum + beat.playbackDuration, 0))).toEqual([3840, 2880, 3840]);
+    expect(measures(source, 'P3')[1].getElementsByTagName('repeat')).toHaveLength(1);
+    expect(measures(source, 'P3')[2].getElementsByTagName('repeat')).toHaveLength(1);
+    // The other parts are unchanged, and the new part can be edited.
+    expect(serialized(source, 'P1')).toBe(serialized(repeated, 'P1'));
+    const editing = setEditedPart(source, 'P3');
+    const noted = addMusicXmlNote(editing, readMusicXml(editing, 'band.musicxml').score, { measure: 2, beat: 0, voice: 0, string: 4, fret: 2 });
+    expect(readMusicXml(noted, 'band.musicxml').score.tracks[0].staves[0].bars[2].voices[0].beats.flatMap(beat => beat.notes.map(note => note.realValue))).toEqual([57]);
+  });
+
+  it('edits the added part on its own staff beside a banjo written on two staves', () => {
+    const paired = fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8');
+    expect(sourceTabStaff(parseDocument(paired))).toBe(2);
+    const { source, partId } = addMusicXmlPart(paired, score(paired), mandolin);
+    const editing = setEditedPart(source, partId);
+    expect(sourceTabStaff(parseDocument(editing))).toBe(1);
+    const noted = addMusicXmlNote(editing, score(editing), { measure: 0, beat: 0, voice: 0, string: 1, fret: 2 });
+    expect(score(noted).tracks[0].staves[0].bars[0].voices[0].beats[0].notes.map(note => note.realValue)).toEqual([78]);
+  });
+
+  it('adds a drum part on the drum channel and follows the TablEdit instrument order', () => {
+    const ordered = band.replace('<work>', '<identification><miscellaneous><miscellaneous-field name="playtab-tef-instrument-order">1,0</miscellaneous-field></miscellaneous></identification><work>');
+    const { source } = addMusicXmlPart(ordered, score(ordered), { name: 'Drums', tuning: [42, 38, 36], program: 0, drums: true });
+    const preview = readMusicXml(source, 'band.musicxml');
+    expect(preview.score.tracks[2].playbackInfo.primaryChannel).toBe(9);
+    expect(source).toContain('<miscellaneous-field name="playtab-tef-instrument-order">1,0,2</miscellaneous-field>');
+    expect(() => setEditedPart(source, 'P3')).toThrow('drum parts cannot be edited');
+  });
+
+  it('refuses a part without a name, strings or sound', () => {
+    expect(() => addMusicXmlPart(band, score(band), { ...mandolin, name: ' ' })).toThrow('Give the part a name');
+    expect(() => addMusicXmlPart(band, score(band), { ...mandolin, tuning: [] })).toThrow('one to twelve strings');
+    expect(() => addMusicXmlPart(band, score(band), { ...mandolin, tuning: [20] })).toThrow('from B0 to C7');
+    expect(() => addMusicXmlPart(band, score(band), { ...mandolin, program: 200 })).toThrow('Choose a sound');
+    expect(() => addMusicXmlPart(band, score(band), { ...mandolin, capo: 13 })).toThrow('Capo must be');
   });
 });

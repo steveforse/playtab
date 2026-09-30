@@ -77,7 +77,7 @@ export function partInstrument(track: Partial<model.Track> | undefined, index: n
 // each sounds. Clicking a part shows it alone; its eye adds it to the parts
 // shown. While editing, the edited part (the first) is always shown and the
 // eyes add other parts, drawn in grey around it.
-export function PartsPanel({ names, tracks, shown, onShowChange, mix, onMixChange, onPartChange, editing, note, collapsible = false, editable = [], onEditPart }: {
+export function PartsPanel({ names, tracks, shown, onShowChange, mix, onMixChange, onPartChange, editing, note, collapsible = false, editable = [], onEditPart, onAddPart }: {
   names: string[];
   tracks: Partial<model.Track>[];
   shown: number[];
@@ -93,6 +93,7 @@ export function PartsPanel({ names, tracks, shown, onShowChange, mix, onMixChang
   // Which parts can be edited, and choosing one to edit.
   editable?: boolean[];
   onEditPart?: (index: number) => void;
+  onAddPart?: (opener: HTMLElement) => void;
 }) {
   const setPart = (index: number, change: Partial<PartMix>) => onMixChange(mix.map((part, at) => at === index ? { ...part, ...change } : part));
   const toggleShown = (index: number) => {
@@ -163,6 +164,7 @@ export function PartsPanel({ names, tracks, shown, onShowChange, mix, onMixChang
     <div className="parts-actions">
       <button type="button" onClick={() => onMixChange(mix.map((part, index) => ({ ...part, mute: false, solo: index === 0 })))}>{names[0]} only</button>
       <button type="button" onClick={() => onMixChange(mix.map(part => ({ ...part, mute: false, solo: false })))}>Whole band</button>
+      {onAddPart && <button type="button" className="parts-add" onClick={event => onAddPart(event.currentTarget)}><Icon name="add-note" size={14} />Add part…</button>}
     </div>
     {note && <p className="parts-note">{note}</p>}
   </section>;
