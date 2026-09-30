@@ -358,7 +358,27 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     lead = Tef2::TableditV3Parser.parse(Tef2::Exporter.export({ "version" => 2, "title" => "Band", "source" => renamed }, version: "tef3")[:bytes])[:track_data].first
     assert_equal [ "Lead banjo", 22 ], lead.values_at(:name, :midi_voice)
     assert_includes Tef2::Exporter.export({ "version" => 2, "title" => "Band", "source" => musicxml }, version: "tef2")[:warnings],
-      "TEF2 export writes the banjo part only; the other parts (Guitar) are left out."
+      "TEF2 export writes one banjo part (Band) only; the other parts (Guitar) are left out."
+    # TEF2 writes the banjo part being edited: a second banjo chosen in
+    # Playtab; a guitar being edited leaves the banjo written.
+    two = Nokogiri::XML(musicxml)
+    second = two.at_xpath("//part[@id='P1']").dup
+    second["id"] = "P3"
+    second.xpath(".//fret").each { |fret| fret.content = (fret.text.to_i + 2).to_s }
+    two.at_xpath("//part[@id='P2']").add_next_sibling(second)
+    listed = two.at_xpath("//score-part[@id='P1']").dup
+    listed["id"] = "P3"
+    listed.at_xpath("part-name").content = "Backup banjo"
+    two.at_xpath("//part-list").add_child(listed)
+    identification = two.at_xpath("//identification") || two.root.children.first.add_previous_sibling("<identification/>").first
+    miscellaneous = identification.at_xpath("miscellaneous") || identification.add_child("<miscellaneous/>").first
+    miscellaneous.add_child('<miscellaneous-field name="playtab-edited-part">P3</miscellaneous-field>')
+    backup = Tef2::Exporter.export({ "version" => 2, "title" => "Band", "source" => two.to_xml }, version: "tef2")
+    assert_equal [ [ 0, 4 ], [ 1, 2 ] ], Tef2::FullParser.parse(backup[:bytes])[:notes].map { |note| note.values_at(:string, :fret) }
+    assert_includes backup[:warnings], "TEF2 export writes one banjo part (Backup banjo) only; the other parts (Band, Guitar) are left out."
+    guitar_edited = two.to_xml.sub(">P3</miscellaneous-field>", ">P2</miscellaneous-field>")
+    lead = Tef2::Exporter.export({ "version" => 2, "title" => "Band", "source" => guitar_edited }, version: "tef2")
+    assert_equal [ [ 0, 2 ], [ 1, 0 ] ], Tef2::FullParser.parse(lead[:bytes])[:notes].map { |note| note.values_at(:string, :fret) }
   end
 
   test "imports and exports a file with no five-string banjo, whose first instrument is the main part" do

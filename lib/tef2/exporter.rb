@@ -32,7 +32,8 @@ module Tef2
     end
 
     def self.export(document, version: TEF2)
-      model = Model.from(document)
+      # TEF2 holds one part: the banjo part being edited.
+      model = Model.from(document, version.to_s == TEF2)
       bytes = case version.to_s
       when TEF2 then LegacyWriter.build(model)
       when TEF3 then TableditWriter.build(model)
@@ -40,7 +41,7 @@ module Tef2
       end
       warnings = model.warnings.dup
       if version.to_s == TEF2 && model.other_parts.any?
-        warnings << "TEF2 export writes the banjo part only; the other parts (#{model.other_parts.map { |part| part[:name].to_s.empty? ? "#{part[:strings]}-string instrument" : part[:name] }.join(', ')}) are left out."
+        warnings << "TEF2 export writes one banjo part#{model.instrument[:name].to_s.empty? ? '' : " (#{model.instrument[:name]})"} only; the other parts (#{model.other_parts.map { |part| part[:name].to_s.empty? ? "#{part[:strings]}-string instrument" : part[:name] }.join(', ')}) are left out."
       end
       if version.to_s == TEF2 && model.notes.any? { |note| note[:voice] == 2 }
         warnings << "TEF2 export writes the second voice's notes into the first voice."
@@ -63,12 +64,12 @@ module Tef2
       attr_reader :title, :tempo, :tuning, :measures, :notes, :texts, :chords, :lyrics, :aligned_lyrics, :warnings, :title_information, :instrument, :reading_list, :keys, :fingering_marks,
                   :score_marks, :tempo_changes, :other_parts, :instrument_order
 
-      def self.from(document)
+      def self.from(document, edited_banjo = false)
         unless document.is_a?(Hash)
           raise Invalid, "Score must be an object."
         end
 
-        document["version"].to_i == 1 ? from_native(document) : from_musicxml(document)
+        document["version"].to_i == 1 ? from_native(document) : from_musicxml(document, edited_banjo: edited_banjo)
       end
 
       def self.from_native(document)
@@ -125,7 +126,7 @@ module Tef2
         )
       end
 
-      def self.from_musicxml(document)
+      def self.from_musicxml(document, edited_banjo: false)
         source = document["source"]
         raise Invalid, "Imported MusicXML is invalid." unless source.is_a?(String)
         xml = Nokogiri::XML::Document.parse(source) { |config| config.strict.nonet }
@@ -135,7 +136,12 @@ module Tef2
         # The banjo part: the first with five staff lines (a score can hold
         # other instruments' parts too).
         parts = xml.xpath("/score-partwise/part")
-        part = parts.find { |candidate| candidate.at_xpath(".//staff-details/staff-lines")&.text&.strip == "5" } || parts.first
+        five_lines = ->(candidate) { candidate.at_xpath(".//staff-details/staff-lines")&.text&.strip == "5" }
+        part = parts.find(&five_lines) || parts.first
+        # The banjo part chosen for editing in Playtab, when asked for.
+        edited_id = xml.at_xpath("//miscellaneous-field[@name='playtab-edited-part']")&.text.to_s.strip
+        edited = edited_banjo && parts.find { |candidate| candidate["id"] == edited_id }
+        part = edited if edited && five_lines.call(edited)
         raise Invalid, "Imported MusicXML has no part." unless part
         # A score with no five-string part (a tenor banjo or guitar tab) has
         # its first part as the main one, with that part's strings.

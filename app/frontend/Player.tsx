@@ -701,6 +701,21 @@ function storedParts(key: string, ids: string[]): string[] {
 
 const UNMIXED: PartMix = { mute: false, solo: false, volume: 1 };
 
+// A MIDI file of every part as mixed: a muted part (or one left out by a
+// solo) is silent, and each part's volume is scaled.
+export function downloadMixedMidi(instance: AlphaTabApi, mix: PartMix[]) {
+  const tracks = instance.score?.tracks ?? [];
+  const solo = mix.some(part => part.solo);
+  const volumes = tracks.map(track => track.playbackInfo.volume);
+  tracks.forEach((track, index) => {
+    const part = mix[index];
+    if (!part) return;
+    const audible = !part.mute && (!solo || part.solo);
+    track.playbackInfo.volume = audible ? Math.round(track.playbackInfo.volume * part.volume) : 0;
+  });
+  try { instance.downloadMidi(); } finally { tracks.forEach((track, index) => { track.playbackInfo.volume = volumes[index]; }); }
+}
+
 function applyMix(instance: AlphaTabApi, mix: PartMix[]) {
   const tracks = instance.score?.tracks ?? [];
   mix.forEach((part, index) => {
@@ -1652,13 +1667,22 @@ export function Player({ score, preview, preferences, onPreferencesChange, onEdi
       if (preview && format === 'musicxml') download(preview.source, `${preview.score.title.replaceAll('\u00a0', ' ')}.musicxml`, 'application/vnd.recordare.musicxml+xml');
       if (format === 'json') download(JSON.stringify(score, null, 2), `${score.title}.playtab.json`, 'application/json');
       if (format === 'txt') download(exportAscii(score), `${score.title}.txt`);
-      if (format === 'midi') api.current?.downloadMidi();
+      if (format === 'midi' && api.current) downloadMixedMidi(api.current, mixRef.current);
       if (format === 'pdf') {
         if (preview?.lyricsSection) printPreviewWithLyrics();
-        else api.current?.print(scoreViews[scoreView].width, {
-          core: preview ? { useWorkers: false } : undefined,
-            display: { barsPerRow, layoutMode: scoreView !== 'continuous' || scrollDirection !== 'horizontal' ? 'page' : 'horizontal' },
-        });
+        else {
+          // The parts drawn in grey around the edited part print plainly.
+          const instance = api.current;
+          const dimmed = editing && renderTracksRef.current.length > 1 && instance?.score;
+          if (dimmed) dimOtherParts(dimmed, false);
+          instance?.print(scoreViews[scoreView].width, {
+            core: preview ? { useWorkers: false } : undefined,
+              display: { barsPerRow, layoutMode: scoreView !== 'continuous' || scrollDirection !== 'horizontal' ? 'page' : 'horizontal' },
+          });
+          // The print window draws from the score; grey it again for the
+          // editor once that has had time to finish.
+          if (dimmed) window.setTimeout(() => { if (editingRef.current && api.current?.score === dimmed) dimOtherParts(dimmed, true); }, 5000);
+        }
       }
     } catch (e) { setError((e as Error).message); }
   }
