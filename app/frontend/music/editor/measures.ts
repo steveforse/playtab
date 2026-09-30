@@ -522,6 +522,6 @@ function resizeOtherPart(document: Document, part: Element, measureIndex: number
   try {
     resizeMeterBar(document, part, measureIndex, oldCapacity, newCapacity);
   } catch (failure) {
-    throw new Error(`${partName(document, part)} cannot follow this change (${(failure as Error).message}). Playtab edits only the banjo part.`);
+    throw new Error(`${partName(document, part)} cannot follow this change (${(failure as Error).message}). Edit that part first.`);
   }
 }

@@ -48,6 +48,7 @@ export type EditorCommandContext = {
   openPickupDialog: (opener: HTMLElement) => void;
   openRepeatDialog: (opener: HTMLElement) => void;
   openSettingsDialog: (opener: HTMLElement) => void;
+  openAddPartDialog: (opener: HTMLElement) => void;
   openStandaloneDialog: (opener: HTMLElement) => void;
   openTempoDialog: (opener: HTMLElement) => void;
   passage: PlaybackEndpoints | null;
@@ -80,7 +81,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
   const { beginTransition, changeSelectedDuration, changeSelectedTriplet, checkFret, clipboard, confirmSelectedFret, copyPassage, focusFretEntry, fretDraft, graceReason, history,
     insertSelectedMeasure, measureCount, moveHistory, moveOutcome, moveSelectedString, noteSelected, onSelection, openAnchorDialog, openBendDialog,
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
-    openPickupDialog, openRepeatDialog, openSettingsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
+    openPickupDialog, openRepeatDialog, openSettingsDialog, openAddPartDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
     selectedHasAfterGrace, selectedHasGrace, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleSecondVoice, tupletReason, updateSelectionFret } = context;
@@ -156,6 +157,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     'play-from-here': { label: 'Play from here', icon: 'play', disabled: !selection || Boolean(playReason), reason: playReason, run: () => playerControls.current?.playFrom() },
     'play-selection': { label: passage ? 'Play range' : 'Play selection', icon: 'play', disabled: !selection || Boolean(playReason), reason: playReason, run: () => playerControls.current?.playSelection() },
     'score-settings': { label: 'Score settings…', run: opener => openSettingsDialog(opener) },
+    'add-part': { label: 'Add part…', run: opener => openAddPartDialog(opener) },
     'keyboard-help': { label: 'Keyboard help…', shortcut: '?', run: () => setHelpOpen(true) },
   };
 }

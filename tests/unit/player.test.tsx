@@ -205,9 +205,12 @@ describe('notation player', () => {
     const band = { ...preview, id: 'band-4', filename: `band-edit-${Date.now()}.musicxml`, score: { ...preview.score, tracks: [{ name: 'Banjo' }, { name: 'Guitar' }, { name: 'Bass' }] } };
     const hosts = { transport: document.createElement('div'), view: document.createElement('div'), export: document.createElement('div'), parts: document.createElement('div') };
     Object.values(hosts).forEach(host => document.body.appendChild(host));
-    const { rerender } = render(<Player score={demo} preview={band} editing editChrome={hosts} />);
+    const onAddPart = vi.fn();
+    const { rerender } = render(<Player score={demo} preview={band} editing editChrome={hosts} onAddPart={onAddPart} />);
     const api = alphaTab.FakeAlphaTabApi.latest;
     const column = within(hosts.parts);
+    fireEvent.click(column.getByRole('button', { name: 'Add part…' }));
+    expect(onAddPart).toHaveBeenCalledWith(expect.any(HTMLElement));
     expect(column.getByRole('region', { name: 'Parts' })).toBeTruthy();
     expect(column.getByText('Editing')).toBeTruthy();
     expect((column.getByLabelText('Show Banjo') as HTMLInputElement).disabled).toBe(true);
@@ -269,6 +272,19 @@ describe('notation player', () => {
     expect(onEditPart).toHaveBeenLastCalledWith(1, selection);
     fireEvent.keyDown(screen.getByTestId('notation'), { key: 'ArrowUp', altKey: true });
     expect(onEditPart).toHaveBeenLastCalledWith(3, selection);
+  });
+
+  it('shows a part added to the score with the parts already shown', () => {
+    const stored = memoryStorage();
+    const filename = `band-added-${Date.now()}.musicxml`;
+    const band = { ...preview, id: 'band-6', filename, partIds: ['P1', 'P2'], score: { ...preview.score, tracks: [{ name: 'Banjo' }, { name: 'Guitar' }] } };
+    const { rerender } = render(<Player score={demo} preview={band} />);
+    const api = alphaTab.FakeAlphaTabApi.latest;
+    expect(api.renderScore).toHaveBeenLastCalledWith(band.score, [0]);
+    const added = { ...band, id: 'band-7', partIds: ['P1', 'P2', 'P3'], score: { ...band.score, tracks: [...band.score.tracks, { name: 'Mandolin' }] } };
+    rerender(<Player score={demo} preview={added} />);
+    expect(api.renderScore).toHaveBeenLastCalledWith(added.score, [0, 2]);
+    expect(stored.get(`playtab.parts.${filename}`)).toBe('P1,P3');
   });
 
   it('offers no parts panel for a banjo-only score', () => {
@@ -1108,12 +1124,13 @@ describe('notation player', () => {
     exportScore('tef2');
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ version: 'tef2' });
-    expect(screen.getByRole('status').textContent).toContain('Lyrics are not represented.');
+    // The notice follows reading the response, after the request itself.
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Lyrics are not represented.'));
 
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ filename: 'tune.tef', content: btoa('TEF3'), warnings: [] }) });
     exportScore('tef3');
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(screen.getByRole('status').textContent).toContain('TEF export completed.');
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('TEF export completed.'));
     expect(createObjectURL).toHaveBeenCalledTimes(2);
     vi.useFakeTimers();
     downloadBytes(btoa('timer'), 'timer.tef');

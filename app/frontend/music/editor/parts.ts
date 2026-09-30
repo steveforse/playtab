@@ -1,9 +1,13 @@
-// A score can hold other instruments' parts after the banjo (a TablEdit band
-// arrangement). The editor edits only the banjo part; these helpers keep
-// the other parts' measures in step when a measure is added, removed,
-// resized or given repeats, and name them when they cannot follow.
-import { child, children, descendants, directMeasures, EDITED_PART_FIELD, editablePart, editedPartField, parseDocument, scorePart, text } from './xml';
+// A score can hold several instruments' parts (a band arrangement). The
+// editor edits one part at a time; these helpers keep the other parts'
+// measures in step when a measure is added, removed, resized or given
+// repeats, name them when they cannot follow, and add, name and choose
+// parts.
+import { child, children, descendants, directMeasures, EDITED_PART_FIELD, editablePart, editedPartField, midiToPitch, parseDocument, scorePart, text } from './xml';
 import { ensureHeader } from './settings';
+import type { model } from '@coderline/alphatab';
+import { durationTime, fillRestTime, rationalTime } from '../../editor/rhythm';
+import { makeRest } from './time';
 
 export function otherParts(document: Document): Element[] {
   const banjo = scorePart(document);
@@ -147,4 +151,99 @@ export function setPartInstrument(source: string, partId: string, change: { name
     }
   }
   return new XMLSerializer().serializeToString(document);
+}
+
+export type NewPart = { name: string; tuning: number[]; program: number; drums?: boolean; capo?: number };
+export const PART_LIMIT = 16;
+
+// A new part after the others: a rest filling each measure, with the
+// score's time signatures, keys, repeats and endings. A drum part plays on
+// General MIDI's drum channel; another part gets a free channel.
+export function addMusicXmlPart(source: string, score: model.Score, spec: NewPart): { source: string; partId: string } {
+  const document = parseDocument(source);
+  const root = document.documentElement;
+  const edited = scorePart(document);
+  const list = child(root, 'part-list');
+  const parts = children(root).filter(item => item.localName === 'part');
+  const template = edited ? directMeasures(edited) : [];
+  if (!edited || !list || !template.length || template.length !== score.masterBars.length) throw new Error('The score\'s measures cannot be matched safely.');
+  if (parts.length >= PART_LIMIT) throw new Error(`A score can have at most ${PART_LIMIT} parts.`);
+  const name = spec.name.replace(/\s+/g, ' ').trim();
+  if (!name) throw new Error('Give the part a name.');
+  if (name.length > PART_NAME_LIMIT) throw new Error(`A part name can be at most ${PART_NAME_LIMIT} characters.`);
+  if (!spec.tuning.length || spec.tuning.length > 12 || spec.tuning.some(midi => !Number.isInteger(midi) || midi < 23 || midi > 96)) {
+    throw new Error('A part needs one to twelve strings, each a note from B0 to C7.');
+  }
+  if (!Number.isInteger(spec.program) || spec.program < 0 || spec.program > 127) throw new Error('Choose a sound from the list.');
+  const capo = spec.capo ?? 0;
+  if (!Number.isInteger(capo) || capo < 0 || capo > 12) throw new Error('Capo must be a fret from 0 to 12.');
+
+  const used = new Set(parts.map(item => item.getAttribute('id')));
+  let number = parts.length + 1;
+  while (used.has(`P${number}`)) number++;
+  const partId = `P${number}`;
+  const listed = list.appendChild(document.createElement('score-part'));
+  listed.setAttribute('id', partId);
+  listed.appendChild(document.createElement('part-name')).textContent = name;
+  const instrument = listed.appendChild(document.createElement('score-instrument'));
+  instrument.setAttribute('id', `${partId}-I1`);
+  instrument.appendChild(document.createElement('instrument-name')).textContent = name;
+  const midi = listed.appendChild(document.createElement('midi-instrument'));
+  midi.setAttribute('id', `${partId}-I1`);
+  const channels = descendants(list, 'midi-channel').map(item => Number(text(item)));
+  const channel = spec.drums ? 10 : Array.from({ length: 16 }, (_, index) => index + 1).find(value => value !== 10 && !channels.includes(value)) ?? 1;
+  midi.appendChild(document.createElement('midi-channel')).textContent = String(channel);
+  midi.appendChild(document.createElement('midi-bank')).textContent = '1';
+  midi.appendChild(document.createElement('midi-program')).textContent = String(spec.program + 1);
+
+  // Whole measures of rest, in divisions that can hold each measure's rests.
+  const lengths = score.masterBars.map(master => rationalTime(BigInt(master.calculateDuration()), 960n));
+  const rests = lengths.map(length => fillRestTime(length));
+  if (rests.some(values => !values.length)) throw new Error('A measure has no length to fill with rests.');
+  const gcd = (a: bigint, b: bigint): bigint => b ? gcd(b, a % b) : a;
+  const divisions = rests.flat().reduce((value, rest) => { const [, denominator] = durationTime(rest); return value / gcd(value, denominator) * denominator; }, 1n);
+  const part = document.createElement('part');
+  part.setAttribute('id', partId);
+  template.forEach((source, index) => {
+    const measure = part.appendChild(document.createElement('measure'));
+    measure.setAttribute('number', source.getAttribute('number') ?? String(index + 1));
+    if (source.getAttribute('implicit')) measure.setAttribute('implicit', source.getAttribute('implicit')!);
+    const inherited = children(source).filter(item => item.localName === 'attributes').flatMap(attributes => children(attributes))
+      .filter(item => item.localName === 'key' || item.localName === 'time');
+    if (index === 0 || inherited.length) {
+      const attributes = measure.appendChild(document.createElement('attributes'));
+      if (index === 0) attributes.appendChild(document.createElement('divisions')).textContent = String(divisions);
+      inherited.forEach(item => attributes.appendChild(document.importNode(item, true)));
+      if (index === 0) {
+        const clef = attributes.appendChild(document.createElement('clef'));
+        clef.appendChild(document.createElement('sign')).textContent = 'TAB';
+        clef.appendChild(document.createElement('line')).textContent = '5';
+        const details = attributes.appendChild(document.createElement('staff-details'));
+        details.appendChild(document.createElement('staff-lines')).textContent = String(spec.tuning.length);
+        // MusicXML numbers tuning lines from the lowest string.
+        spec.tuning.forEach((note, string) => {
+          const tuning = details.appendChild(document.createElement('staff-tuning'));
+          tuning.setAttribute('line', String(spec.tuning.length - string));
+          const pitch = midiToPitch(note);
+          tuning.appendChild(document.createElement('tuning-step')).textContent = pitch.step;
+          if (pitch.alter) tuning.appendChild(document.createElement('tuning-alter')).textContent = String(pitch.alter);
+          tuning.appendChild(document.createElement('tuning-octave')).textContent = String(pitch.octave);
+        });
+        if (capo) details.appendChild(document.createElement('capo')).textContent = String(capo);
+      }
+    }
+    for (const value of rests[index]) {
+      const [numerator, denominator] = durationTime(value);
+      const rest = makeRest(document, '1', 1, value, numerator * divisions / denominator);
+      rest.removeChild(child(rest, 'staff')!);
+      measure.appendChild(rest);
+    }
+  });
+  root.insertBefore(part, parts[parts.length - 1]?.nextSibling ?? null);
+  copyRepeatBarlines(document);
+  // The TablEdit instrument order (kept for TEF export) gets the new part.
+  const order = descendants(root, 'miscellaneous-field').find(field => field.getAttribute('name') === 'playtab-tef-instrument-order');
+  const indices = order?.textContent?.split(',').map(Number);
+  if (order && indices?.length === parts.length) order.textContent = [...indices, parts.length].join(',');
+  return { source: new XMLSerializer().serializeToString(document), partId };
 }
