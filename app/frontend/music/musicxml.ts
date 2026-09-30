@@ -332,11 +332,15 @@ export function promoteNativeScore(original: Score): string {
   return `<?xml version="1.0" encoding="utf-8"?><score-partwise version="4.0"><work><work-title>${escape(score.title)}</work-title></work><part-list><score-part id="P1"><part-name>Banjo</part-name></score-part></part-list><part id="P1">${measures}</part></score-partwise>`;
 }
 
-export type BlankScoreOptions = { title: string; tempo: number; numerator: number; denominator: number; measures: number; tuning: number[] };
+// The part is a banjo unless another instrument (its name and zero-based
+// General MIDI sound) is given.
+export type BlankScoreOptions = { title: string; tempo: number; numerator: number; denominator: number; measures: number; tuning: number[];
+  part?: { name: string; program: number } };
 export const OPEN_G_TUNING = [62, 59, 55, 50, 67];
 
-// A new score is an ordinary MusicXML document: one five-string TAB staff
-// whose measures are filled with the exact rests of the chosen meter.
+// A new score is an ordinary MusicXML document: one TAB staff (five strings
+// for a banjo) whose measures are filled with the exact rests of the chosen
+// meter.
 export function createBlankMusicXml(options: BlankScoreOptions): string {
   const title = options.title.trim();
   if (!title || title.length > 160) throw new Error('Title must be 1–160 characters.');
@@ -345,9 +349,10 @@ export function createBlankMusicXml(options: BlankScoreOptions): string {
     throw new Error('Choose a time signature from 1 to 12 beats of 2, 4, 8, or 16.');
   }
   if (!Number.isInteger(options.measures) || options.measures < 1 || options.measures > 256) throw new Error('A score needs 1 to 256 measures.');
-  if (options.tuning.length !== 5 || options.tuning.some(midi => !Number.isInteger(midi) || midi < 36 || midi > 96)) {
-    throw new Error('Each open string must be a MIDI pitch from 36 to 96.');
+  if (options.tuning.length < 1 || options.tuning.length > 12 || options.tuning.some(midi => !Number.isInteger(midi) || midi < 23 || midi > 96)) {
+    throw new Error('A part needs one to twelve open strings, each a MIDI pitch from 23 to 96.');
   }
+  if (options.part && (!Number.isInteger(options.part.program) || options.part.program < 0 || options.part.program > 127)) throw new Error('Choose a sound from the list.');
   const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
   const names: [string, number][] = [['C', 0], ['C', 1], ['D', 0], ['D', 1], ['E', 0], ['F', 0], ['F', 1], ['G', 0], ['G', 1], ['A', 0], ['A', 1], ['B', 0]];
   const tuningPitch = (midi: number) => {
@@ -362,11 +367,14 @@ export function createBlankMusicXml(options: BlankScoreOptions): string {
     const [numerator, denominator] = durationTime(rest);
     return `<note><rest/><duration>${numerator * divisions / denominator}</duration><voice>1</voice><type>${types[rest]}</type><staff>1</staff></note>`;
   }).join('');
-  const tuning = [...options.tuning].map((midi, index) => `<staff-tuning line="${5 - index}">${tuningPitch(midi)}</staff-tuning>`).reverse().join('');
+  const strings = options.tuning.length;
+  const tuning = [...options.tuning].map((midi, index) => `<staff-tuning line="${strings - index}">${tuningPitch(midi)}</staff-tuning>`).reverse().join('');
   const measures = Array.from({ length: options.measures }, (_, index) => {
-    const attributes = index === 0 ? `<attributes><divisions>${divisions}</divisions><key><fifths>0</fifths></key><time><beats>${options.numerator}</beats><beat-type>${options.denominator}</beat-type></time><clef><sign>TAB</sign><line>5</line></clef><staff-details><staff-lines>5</staff-lines>${tuning}</staff-details></attributes><direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${options.tempo}</per-minute></metronome></direction-type><staff>1</staff><sound tempo="${options.tempo}"/></direction>` : '';
+    const attributes = index === 0 ? `<attributes><divisions>${divisions}</divisions><key><fifths>0</fifths></key><time><beats>${options.numerator}</beats><beat-type>${options.denominator}</beat-type></time><clef><sign>TAB</sign><line>5</line></clef><staff-details><staff-lines>${strings}</staff-lines>${tuning}</staff-details></attributes><direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${options.tempo}</per-minute></metronome></direction-type><staff>1</staff><sound tempo="${options.tempo}"/></direction>` : '';
     return `<measure number="${index + 1}">${attributes}${restXml}</measure>`;
   }).join('');
   // Only work-title: alphaTab would also print a matching movement-title as a subtitle.
-  return `<?xml version="1.0" encoding="utf-8"?><score-partwise version="4.0"><work><work-title>${escape(title)}</work-title></work><part-list><score-part id="P1"><part-name>Banjo</part-name></score-part></part-list><part id="P1">${measures}</part></score-partwise>`;
+  const name = escape(options.part?.name.trim() || 'Banjo');
+  const sound = options.part ? `<score-instrument id="P1-I1"><instrument-name>${name}</instrument-name></score-instrument><midi-instrument id="P1-I1"><midi-channel>1</midi-channel><midi-bank>1</midi-bank><midi-program>${options.part.program + 1}</midi-program></midi-instrument>` : '';
+  return `<?xml version="1.0" encoding="utf-8"?><score-partwise version="4.0"><work><work-title>${escape(title)}</work-title></work><part-list><score-part id="P1"><part-name>${name}</part-name>${sound}</score-part></part-list><part id="P1">${measures}</part></score-partwise>`;
 }

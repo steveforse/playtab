@@ -2087,6 +2087,19 @@ describe('workspace application', () => {
     expect(screen.getByLabelText('Selection inspector').textContent).toContain('Measure 1');
     expect(screen.getByLabelText('Selection inspector').textContent).toContain('String 1');
     expect(fetchMock.mock.calls.filter(([, options]) => (options as RequestInit | undefined)?.method === 'POST')).toHaveLength(0);
+
+    // A band: a guitar to edit, with a mandolin and drums.
+    partMocks.addMusicXmlPart.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: /New score/ }));
+    const band = screen.getByRole('dialog', { name: 'New score' });
+    fireEvent.change(within(band).getByLabelText('New score instrument'), { target: { value: 'guitar' } });
+    expect(within(band).getByLabelText<HTMLSelectElement>('New score tuning preset').value).toBe('Guitar standard');
+    fireEvent.click(within(within(band).getByRole('group', { name: 'Other parts' })).getByLabelText('Mandolin'));
+    fireEvent.click(within(within(band).getByRole('group', { name: 'Other parts' })).getByLabelText('Drums'));
+    fireEvent.click(within(band).getByRole('button', { name: 'Create score' }));
+    expect(createBlankMusicXml).toHaveBeenLastCalledWith(expect.objectContaining({ tuning: [64, 59, 55, 50, 45, 40], part: { name: 'Guitar', program: 25 } }));
+    expect(partMocks.addMusicXmlPart.mock.calls.map(call => (call[2] as { name: string }).name)).toEqual(['Mandolin', 'Drums']);
+    expect(partMocks.setEditedPart).toHaveBeenLastCalledWith(expect.any(String), 'P1');
   });
 
   it('blocks export while a typed fret is still pending', async () => {

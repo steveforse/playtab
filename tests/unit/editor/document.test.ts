@@ -38,7 +38,7 @@ describe('ED-21 blank scores', () => {
   it('validates every field before creating anything', () => {
     for (const [change, message] of [[{ title: ' ' }, 'Title must be 1–160'], [{ tempo: 241 }, '30 to 240 BPM'], [{ numerator: 13 }, 'time signature'],
       [{ denominator: 3 }, 'time signature'], [{ measures: 0 }, '1 to 256 measures'], [{ measures: 257 }, '1 to 256 measures'],
-      [{ tuning: [62, 59, 55, 50] }, 'MIDI pitch from 36 to 96'], [{ tuning: [62, 59, 55, 50, 35] }, 'MIDI pitch from 36 to 96']] as const) {
+      [{ tuning: [] }, 'one to twelve open strings'], [{ tuning: [62, 59, 55, 50, 22] }, 'MIDI pitch from 23 to 96']] as const) {
       expect(() => blank(change as Partial<Parameters<typeof createBlankMusicXml>[0]>)).toThrow(message);
     }
   });
