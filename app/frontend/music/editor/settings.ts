@@ -76,7 +76,7 @@ export function inspectScoreHeader(document: Document, measure: Element, tabStaf
 }
 
 const HEADER_ORDER = ['work', 'movement-number', 'movement-title', 'identification', 'defaults', 'credit', 'part-list'];
-function ensureHeader(document: Document, name: string) {
+export function ensureHeader(document: Document, name: string) {
   const root = document.documentElement;
   const existing = child(root, name);
   if (existing) return existing;

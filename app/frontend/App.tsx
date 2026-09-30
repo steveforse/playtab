@@ -10,7 +10,8 @@ import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, i
   type Feel, type MeasureClipboard, type MeasureCut, type NoteTransition, type TransitionKind, type LocalTempoInfo, type ScoreSettingsInfo, type BeatLyric, type LyricSyllabic, type AnchorItem, type AnchorKind, type ChordSpelling, type FrettingHand, type NoteBend, type PickingHand, type GraceBeatSpec, type GracePlacement, type RepeatEndings, type RepeatRegion, type TiePosition } from './music/musicxml-editor';
 import { documentKey, emptyHistory, record, travel, type Snapshot } from './editor/history';
 import type { DurationDenominator } from './editor/rhythm';
-import { makeMainBanjoPart } from './music/editor/parts';
+import { makeMainBanjoPart, setPartInstrument } from './music/editor/parts';
+import type { PartChange } from './PartsPanel';
 import type { PlaybackEndpoints } from './editor/audition';
 import { sourceBeatCount, type IdentityCarry } from './music/source-identity';
 import { readSourceDocument } from './music/xml-cache';
@@ -520,6 +521,23 @@ export function App() {
       setPreview(nextPreview);
       setError('');
     } catch (error) { setError((error as Error).message); }
+  }
+  // A part's name or sound changes in the file; no note moves, and the
+  // change can be undone.
+  function changePart(trackIndex: number, change: PartChange) {
+    const partId = preview?.partIds?.[trackIndex];
+    if (!preview || !partId) return false;
+    try {
+      const nextSource = setPartInstrument(preview.source, partId, change);
+      const nextPreview = withPreviewTitle(readMusicXml(nextSource, preview.filename, preview.sourceFormat,
+        preview.sourceIdentity ? { source: preview.source, map: preview.sourceIdentity } : undefined), preview.score.title);
+      const partName = change.name?.trim() || preview.score.tracks[trackIndex]?.name || 'part';
+      remember({ document: toImportedScoreDocument(nextPreview, warnings), selection, sourceIdentity: nextPreview.sourceIdentity },
+        change.program !== undefined ? `Change the sound of ${partName}` : `Rename ${partName}`);
+      setPreview(nextPreview);
+      setError('');
+      return true;
+    } catch (error) { setError((error as Error).message); return false; }
   }
   function changeSelectedDuration(denominator: DurationDenominator, dotted: boolean) {
     if (!selection) return;
@@ -1620,6 +1638,7 @@ export function App() {
           preview={preview}
           preferences={playerPreferences}
           onMainPartChange={makeMainPart}
+          onPartChange={changePart}
           onPreferencesChange={changes => setPlayerPreferences(current => ({ ...current, ...changes }))}
           editing={editMode}
           selection={selection}

@@ -7,7 +7,7 @@ import type { Score } from './music/score';
 import { configureChordDiagrams, toImportedScoreDocument, type MusicXmlPreview } from './music/musicxml';
 import { formatSeconds, PlaybackTransport } from './PlaybackTransport';
 import { Icon } from './ui/icons';
-import { PartsPanel, type PartMix } from './PartsPanel';
+import { PartsPanel, type PartChange, type PartMix } from './PartsPanel';
 import { linearAuditionMidi, scoreHasRepeats, writtenPlaybackRange, type PlaybackEndpoints } from './editor/audition';
 
 export type SoundFontOption = PlaytabSoundFontOption;
@@ -671,13 +671,15 @@ function applyMix(instance: AlphaTabApi, mix: PartMix[]) {
   });
 }
 
-export function Player({ score, preview, preferences, onPreferencesChange, onMainPartChange, editing = false, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, onSelectionDelete, historyRevision = 0, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, controlsRef }: {
+export function Player({ score, preview, preferences, onPreferencesChange, onMainPartChange, onPartChange, editing = false, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, onSelectionDelete, historyRevision = 0, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, controlsRef }: {
   score: Score;
   preview?: MusicXmlPreview | null;
   preferences?: PlayerPreferences;
   onPreferencesChange?: (changes: Partial<PlayerPreferences>) => void;
   // Make another five-string part the banjo part that is edited.
   onMainPartChange?: (trackIndex: number) => void;
+  // Rename a part or choose its sound; true once the change is made.
+  onPartChange?: (trackIndex: number, change: PartChange) => boolean;
   editing?: boolean;
   selection?: ScoreSelection | null;
   passage?: PlaybackEndpoints | null;
@@ -799,7 +801,7 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
     try { localStorage.setItem(partsKey, value.join(',')); } catch { /* storage unavailable: the choice lasts this visit */ }
   };
   const [mix, setMix] = useState<PartMix[]>(() => partNames.map(() => ({ mute: false, solo: false, volume: 1 })));
-  useEffect(() => { setMix(partNames.map(() => ({ mute: false, solo: false, volume: 1 }))); }, [preview?.id, partNames.length]);
+  useEffect(() => { setMix(partNames.map(() => ({ mute: false, solo: false, volume: 1 }))); }, [partsKey, partNames.length]);
   const mixRef = useRef(mix);
   mixRef.current = mix;
   const currentPreview = preview ?? null;
@@ -1400,7 +1402,7 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
     ? `Editing the banjo part. ${partNames.slice(1).join(', ')} ${partNames.length > 2 ? 'are' : 'is'} kept as imported.`
     : soundFont.id === preferredSoundFontId ? 'This sound bank has only a banjo. Choose a General MIDI sound bank to hear the other parts.' : undefined;
   const partsPanel = partNames.length > 1 && <PartsPanel names={partNames} tracks={preview?.score.tracks ?? []} shown={renderTracks} onShowChange={choosePart}
-    mix={mix} onMixChange={setMix} editing={editing} note={partsNote} />;
+    mix={mix} onMixChange={setMix} onPartChange={onPartChange} editing={editing} note={partsNote} />;
   const otherBanjo = shownParts.length === 1 && shownParts[0] > 0 && !preview?.readOnlyReason
     && preview?.score.tracks[shownParts[0]]?.staves?.[0]?.tuning?.length === 5;
   const mainPartButton = otherBanjo && onMainPartChange && !editing

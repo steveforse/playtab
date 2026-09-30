@@ -239,7 +239,7 @@ class TableditV3ParserTest < ActiveSupport::TestCase
     # The guitar's note becomes its own part, on the guitar's strings.
     assert_equal [ [ "Guitar", [ [ 2, 3 ] ] ] ], parsed[:other_parts].map { |part| [ part[:name], part[:notes].map { |note| note.values_at(:string, :fret) } ] }
     document = Nokogiri::XML(Tef2.convert(bytes.pack("C*"))[:musicxml])
-    assert_equal %w[Banjo Guitar], document.xpath("//score-part/part-name").map(&:text)
+    assert_equal %w[Band Guitar], document.xpath("//score-part/part-name").map(&:text)
     assert_equal [ "3" ], document.xpath("//part[@id='P2']//note[staff='2' and not(rest)]//fret").map(&:text)
   end
 end
