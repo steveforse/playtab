@@ -11,6 +11,7 @@ import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, i
 import { documentKey, emptyHistory, record, travel, type Snapshot } from './editor/history';
 import type { DurationDenominator } from './editor/rhythm';
 import { makeMainBanjoPart, setPartInstrument } from './music/editor/parts';
+import { playerString, staffStrings } from './music/editor/strings';
 import type { PartChange } from './PartsPanel';
 import type { PlaybackEndpoints } from './editor/audition';
 import { sourceBeatCount, type IdentityCarry } from './music/source-identity';
@@ -131,7 +132,7 @@ function selectionAtPosition(current: ScoreSelection, score: Score, preview: Mus
   const string = changes.string === undefined ? current.string : changes.string;
   const importedBeat = importedBeats?.[beatNumber - 1];
   const nativeBeat = nativeBeats?.[beatNumber - 1];
-  const importedNote = importedBeat?.notes.find(item => string !== null && 6 - item.string === string);
+  const importedNote = importedBeat?.notes.find(item => string !== null && playerString(item) === string);
   const nativeNote = nativeBeat?.notes.find(item => item.string === string);
   const kind = importedNote || nativeNote ? 'note' : importedBeat?.isRest || nativeBeat?.notes.length === 0 ? 'rest' : 'empty';
   const noteId = importedNote?.id ?? null;
@@ -148,6 +149,8 @@ function selectionAtPosition(current: ScoreSelection, score: Score, preview: Mus
 export function App() {
   const [score, setScore] = useState<Score>(demo);
   const [preview, setPreview] = useState<MusicXmlPreview | null>(null);
+  // The edited part's strings: a banjo's five, a guitar's six, a bass's four.
+  const editedStrings = preview ? staffStrings(preview.score.tracks?.[0]?.staves?.[0]) : 5;
   const [source, setSource] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -1334,7 +1337,7 @@ export function App() {
   function moveSelectedString() {
     if (!selection || selection.kind !== 'note' || selection.string === null) return;
     const destination = Number(moveString);
-    if (!Number.isInteger(destination) || destination < 1 || destination > 5 || destination === selection.string) return;
+    if (!Number.isInteger(destination) || destination < 1 || destination > editedStrings || destination === selection.string) return;
     if (!moveOutcome || moveOutcome.reason) { if (moveOutcome?.reason) setError(moveOutcome.reason); return; }
     const fret = moveOutcome.fret;
     const after = { ...selection, string: destination, fret };
@@ -1576,7 +1579,7 @@ export function App() {
             <p className="properties-hint">Select a note or empty string position to begin editing.</p>
             <p className="properties-hint">Click above the staff or double-click an empty spot to select a measure; Shift-click extends.</p>
           </div> : <>
-            <SelectionInspector selection={selection} details={selectedDetails} measureCount={measureCount} beatCount={selectedBeatCount}
+            <SelectionInspector strings={editedStrings} selection={selection} details={selectedDetails} measureCount={measureCount} beatCount={selectedBeatCount}
               onNavigate={navigateInspector} fretDraft={fretDraft} onFretDraft={setFretDraft}
               moveString={moveString} onMoveString={setMoveString} moveMode={moveMode} onMoveMode={setMoveMode} moveOutcome={moveOutcome} commands={commands} />
             {selectedRhythm && <RhythmTools rhythm={selectedRhythm} triplet={selectedTriplet} tupletLocked={selectedTupletLocked} commands={commands} />}
@@ -1692,7 +1695,7 @@ export function App() {
     <RepeatDialog target={repeatTarget} onAdd={confirmRepeat} onAddEndings={addRepeatEndings} onRequestRemoval={previewRepeatRemoval}
       onClose={() => setRepeatTarget(null)} returnFocus={repeatOpener} />
     <RepeatRemovalDialog removal={repeatRemoval} error={repeatRemovalError} onConfirm={confirmRepeatRemoval} onClose={() => setRepeatRemoval(null)} />
-    <GraceDialog target={graceTarget} onApply={confirmGrace} onRemove={removeGraceGroup} onClose={() => setGraceTarget(null)} returnFocus={graceOpener} />
+    <GraceDialog strings={editedStrings} target={graceTarget} onApply={confirmGrace} onRemove={removeGraceGroup} onClose={() => setGraceTarget(null)} returnFocus={graceOpener} />
     <AnchorDialog target={anchorTarget} onApply={applyAnchor} onClose={() => setAnchorTarget(null)} returnFocus={anchorOpener} />
     <LyricDialog target={lyricTarget} onApply={applyLyric} onClose={() => setLyricTarget(null)} returnFocus={textOpener} />
     <StandaloneTextDialog target={standaloneTarget && { initialText: standaloneTarget.base.lyricsSection ?? '' }} onApply={applyStandalone}
@@ -1708,7 +1711,7 @@ export function App() {
     <PickupDialog target={pickupTarget} onApply={confirmPickupChange} onClose={() => setPickupTarget(null)} returnFocus={pickupOpener} />
     <DuplicateMeasureDialog pending={pendingDuplication} onConfirm={confirmDuplicateMeasure} onClose={() => setPendingDuplication(null)} returnFocus={duplicateOpener} />
 
-    <InsertBeatDialog open={insertOpen} initialString={selection?.string ?? 1} error={error} onInsert={confirmInsertBeat}
+    <InsertBeatDialog strings={editedStrings} open={insertOpen} initialString={selection?.string ?? 1} error={error} onInsert={confirmInsertBeat}
       onClose={() => setInsertOpen(false)} returnFocus={insertOpener} />
     <RemovalDialog pending={pendingRemoval} onConfirm={confirmRemoval} onClose={() => setPendingRemoval(null)} returnFocus={removalOpener} onFocusFallback={documentRefocus} />
     <SaveCopyDialog open={copyOpen} initialTitle={copyTitle} saving={saving} onClose={() => setCopyOpen(false)} onSave={title => {

@@ -191,13 +191,14 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
   // the editor and player look for it; other instruments follow in order.
   const parts = new Map(score.tracks.map((candidate, index) => [candidate, index]));
   const sourcePartIds = [...source.matchAll(/<part\s+id="([^"]*)"/g)].map(match => match[1]);
-  // A score with no five-string part (a tenor banjo or guitar tab) opens
-  // for viewing and playing with its first tablature part as the main one.
+  // A score with no five-string part (a tenor banjo or guitar tab) has its
+  // first fretted part, not a drum part, as the edited one.
+  const drums = (candidate: model.Track) => candidate.playbackInfo?.primaryChannel === 9;
   const banjo = score.tracks.find(candidate => candidate.staves.some(s => s.tuning.length === 5))
+    ?? score.tracks.find(candidate => !drums(candidate) && candidate.staves.some(s => s.tuning.length > 0))
     ?? score.tracks.find(candidate => candidate.staves.some(s => s.tuning.length > 0));
   if (!banjo) throw new Error('This file does not contain tablature with explicit tuning.');
-  const readOnlyReason = banjo.staves.some(s => s.tuning.length === 5) ? undefined
-    : 'This score has no five-string banjo part. You can view and play it, but Playtab edits banjo parts only.';
+  const readOnlyReason = drums(banjo) ? 'This score has only a drum part. You can view and play it, but Playtab does not edit drum parts yet.' : undefined;
   score.tracks = [banjo, ...score.tracks.filter(candidate => candidate !== banjo)];
   score.tracks.forEach((candidate, index) => { candidate.index = index; });
   const track = score.tracks[0];
@@ -232,7 +233,8 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
   // their banjo preset at program 105. Other parts keep their instruments.
   // A sound chosen for the banjo part in Playtab is kept.
   const chosenSounds = /<miscellaneous-field\s+name="playtab-chosen-sounds"\s*>([^<]*)</.exec(source)?.[1]?.split(',').map(id => id.trim()) ?? [];
-  if (!chosenSounds.includes(sourcePartIds[parts.get(track) ?? -1] ?? '')) configureImportedPlayback(track);
+  // Only a five-string part is taken for a banjo; other parts keep their sound.
+  if (tab.tuning.length === 5 && !chosenSounds.includes(sourcePartIds[parts.get(track) ?? -1] ?? '')) configureImportedPlayback(track);
   configureJumps(score);
   score.title = (score.title.trim() || filename.replace(/\.(musicxml|xml)$/i, '')).slice(0, 160);
   applyTechniques(score, tab, originalStaffIndex, partMarkers(track));

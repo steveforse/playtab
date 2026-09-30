@@ -1,6 +1,7 @@
 // Grace groups: inspection, rewriting, and removal of grace notes.
 import type { model } from '@coderline/alphatab';
 import { child, children, descendants, directMeasures, ensure, noteTechnical, parseDocument, readDocument, scorePart, setPitch, setText, sourceTabStaff, tabFretOf, tabStringOf, text } from './xml';
+import { DEFAULT_STRINGS, noteMember, staffStrings } from './strings';
 import { linkedStaffNotes } from './records';
 import { rhythmLanes, type RhythmPosition } from './time';
 import { attachedDependencies, protectedNoteAttachment, repairAndDeleteNotes, type RemovalPosition } from './notes';
@@ -27,7 +28,7 @@ export function removeMusicXmlGrace(source: string, score: model.Score, position
     const technical = child(child(note, 'notations') ?? note, 'technical');
     return `${text(child(technical ?? note, 'string'))}:${text(child(technical ?? note, 'fret'))}`;
   }).sort().join('|');
-  if (!isGrace(target) || members(target) !== rendered.notes.map(note => `${6 - note.string}:${note.fret}`).sort().join('|')) {
+  if (!isGrace(target) || members(target) !== rendered.notes.map(noteMember).sort().join('|')) {
     throw new Error('The source grace note does not match the selected grace note.');
   }
   const selected = position.string === undefined ? target : target.filter(note => {
@@ -263,14 +264,14 @@ export function inspectMusicXmlGraceGroup(source: string, score: model.Score, po
   return { destination: located.destination, first: located.first, placement, graceBeats: graceBeats, readOnly, connections: attachedDependencies(existing) };
 }
 
-export function validateGraceBeats(graceBeats: GraceBeatSpec[]) {
+export function validateGraceBeats(graceBeats: GraceBeatSpec[], strings = DEFAULT_STRINGS) {
   if (!graceBeats.length || graceBeats.length > 8) throw new Error('A grace group needs one to eight grace notes.');
   for (const graceBeat of graceBeats) {
     if (graceBeat.denominator !== 8 && graceBeat.denominator !== 16 && graceBeat.denominator !== null) throw new Error('Grace display duration must be 1/8 or 1/16.');
-    if (!graceBeat.notes.length || graceBeat.notes.length > 5 || graceBeat.notes.some(member => !Number.isInteger(member.string)
-      || member.string < 1 || member.string > 5 || !Number.isInteger(member.fret) || member.fret < 0 || member.fret > 36)
+    if (!graceBeat.notes.length || graceBeat.notes.length > strings || graceBeat.notes.some(member => !Number.isInteger(member.string)
+      || member.string < 1 || member.string > strings || !Number.isInteger(member.fret) || member.fret < 0 || member.fret > 36)
       || new Set(graceBeat.notes.map(member => member.string)).size !== graceBeat.notes.length) {
-      throw new Error('A grace note needs one to five distinct strings with frets from 0 to 36.');
+      throw new Error(`A grace note needs one to ${strings} distinct strings with frets from 0 to 36.`);
     }
     if (graceBeat.notes.some(member => !GRACE_TRANSITIONS.includes(member.transition) || (member.from !== undefined && !GRACE_TRANSITIONS.includes(member.from)))) {
       throw new Error('Choose None, Hammer-on, Pull-off, or Slide for each grace transition.');
@@ -283,7 +284,7 @@ export function validateGraceBeats(graceBeats: GraceBeatSpec[]) {
 // transition leaves the source untouched.
 export function applyMusicXmlGraceGroup(source: string, score: model.Score, position: RhythmPosition, graceBeats: GraceBeatSpec[],
   placement: GracePlacement = 'before'): string {
-  validateGraceBeats(graceBeats);
+  validateGraceBeats(graceBeats, staffStrings(score.tracks?.[0]?.staves?.[0]));
   const located = locateGraceGroup(source, score, position, false, placement);
   const { document, part, measure, tabStaff, lanes, first, end, destination } = located;
   const current = readGraceBeats(located);

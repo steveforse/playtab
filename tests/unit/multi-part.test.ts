@@ -23,11 +23,11 @@ describe('multi-part MusicXML', () => {
     expect(banjo.playbackInfo.program).toBe(105);
   });
 
-  it('opens a score with no five-string part for viewing only', () => {
+  it('opens a score with no five-string part for editing its first fretted part', () => {
     const guitarOnly = source.replace(/<score-part id="P2">[\s\S]*?<\/score-part>/, '').replace(/<part id="P2">[\s\S]*?<\/part>/, '');
     const preview = readMusicXml(guitarOnly, 'guitar.musicxml');
     expect(preview.score.tracks.map(track => track.staves[0].tuning.length)).toEqual([6]);
-    expect(preview.readOnlyReason).toMatch(/no five-string banjo part/);
+    expect(preview.readOnlyReason).toBeUndefined();
     expect(readMusicXml(source, 'two.musicxml').readOnlyReason).toBeUndefined();
   });
 
@@ -37,6 +37,10 @@ describe('multi-part MusicXML', () => {
       .replace('</part-list>', '<score-part id="P3"><part-name>Percussion</part-name><score-instrument id="P3-I1"><instrument-name>Percussion</instrument-name></score-instrument><midi-instrument id="P3-I1"><midi-channel>10</midi-channel></midi-instrument></score-part></part-list>')
       .replace('</score-partwise>', `<part id="P3"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>TAB</sign><line>5</line></clef><staff-details><staff-lines>2</staff-lines><staff-tuning line="1"><tuning-step>G</tuning-step><tuning-octave>2</tuning-octave></staff-tuning><staff-tuning line="2"><tuning-step>C</tuning-step><tuning-alter>1</tuning-alter><tuning-octave>4</tuning-octave></staff-tuning></staff-details></attributes><note><pitch><step>G</step><octave>2</octave></pitch><duration>4</duration><voice>1</voice><type>whole</type><notations><technical><string>2</string><fret>0</fret></technical></notations></note></measure></part></score-partwise>`);
     const { score } = readMusicXml(drums, 'drums.musicxml');
+    // A drum part is never the edited part; with only drums, nothing is.
+    expect(score.tracks.map(track => track.staves[0].tuning.length)).toEqual([5, 6, 2]);
+    const drumsOnly = drums.replace(/<score-part id="P[12]">[\s\S]*?<\/score-part>/g, '').replace(/<part id="P[12]">[\s\S]*?<\/part>/g, '');
+    expect(readMusicXml(drumsOnly, 'drums.musicxml').readOnlyReason).toMatch(/only a drum part/);
     const file = new midi.MidiFile();
     new midi.MidiFileGenerator(score, new Settings(), new midi.AlphaSynthMidiFileHandler(file)).generate();
     const hits = file.tracks.flatMap(track => track.events).filter((event): event is midi.NoteOnEvent => event instanceof midi.NoteOnEvent && event.channel === 9);
