@@ -1,6 +1,6 @@
 // Title, opening and local tempo, and tuning changes.
 import type { model } from '@coderline/alphatab';
-import { child, children, descendants, directMeasures, ensure, midiToPitch, noteTechnical, parseDocument, pitchMidi, readDocument, scorePart, setPitch, setText, sourceTabStaff, text, tuningMidi } from './xml';
+import { child, children, descendants, directMeasures, drumPart, ensure, midiToPitch, noteTechnical, parseDocument, pitchMidi, readDocument, scorePart, setPitch, setText, sourceTabStaff, text, tuningMidi } from './xml';
 import { linkedStaffNotes, sourceTabNoteRecords } from './records';
 import { measureTimeline, rational, sameTime, timeGreater, type Rational, type RhythmPosition } from './time';
 import { ANCHOR_TEXT_LIMIT, anchorBeat } from './text';
@@ -113,7 +113,8 @@ function writeFifthCapoField(document: Document, capo: number, fifthCapo: number
 
 export const TEMPO_LIMITS = { min: 30, max: 240 } as const;
 
-export const TUNING_LIMITS = { min: 36, max: 96 } as const;
+// From a five-string bass's low B to the C above a fiddle's E.
+export const TUNING_LIMITS = { min: 23, max: 96 } as const;
 
 export function tabTuningDetails(measure: Element, tabStaff: number) {
   return children(measure).filter(item => item.localName === 'attributes')
@@ -186,7 +187,7 @@ export function applyMusicXmlScoreSettings(source: string, score: model.Score, s
     throw new Error(`Opening tempo must be a whole number from ${TEMPO_LIMITS.min} to ${TEMPO_LIMITS.max} BPM.`);
   }
   if (settings.tuning.length < 1 || settings.tuning.length > 12 || settings.tuning.some(value => !Number.isInteger(value) || value < TUNING_LIMITS.min || value > TUNING_LIMITS.max)) {
-    throw new Error('Each open string must be a note from C2 to C7.');
+    throw new Error('Each open string must be a note from B0 to C7.');
   }
   if (settings.mode !== 'frets' && settings.mode !== 'pitches') throw new Error('Choose Keep frets or Keep pitches.');
   if (settings.capo !== undefined && (!Number.isInteger(settings.capo) || settings.capo < 0 || settings.capo > CAPO_LIMIT)) throw new Error(`Capo must be a fret from 0 to ${CAPO_LIMIT}.`);
@@ -341,7 +342,7 @@ function writeHeaderSettings(document: Document, measure: Element, tabStaff: num
   }
   const fifthCapo = settings.fifthCapo !== undefined ? settings.fifthCapo : settings.capo !== undefined && settings.capo !== current.capo ? defaultFifthCapo(capo) : header.fifthCapo;
   // A 5th-string capo belongs to a five-string banjo part only.
-  if (settings.tuning.length === 5 && (fifthCapo !== header.fifthCapo || capo !== header.capo || miscellaneousField(document))) writeFifthCapoField(document, capo, fifthCapo);
+  if (settings.tuning.length === 5 && !drumPart(document, scorePart(document)!) && (fifthCapo !== header.fifthCapo || capo !== header.capo || miscellaneousField(document))) writeFifthCapoField(document, capo, fifthCapo);
   if (settings.feel !== undefined && settings.feel !== current.feel) writeFeel(document, measure, settings.feel === 'straight' ? null : settings.feel);
 }
 

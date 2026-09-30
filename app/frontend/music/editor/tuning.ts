@@ -1,6 +1,6 @@
 // Open-string tuning and capo arithmetic shared by import and editing.
 import type { model } from '@coderline/alphatab';
-import { descendants, scorePart, text } from './xml';
+import { descendants, drumPart, scorePart, text } from './xml';
 
 // The usual 5th-string spike for a neck capo: the 5th string starts at the
 // 5th fret, so capo 2 pairs with a spike at 7.
@@ -30,13 +30,16 @@ export type NeckNote = model.Note & { playtabFifthStringNeck?: boolean };
 function fifthCapoSetting(tab: model.Staff, source: string) {
   const field = /<miscellaneous-field\s+name="playtab-fifth-string-capo"\s*>([^<]*)</.exec(source)?.[1]?.trim();
   const fifthCapo = field === undefined ? defaultFifthCapo(tab.capo) : field === 'none' ? null : Number(field);
-  return fifthCapo !== null && !Number.isInteger(fifthCapo) || tab.tuning.length !== 5 ? null : { field, fifthCapo };
+  // A drum part's five lanes are not a banjo's strings.
+  const drums = tab.track?.playbackInfo?.primaryChannel === 9;
+  return fifthCapo !== null && !Number.isInteger(fifthCapo) || tab.tuning.length !== 5 || drums ? null : { field, fifthCapo };
 }
 
 // Marks neck numbering on its own, so a fretted 5th-string note sounds
 // right before anything compares the tablature's pitches.
 export function markFifthStringNeck(score: model.Score, tab: model.Staff, source: string) {
-  if (fifthCapoSetting(tab, source)?.fifthCapo !== null) return;
+  const setting = fifthCapoSetting(tab, source);
+  if (!setting || setting.fifthCapo !== null) return;
   (score as OffsetScore).playtabFifthStringNeck = true;
   (tab as NeckStaff).playtabFifthStringNeck = true;
 }
@@ -70,7 +73,8 @@ export function documentFifthStringNeck(document: Document) {
   const part = scorePart(document);
   const attributes = part ? descendants(part, 'attributes')[0] : undefined;
   const tunings = attributes ? descendants(attributes, 'staff-tuning') : [];
-  if (tunings.length !== 5) return false;
+  // A drum part's five lanes are not a banjo's strings.
+  if (tunings.length !== 5 || drumPart(document, part!)) return false;
   const capo = Number(text(descendants(attributes!, 'capo')[0])) || 0;
   const field = descendants(document, 'miscellaneous-field').find(item => item.getAttribute('name') === 'playtab-fifth-string-capo');
   const fifthCapo = field ? (text(field) === 'none' ? null : Number(text(field))) : defaultFifthCapo(capo);

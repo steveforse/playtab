@@ -419,9 +419,9 @@ function distanceY(bounds: { y: number; h: number }, y: number) {
   return y < bounds.y ? bounds.y - y : y > bounds.y + bounds.h ? y - bounds.y - bounds.h : 0;
 }
 
-// A fretted part that is not a drum part can be edited.
+// A part written as tablature (strings, or a drum part's lanes) can be edited.
 export function editableTrack(track: Partial<model.Track> | undefined) {
-  return Boolean(track && track.playbackInfo?.primaryChannel !== 9 && track.staves?.some(staff => (staff.tuning?.length ?? 0) > 0));
+  return Boolean(track && track.staves?.some(staff => (staff.tuning?.length ?? 0) > 0));
 }
 
 export function createEditingStaffInteractionHandler(root: HTMLElement, api: AlphaTabApi, view: ScoreView, onSelection: (selection: ScoreSelection, extend: boolean, scope?: SelectionScope) => void,

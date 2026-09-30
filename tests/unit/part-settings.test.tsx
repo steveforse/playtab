@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readMusicXml } from '../../app/frontend/music/musicxml';
 import { inspectMusicXmlScoreSettings } from '../../app/frontend/music/musicxml-editor';
 import { SettingsDialog } from '../../app/frontend/editor/dialogs/SettingsDialog';
+import { SelectionInspector } from '../../app/frontend/editor/sidebar/SelectionInspector';
+import { addMusicXmlPart, setEditedPart } from '../../app/frontend/music/editor/parts';
 
 Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value() { this.open = true; } });
 Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value() { this.open = false; } });
@@ -48,5 +50,41 @@ describe('part settings', () => {
     fireEvent.change(within(dialog).getByLabelText('Part name'), { target: { value: ' ' } });
     expect(within(dialog).getByRole('alert').textContent).toContain('Give the part a name');
     expect(within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Apply settings' }).disabled).toBe(true);
+  });
+
+  it('chooses each lane\'s drum for a drum part, with no capo or sound', () => {
+    const drumBand = fs.readFileSync('tests/fixtures/editor-band.musicxml', 'utf8');
+    const added = addMusicXmlPart(drumBand, readMusicXml(drumBand, 'band.musicxml').score, { name: 'Drums', tuning: [42, 38, 36], program: 0, drums: true });
+    const source = setEditedPart(added.source, added.partId);
+    const base = readMusicXml(source, 'band.musicxml');
+    const onApply = vi.fn(() => null);
+    render(<SettingsDialog target={{ base, info: inspectMusicXmlScoreSettings(source, base.score) }} onApply={onApply} onClose={() => undefined} />);
+    const dialog = screen.getByRole('dialog', { name: 'Score settings' });
+    const lanes = within(dialog).getByRole('group', { name: 'Lanes' });
+    expect(within(lanes).getByLabelText<HTMLSelectElement>('Lane 2 drum').selectedOptions[0].textContent).toBe('Acoustic Snare');
+    expect(within(dialog).queryByLabelText('Capo')).toBeNull();
+    expect(within(dialog).queryByLabelText('Part sound')).toBeNull();
+    expect(dialog.textContent).toContain('Keep each hit');
+    fireEvent.change(within(lanes).getByLabelText('Lane 2 drum'), { target: { value: '40' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply settings' }));
+    const [candidate] = onApply.mock.calls[0] as unknown as [{ source: string }];
+    expect(readMusicXml(candidate.source, 'band.musicxml').score.tracks[0].staves[0].tuning).toEqual([42, 40, 36]);
+  });
+
+  it('names a drum part\'s lanes and hits and chooses a hit by drum', () => {
+    const commands = new Proxy({}, { get: () => ({ label: 'Command', run: () => undefined }) }) as never;
+    const onDrum = vi.fn();
+    const selection = { track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 2, fret: 0, kind: 'note' as const, noteId: 1, graceIndex: null, graceGroupId: null };
+    render(<SelectionInspector selection={selection} details={{ offset: 'Offset 0', pitch: 'Acoustic Snare', grace: null, drums: true, tuning: [42, 38, 36], pitchValue: 38 }}
+      measureCount={1} beatCount={1} onNavigate={() => undefined} fretDraft="0" onFretDraft={() => undefined} moveString="1" onMoveString={() => undefined}
+      moveMode="fret" onMoveMode={() => undefined} moveOutcome={null} commands={commands} strings={3} onDrum={onDrum} />);
+    expect(screen.getByText('Drum hit')).toBeTruthy();
+    expect(screen.getByText('Lane 2')).toBeTruthy();
+    const drum = screen.getByLabelText<HTMLSelectElement>('Drum');
+    expect(drum.selectedOptions[0].textContent).toBe('Acoustic Snare');
+    // A lane plays its own drum and those above it.
+    expect(Array.from(drum.options).map(option => Number(option.value))[0]).toBe(38);
+    fireEvent.change(drum, { target: { value: '40' } });
+    expect(onDrum).toHaveBeenCalledWith(40);
   });
 });

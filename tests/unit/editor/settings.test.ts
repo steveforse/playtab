@@ -105,7 +105,7 @@ describe('ED-19 score settings and local tempo', () => {
   it('rejects invalid settings before any change', () => {
     for (const [change, message] of [[{ title: ' ' }, 'Title must be 1–160'], [{ title: 'x'.repeat(161) }, 'Title must be 1–160'],
       [{ tempo: 29 }, 'from 30 to 240 BPM'], [{ tempo: 120.5 }, 'from 30 to 240 BPM'], [{ tuning: [62, 59, 55, 50] }, 'This part has 5 strings'],
-      [{ tuning: [62, 59, 55, 50, 97] }, 'a note from C2 to C7'], [{ mode: 'strings' }, 'Keep frets or Keep pitches']] as const) {
+      [{ tuning: [62, 59, 55, 50, 97] }, 'a note from B0 to C7'], [{ mode: 'strings' }, 'Keep frets or Keep pitches']] as const) {
       expect(() => applyMusicXmlScoreSettings(rich, score(), { ...base, ...change } as typeof base)).toThrow(message);
     }
   });

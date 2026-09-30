@@ -6,6 +6,7 @@ import type { MusicXmlPreview } from '../music/musicxml';
 import { graceBeatPlacement, inspectMusicXmlDuration, inspectMusicXmlNoteTechniques, inspectMusicXmlTie, inspectMusicXmlTransitions, inspectMusicXmlTriplet,
   type NoteTechniqueInfo, type NoteTransition, type TiePosition } from '../music/musicxml-editor';
 import { midiName } from './labels';
+import { drumName } from '../music/drums';
 
 export function tiePosition(selection: ScoreSelection): TiePosition {
   return { measure: selection.measure - 1, beat: selection.beat - 1, voice: selection.voice,
@@ -17,6 +18,9 @@ export function tiePosition(selection: ScoreSelection): TiePosition {
 export function inspectSelection(selection: ScoreSelection | null, preview: MusicXmlPreview | null, score: Score,
   moveString: string, moveMode: 'fret' | 'pitch') {
   const selectedBeats = selection ? preview?.score.tracks?.[0]?.staves?.[0]?.bars?.[selection.measure - 1]?.voices?.[selection.voice - 1]?.beats : undefined;
+  // A drum part's notes are drums, named rather than pitched.
+  const drums = preview?.score.tracks?.[0]?.playbackInfo?.primaryChannel === 9;
+  const noteName = (key: number) => drums ? drumName(key) : midiName(key);
   const selectedDetails = (() => {
     if (!selection) return null;
     const gcd = (left: number, right: number): number => right ? gcd(right, left % right) : left;
@@ -51,7 +55,7 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
         grace = { options: [...Array.from({ length: destination - start }, (_, at) => ({ label: `Grace ${at + 1}`, beat: start + at + 1 })), { label: 'Main', beat: destination + 1 }] };
       }
     }
-    return { offset, pitch: pitch === null ? 'Rest / empty string' : midiName(pitch), pitchValue: pitch, tuning, grace };
+    return { offset, pitch: pitch === null ? (drums ? 'Rest / empty lane' : 'Rest / empty string') : noteName(pitch), pitchValue: pitch, tuning, grace, drums };
   })();
   const moveOutcome = (() => {
     if (!selection || selection.kind !== 'note' || selection.fret === null || !selectedDetails || selectedDetails.pitchValue === null) return null;
@@ -68,7 +72,7 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     const reason = occupied ? `String ${destination} already has a note in this beat.`
       : !Number.isInteger(fret) || fret < 0 || fret > 36 ? `Keeping the pitch would need fret ${fret} on string ${destination}, outside 0–36.`
       : neck && fret >= 1 && fret <= FIFTH_STRING_NUT ? `The 5th string starts at the 5th fret, so fret ${fret} is not on it.` : null;
-    return { destination, fret, pitch: midiName(selectedDetails.tuning[destination - 1] + sounding(fret)), reason };
+    return { destination, fret, pitch: noteName(selectedDetails.tuning[destination - 1] + sounding(fret)), reason };
   })();
   const selectedBeatCount = selection ? (preview
     ? preview.score.tracks?.[0]?.staves?.[0]?.bars?.[selection.measure - 1]?.voices?.[selection.voice - 1]?.beats.length ?? 1
