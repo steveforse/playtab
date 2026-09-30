@@ -805,7 +805,6 @@ module Tef2
       LEGACY_HEADER_STYLE = 163
 
       def self.build(model)
-        raise Invalid, "TEF2 export supports 4/4 measures only." unless model.measures.all? { |sig| sig == { numerator: 4, denominator: 4 } }
         # Every part is a TEF2 track, in the order TEF3 lists them; their
         # strings are numbered one after another.
         layout = TableditWriter.instrument_layout(model)
@@ -815,12 +814,19 @@ module Tef2
           raise Invalid, "TEF2 cannot represent frets above 24." if entry[:notes].any? { |note| note[:fret] > 24 }
         end
 
-        components = components_for(model, layout, strings)
+        # One meter for the file, which every measure fits within.
+        meter = grid_meter(model)
+        units = measure_units(meter)
+        offsets = model.measures.map { |signature| units - measure_units(signature) }
+        unless offsets.all? { |offset| offset >= 0 && (offset % 4).zero? } && [ 1, 2, 4, 8, 16, 32 ].include?(meter[:denominator])
+          raise Invalid, "TEF2 cannot hold these time signatures."
+        end
+        components = components_for(model, layout, Grid.new(strings, units, offsets))
         bytes = Array.new(FullParser::HEADER_SIZE + components.length * FullParser::COMPONENT_SIZE, 0)
         bytes[0, 200] = Binary.info(model.title)
         Binary.u16(bytes, 200, model.measures.length)
-        bytes[202] = 4
-        bytes[204] = 4
+        bytes[202] = meter[:numerator]
+        bytes[204] = meter[:denominator]
         bytes[205] = LEGACY_LAYOUT_MARKER
         Binary.u16(bytes, 220, model.tempo.clamp(30, 240))
         Binary.u16(bytes, 226, LEGACY_POSITION_UNIT)
@@ -845,16 +851,34 @@ module Tef2
         bytes.pack("C*")
       end
 
-      def self.components_for(model, layout = TableditWriter.instrument_layout(model), strings = 5)
+      # TEF2's component grid: every measure holds every string of every
+      # part, each as long as the file's meter; a shorter measure has its
+      # notes at the end, after an offset (in position units).
+      Grid = Struct.new(:strings, :units, :offsets) do
+        def offset(measure) = offsets[measure].to_i
+      end
+
+      def self.components_for(model, layout = TableditWriter.instrument_layout(model), grid = Grid.new(5, 256, []))
+        grid = Grid.new(grid, 256, []) if grid.is_a?(Integer)
         entries = []
         occupied = {}
 
+        # A measure shorter than (or written differently from) the file's
+        # meter states its own at its start.
+        meter = grid_meter(model)
+        model.measures.each_with_index do |signature, measure|
+          next if signature == meter
+
+          position = measure * grid.strings * grid.units
+          entries << [ position, time_signature_component(signature, meter, position) ]
+          occupied[position] = true
+        end
         notes = layout.flat_map { |entry| entry[:notes].map { |note| note.merge(string: note[:string] + entry[:first_string]) } }
         notes.reverse_each do |note|
-          position = candidate_position(note, strings)
+          position = candidate_position(note, grid)
           next if occupied[position]
 
-          entries << [ position, note_component(note, strings) ]
+          entries << [ position, note_component(note, grid) ]
           occupied[position] = true
         end
         # Texts and chords sit on the main part's strings.
@@ -863,20 +887,43 @@ module Tef2
         # Components name a text by its place in the table of distinct texts.
         table = text_table(model)
         texts = model.texts.select { |text| table.include?(text_key(text)) }
-        add_marker_entries(entries, occupied, texts, lines, strings) { |item, _index| text_component(item, table.index(text_key(item)), strings) }
+        add_marker_entries(entries, occupied, texts, lines, grid) { |item, _index| text_component(item, table.index(text_key(item)), grid) }
         chord_records = chord_table(model)
         chords = model.chords.select { |chord| chord_records.include?(chord_record(chord)) }
-        add_marker_entries(entries, occupied, chords, lines, strings) { |item, _index| chord_component(item, chord_records.index(chord_record(item)), strings) }
+        add_marker_entries(entries, occupied, chords, lines, grid) { |item, _index| chord_component(item, chord_records.index(chord_record(item)), grid) }
         entries.sort_by(&:first).map { |_position, component| component }
       end
 
-      def self.add_marker_entries(entries, occupied, items, lines = (0..4).to_a, strings = 5)
+      # The file's meter: that of its longest measures (the most common
+      # among them), which every other measure fits within.
+      def self.grid_meter(model)
+        length = ->(signature) { Rational(signature[:numerator], signature[:denominator]) }
+        longest = model.measures.map { |signature| length.(signature) }.max
+        model.measures.select { |signature| length.(signature) == longest }.tally.max_by { |_, count| count }&.first || { numerator: 4, denominator: 4 }
+      end
+
+      # Position units (64 per quarter note) of a measure in a meter.
+      def self.measure_units(signature)
+        256 * signature[:numerator] / signature[:denominator]
+      end
+
+      # TablEdit's time signature component: the denominator in the top
+      # bits, then how much shorter than the file's meter the measure is, in
+      # fours of position units.
+      def self.time_signature_component(signature, meter, position)
+        b0, b1 = position & 0xFF, (position / 256) & 0xFF
+        denominator_bits = signature[:denominator].bit_length
+        shortening = (measure_units(meter) - measure_units(signature)) / 4
+        [ b0, b1, FullParser::TYPE_TIME_SIG_CHANGE | (denominator_bits << 5), shortening, 0, 0 ]
+      end
+
+      def self.add_marker_entries(entries, occupied, items, lines = (0..4).to_a, grid = Grid.new(5, 256, []))
         seen = {}
         items.each_with_index do |item, index|
           key = [ item[:measure].to_i, item[:position].to_i, item[:text] || item[:name] ]
           next if seen[key]
 
-          positioned, position = available_marker_position(item, occupied, lines, strings)
+          positioned, position = available_marker_position(item, occupied, lines, grid)
           next unless positioned
 
           entries << [ position, yield(positioned, index) ]
@@ -885,14 +932,15 @@ module Tef2
         end
       end
 
-      def self.available_marker_position(item, occupied, lines = (0..4).to_a, strings = 5)
+      def self.available_marker_position(item, occupied, lines = (0..4).to_a, grid = Grid.new(5, 256, []))
         measure = item[:measure].to_i
         base_units = item[:position].to_i / 4
+        room = grid.units - grid.offset(measure)
         preferred = lines[item[:string].to_i.clamp(0, lines.length - 1)]
-        units = (base_units..255).to_a + (0...base_units).to_a
+        units = (base_units...room).to_a + (0...[ base_units, room ].min).to_a
         units.each do |position_units|
           ([ preferred ] + lines).uniq.each do |string|
-            position = (measure * strings * 256) + (string * 256) + position_units
+            position = (measure * grid.strings * grid.units) + (string * grid.units) + grid.offset(measure) + position_units
             next if occupied[position]
 
             return [ item.merge(string: string, position: position_units * 4), position ]
@@ -903,20 +951,20 @@ module Tef2
 
       # Components are laid out measure by measure, each measure holding
       # every string of every part.
-      def self.candidate_position(item, strings = 5)
+      def self.candidate_position(item, grid = Grid.new(5, 256, []))
         measure = item[:measure].to_i
         string = item[:string].to_i
         position = item[:position].to_i
-        measure * strings * 256 + string * 256 + (position / 4)
+        measure * grid.strings * grid.units + string * grid.units + grid.offset(measure) + (position / 4)
       end
 
-      def self.logical_position(item, strings = 5)
-        candidate = candidate_position(item, strings)
+      def self.logical_position(item, grid = Grid.new(5, 256, []))
+        candidate = candidate_position(item, grid)
         [ candidate & 0xFF, (candidate / 256) & 0xFF ]
       end
 
-      def self.note_component(note, strings = 5)
-        b0, b1 = logical_position(note, strings)
+      def self.note_component(note, grid = Grid.new(5, 256, []))
+        b0, b1 = logical_position(note, grid)
         fret = note[:fret] + 1
         annotation = note[:annotation]
         # The fret byte's flag says what the last byte holds: an annotation,
@@ -936,13 +984,13 @@ module Tef2
 
       # Byte 4 holds TablEdit's text style (3 in every corpus file) and,
       # in bit 5, the anchor below the tablature.
-      def self.text_component(text, index, strings = 5)
-        b0, b1 = logical_position(text, strings)
+      def self.text_component(text, index, grid = Grid.new(5, 256, []))
+        b0, b1 = logical_position(text, grid)
         [ b0, b1, FullParser::TYPE_TEXT, index, text[:below] ? 0x23 : 0x03, 0 ]
       end
 
-      def self.chord_component(chord, index, strings = 5)
-        b0, b1 = logical_position(chord, strings)
+      def self.chord_component(chord, index, grid = Grid.new(5, 256, []))
+        b0, b1 = logical_position(chord, grid)
         [ b0, b1, FullParser::TYPE_CHORD, index, 0, 0 ]
       end
 

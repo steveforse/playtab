@@ -823,8 +823,14 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     bad_measure = bad_note.merge(string: 0, measure: 1)
     assert_raises(Tef2::Exporter::Invalid) { Tef2::Exporter::Model.new(**base, tuning: [ 62, 59, 55, 50, 67 ], notes: [ bad_measure ]) }
 
-    non_four_model = Tef2::Exporter::Model.new(**base, tuning: [ 62, 59, 55, 50, 67 ], measures: [ { numerator: 3, denominator: 4 } ], notes: [ bad_note.merge(string: 0) ])
-    assert_raises(Tef2::Exporter::Invalid) { Tef2::Exporter::LegacyWriter.build(non_four_model) }
+    # TEF2 holds one meter for the file; a shorter measure states its own.
+    meters = [ { numerator: 1, denominator: 4 }, { numerator: 6, denominator: 8 }, { numerator: 3, denominator: 4 }, { numerator: 2, denominator: 4 } ]
+    mixed = Tef2::Exporter::Model.new(**base, tuning: [ 62, 59, 55, 50, 67 ], measures: meters,
+      notes: [ bad_note.merge(string: 0, measure: 0, position: 0), bad_note.merge(string: 1, measure: 3, position: 256, duration: 256) ])
+    parsed = Tef2::FullParser.parse(Tef2::Exporter::LegacyWriter.build(mixed))
+    assert_equal [ 6, 8 ], parsed[:time_signature].values_at(:numerator, :denominator)
+    assert_equal meters, parsed[:measure_signatures]
+    assert_equal [ [ 0, 0, 0 ], [ 3, 256, 1 ] ], parsed[:notes].map { |note| note.values_at(:measure, :position, :string) }
     high_fret = imported_document.merge("source" => imported_document["source"].sub("<fret>1</fret>", "<fret>30</fret>"))
     assert_raises(Tef2::Exporter::Invalid) { Tef2::Exporter.export(high_fret, version: "tef2") }
   end
