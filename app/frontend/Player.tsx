@@ -7,6 +7,7 @@ import type { Score } from './music/score';
 import { configureChordDiagrams, toImportedScoreDocument, type MusicXmlPreview } from './music/musicxml';
 import { formatSeconds, PlaybackTransport } from './PlaybackTransport';
 import { Icon } from './ui/icons';
+import { dimOtherParts } from './music/dimParts';
 import { PartsPanel, type PartChange, type PartMix } from './PartsPanel';
 import { linearAuditionMidi, scoreHasRepeats, writtenPlaybackRange, type PlaybackEndpoints } from './editor/audition';
 
@@ -43,10 +44,11 @@ export function showNotation(score: model.Score, show: boolean) {
   }
 }
 
-function renderDocument(instance: AlphaTabApi, score: Score, preview: MusicXmlPreview | null, showChordDiagrams: boolean, hideTabClef: boolean, reuseViewport = false, tracks: number[] = [0], notation = false) {
+function renderDocument(instance: AlphaTabApi, score: Score, preview: MusicXmlPreview | null, showChordDiagrams: boolean, hideTabClef: boolean, reuseViewport = false, tracks: number[] = [0], notation = false, editing = false) {
   const renderedScore = preview ? preview.score : toAlphaTab(score);
   if (preview) configureChordDiagrams(renderedScore, showChordDiagrams);
   showNotation(renderedScore, notation);
+  dimOtherParts(renderedScore, editing);
   const stylesheet = renderedScore.stylesheet ?? (renderedScore.stylesheet = {} as typeof renderedScore.stylesheet);
   (stylesheet as typeof stylesheet & { playtabHideTabClef?: boolean }).playtabHideTabClef = hideTabClef;
   const shown = tracks.filter(track => track < (renderedScore.tracks?.length ?? 1));
@@ -397,9 +399,17 @@ function editingStringAtY(lookup: NonNullable<AlphaTabApi['boundsLookup']>, beat
 }
 
 export type SelectionScope = 'beat' | 'measure';
-export type EditChromeHosts = { transport: HTMLElement | null; view: HTMLElement | null; export: HTMLElement | null };
+// The parts host is the editor's parts column; without one (a narrow window)
+// the parts list stays in the playback settings.
+export type EditChromeHosts = { transport: HTMLElement | null; view: HTMLElement | null; export: HTMLElement | null; parts?: HTMLElement | null };
 export type ContextMenuRequest = { x: number; y: number; scope: SelectionScope | 'range' };
 export type PlayerControls = { playFrom: () => void; playSelection: () => void; canPlay: boolean };
+
+// The edited part is the score's first track; the others shown while
+// editing are dimmed references.
+function onEditedPart(beat: model.Beat) {
+  return (beat.voice?.bar?.staff?.track?.index ?? 0) === 0;
+}
 
 export function createEditingStaffInteractionHandler(root: HTMLElement, api: AlphaTabApi, view: ScoreView, onSelection: (selection: ScoreSelection, extend: boolean, scope?: SelectionScope) => void,
   onContext?: (selection: ScoreSelection, scope: SelectionScope, x: number, y: number) => boolean, suppressKeyboardMenu: () => boolean = () => false) {
@@ -411,6 +421,12 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
     const beat = lookup.getBeatAtPos(point.x, point.y);
     const beatBounds = beat && lookup.findBeat(beat);
     if (!beat || !beatBounds) return null;
+    // Other parts shown around the edited part are for reference only;
+    // alphaTab can report the edited part's beat for a point on the staff
+    // of a part drawn below it.
+    if (!onEditedPart(beat)) return null;
+    const nextPart = beatBounds.barBounds?.masterBarBounds?.bars?.[1]?.visualBounds;
+    if (nextPart && point.y >= nextPart.y) return null;
     const note = lookup.getNoteAtPos(beat, point.x, point.y);
     if (note) {
       const source = note as model.Note & { playtabMappingReason?: string };
@@ -792,8 +808,11 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
   const partsKey = `playtab.parts.${preview?.filename ?? ''}${preview?.partIds?.[0] ? `.${preview.partIds[0]}` : ''}`;
   const [shownParts, setShownParts] = useState<number[]>(() => storedParts(partsKey, partNames.length));
   useEffect(() => { setShownParts(storedParts(partsKey, partNames.length)); }, [partsKey, partNames.length]);
-  const renderTracks = editing || partNames.length < 2 ? [0] : shownParts;
-  const renderTracksKey = renderTracks.join(',');
+  // While editing, the edited part (the first) is always shown, with any
+  // other parts chosen drawn in grey around it.
+  const renderTracks = partNames.length < 2 ? [0] : editing ? [0, ...shownParts.filter(index => index > 0)] : shownParts;
+  // Entering or leaving the editor redraws other parts shown, dimmed or not.
+  const renderTracksKey = `${renderTracks.join(',')}${editing && renderTracks.length > 1 ? ' dimmed' : ''}`;
   const renderTracksRef = useRef(renderTracks);
   renderTracksRef.current = renderTracks;
   const choosePart = (value: number[]) => {
@@ -849,14 +868,14 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
     let staffHandledAt = 0;
     const staffJustHandled = () => Date.now() - staffHandledAt < 300;
     const selectNote = (note: model.Note) => {
-      if (editingRef.current && !staffJustHandled()) {
+      if (editingRef.current && !staffJustHandled() && onEditedPart(note.beat)) {
         element.current?.focus({ preventScroll: true });
         const source = note as model.Note & { playtabMappingReason?: string };
         selectionCallbackRef.current?.(selectionFromNote(note, source.playtabMappingReason));
       }
     };
     const selectBeat = (beat: model.Beat) => {
-      if (editingRef.current && beat.notes.length === 0 && !staffJustHandled()) {
+      if (editingRef.current && beat.notes.length === 0 && !staffJustHandled() && onEditedPart(beat)) {
         element.current?.focus({ preventScroll: true });
         selectionCallbackRef.current?.(selectionFromBeat(beat));
       }
@@ -951,7 +970,7 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
     });
     // alphaTab reloads its MIDI on every render, resetting the mixer.
     instance.midiLoaded.on(() => applyMix(instance, mixRef.current));
-    renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, false, renderTracksRef.current, notationShown);
+    renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, false, renderTracksRef.current, notationShown, editingRef.current);
     renderedDocument.current = { score, preview: currentPreview };
     return () => {
       if (typeof detachNoteMouseDown === 'function') detachNoteMouseDown();
@@ -971,7 +990,7 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
     const instance = api.current;
     if (!instance || renderedTracks.current === renderTracksKey) return;
     renderedTracks.current = renderTracksKey;
-    renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, false, renderTracksRef.current, notationShown);
+    renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, false, renderTracksRef.current, notationShown, editingRef.current);
   }, [renderTracksKey]);
   useEffect(() => { if (api.current) applyMix(api.current, mix); }, [mix]);
 
@@ -987,7 +1006,7 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
     setUpdatingScore(true);
     setPlaybackMessage('Score updated. Press Play to listen.');
     try {
-      renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, true, renderTracksRef.current, notationShown);
+      renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, true, renderTracksRef.current, notationShown, editingRef.current);
     } catch (failure) {
       setUpdatingScore(false);
       renderResultRef.current?.({ ok: false, message: (failure as Error).message || 'The score could not be rendered.' });
@@ -1401,7 +1420,8 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
   const partsNote = editing
     ? `Editing the banjo part. ${partNames.slice(1).join(', ')} ${partNames.length > 2 ? 'are' : 'is'} kept as imported.`
     : soundFont.id === preferredSoundFontId ? 'This sound bank has only a banjo. Choose a General MIDI sound bank to hear the other parts.' : undefined;
-  const partsPanel = partNames.length > 1 && <PartsPanel names={partNames} tracks={preview?.score.tracks ?? []} shown={renderTracks} onShowChange={choosePart}
+  const partsColumn = editing ? editChrome?.parts ?? null : null;
+  const partsPanel = partNames.length > 1 && <PartsPanel collapsible={Boolean(partsColumn)} names={partNames} tracks={preview?.score.tracks ?? []} shown={renderTracks} onShowChange={choosePart}
     mix={mix} onMixChange={setMix} onPartChange={onPartChange} editing={editing} note={partsNote} />;
   const otherBanjo = shownParts.length === 1 && shownParts[0] > 0 && !preview?.readOnlyReason
     && preview?.score.tracks[shownParts[0]]?.staves?.[0]?.tuning?.length === 5;
@@ -1447,7 +1467,7 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
       <button type="button" className="edit-transport-text" aria-haspopup="dialog" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(open => !open)}
         aria-label="Playback settings">{Math.round(baseTempo * speed)} BPM · {Math.round(speed * 100)}%</button>
       {settingsOpen && <div className="edit-popover edit-playback-popover" role="dialog" aria-label="Playback settings">
-        {speedControl}{volumeControl}<div className="player-toggles">{clickButton}</div>{soundBankControl}{partsPanel}
+        {speedControl}{volumeControl}<div className="player-toggles">{clickButton}</div>{soundBankControl}{!partsColumn && partsPanel}
       </div>}
     </span>
     {retryAudio}
@@ -1579,6 +1599,7 @@ export function Player({ score, preview, preferences, onPreferencesChange, onMai
   }
   return <>
     {playbackControls}
+    {partsColumn && partsPanel && createPortal(partsPanel, partsColumn)}
     {!chrome && <div className="score-toolbar">
       <div className="segmented" role="tablist" aria-label="Score views">
         <button id="tab-tablature" type="button" role="tab" aria-selected={activeView === 'tablature'} aria-controls="tab-score" className={activeView === 'tablature' ? 'selected' : ''} onClick={() => setActiveView('tablature')}>Tablature</button>

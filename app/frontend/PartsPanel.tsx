@@ -5,6 +5,7 @@ import { Icon, type IconName } from './ui/icons';
 
 export type PartMix = { mute: boolean; solo: boolean; volume: number };
 export type PartChange = { name?: string; program?: number };
+const COLLAPSED_KEY = 'playtab.partsCollapsed';
 
 // The sound a part plays: its General MIDI program, or null for drums,
 // which play General MIDI's drum kit.
@@ -74,8 +75,9 @@ export function partInstrument(track: Partial<model.Track> | undefined, index: n
 
 // Every part of a score with other instruments: which are shown, and how
 // each sounds. Clicking a part shows it alone; its eye adds it to the parts
-// shown. While editing only the banjo part is shown, so only the mix changes.
-export function PartsPanel({ names, tracks, shown, onShowChange, mix, onMixChange, onPartChange, editing, note }: {
+// shown. While editing, the edited part (the first) is always shown and the
+// eyes add other parts, drawn in grey around it.
+export function PartsPanel({ names, tracks, shown, onShowChange, mix, onMixChange, onPartChange, editing, note, collapsible = false }: {
   names: string[];
   tracks: Partial<model.Track>[];
   shown: number[];
@@ -86,6 +88,8 @@ export function PartsPanel({ names, tracks, shown, onShowChange, mix, onMixChang
   onPartChange?: (index: number, change: PartChange) => boolean;
   editing: boolean;
   note?: string;
+  // The editor's parts column can fold to the parts' icons.
+  collapsible?: boolean;
 }) {
   const setPart = (index: number, change: Partial<PartMix>) => onMixChange(mix.map((part, at) => at === index ? { ...part, ...change } : part));
   const toggleShown = (index: number) => {
@@ -94,28 +98,47 @@ export function PartsPanel({ names, tracks, shown, onShowChange, mix, onMixChang
   };
   const allShown = shown.length === names.length;
   const [detailsOpen, setDetailsOpen] = useState<number | null>(null);
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return collapsible && localStorage.getItem(COLLAPSED_KEY) === 'true'; } catch { return false; }
+  });
+  const fold = (value: boolean) => {
+    setCollapsed(value);
+    try { localStorage.setItem(COLLAPSED_KEY, String(value)); } catch { /* storage unavailable: the choice lasts this visit */ }
+  };
+  if (collapsible && collapsed) return <section className="parts-panel parts-panel-collapsed" aria-label="Parts">
+    <button type="button" className="parts-fold" aria-label="Expand parts" title="Expand parts" aria-expanded={false} onClick={() => fold(false)}><Icon name="chevron" size={16} /></button>
+    <ul className="parts-list">
+      {names.map((name, index) => <li key={index} className={`part-row${shown.includes(index) ? ' part-row-shown' : ''}${editing && index === 0 ? ' part-row-edited' : ''}${mix[index]?.mute ? ' part-row-muted' : ''}`}
+        title={`${name}${editing && index === 0 ? ' (editing)' : ''}${mix[index]?.mute ? ' (muted)' : ''}`}>
+        <Icon name={partInstrument(tracks[index], index)} size={22} /><span className="visually-hidden">{name}</span>
+      </li>)}
+    </ul>
+  </section>;
   return <section className="parts-panel" aria-label="Parts">
     <div className="parts-heading">
       <span className="sidebar-section">PARTS</span>
-      {!editing && <button type="button" className="parts-link" disabled={allShown} onClick={() => onShowChange(names.map((_, index) => index))}>Show all</button>}
+      {collapsible && <button type="button" className="parts-fold" aria-label="Collapse parts" title="Collapse parts" aria-expanded={true} onClick={() => fold(true)}><Icon name="chevron" size={16} /></button>}
+      <button type="button" className="parts-link" disabled={allShown} onClick={() => onShowChange(names.map((_, index) => index))}>Show all</button>
     </div>
     <ul className="parts-list">
       {names.map((name, index) => {
-        const visible = editing ? index === 0 : shown.includes(index);
+        const visible = shown.includes(index);
+        const edited = editing && index === 0;
         const part = mix[index] ?? { mute: false, solo: false, volume: 1 };
-        return <li key={index} className={`part-row${visible ? ' part-row-shown' : ''}${part.mute ? ' part-row-muted' : ''}`}>
+        return <li key={index} className={`part-row${visible ? ' part-row-shown' : ''}${edited ? ' part-row-edited' : ''}${part.mute ? ' part-row-muted' : ''}`}
+          aria-current={edited ? 'true' : undefined}>
           {editing
-            ? <span className="part-name"><Icon name={partInstrument(tracks[index], index)} size={22} /><span>{name}</span></span>
+            ? <span className="part-name" title={edited ? `Editing ${name}` : name}><Icon name={partInstrument(tracks[index], index)} size={22} /><span>{name}</span>{edited && <small className="part-badge">Editing</small>}</span>
             : <button type="button" className="part-name" aria-pressed={visible && shown.length === 1} title={`Show only ${name}`} onClick={() => onShowChange([index])}>
               <Icon name={partInstrument(tracks[index], index)} size={22} /><span>{name}</span>
             </button>}
           <div className="part-tools">
             {onPartChange && <button type="button" className="part-edit" aria-label={`Rename or change the sound of ${name}`} title="Name and sound"
               aria-expanded={detailsOpen === index} onClick={() => setDetailsOpen(open => open === index ? null : index)}><Icon name="settings" size={15} /></button>}
-            {!editing && <label className="part-eye" title={visible ? `Hide ${name}` : `Show ${name}`}>
-              <input type="checkbox" aria-label={`Show ${name}`} checked={visible} disabled={visible && shown.length === 1} onChange={() => toggleShown(index)} />
+            <label className="part-eye" title={edited ? `${name} is being edited` : visible ? `Hide ${name}` : `Show ${name}`}>
+              <input type="checkbox" aria-label={`Show ${name}`} checked={visible} disabled={edited || (visible && shown.length === 1)} onChange={() => toggleShown(index)} />
               <Icon name={visible ? 'eye' : 'eye-off'} size={15} />
-            </label>}
+            </label>
           </div>
           <div className="part-mix">
             <button type="button" className="part-mute" aria-label={`Mute ${name}`} aria-pressed={part.mute} onClick={() => setPart(index, { mute: !part.mute })}>M</button>
