@@ -30,12 +30,13 @@ module Tef2
       measures = parse_measures(bytes)
       instruments = parse_instruments(bytes)
       # TablEdit numbers the strings of all its instruments (modules) in one
-      # sequence. The first five-string instrument is the banjo part; with no
-      # five-string instrument (a tenor banjo or guitar tab) the first one is
-      # the main part.
+      # sequence. One is the banjo part (FullParser.banjo_instrument); with
+      # no five-string instrument (a tenor banjo or guitar tab) the first one
+      # is the main part.
       # A drum kit is the main part only when there is nothing else.
       pitched = instruments.reject { |candidate| candidate[:percussion] }
-      instrument = pitched.find { |candidate| candidate[:strings] == 5 } || pitched.find { |candidate| candidate[:strings].positive? } ||
+      instrument = FullParser.banjo_instrument(pitched, strings: ->(candidate) { candidate[:strings] }, program: ->(candidate) { candidate[:midi_voice] }) ||
+        pitched.find { |candidate| candidate[:strings].positive? } ||
         instruments.find { |candidate| candidate[:strings].positive? }
       raise Invalid, "TablEdit file has no fretted instrument" unless instrument
 

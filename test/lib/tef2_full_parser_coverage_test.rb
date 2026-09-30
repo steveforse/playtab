@@ -201,6 +201,7 @@ class Tef2FullParserCoverageTest < ActiveSupport::TestCase
     put_u16(bytes, 200, 1)
     bytes[202] = 4
     bytes[204] = 4
+    bytes[205] = Tef2::FullParser::TEF2_LAYOUT
     put_u16(bytes, 220, 120)
     bytes[240] = 5
     bytes[241] = 0

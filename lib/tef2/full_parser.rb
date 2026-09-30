@@ -6,6 +6,17 @@ module Tef2
   class FullParser
     HEADER_SIZE = 258
     COMPONENT_SIZE = 6
+    # Files from an earlier TablEdit (layout byte 205 below TEF2's 3) keep 4-byte
+    # components: position, fret and effect, duration and dynamic, with 16
+    # position units per quarter note rather than 64.
+    EARLY_COMPONENT_SIZE = 4
+    EARLY_POSITION_UNITS_PER_QUARTER = 16
+    LAYOUT_BYTE = 205
+    TEF2_LAYOUT = 3
+    TRACK_RECORD_SIZE = 50
+    BANJO_PROGRAM = 105
+    # General MIDI's basses (programs from 0).
+    BASS_PROGRAMS = 32..39
     MAX_MEASURES = 256
     MAX_STRINGS = 64
     MAX_COMPONENTS = 8192
@@ -29,14 +40,18 @@ module Tef2
 
       header = parse_header(bytes)
       tail = parse_tail(bytes, header)
+      # Earlier files may leave the header's string count at 0; their track
+      # records still give each instrument's strings.
+      header[:strings] = tail[:tracks].sum { |candidate| candidate[:tuning].length } if header[:strings].zero?
+      raise Invalid, "Invalid string count: 0" if header[:strings].zero?
       # A file may hold several instruments (banjo, guitar, bass, …) whose
-      # strings are numbered one after another. The first five-string
-      # instrument is the banjo part; the others' notes are split off before
-      # chords are grouped, so they neither join nor lengthen banjo chords.
+      # strings are numbered one after another. One is the banjo part (see
+      # banjo_instrument); the others' notes are split off before chords are
+      # grouped, so they neither join nor lengthen banjo chords.
       # A file with no five-string instrument (a tenor banjo or guitar tab)
       # has its first instrument as the main part.
       pitched = tail[:tracks].reject { |candidate| candidate[:percussion] || candidate[:tuning].to_a.empty? }
-      track = pitched.find { |candidate| candidate[:tuning].length == 5 } || pitched.first
+      track = banjo_instrument(pitched, strings: ->(candidate) { candidate[:tuning].length }, program: ->(candidate) { candidate[:instrument] }) || pitched.first
       raise Invalid, "TEF2 does not contain a fretted instrument track" unless track
 
       strings = track[:tuning].length
@@ -122,6 +137,14 @@ module Tef2
       }
     end
 
+    # The instrument that is the banjo part: the five-string one with a
+    # banjo's sound, else the first five-string one that is not a bass (a
+    # melody line may come first with a fiddle or clarinet sound).
+    def self.banjo_instrument(instruments, strings:, program:)
+      five = instruments.select { |candidate| strings.(candidate) == 5 && !BASS_PROGRAMS.cover?(program.(candidate).to_i) }
+      five.find { |candidate| program.(candidate) == BANJO_PROGRAM } || five.first
+    end
+
     def self.validate_header!(bytes)
       raise Invalid, "File too small (#{bytes.length} bytes, minimum #{MIN_FILE_SIZE})" if bytes.length < MIN_FILE_SIZE
       raise Invalid, "File too large (#{bytes.length} bytes, maximum #{MAX_FILE_SIZE})" if bytes.length > MAX_FILE_SIZE
@@ -133,12 +156,13 @@ module Tef2
       raise Invalid, "Invalid time signature numerator: #{numerator}" unless (1..32).cover?(numerator)
       raise Invalid, "Invalid time signature denominator: #{denominator}" unless [ 1, 2, 4, 8, 16, 32 ].include?(denominator)
       # The string count covers every instrument in the file.
-      raise Invalid, "Invalid string count: #{bytes[240]}" unless (1..MAX_STRINGS).cover?(bytes[240])
+      strings_valid = (1..MAX_STRINGS).cover?(bytes[240]) || (early_layout?(bytes) && bytes[240].zero?)
+      raise Invalid, "Invalid string count: #{bytes[240]}" unless strings_valid
 
       count = component_count(bytes)
       raise Invalid, "Invalid component count: #{count} (expected 1–#{MAX_COMPONENTS})" unless (1..MAX_COMPONENTS).cover?(count)
 
-      expected_min_size = HEADER_SIZE + count * COMPONENT_SIZE
+      expected_min_size = HEADER_SIZE + count * component_size(bytes)
       raise Invalid, "Truncated file: #{bytes.length} bytes, need at least #{expected_min_size}" unless bytes.length >= expected_min_size
     end
 
@@ -155,15 +179,29 @@ module Tef2
         rhythms: bytes[235],
         chords: bytes[236],
         has_notes: bytes[238] > 0,
-        component_count: component_count(bytes)
+        component_count: component_count(bytes),
+        early: early_layout?(bytes),
+        component_size: component_size(bytes)
       }
+    end
+
+    def self.early_layout?(bytes)
+      bytes[LAYOUT_BYTE] < TEF2_LAYOUT
+    end
+
+    def self.component_size(bytes)
+      early_layout?(bytes) ? EARLY_COMPONENT_SIZE : COMPONENT_SIZE
     end
 
     def self.parse_components(bytes, header, banjo: nil)
       count = header[:component_count]
       strings = header[:strings]
       time_sig = header[:time_signature]
-      ticks_per_beat = TEF2_TICKS_PER_QUARTER * time_sig[:numerator] / time_sig[:denominator]
+      early = header[:early]
+      size = header[:component_size] || COMPONENT_SIZE
+      units_per_quarter = early ? EARLY_POSITION_UNITS_PER_QUARTER : TEF2_POSITION_UNITS_PER_QUARTER
+      # Position units in one string's line of a measure.
+      ticks_per_beat = units_per_quarter * 4 * time_sig[:numerator] / time_sig[:denominator]
       component_measure_divisor = ticks_per_beat * strings
 
       notes = []
@@ -180,10 +218,18 @@ module Tef2
       offset_measure = nil
 
       (0...count).each do |index|
-        offset = HEADER_SIZE + index * COMPONENT_SIZE
-        raise Invalid, "Truncated TEF2 component table" if offset + COMPONENT_SIZE > bytes.length
+        offset = HEADER_SIZE + index * size
+        raise Invalid, "Truncated TEF2 component table" if offset + size > bytes.length
 
-        b0, b1, b2, b3, b4, b5 = bytes[offset, COMPONENT_SIZE]
+        b0, b1, b2, b3, b4, b5 = bytes[offset, size]
+        # An earlier file's fret byte carries the primary effect in its top
+        # three bits (1 hammer-on, 2 pull-off, 6 harmonic, as in effect1),
+        # with no annotation, grace or secondary effect.
+        if early
+          b4 = (1..25).cover?(b2 & 0x1F) ? b2 >> 5 : 0
+          b2 &= 0x1F
+          b5 = 0
+        end
         candidate_position = b0 + ((measure_base + b1) * 256)
         candidate_measure = candidate_position / component_measure_divisor
 
@@ -200,7 +246,7 @@ module Tef2
         # measures keep their full layout (the offset used to carry on and
         # pull their notes to negative positions).
         position = raw_position - (measure == offset_measure ? position_offset : 0)
-        position *= TEF2_TICKS_PER_QUARTER / TEF2_POSITION_UNITS_PER_QUARTER
+        position *= TEF2_TICKS_PER_QUARTER / units_per_quarter
         previous_measure = measure
 
         fret_code = b2 & 0x1F
@@ -246,6 +292,14 @@ module Tef2
             grace_note_effect: grace ? b5 >> 5 : 0
           }
           annotations[note_index] = annotation if annotation
+        elsif early
+          # Chords and texts are laid out as in TEF2. Other kinds are not
+          # known: the only file with type 254 has several a measure (62,
+          # 24, 80, 70 over and over), unlike TEF2's tempo changes.
+          case b2
+          when TYPE_CHORD then chords << { measure: measure, position: position, string: string, chord_id: b3, type: :chord }
+          when TYPE_TEXT then texts << { measure: measure, position: position, string: string, text_id: b3, type: :text, below: false }
+          end
         elsif (b2 & 0x1F) == TYPE_TIME_SIG_CHANGE
           denominator = (2**(b2 >> 5)) / 2
           numerator = ((ticks_per_beat / 4 - (b3 & 0xFF)) * denominator) / 64
@@ -376,7 +430,7 @@ module Tef2
     end
 
     def self.parse_tail(bytes, header)
-      offset = HEADER_SIZE + header[:component_count] * COMPONENT_SIZE
+      offset = HEADER_SIZE + header[:component_count] * (header[:component_size] || COMPONENT_SIZE)
       repeats = []
       header[:repeats].times do
         raise Invalid, "Truncated TEF2 repeat table" if offset + 2 > bytes.length
@@ -386,6 +440,15 @@ module Tef2
 
       texts = []
       header[:texts].times do
+        if header[:early]
+          # An earlier file's text is a 2-byte length, then the text and its
+          # null.
+          length = read_short(bytes, offset) if offset + 2 <= bytes.length
+          raise Invalid, "Truncated TEF2 text table" unless length && offset + 2 + length <= bytes.length
+          texts << decode_text(bytes[offset + 2, length]).delete_suffix("\0")
+          offset += 2 + length
+          next
+        end
         length = bytes[offset]
         raise Invalid, "Truncated TEF2 text table" unless length && offset + length + 2 <= bytes.length
         offset += 1
@@ -394,7 +457,9 @@ module Tef2
       end
 
       if header[:percussions].positive?
-        offset += header[:percussions] * (96 + 8 + 1 + 1 + 2) + header[:measures]
+        # An earlier file's drum patterns are 76 bytes, ending in a 12-byte name.
+        record = header[:early] ? 76 : 96 + 8 + 1 + 1 + 2
+        offset += header[:percussions] * record + header[:measures]
       end
 
       chords = []
@@ -420,8 +485,13 @@ module Tef2
         lyrics_text = decode_text(bytes[offset - length, length]).delete("\0")
       end
 
+      # Some earlier files end before any track record; their header holds
+      # the instruments instead.
+      return { repeats: repeats, texts: texts, lyrics_text: lyrics_text, percussions: [], chords: chords, rhythms: [], tracks: early_header_tracks(bytes) } if header[:early] && offset + TRACK_RECORD_SIZE > bytes.length
+
       tracks = []
       header[:tracks].times do
+        record = offset
         string_count = bytes[offset]
         raise Invalid, "Truncated TEF2 track record" unless string_count
         offset += 1 + 5
@@ -444,7 +514,7 @@ module Tef2
         # The name field keeps leftovers of an earlier name after its end.
         name = decode_text(bytes[offset, 16]).split("\0").first.to_s
         offset += 18
-        tracks << {
+        track = {
           percussion: percussion_marker == 98,
           instrument: instrument,
           capo: capo,
@@ -456,9 +526,36 @@ module Tef2
           tuning: tuning_values.map { |value| 96 - value },
           name: name
         }
+        # An earlier file's track can hold two instruments ("Banjo +
+        # Guitar"): byte 4 is the first one's string count rather than 99,
+        # and byte 10 the second one's sound.
+        split = bytes[record + 4]
+        if header[:early] && split.between?(1, string_count - 1)
+          names = name.split("+", 2).map(&:strip)
+          tracks << track.merge(tuning: track[:tuning].first(split), name: names.length == 2 ? names[0] : name)
+          tracks << track.merge(tuning: track[:tuning].drop(split), instrument: bytes[record + 10], capo: 0, name: names.length == 2 ? names[1] : "")
+        else
+          tracks << track
+        end
       end
 
       { repeats: repeats, texts: texts, lyrics_text: lyrics_text, percussions: [], chords: chords, rhythms: [], tracks: tracks }
+    end
+
+    # The header of an earlier file with no track records: the sounds at
+    # 226 and 227, the string count at 230, where a second instrument's
+    # strings start at 232 (99 when there is none), and the open strings
+    # from 208 as pairs (the first instrument's, then the second's), each
+    # stored as 84 - pitch.
+    def self.early_header_tracks(bytes)
+      strings = bytes[230]
+      raise Invalid, "Invalid string count: #{strings}" unless (1..12).cover?(strings)
+
+      split = bytes[232].between?(1, strings - 1) ? bytes[232] : strings
+      track = { percussion: false, capo: 0, clef_type: 0, clef_number: 0, pan: 0, volume: 0, flags: 0, name: "" }
+      tracks = [ track.merge(instrument: bytes[226], tuning: (0...split).map { |index| 84 - bytes[208 + 2 * index] }) ]
+      tracks << track.merge(instrument: bytes[227], tuning: (0...(strings - split)).map { |index| 84 - bytes[209 + 2 * index] }) if split < strings
+      tracks
     end
 
     def self.read_short(bytes, offset)
