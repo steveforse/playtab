@@ -201,6 +201,22 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
     assert_equal [ 61, 49 ], instruments.last[:tuning]
   end
 
+  test "moves time on by a chord's first note, not by a member held for a different length" do
+    note = ->(index, string, fret, position, ticks, chord) do
+      { index: index, component_index: index, measure: 0, position: position, string: string, fret: fret, technique: 0, effect1: 0,
+        tef2_duration: ticks, is_chord: chord, voice: 1 }
+    end
+    # The first note is held three beats (an annotation's length), its
+    # chord partner one; the next note starts on beat four.
+    parsed = {
+      measures: 1, annotations: {}, texts: [], chords: [], lyrics_text: "", strings: 5, tempo: 120,
+      time_signature: { numerator: 4, denominator: 4 }, tuning: [ 62, 59, 55, 50, 67 ],
+      notes: [ note.(0, 0, 2, 0, 768, false), note.(1, 1, 1, 0, 256, true), note.(2, 2, 0, 768, 256, false) ]
+    }
+    model = Tef2::Exporter::Model.from({ "version" => 2, "title" => "Held", "source" => Tef2::FullMusicxmlBuilder.build(parsed) })
+    assert_equal [ [ 0, 0 ], [ 1, 0 ], [ 2, 768 ] ], model.notes.map { |item| item.values_at(:string, :position) }.sort
+  end
+
   test "writes a chord note's grace note before the chord" do
     note = ->(index, string, fret, chord, grace = {}) do
       { index: index, component_index: index, measure: 0, position: 0, string: string, fret: fret, technique: 0, effect1: 0,
