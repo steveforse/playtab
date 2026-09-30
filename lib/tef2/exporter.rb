@@ -40,8 +40,11 @@ module Tef2
       else raise Invalid, "Unsupported TEF export version."
       end
       warnings = model.warnings.dup
-      if version.to_s == TEF2 && model.other_parts.any?
-        warnings << "TEF2 export writes one banjo part#{model.instrument[:name].to_s.empty? ? '' : " (#{model.instrument[:name]})"} only; the other parts (#{model.other_parts.map { |part| part[:name].to_s.empty? ? "#{part[:strings]}-string instrument" : part[:name] }.join(', ')}) are left out."
+      if version.to_s == TEF2 && model.texts.map { |text| LegacyWriter.text_key(text) }.uniq.length > LegacyWriter::MAX_TEXTS
+        warnings << "TEF2 holds #{LegacyWriter::MAX_TEXTS} different texts; the others are left out."
+      end
+      if version.to_s == TEF2 && model.texts.any? { |text| text[:text].to_s.bytesize > LegacyWriter::MAX_TEXT_BYTES }
+        warnings << "TEF2 keeps texts to #{LegacyWriter::MAX_TEXT_BYTES} characters; longer ones are shortened."
       end
       if version.to_s == TEF2 && model.notes.any? { |note| note[:voice] == 2 }
         warnings << "TEF2 export writes the second voice's notes into the first voice."
@@ -730,10 +733,21 @@ module Tef2
         bytes[offset, 4] = [ value & 0xFF, (value >> 8) & 0xFF, (value >> 16) & 0xFF, (value >> 24) & 0xFF ]
       end
 
-      def text(value, length)
+      # A fixed-length text field; an unterminated one may use every byte.
+      def text(value, length, terminated: true)
+        room = terminated ? length - 1 : length
         bytes = Array.new(length, 0)
-        bytes[0, [ value.to_s.encode(Encoding::UTF_8).bytes.length, length - 1 ].min] = value.to_s.encode(Encoding::UTF_8).bytes.first(length - 1)
+        encoded = clipped(value, room)
+        bytes[0, encoded.length] = encoded
         bytes
+      end
+
+      # UTF-8 bytes of a text, cut to a whole character within a limit.
+      def clipped(value, limit)
+        value.to_s.encode(Encoding::UTF_8).each_char.each_with_object([]) do |char, bytes|
+          break bytes if bytes.length + char.bytesize > limit
+          bytes.concat(char.bytes)
+        end
       end
 
       def info(title)
@@ -751,6 +765,8 @@ module Tef2
 
     class LegacyWriter
       DURATION_CODES = (0..31).to_h { |code| [ code, FullParser.duration_ticks(code) ] }.freeze
+      MAX_TEXT_BYTES = 253
+      MAX_TEXTS = 255
       FOOTER_SIZE = 480
       DEFAULT_FOOTER_LAYOUT = "001111111000=0J1:@899<>700000024U00/0000\0" \
         "00000001<D1.1101110::=I><0000000000000000000000\0" \
@@ -768,13 +784,17 @@ module Tef2
       LEGACY_HEADER_STYLE = 163
 
       def self.build(model)
-        raise Invalid, "TEF2 export needs a five-string banjo part." unless model.tuning.length == 5
         raise Invalid, "TEF2 export supports 4/4 measures only." unless model.measures.all? { |sig| sig == { numerator: 4, denominator: 4 } }
-        model.notes.each do |note|
-          raise Invalid, "TEF2 cannot represent frets above 24." if note[:fret] > 24
+        # Every part is a TEF2 track, in the order TEF3 lists them; their
+        # strings are numbered one after another.
+        layout = TableditWriter.instrument_layout(model)
+        strings = layout.sum { |entry| entry[:strings] }
+        raise Invalid, "TEF2 holds at most #{FullParser::MAX_STRINGS} strings across its parts." if strings > FullParser::MAX_STRINGS
+        layout.each do |entry|
+          raise Invalid, "TEF2 cannot represent frets above 24." if entry[:notes].any? { |note| note[:fret] > 24 }
         end
 
-        components = components_for(model)
+        components = components_for(model, layout, strings)
         bytes = Array.new(FullParser::HEADER_SIZE + components.length * FullParser::COMPONENT_SIZE, 0)
         bytes[0, 200] = Binary.info(model.title)
         Binary.u16(bytes, 200, model.measures.length)
@@ -789,44 +809,53 @@ module Tef2
         Binary.u16(bytes, 246, LEGACY_HEADER_WIDTH)
         bytes[249] = LEGACY_HEADER_STYLE
         bytes[222] = model.reading_list.length if repeat_table?(model.reading_list)
-        bytes[228] = model.texts.length
-        bytes[236] = model.chords.length
+        bytes[228] = text_table(model).length
+        bytes[236] = chord_table(model).length
         bytes[238] = model.lyrics ? 1 : 0
-        bytes[240] = 5
-        bytes[241] = 0
+        bytes[240] = strings
+        bytes[241] = layout.length - 1
         offset = FullParser::HEADER_SIZE
         components.each do |component|
           bytes[offset, 6] = component
           offset += 6
         end
-        tail = tail_for(model)
+        tail = tail_for(model, layout)
         bytes.concat(tail)
         bytes.pack("C*")
       end
 
-      def self.components_for(model)
+      def self.components_for(model, layout = TableditWriter.instrument_layout(model), strings = 5)
         entries = []
         occupied = {}
 
-        model.notes.reverse_each do |note|
-          position = candidate_position(note)
+        notes = layout.flat_map { |entry| entry[:notes].map { |note| note.merge(string: note[:string] + entry[:first_string]) } }
+        notes.reverse_each do |note|
+          position = candidate_position(note, strings)
           next if occupied[position]
 
-          entries << [ position, note_component(note) ]
+          entries << [ position, note_component(note, strings) ]
           occupied[position] = true
         end
-        add_marker_entries(entries, occupied, model.texts) { |item, index| text_component(item, index) }
-        add_marker_entries(entries, occupied, model.chords) { |item, index| chord_component(item, index) }
+        # Texts and chords sit on the main part's strings.
+        main = layout.find { |entry| entry[:banjo] } || { first_string: 0, strings: 5 }
+        lines = (main[:first_string]...(main[:first_string] + main[:strings])).to_a
+        # Components name a text by its place in the table of distinct texts.
+        table = text_table(model)
+        texts = model.texts.select { |text| table.include?(text_key(text)) }
+        add_marker_entries(entries, occupied, texts, lines, strings) { |item, _index| text_component(item, table.index(text_key(item)), strings) }
+        chord_records = chord_table(model)
+        chords = model.chords.select { |chord| chord_records.include?(chord_record(chord)) }
+        add_marker_entries(entries, occupied, chords, lines, strings) { |item, _index| chord_component(item, chord_records.index(chord_record(item)), strings) }
         entries.sort_by(&:first).map { |_position, component| component }
       end
 
-      def self.add_marker_entries(entries, occupied, items)
+      def self.add_marker_entries(entries, occupied, items, lines = (0..4).to_a, strings = 5)
         seen = {}
         items.each_with_index do |item, index|
           key = [ item[:measure].to_i, item[:position].to_i, item[:text] || item[:name] ]
           next if seen[key]
 
-          positioned, position = available_marker_position(item, occupied)
+          positioned, position = available_marker_position(item, occupied, lines, strings)
           next unless positioned
 
           entries << [ position, yield(positioned, index) ]
@@ -835,15 +864,14 @@ module Tef2
         end
       end
 
-      def self.available_marker_position(item, occupied)
+      def self.available_marker_position(item, occupied, lines = (0..4).to_a, strings = 5)
         measure = item[:measure].to_i
         base_units = item[:position].to_i / 4
-        preferred_string = item[:string].to_i.clamp(0, 4)
-        strings = [ preferred_string, 0, 1, 2, 3, 4 ].uniq
+        preferred = lines[item[:string].to_i.clamp(0, lines.length - 1)]
         units = (base_units..255).to_a + (0...base_units).to_a
         units.each do |position_units|
-          strings.each do |string|
-            position = (measure * 5 * 256) + (string * 256) + position_units
+          ([ preferred ] + lines).uniq.each do |string|
+            position = (measure * strings * 256) + (string * 256) + position_units
             next if occupied[position]
 
             return [ item.merge(string: string, position: position_units * 4), position ]
@@ -852,20 +880,22 @@ module Tef2
         [ nil, nil ]
       end
 
-      def self.candidate_position(item)
+      # Components are laid out measure by measure, each measure holding
+      # every string of every part.
+      def self.candidate_position(item, strings = 5)
         measure = item[:measure].to_i
         string = item[:string].to_i
         position = item[:position].to_i
-        measure * 5 * 256 + string * 256 + (position / 4)
+        measure * strings * 256 + string * 256 + (position / 4)
       end
 
-      def self.logical_position(item)
-        candidate = candidate_position(item)
+      def self.logical_position(item, strings = 5)
+        candidate = candidate_position(item, strings)
         [ candidate & 0xFF, (candidate / 256) & 0xFF ]
       end
 
-      def self.note_component(note)
-        b0, b1 = logical_position(note)
+      def self.note_component(note, strings = 5)
+        b0, b1 = logical_position(note, strings)
         fret = note[:fret] + 1
         annotation = note[:annotation]
         # The fret byte's flag says what the last byte holds: an annotation,
@@ -882,14 +912,34 @@ module Tef2
 
       # Byte 4 holds TablEdit's text style (3 in every corpus file) and,
       # in bit 5, the anchor below the tablature.
-      def self.text_component(text, index)
-        b0, b1 = logical_position(text)
+      def self.text_component(text, index, strings = 5)
+        b0, b1 = logical_position(text, strings)
         [ b0, b1, FullParser::TYPE_TEXT, index, text[:below] ? 0x23 : 0x03, 0 ]
       end
 
-      def self.chord_component(chord, index)
-        b0, b1 = logical_position(chord)
+      def self.chord_component(chord, index, strings = 5)
+        b0, b1 = logical_position(chord, strings)
         [ b0, b1, FullParser::TYPE_CHORD, index, 0, 0 ]
+      end
+
+      # TEF2 counts its texts in one byte: each distinct text once.
+      def self.text_key(text)
+        Binary.clipped(text[:text], MAX_TEXT_BYTES)
+      end
+
+      def self.chord_record(chord)
+        record = Array.new(32, 0xFF)
+        record[0, 5] = Exporter.chord_values(chord)
+        record[14, 16] = Binary.text(chord[:name], 16)
+        record
+      end
+
+      def self.chord_table(model)
+        model.chords.map { |chord| chord_record(chord) }.uniq.first(MAX_TEXTS)
+      end
+
+      def self.text_table(model)
+        model.texts.map { |text| text_key(text) }.uniq.first(MAX_TEXTS)
       end
 
       # TEF2 keeps its playing order as a table of one-byte measure pairs.
@@ -897,33 +947,42 @@ module Tef2
         reading_list.any? && reading_list.length <= 255 && reading_list.flatten.all? { |measure| measure.between?(1, 255) }
       end
 
-      def self.tail_for(model)
+      def self.tail_for(model, layout = TableditWriter.instrument_layout(model))
         bytes = []
         model.reading_list.each { |from, to| bytes.concat([ from, to ]) } if repeat_table?(model.reading_list)
-        model.texts.each do |text|
-          encoded = text[:text].to_s.encode(Encoding::UTF_8).bytes
+        # A TEF2 text's length is one byte (the text and a leading 0).
+        text_table(model).each do |encoded|
           bytes.concat([ encoded.length + 1, 0, *encoded, 0 ])
         end
-        model.chords.each do |chord|
-          record = Array.new(32, 0xFF)
-          record[0, 5] = Exporter.chord_values(chord)
-          record[14, 16] = Binary.text(chord[:name], 16)
-          bytes.concat(record)
-        end
+        chord_table(model).each { |record| bytes.concat(record) }
         if model.lyrics
           encoded = model.lyrics.encode(Encoding::UTF_8).bytes
           length = encoded.length + 1
           bytes.concat([ length & 0xFF, (length >> 8) & 0xFF, *encoded, 0 ])
         end
+        bytes + layout.flat_map { |entry| track_record(model, entry) } + footer
+      end
+
+      # A 50-byte track record as TablEdit writes it: strings and the first
+      # one's number, 99, 98 for a drum kit, the MIDI program, capo, display
+      # flags, open strings (96 − pitch) and name.
+      def self.track_record(model, entry)
+        instrument = entry[:banjo] ? model.instrument : entry
+        tuning = entry[:banjo] ? model.tuning : entry[:tuning]
+        name = entry[:banjo] ? (instrument[:name].to_s.empty? ? model.title : instrument[:name]) : entry[:name].to_s
         track = Array.new(50, 0)
-        track[0] = 5
+        track[0] = entry[:strings]
+        Binary.u16(track, 2, entry[:first_string])
         track[4] = 99
-        track[8] = 105
+        track[6] = 98 if entry[:percussion]
+        track[8] = (instrument[:midi_voice] || 105).to_i.clamp(0, 127)
+        track[12] = instrument[:capo].to_i.clamp(0, 24)
         track[16] = 16
         track[17] = 7
-        model.tuning.each_with_index { |pitch, index| track[20 + index] = 96 - pitch }
-        track[32, 16] = Binary.text(model.title, 16)
-        bytes + track + footer
+        track[19] = 8 if entry[:percussion]
+        tuning.first(12).each_with_index { |pitch, index| track[20 + index] = (96 - pitch).clamp(0, 255) }
+        track[32, 16] = Binary.text(name, 16, terminated: false)
+        track
       end
 
       def self.footer

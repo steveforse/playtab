@@ -357,28 +357,27 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     renamed = musicxml.sub("<part-name>Band</part-name>", "<part-name>Lead banjo</part-name>").sub(%r{(<score-part id="P1">.*?<midi-program>)\d+}m, "\\123")
     lead = Tef2::TableditV3Parser.parse(Tef2::Exporter.export({ "version" => 2, "title" => "Band", "source" => renamed }, version: "tef3")[:bytes])[:track_data].first
     assert_equal [ "Lead banjo", 22 ], lead.values_at(:name, :midi_voice)
-    assert_includes Tef2::Exporter.export({ "version" => 2, "title" => "Band", "source" => musicxml }, version: "tef2")[:warnings],
-      "TEF2 export writes one banjo part (Band) only; the other parts (Guitar) are left out."
-    # TEF2 writes the banjo part being edited: a second banjo chosen in
-    # Playtab; a guitar being edited leaves the banjo written.
-    two = Nokogiri::XML(musicxml)
-    second = two.at_xpath("//part[@id='P1']").dup
-    second["id"] = "P3"
-    second.xpath(".//fret").each { |fret| fret.content = (fret.text.to_i + 2).to_s }
-    two.at_xpath("//part[@id='P2']").add_next_sibling(second)
-    listed = two.at_xpath("//score-part[@id='P1']").dup
-    listed["id"] = "P3"
-    listed.at_xpath("part-name").content = "Backup banjo"
-    two.at_xpath("//part-list").add_child(listed)
-    identification = two.at_xpath("//identification") || two.root.children.first.add_previous_sibling("<identification/>").first
-    miscellaneous = identification.at_xpath("miscellaneous") || identification.add_child("<miscellaneous/>").first
-    miscellaneous.add_child('<miscellaneous-field name="playtab-edited-part">P3</miscellaneous-field>')
-    backup = Tef2::Exporter.export({ "version" => 2, "title" => "Band", "source" => two.to_xml }, version: "tef2")
-    assert_equal [ [ 0, 4 ], [ 1, 2 ] ], Tef2::FullParser.parse(backup[:bytes])[:notes].map { |note| note.values_at(:string, :fret) }
-    assert_includes backup[:warnings], "TEF2 export writes one banjo part (Backup banjo) only; the other parts (Band, Guitar) are left out."
-    guitar_edited = two.to_xml.sub(">P3</miscellaneous-field>", ">P2</miscellaneous-field>")
-    lead = Tef2::Exporter.export({ "version" => 2, "title" => "Band", "source" => guitar_edited }, version: "tef2")
-    assert_equal [ [ 0, 2 ], [ 1, 0 ] ], Tef2::FullParser.parse(lead[:bytes])[:notes].map { |note| note.values_at(:string, :fret) }
+    # TEF2 holds every part too, in TablEdit's order.
+    tef2 = Tef2::FullParser.parse(Tef2::Exporter.export({ "version" => 2, "title" => "Band", "source" => musicxml }, version: "tef2")[:bytes])
+    assert_equal [ [ 0, 2 ], [ 1, 0 ] ], tef2[:notes].map { |parsed_note| parsed_note.values_at(:string, :fret) }
+    assert_equal [ [ "Guitar", [ 64, 59, 55, 50, 45, 40 ], 0, [ [ 4, 3 ], [ 5, 0 ] ] ] ],
+      tef2[:other_parts].map { |part| [ part[:name], part[:tuning], part[:instrument_index], part[:notes].map { |parsed_note| parsed_note.values_at(:string, :fret) } ] }
+  end
+
+  test "writes every part to TEF2 as TablEdit tracks, with a drum kit and a shared text table" do
+    note = ->(string, fret, position) { { measure: 0, position: position, duration: 256, string: string, fret: fret, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false } }
+    guitar = { name: "Rhythm guitar two", strings: 6, tuning: [ 64, 59, 55, 50, 45, 40 ], capo: 0, midi_voice: 25, midi_bank: 0, notes: [ note.(5, 3, 0) ] }
+    kit = { name: "Drums", strings: 3, tuning: [ 54, 50, 48 ], capo: 0, midi_voice: 0, midi_bank: 0, percussion: true, notes: [ note.(2, 0, 256) ] }
+    # 300 texts, but only two different ones.
+    texts = Array.new(300) { |index| { measure: 0, position: index % 4 * 256, string: 0, text: index.even? ? "G" : "D7" } }
+    source = Tef2::Exporter::Model.new(title: "Band", tempo: 100, tuning: [ 62, 59, 55, 50, 67 ], measures: [ { numerator: 4, denominator: 4 } ],
+      notes: [ note.(0, 2, 0) ], texts: texts, chords: [], lyrics: nil, warnings: [], instrument: { midi_voice: 105 }, other_parts: [ guitar, kit ])
+    parsed = Tef2::FullParser.parse(Tef2::Exporter::LegacyWriter.build(source))
+    assert_equal [ [ 0, 2 ] ], parsed[:notes].map { |parsed_note| parsed_note.values_at(:string, :fret) }
+    # Names use all 16 bytes; the kit keeps its lines, read an octave down.
+    assert_equal [ [ "Rhythm guitar tw", false, [ 64, 59, 55, 50, 45, 40 ], [ [ 5, 3 ] ] ], [ "Drums", true, [ 42, 38, 36 ], [ [ 2, 0 ] ] ] ],
+      parsed[:other_parts].map { |part| [ part[:name], part[:percussion], part[:tuning], part[:notes].map { |parsed_note| parsed_note.values_at(:string, :fret) } ] }
+    assert_equal %w[D7 G], parsed[:texts].map { |text| text[:text] }.uniq.sort
   end
 
   test "reads a five-line drum kit listed before the banjo as drums, not as the banjo" do
@@ -409,8 +408,9 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     exported = Tef2::Exporter.export({ "version" => 2, "title" => "Tenor", "source" => document.to_xml }, version: "tef3")
     assert_equal parsed[:notes].map { |parsed_note| parsed_note.values_at(:string, :fret, :position) },
       Tef2::TableditV3Parser.parse(exported[:bytes])[:notes].map { |parsed_note| parsed_note.values_at(:string, :fret, :position) }
-    error = assert_raises(Tef2::Exporter::Invalid) { Tef2::Exporter.export({ "version" => 2, "title" => "Tenor", "source" => document.to_xml }, version: "tef2") }
-    assert_equal "TEF2 export needs a five-string banjo part.", error.message
+    # TEF2 holds a tenor banjo as it does a banjo.
+    tef2 = Tef2::FullParser.parse(Tef2::Exporter.export({ "version" => 2, "title" => "Tenor", "source" => document.to_xml }, version: "tef2")[:bytes])
+    assert_equal [ 4, [ 69, 62, 55, 48 ], [ [ 0, 2 ], [ 3, 5 ] ] ], [ tef2[:strings], tef2[:tuning], tef2[:notes].map { |parsed_note| parsed_note.values_at(:string, :fret) } ]
   end
 
   test "exports a band score from another program, finding the banjo part" do

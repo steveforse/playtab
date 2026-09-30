@@ -60,7 +60,7 @@ module Tef2
         assign_chord_durations(part_notes)
         infer_annotation_durations(part_notes, signatures)
         tuning = other[:percussion] ? other[:tuning].map { |pitch| pitch - 12 } : other[:tuning]
-        other.merge(strings: other[:tuning].length, tuning: tuning, notes: part_notes, instrument_index: tail[:tracks].index(other))
+        other.merge(strings: other[:tuning].length, tuning: tuning, notes: part_notes, instrument_index: tail[:tracks].index { |candidate| candidate.equal?(other) })
       end
 
       text_values = tail[:texts]
@@ -106,7 +106,7 @@ module Tef2
         other_instruments: others.map { |other| other[:name].to_s.strip.empty? ? "#{other[:tuning].length}-string instrument" : other[:name].strip },
         other_instrument_notes: other_notes.length,
         other_parts: other_parts,
-        instrument_index: tail[:tracks].index(track),
+        instrument_index: tail[:tracks].index { |candidate| candidate.equal?(track) },
         notes: notes,
         chords: chords,
         tempo_changes: components[:tempo_changes],
