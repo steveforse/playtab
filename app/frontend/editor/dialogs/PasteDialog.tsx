@@ -1,6 +1,7 @@
 import { useEffect, useState, type RefObject } from 'react';
 import type { MusicXmlPreview } from '../../music/musicxml';
 import { pasteMusicXmlMeasures, type MeasureClipboard, type PasteMode, type TuningMode } from '../../music/musicxml-editor';
+import { pasteableParts } from '../../music/editor/clipboard';
 import { useModalDialog } from '../useModalDialog';
 
 export type PasteDialogTarget = { base: MusicXmlPreview; measure: number; replaceFrom: number | null; replaceCount: number };
@@ -15,7 +16,8 @@ export function PasteDialog({ target, clipboard, onApply, onClose, returnFocus }
   const [pasteMode, setPasteMode] = useState<TuningMode>('frets');
   const [pastePlacement, setPastePlacement] = useState<PasteMode>('insert');
   const [pasteError, setPasteError] = useState('');
-  useEffect(() => { if (target) { setPasteMode('frets'); setPastePlacement('insert'); setPasteError(''); } }, [target]);
+  const [allParts, setAllParts] = useState(true);
+  useEffect(() => { if (target) { setPasteMode('frets'); setPastePlacement('insert'); setPasteError(''); setAllParts(true); } }, [target]);
   const apply = (candidate: string, replacing: boolean) => setPasteError(onApply(candidate, replacing) ?? '');
   return (
   <dialog ref={ref} className="duplicate-dialog" aria-label="Paste passage" onCancel={event => { event.preventDefault(); onClose(); }}>
@@ -25,9 +27,13 @@ export function PasteDialog({ target, clipboard, onApply, onClose, returnFocus }
       const count = clipboard.measures.length;
       const canReplace = target.replaceFrom !== null && target.replaceCount === count;
       const replacing = pastePlacement === 'replace' && canReplace;
+      const destination = (replacing ? target.replaceFrom! : target.measure) - 1;
+      // A band score's other parts copied from this score can come along.
+      let others: string[] = [];
+      try { others = clipboard.parts?.length ? pasteableParts(target.base.source, clipboard, destination) : []; } catch { others = []; }
       try {
-        candidate = pasteMusicXmlMeasures(target.base.source, target.base.score, clipboard,
-          (replacing ? target.replaceFrom! : target.measure) - 1, replacing ? 'replace' : 'insert', pasteMode);
+        candidate = pasteMusicXmlMeasures(target.base.source, target.base.score, clipboard, destination, replacing ? 'replace' : 'insert', pasteMode,
+          allParts && others.length > 0);
       } catch (failure) { problem = (failure as Error).message; }
       return <>
         <h2>Paste passage</h2>
@@ -37,6 +43,9 @@ export function PasteDialog({ target, clipboard, onApply, onClose, returnFocus }
           <label><input type="radio" name="paste-placement" disabled={!canReplace} checked={replacing} onChange={() => setPastePlacement('replace')} />Replace selected measures</label>
           {!canReplace && <p className="editor-rhythm-reason">To replace, select {count} whole measure{count === 1 ? '' : 's'} as the passage first.</p>}
         </fieldset>
+        {others.length > 0 && <label className="paste-all-parts"><input type="checkbox" checked={allParts} onChange={event => setAllParts(event.target.checked)} />
+          Also paste {others.join(', ')}</label>}
+        {(!allParts || others.length === 0) && !replacing && (target.base.score.tracks?.length ?? 0) > 1 && <p className="editor-rhythm-reason">The other parts get rests in the new measures.</p>}
         <fieldset className="settings-mode"><legend>If the tuning differs</legend>
           <label><input type="radio" name="paste-mode" checked={pasteMode === 'frets'} onChange={() => setPasteMode('frets')} />Keep frets (pitches follow this score’s tuning)</label>
           <label><input type="radio" name="paste-mode" checked={pasteMode === 'pitches'} onChange={() => setPasteMode('pitches')} />Keep pitches (frets change)</label>

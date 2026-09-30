@@ -2,18 +2,22 @@
 import type { model } from '@coderline/alphatab';
 import { child, children, descendants, directMeasures, noteTechnical, parseDocument, parseMeasure, pitchMidi, scorePart, setPitch, setText, sourceTabStaff, text, tuningMidi } from './xml';
 import { linkedStaffNotes, sourceTabNoteRecords } from './records';
-import { measureTimeline, setMeasureDivisions, sourceDivisions } from './time';
+import { makeRest, measureTimeline, setMeasureDivisions, sourceDivisions } from './time';
+import { durationTime, fillRestTime } from '../../editor/rhythm';
 import { attachedDependencies, protectedNoteAttachment } from './notes';
-import { effectiveAttributes, spanMarkerKey } from './measures';
+import { effectiveAttributes, firstLaneLength, spanMarkerKey } from './measures';
 import { tabTuningDetails, type TuningMode } from './settings';
 import { documentFifthStringNeck, openTabTuning, writtenFret, writtenFretPitch } from './tuning';
-import { otherParts } from './parts';
+import { alignedOtherParts, otherParts, partName } from './parts';
 
 // An in-memory copy of whole measures. It carries its own timing and
 // tuning so it can be pasted into another open song during the session.
 export type MeasureClipboard = {
   title: string; measures: string[]; meters: string[]; staves: number[]; tabStaff: number; tuning: number[]; excluded: string[];
+  // A band score's other parts over the same measures.
+  parts?: ClipboardPart[];
 };
+export type ClipboardPart = { id: string; name: string; tabStaff: number; staves: number[]; tuning: number[]; measures: string[] };
 
 export type PasteMode = 'insert' | 'replace';
 
@@ -69,16 +73,12 @@ export function crossingSpans(originals: Element[], copies: Element[]) {
   return [...excluded];
 }
 
-export function copyMusicXmlMeasures(source: string, score: model.Score, first: number, last: number): MeasureClipboard {
-  const document = parseDocument(source);
-  const part = scorePart(document);
-  const measures = part ? directMeasures(part) : [];
-  if (!part || measures.length !== score.masterBars.length) throw new Error('The source measure count does not match the rendered score.');
-  if (!Number.isInteger(first) || !Number.isInteger(last) || first < 0 || last < first || last >= measures.length) throw new Error('Select whole measures to copy.');
+// Copies of whole measures without repeats, endings, staff layout or print
+// settings; the first states the timing it was written in.
+function copiedMeasures(measures: Element[], first: number, last: number, excluded: Set<string>): string[] {
   const originals = measures.slice(first, last + 1);
   const copies = originals.map(measure => measure.cloneNode(true) as Element);
-  const excluded = new Set(crossingSpans(originals, copies));
-  const tabStaff = sourceTabStaff(document);
+  crossingSpans(originals, copies).forEach(item => excluded.add(item));
   copies.forEach((copy, index) => {
     for (const barline of children(copy).filter(item => item.localName === 'barline')) {
       for (const marker of children(barline).filter(item => item.localName === 'repeat' || item.localName === 'ending')) {
@@ -104,13 +104,45 @@ export function copyMusicXmlMeasures(source: string, score: model.Score, first: 
       copy.insertBefore(effective, children(copy)[0] ?? null);
     }
   });
+  return copies.map(copy => new XMLSerializer().serializeToString(copy));
+}
+
+// Another part's tablature staff: the one given string tunings.
+function partTabStaff(part: Element): number {
+  const details = descendants(part, 'staff-details');
+  return Number((details.find(item => child(item, 'staff-tuning')) ?? details[0])?.getAttribute('number') || '1');
+}
+
+// Another part's open strings in effect at a measure.
+function partTuning(part: Element, measureIndex: number): number[] {
+  const strings = Number(text(descendants(part, 'staff-lines')[0])) || 0;
+  return effectiveTabTuning(directMeasures(part), measureIndex, partTabStaff(part), Array.from({ length: strings }, () => 0));
+}
+
+export function copyMusicXmlMeasures(source: string, score: model.Score, first: number, last: number): MeasureClipboard {
+  const document = parseDocument(source);
+  const part = scorePart(document);
+  const measures = part ? directMeasures(part) : [];
+  if (!part || measures.length !== score.masterBars.length) throw new Error('The source measure count does not match the rendered score.');
+  if (!Number.isInteger(first) || !Number.isInteger(last) || first < 0 || last < first || last >= measures.length) throw new Error('Select whole measures to copy.');
+  const originals = measures.slice(first, last + 1);
+  const excluded = new Set<string>();
+  const copies = copiedMeasures(measures, first, last, excluded);
+  const tabStaff = sourceTabStaff(document);
+  // A band score's other parts are copied too, for pasting them with it.
+  const parts = otherParts(document).filter(other => directMeasures(other).length === measures.length).map(other => {
+    const otherMeasures = directMeasures(other);
+    return { id: other.getAttribute('id') ?? '', name: partName(document, other), tabStaff: partTabStaff(other), staves: staffNumbers(otherMeasures.slice(first, last + 1)),
+      tuning: partTuning(other, first), measures: copiedMeasures(otherMeasures, first, last, new Set()) };
+  });
   const title = text(descendants(document.documentElement, 'work-title')[0]) || score.title;
   return {
     title, tabStaff, staves: staffNumbers(originals),
-    measures: copies.map(copy => new XMLSerializer().serializeToString(copy)),
+    measures: copies,
     meters: originals.map((_, index) => `${score.masterBars[first + index].timeSignatureNumerator}/${score.masterBars[first + index].timeSignatureDenominator}`),
     tuning: effectiveTabTuning(measures, first, tabStaff, openTabTuning(score)),
     excluded: [...excluded],
+    ...(parts.length ? { parts } : {}),
   };
 }
 
@@ -122,39 +154,54 @@ export function attributeValues(attributes: Element | undefined) {
   return values;
 }
 
-// Inserts a copied passage before a measure. Frets or pitches are kept as
-// chosen for this score's tuning, and the measure after the passage restates
-// the timing that was in effect before.
-export function pasteMusicXmlMeasures(source: string, score: model.Score, clipboard: MeasureClipboard, measureIndex: number,
-  mode: PasteMode, pitchMode: TuningMode): string {
-  if (mode !== 'insert' && mode !== 'replace') throw new Error('Choose Insert measures before or Replace selected measures.');
-  if (pitchMode !== 'frets' && pitchMode !== 'pitches') throw new Error('Choose Keep frets or Keep pitches.');
-  if (mode === 'replace') return replaceMusicXmlMeasures(source, score, clipboard, measureIndex, pitchMode);
+// The other part's copy in the clipboard, when pasting into the part it was
+// copied from (same id, name, staves and tuning).
+function clipboardPartFor(document: Document, other: Element, clipboard: MeasureClipboard, measureIndex: number): ClipboardPart | undefined {
+  const copied = clipboard.parts?.find(item => item.id === other.getAttribute('id') && item.name === partName(document, other));
+  if (!copied || copied.measures.length !== clipboard.measures.length) return undefined;
+  const measures = directMeasures(other);
+  const same = copied.tabStaff === partTabStaff(other) && copied.staves.join(',') === staffNumbers(measures).join(',')
+    && copied.tuning.join(',') === partTuning(other, Math.max(0, Math.min(measureIndex, measures.length - 1))).join(',');
+  return same ? copied : undefined;
+}
+
+// The other parts a paste can include.
+export function pasteableParts(source: string, clipboard: MeasureClipboard, measureIndex: number): string[] {
   const document = parseDocument(source);
-  const part = scorePart(document);
-  const measures = part ? directMeasures(part) : [];
-  if (!part || measures.length !== score.masterBars.length || !measures[measureIndex]) throw new Error('The destination measure cannot be identified safely.');
-  if (!clipboard.measures.length) throw new Error('The clipboard is empty.');
-  // Inserted measures would need matching measures in the other parts.
-  if (otherParts(document).length) throw new Error('Inserting pasted measures is not available in a score with other instruments’ parts. Paste over existing measures (Replace) instead.');
-  if (measures.length + clipboard.measures.length > 256) {
-    throw new Error(`Pasting ${clipboard.measures.length} measures would exceed the 256-measure limit.`);
-  }
-  const tabStaff = sourceTabStaff(document);
-  const staves = staffNumbers(measures);
-  if (clipboard.tabStaff !== tabStaff || staves.join(',') !== clipboard.staves.join(',')) {
-    throw new Error(`The copied measures use staves ${clipboard.staves.join(', ')} with tablature on staff ${clipboard.tabStaff}; this score uses staves ${staves.join(', ')} with tablature on staff ${tabStaff}.`);
-  }
-  const split = crossingSpans(measures.slice(0, measureIndex), measures.slice(0, measureIndex).map(measure => measure.cloneNode(true) as Element));
-  if (measureIndex > 0 && split.length) {
-    throw new Error(`Pasting before measure ${measureIndex + 1} would split ${split.join(' and ').replaceAll('crosses the passage edge', 'continues into that measure')}. Remove it first or paste elsewhere.`);
-  }
-  const destinationTuning = effectiveTabTuning(measures, Math.max(0, measureIndex - 1), tabStaff, openTabTuning(score));
+  return otherParts(document).filter(other => clipboardPartFor(document, other, clipboard, measureIndex)).map(other => partName(document, other));
+}
+
+// Rest measures as long as the given ones, with their time and key.
+function restMeasuresLike(document: Document, measures: Element[]): string[] {
+  let divisions = 1n;
+  const gcd = (a: bigint, b: bigint): bigint => b ? gcd(b, a % b) : a;
+  return measures.map(measure => {
+    const attributes = children(measure).find(item => item.localName === 'attributes');
+    const own = attributes && child(attributes, 'divisions');
+    if (own) divisions = BigInt(text(own));
+    const rests = fillRestTime(firstLaneLength(measure, divisions));
+    const needed = rests.reduce((value, rest) => { const [, denominator] = durationTime(rest); return value / gcd(value, denominator) * denominator; }, divisions);
+    const created = document.createElement('measure');
+    const timing = created.appendChild(document.createElement('attributes'));
+    timing.appendChild(document.createElement('divisions')).textContent = String(needed);
+    for (const item of attributes ? children(attributes).filter(entry => entry.localName === 'key' || entry.localName === 'time') : []) timing.appendChild(item.cloneNode(true));
+    for (const rest of rests) {
+      const [numerator, denominator] = durationTime(rest);
+      const note = makeRest(document, '1', 1, rest, numerator * needed / denominator);
+      note.removeChild(child(note, 'staff')!);
+      created.appendChild(note);
+    }
+    return new XMLSerializer().serializeToString(created);
+  });
+}
+
+// Inserts copied measures into one part before a measure. A passage pasted
+// at the start takes the part's staff layout and tuning, and the measure
+// after it restates the part's own timing where it differs.
+function insertPartMeasures(document: Document, part: Element, measures: Element[], xml: string[], measureIndex: number): Element[] {
   const restoreAttributes = effectiveAttributes(measures, measureIndex);
-  const pasted = clipboard.measures.map(xml => document.importNode(parseMeasure(xml), true) as Element);
+  const pasted = xml.map(item => document.importNode(parseMeasure(item), true) as Element);
   if (measureIndex === 0) {
-    // A passage pasted at the start becomes measure 1 and needs the score's
-    // staff layout and tuning, with its own timing.
     const initial = (children(measures[0]).find(item => item.localName === 'attributes')?.cloneNode(true) ?? document.createElement('attributes')) as Element;
     const own = children(pasted[0]).find(item => item.localName === 'attributes');
     for (const item of own ? children(own) : []) {
@@ -165,7 +212,6 @@ export function pasteMusicXmlMeasures(source: string, score: model.Score, clipbo
   }
   const sequential = measures.every((measure, index) => measure.getAttribute('number') === String(index + 1));
   pasted.forEach(measure => part.insertBefore(measure, measures[measureIndex]));
-  // Restate the destination's own timing after the passage where it differs.
   const clipEnd = new Map<string, string>();
   pasted.forEach(measure => attributeValues(children(measure).find(item => item.localName === 'attributes')).forEach((value, key) => clipEnd.set(key, value)));
   const following = measures[measureIndex];
@@ -184,6 +230,43 @@ export function pasteMusicXmlMeasures(source: string, score: model.Score, clipbo
     }
   }
   if (sequential) directMeasures(part).forEach((measure, index) => measure.setAttribute('number', String(index + 1)));
+  return pasted;
+}
+
+// Inserts a copied passage before a measure. Frets or pitches are kept as
+// chosen for this score's tuning, and the measure after the passage restates
+// the timing that was in effect before. In a band score every other part
+// gets the same measures: its own copy when all parts are pasted into the
+// part they came from, otherwise rests.
+export function pasteMusicXmlMeasures(source: string, score: model.Score, clipboard: MeasureClipboard, measureIndex: number,
+  mode: PasteMode, pitchMode: TuningMode, allParts = false): string {
+  if (mode !== 'insert' && mode !== 'replace') throw new Error('Choose Insert measures before or Replace selected measures.');
+  if (pitchMode !== 'frets' && pitchMode !== 'pitches') throw new Error('Choose Keep frets or Keep pitches.');
+  if (mode === 'replace') return replaceMusicXmlMeasures(source, score, clipboard, measureIndex, pitchMode, allParts);
+  const document = parseDocument(source);
+  const part = scorePart(document);
+  const measures = part ? directMeasures(part) : [];
+  if (!part || measures.length !== score.masterBars.length || !measures[measureIndex]) throw new Error('The destination measure cannot be identified safely.');
+  if (!clipboard.measures.length) throw new Error('The clipboard is empty.');
+  if (measures.length + clipboard.measures.length > 256) {
+    throw new Error(`Pasting ${clipboard.measures.length} measures would exceed the 256-measure limit.`);
+  }
+  const tabStaff = sourceTabStaff(document);
+  const staves = staffNumbers(measures);
+  if (clipboard.tabStaff !== tabStaff || staves.join(',') !== clipboard.staves.join(',')) {
+    throw new Error(`The copied measures use staves ${clipboard.staves.join(', ')} with tablature on staff ${clipboard.tabStaff}; this score uses staves ${staves.join(', ')} with tablature on staff ${tabStaff}.`);
+  }
+  const split = crossingSpans(measures.slice(0, measureIndex), measures.slice(0, measureIndex).map(measure => measure.cloneNode(true) as Element));
+  if (measureIndex > 0 && split.length) {
+    throw new Error(`Pasting before measure ${measureIndex + 1} would split ${split.join(' and ').replaceAll('crosses the passage edge', 'continues into that measure')}. Remove it first or paste elsewhere.`);
+  }
+  const others = alignedOtherParts(document, measures.length).map(other => ({ other, measures: directMeasures(other),
+    copied: allParts ? clipboardPartFor(document, other, clipboard, measureIndex) : undefined }));
+  const destinationTuning = effectiveTabTuning(measures, Math.max(0, measureIndex - 1), tabStaff, openTabTuning(score));
+  const pasted = insertPartMeasures(document, part, measures, clipboard.measures, measureIndex);
+  for (const { other, measures: otherMeasures, copied } of others) {
+    insertPartMeasures(document, other, otherMeasures, copied?.measures ?? restMeasuresLike(document, pasted), measureIndex);
+  }
   convertPastedTuning(document, new Set(pasted), clipboard, destinationTuning, pitchMode, measureIndex);
   return new XMLSerializer().serializeToString(document);
 }
@@ -233,7 +316,42 @@ export function rangeGuard(measures: Element[], first: number, last: number, act
   }
 }
 
-export function replaceMusicXmlMeasures(source: string, score: model.Score, clipboard: MeasureClipboard, first: number, pitchMode: TuningMode): string {
+// Replaces one part's measures from the first with copied ones; each keeps
+// its own tempo and playback directions and barlines.
+function replacePartMeasures(document: Document, part: Element, measures: Element[], xml: string[], first: number): Element[] {
+  let clipDivisions: bigint | null = null;
+  const replaced: Element[] = [];
+  xml.forEach((item, index) => {
+    const incoming = parseMeasure(item);
+    const ownDivisions = text(descendants(incoming, 'divisions')[0]);
+    if (ownDivisions) clipDivisions = BigInt(ownDivisions);
+    const target = measures[first + index];
+    const destinationDivisions = sourceDivisions(part, first + index);
+    const kept = children(target).filter(entry => !MUSIC_CONTENT.has(entry.localName) && !isLabelDirection(entry));
+    const onsets = measureTimeline(part, first + index).onsets;
+    if (kept.some(entry => entry.localName === 'direction' && onsets.get(entry) && onsets.get(entry)![0] !== 0n)) {
+      throw new Error(`Measure ${first + index + 1} has a tempo or playback direction inside the bar; replacing its notes would move it.`);
+    }
+    if (clipDivisions !== destinationDivisions && kept.some(entry => child(entry, 'offset'))) {
+      throw new Error(`Measure ${first + index + 1} has a positioned direction in different timing units; it cannot be replaced safely.`);
+    }
+    children(target).filter(entry => !kept.includes(entry)).forEach(entry => target.removeChild(entry));
+    const anchor = children(target).find(entry => entry.localName === 'barline' && entry.getAttribute('location') === 'right') ?? null;
+    for (const entry of children(incoming).filter(content => !['attributes', 'barline', 'print', 'sound'].includes(content.localName)
+      && (content.localName !== 'direction' || isLabelDirection(content)))) {
+      target.insertBefore(document.importNode(entry, true), anchor);
+    }
+    if (clipDivisions !== destinationDivisions) {
+      setMeasureDivisions(target, clipDivisions!);
+      const next = measures[first + index + 1];
+      if (next && !descendants(next, 'divisions').length) setMeasureDivisions(next, destinationDivisions);
+    }
+    replaced.push(target);
+  });
+  return replaced;
+}
+
+export function replaceMusicXmlMeasures(source: string, score: model.Score, clipboard: MeasureClipboard, first: number, pitchMode: TuningMode, allParts = false): string {
   const document = parseDocument(source);
   const part = scorePart(document);
   const measures = part ? directMeasures(part) : [];
@@ -252,37 +370,18 @@ export function replaceMusicXmlMeasures(source: string, score: model.Score, clip
     if (meter !== destination) throw new Error(`Copied measure ${index + 1} is in ${meter}, but measure ${first + index + 1} is in ${destination}. Replace needs matching meters.`);
   });
   rangeGuard(measures, first, last, 'Replacing these measures');
-  const destinationTuning = effectiveTabTuning(measures, first, tabStaff, openTabTuning(score));
-  let clipDivisions: bigint | null = null;
-  const replaced: Element[] = [];
-  clipboard.measures.forEach((xml, index) => {
-    const incoming = parseMeasure(xml);
-    const ownDivisions = text(descendants(incoming, 'divisions')[0]);
-    if (ownDivisions) clipDivisions = BigInt(ownDivisions);
-    const target = measures[first + index];
-    const destinationDivisions = sourceDivisions(part, first + index);
-    const kept = children(target).filter(item => !MUSIC_CONTENT.has(item.localName) && !isLabelDirection(item));
-    const onsets = measureTimeline(part, first + index).onsets;
-    if (kept.some(item => item.localName === 'direction' && onsets.get(item) && onsets.get(item)![0] !== 0n)) {
-      throw new Error(`Measure ${first + index + 1} has a tempo or playback direction inside the bar; replacing its notes would move it.`);
-    }
-    if (clipDivisions !== destinationDivisions && kept.some(item => child(item, 'offset'))) {
-      throw new Error(`Measure ${first + index + 1} has a positioned direction in different timing units; it cannot be replaced safely.`);
-    }
-    children(target).filter(item => !kept.includes(item)).forEach(item => target.removeChild(item));
-    const anchor = children(target).find(item => item.localName === 'barline' && item.getAttribute('location') === 'right') ?? null;
-    // The destination keeps its own tempo and playback directions.
-    for (const item of children(incoming).filter(entry => !['attributes', 'barline', 'print', 'sound'].includes(entry.localName)
-      && (entry.localName !== 'direction' || isLabelDirection(entry)))) {
-      target.insertBefore(document.importNode(item, true), anchor);
-    }
-    if (clipDivisions !== destinationDivisions) {
-      setMeasureDivisions(target, clipDivisions!);
-      const next = measures[first + index + 1];
-      if (next && !descendants(next, 'divisions').length) setMeasureDivisions(next, destinationDivisions);
-    }
-    replaced.push(target);
+  // With all parts, the other parts copied from this score are replaced too.
+  const others = allParts ? otherParts(document).flatMap(other => {
+    const copied = clipboardPartFor(document, other, clipboard, first);
+    return copied ? [{ other, measures: directMeasures(other), copied }] : [];
+  }) : [];
+  others.forEach(({ other, measures: otherMeasures }) => {
+    if (otherMeasures.length !== measures.length) throw new Error(`${partName(document, other)} does not have the same measures as the edited part.`);
+    rangeGuard(otherMeasures, first, last, `Replacing ${partName(document, other)}'s measures`);
   });
+  const destinationTuning = effectiveTabTuning(measures, first, tabStaff, openTabTuning(score));
+  const replaced = replacePartMeasures(document, part, measures, clipboard.measures, first);
+  others.forEach(({ other, measures: otherMeasures, copied }) => replacePartMeasures(document, other, otherMeasures, copied.measures, first));
   convertPastedTuning(document, new Set(replaced), clipboard, destinationTuning, pitchMode, first);
   return new XMLSerializer().serializeToString(document);
 }
@@ -292,7 +391,8 @@ export type MeasureCut = { source: string; clipboard: MeasureClipboard; notes: n
 // Cut copies whole measures, then leaves rests of the same length at the
 // same onsets, so bar count, meter and later timing do not move.
 export function cutMusicXmlMeasures(source: string, score: model.Score, first: number, last: number): MeasureCut {
-  const clipboard = copyMusicXmlMeasures(source, score, first, last);
+  // Only the edited part is cut, so only it is on the clipboard.
+  const { parts: _others, ...clipboard } = copyMusicXmlMeasures(source, score, first, last);
   const document = parseDocument(source);
   const part = scorePart(document)!;
   const measures = directMeasures(part);
