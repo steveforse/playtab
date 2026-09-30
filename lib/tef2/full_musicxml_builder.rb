@@ -92,7 +92,7 @@ module Tef2
                 xml.send("midi-channel", 1)
                 # MusicXML program and bank numbers are one-based; TablEdit's
                 # are zero-based (105 is the General MIDI banjo).
-                xml.send("midi-program", (instrument[:midi_voice] || (banjo_part ? 105 : instrument[:instrument] || 25)).to_i.clamp(0, 127) + 1)
+                xml.send("midi-program", (instrument[:midi_voice] || instrument[:instrument] || (banjo_part ? 105 : 25)).to_i.clamp(0, 127) + 1)
                 xml.send("midi-bank", instrument[:midi_bank].to_i + 1)
               end
             end
@@ -830,7 +830,13 @@ module Tef2
           # extensions.  Verified codes become visible fingerings; suppressed
           # codes have no useful visible meaning; other codes remain explicit
           # technical metadata.
-          if tab && (ann = annotations[note[:index]]) && !SUPPRESSED_ANNOTATIONS.include?(ann)
+          ann = annotations[note[:index]] if tab
+          # A code shown like another one (18 and 3 both show a 2), placed
+          # above, or not shown is kept so TEF2 export writes it back; codes
+          # 2-6 come back from their fingering, others from their label.
+          shown = ann && (SUPPRESSED_ANNOTATIONS.include?(ann) || FINGERING_ANNOTATIONS.key?(ann) || placed_fingering(ann))
+          xml.send("other-technical") { xml.text "TEF annotation #{ann}" } if shown && !(2..6).cover?(ann)
+          if tab && ann && !SUPPRESSED_ANNOTATIONS.include?(ann)
             if ann == 6
               xml.send("other-technical") { xml.text "TEF fingering T" }
             elsif (finger = FINGERING_ANNOTATIONS[ann])
@@ -900,6 +906,7 @@ module Tef2
       metadata << "TEF effect2 #{low}" unless [ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15 ].include?(low)
       metadata << "TEF effect3 #{effect3}" if note[:effect3] && !(0..11).cover?(effect3)
       metadata.concat(tef3_note_metadata(note)) if tab && note[:modern_tabledit]
+      metadata.concat(tef2_note_metadata(note)) if tab && !note[:modern_tabledit]
       held = note[:own_duration] || note[:held_ticks]
       metadata << "TEF held #{held}" if tab && held && held != note[:tef2_duration]
       metadata << "TEF legato #{note[:unconnected_legato]}" if tab && note[:unconnected_legato]
@@ -923,6 +930,27 @@ module Tef2
       metadata << "TEF fingering placement #{note[:notation_fingering_placement]}" if note[:notation_fingering_placement].to_i.positive?
       metadata << "TEF effect setting #{note[:effect_setting]}" if note[:effect_setting].to_i.positive?
       metadata << "TEF tied from previous" if note[:untied_from_previous]
+      metadata
+    end
+
+    # TEF2 note fields with no rendering of their own (or one shared with
+    # another value) ride on the tab note so TEF2 export writes the same
+    # bytes back: secondary and combination effects, a dynamic other than
+    # the default 2, primary effects 5 and 8, and a chord member's own
+    # duration code (with the length it was written at, so an edit wins).
+    def self.tef2_note_metadata(note)
+      metadata = []
+      metadata << "TEF effect2 #{note[:effect2]}" if note[:effect2].to_i.positive?
+      metadata << "TEF effect3 #{note[:effect3]}" if note[:effect3].to_i.positive?
+      metadata << "TEF dynamic #{note[:dynamic]}" if note[:dynamic] && note[:dynamic].to_i != 2
+      metadata << "TEF effect1 #{note[:effect1]}" if [ 5, 8 ].include?(note[:effect1].to_i)
+      # Export reads the length the note is held for (see "TEF held").
+      held = note[:own_duration] || note[:held_ticks]
+      length = held && held != note[:tef2_duration] ? held : note[:tef2_duration]
+      code = note[:duration_code]
+      if code && code != FullParser.duration_code_for(length, tuplet: FullParser.tuplet_duration?(code))
+        metadata << "TEF duration code #{code} of #{length}"
+      end
       metadata
     end
 

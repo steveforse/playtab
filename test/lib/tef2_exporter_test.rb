@@ -380,6 +380,25 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     assert_equal %w[D7 G], parsed[:texts].map { |text| text[:text] }.uniq.sort
   end
 
+  test "keeps a TEF2 note's dynamic, annotation, flagged effects and own chord duration through TEF2" do
+    note = ->(index, string, fret, extra = {}) do
+      { index: index, component_index: index, measure: 0, position: 0, string: string, fret: fret, technique: 0, effect1: 0, effect2: 0, effect3: 0,
+        tef2_duration: 256, duration_code: 6, dynamic: 2, is_chord: index.positive?, voice: 1 }.merge(extra)
+    end
+    notes = [
+      note.(0, 0, 2, dynamic: 4, annotation: 18),
+      # A chord member written as an eighth in a quarter-note chord.
+      note.(1, 1, 3, duration_code: 9, effect1: 5),
+      note.(2, 2, 0, effect1: 48, effect2: 4)
+    ]
+    parsed = { measures: 1, annotations: { 0 => 18 }, texts: [], chords: [], lyrics_text: "", strings: 5, tempo: 120,
+      time_signature: { numerator: 4, denominator: 4 }, tuning: [ 62, 59, 55, 50, 67 ], notes: notes }
+    musicxml = Tef2::FullMusicxmlBuilder.build(parsed)
+    back = Tef2::FullParser.parse(Tef2::Exporter.export({ "version" => 2, "title" => "Fields", "source" => musicxml }, version: "tef2")[:bytes])
+    fields = %i[string fret dynamic annotation duration_code effect1 effect2]
+    assert_equal notes.map { |item| item.slice(*fields).merge(annotation: item[:annotation]) }, back[:notes].sort_by { |item| item[:string] }.map { |item| item.slice(*fields) }
+  end
+
   test "reads a five-line drum kit listed before the banjo as drums, not as the banjo" do
     note = ->(string, fret, position) { { measure: 0, position: position, duration: 256, string: string, fret: fret, effect1: 0, effect2: 0, effect3: 0, dynamic: 2, stroke: 0, tie: false, grace: false } }
     kit = { name: "Standard Set", strings: 5, tuning: [ 61, 54, 53, 49, 44 ], capo: 0, midi_voice: 0, midi_bank: 0, percussion: true, notes: [ note.(4, 3, 0) ] }

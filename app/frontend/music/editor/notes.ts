@@ -24,10 +24,11 @@ export function protectedNoteAttachment(note: Element): string | null {
   const inspect = (parent: Element): string | null => {
     for (const item of children(parent)) {
       if (!allowed[parent.localName]?.has(item.localName)) return item.localName;
-      // The note's own TEF3 fields (dynamic, pick stroke, raw secondary
-      // effects, a fret below the 5th-string capo) go with it; other metadata
-      // may describe something else.
-      if (item.localName === 'other-technical' && !/^(?:TEF (?:fingering\s+(?:T|Thumb|[IMRP]|placement \d+)|dynamic \d+|stroke \d+|effect setting \d+|held \d+|tied from previous|legato [12]|voice [12]|slide|effect[23] \d+|below fifth capo \d+|brush|muted)|Playtab (?:check fret|silent))$/i.test(text(item).trim())) return item.localName;
+      // The note's own TEF fields (dynamic, pick stroke, raw effects and
+      // annotation, a chord member's own duration, a fret below the
+      // 5th-string capo) go with it; other metadata may describe something
+      // else.
+      if (item.localName === 'other-technical' && !/^(?:TEF (?:fingering\s+(?:T|Thumb|[IMRP]|placement \d+|code \d+)|annotation \d+|duration code \d+ of \d+|dynamic \d+|stroke \d+|effect setting \d+|held \d+|tied from previous|legato [12]|voice [12]|slide|effect[123] \d+|below fifth capo \d+|brush|muted)|Playtab (?:check fret|silent))$/i.test(text(item).trim())) return item.localName;
       if (allowed[item.localName]) {
         const nested = inspect(item);
         if (nested) return nested;

@@ -327,8 +327,9 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
     fingerings = document.xpath("//fingering")
     assert_equal [ "2", "4", "2" ], fingerings.map(&:text)
     assert(fingerings.all? { |node| node["enclosure"] == "circle" })
+    # Code 18 shows a 2 like code 3, so the code itself is kept for export.
     # The overlapping test notes are written short with their held length.
-    assert_empty document.xpath("//other-technical").reject { |node| node.text.start_with?("TEF held ") }
+    assert_equal [ "TEF annotation 18" ], document.xpath("//other-technical").map(&:text).reject { |text| text.start_with?("TEF held ") }
   end
 
   test "omits annotation codes with no visible TefView rendering" do
@@ -361,8 +362,9 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
     document = Nokogiri::XML(Tef2::FullMusicxmlBuilder.build(parsed))
 
     assert_empty document.xpath("//fingering")
+    # Nothing is drawn, but the codes are kept for export.
     # The overlapping test notes are written short with their held length.
-    assert_empty document.xpath("//other-technical").reject { |node| node.text.start_with?("TEF held ") }
+    assert_equal [ "TEF annotation 1", "TEF annotation 96", "TEF annotation 198" ], document.xpath("//other-technical").map(&:text).reject { |text| text.start_with?("TEF held ") }
   end
 
   test "drops control characters XML cannot carry from TablEdit texts" do
