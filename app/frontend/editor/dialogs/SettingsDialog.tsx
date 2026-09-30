@@ -3,10 +3,15 @@ import type { MusicXmlPreview } from '../../music/musicxml';
 import { ANCHOR_TEXT_LIMIT, applyMusicXmlScoreSettings, CAPO_LIMIT, defaultFifthCapo, TEMPO_LIMITS,
   type Feel, type ScoreSettingsInfo, type TuningMode } from '../../music/musicxml-editor';
 import { TuningPicker } from '../TuningPicker';
+import { PART_NAME_LIMIT, setPartInstrument } from '../../music/editor/parts';
+import { partSound, SoundOptions } from '../../PartsPanel';
+
+// The edited part's name as the file has it.
+const partNameOf = (base: MusicXmlPreview) => (base.score.tracks[0]?.name ?? '').replaceAll('\u00a0', ' ').trim() || 'Banjo';
 import { useModalDialog } from '../useModalDialog';
 
 export type SettingsDraft = { title: string; subtitle: string; composer: string; arranger: string; tempo: string; feel: Feel; keyFifths: number;
-  tuning: number[]; mode: TuningMode; capo: number; fifthCapo: number | null };
+  tuning: number[]; mode: TuningMode; capo: number; fifthCapo: number | null; partName: string; sound: number | null };
 type Candidate = { source: string; tuningRange: { first: number; last: number } };
 
 const KEYS = [-7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7];
@@ -23,13 +28,14 @@ export function SettingsDialog({ target, onApply, onClose, returnFocus }: {
 }) {
   const ref = useModalDialog(target !== null, returnFocus);
   const [draft, setDraft] = useState<SettingsDraft>({ title: '', subtitle: '', composer: '', arranger: '', tempo: '', feel: 'straight', keyFifths: 0,
-    tuning: [], mode: 'frets', capo: 0, fifthCapo: null });
+    tuning: [], mode: 'frets', capo: 0, fifthCapo: null, partName: '', sound: null });
   const [settingsError, setSettingsError] = useState('');
   useEffect(() => {
     if (!target) return;
     const { info } = target;
     setDraft({ title: target.base.score.title, subtitle: info.subtitle, composer: info.composer, arranger: info.arranger, tempo: String(info.tempo),
-      feel: info.feel, keyFifths: info.keyFifths, tuning: [...info.tuning], mode: 'frets', capo: info.capo, fifthCapo: info.fifthCapo });
+      feel: info.feel, keyFifths: info.keyFifths, tuning: [...info.tuning], mode: 'frets', capo: info.capo, fifthCapo: info.fifthCapo,
+      partName: partNameOf(target.base), sound: partSound(target.base.score.tracks[0]) });
     setSettingsError('');
   }, [target]);
   const update = (changes: Partial<SettingsDraft>) => { setSettingsError(''); setDraft(current => ({ ...current, ...changes })); };
@@ -47,9 +53,16 @@ export function SettingsDialog({ target, onApply, onClose, returnFocus }: {
       let candidate: Candidate | null = null;
       let problem = '';
       try {
-        candidate = applyMusicXmlScoreSettings(base.source, base.score, { title: draft.title, tempo: Number(draft.tempo), tuning: draft.tuning, mode: draft.mode,
+        const settings = applyMusicXmlScoreSettings(base.source, base.score, { title: draft.title, tempo: Number(draft.tempo), tuning: draft.tuning, mode: draft.mode,
           subtitle: draft.subtitle, composer: draft.composer, arranger: draft.arranger, feel: draft.feel, keyFifths: draft.keyFifths,
           capo: draft.capo, fifthCapo: draft.fifthCapo });
+        // The edited part's name and sound are in its part-list entry.
+        const partId = base.partIds?.[0];
+        const renamed = draft.partName.trim() !== partNameOf(base);
+        const resounded = draft.sound !== null && draft.sound !== partSound(base.score.tracks[0]);
+        candidate = partId && (renamed || resounded)
+          ? { ...settings, source: setPartInstrument(settings.source, partId, { name: renamed ? draft.partName : undefined, program: resounded ? draft.sound! : undefined }) }
+          : settings;
       } catch (failure) { problem = (failure as Error).message; }
       const last = info.tuningRange.last;
       const measures = base.score.masterBars.length;
@@ -72,6 +85,13 @@ export function SettingsDialog({ target, onApply, onClose, returnFocus }: {
           <label className="anchor-text">Key signature<select aria-label="Key signature" value={draft.keyFifths} onChange={event => update({ keyFifths: Number(event.target.value) })}>
             {KEYS.map(fifths => <option key={fifths} value={fifths}>{keyName(fifths)}</option>)}
           </select></label>
+        </fieldset>
+        <h3 className="settings-part-heading">Part: {partNameOf(base)}</h3>
+        <fieldset className="settings-section settings-part"><legend>Name and sound</legend>
+          <label className="anchor-text">Part name<input aria-label="Part name" maxLength={PART_NAME_LIMIT} value={draft.partName}
+            onChange={event => update({ partName: event.target.value })} /></label>
+          {draft.sound !== null && <label className="anchor-text">Sound<select aria-label="Part sound" value={draft.sound}
+            onChange={event => update({ sound: Number(event.target.value) })}><SoundOptions /></select></label>}
         </fieldset>
         <fieldset className="settings-section settings-tuning"><legend>Tuning</legend>
           <TuningPicker tuning={draft.tuning} capo={draft.capo}

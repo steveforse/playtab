@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { TUNING_LIMITS } from '../music/musicxml-editor';
 import { midiName } from './labels';
+import { tuningsFor } from '../music/instruments';
 
 // Open strings 1–5 (1 is the highest-pitched long string, 5 the short drone).
 // Some named tunings are another tuning played with a capo (the 5th-string
@@ -29,7 +30,10 @@ export const tuningPreset = (tuning: readonly number[], capo?: number) =>
   ?? TUNING_PRESETS.find(preset => preset.capo === undefined && sameTuning(preset, tuning));
 // The pitches heard with a capo: every string rises, the 5th with its own capo.
 const sounding = (preset: TuningPresetInfo) => preset.tuning.map(value => value + (preset.capo ?? 0));
-const presetLabel = (preset: TuningPresetInfo) => `${preset.name} — ${tuningLetters(sounding(preset))}${preset.capo ? ` (${tuningPreset(preset.tuning)?.name ?? 'tuning'}, capo ${preset.capo})` : ''}`;
+// Other instruments' tunings read from the lowest string, e.g. "E A D G B E".
+const noteLetters = (tuning: readonly number[]) => [...tuning].reverse().map(note => midiName(note).replace(/-?\d+$/, '')).join(' ');
+const presetLabel = (preset: TuningPresetInfo) => preset.tuning.length !== 5 ? `${preset.name} — ${noteLetters(preset.tuning)}`
+  : `${preset.name} — ${tuningLetters(sounding(preset))}${preset.capo ? ` (${tuningPreset(preset.tuning)?.name ?? 'tuning'}, capo ${preset.capo})` : ''}`;
 const capital = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 
 // A preset menu plus one compact note menu per string (5th string first).
@@ -37,10 +41,12 @@ const capital = (value: string) => value.charAt(0).toUpperCase() + value.slice(1
 export function TuningPicker({ tuning, capo, onChange, label = '', children }: {
   tuning: number[]; capo?: number; onChange: (tuning: number[], capo?: number) => void; label?: string; children?: ReactNode;
 }) {
-  // The named tunings are banjo tunings; other parts list their strings.
+  // Five strings take the banjo's named tunings; other parts take those of
+  // instruments with their number of strings.
   const banjo = tuning.length === 5;
-  const preset = banjo ? tuningPreset(tuning, capo) : undefined;
-  const presets = TUNING_PRESETS.filter(item => capo !== undefined || item.capo === undefined);
+  const presets: TuningPresetInfo[] = banjo ? TUNING_PRESETS.filter(item => capo !== undefined || item.capo === undefined)
+    : tuningsFor(tuning.length).map(item => ({ name: item.name, tuning: item.tuning }));
+  const preset = banjo ? tuningPreset(tuning, capo) : presets.find(item => sameTuning(item, tuning));
   // A capo preset sets its capo; leaving one for a plain preset removes the
   // capo it added, while a plain-to-plain change keeps the current capo.
   const choose = (chosen: TuningPresetInfo) => onChange([...chosen.tuning],
@@ -49,8 +55,8 @@ export function TuningPicker({ tuning, capo, onChange, label = '', children }: {
   return <>
     <div className="settings-tuning-top"><label className="anchor-text">Preset<select aria-label={capital(`${prefix}tuning preset`)} value={preset?.name ?? ''}
       onChange={event => { const chosen = presets.find(item => item.name === event.target.value); if (chosen) choose(chosen); }}>
-      {!preset && <option value="">Custom — {banjo ? tuningLetters(tuning) : tuning.map(note => midiName(note).replace(/\d+$/, '')).join(' ')}</option>}
-      {banjo && presets.map(item => <option key={item.name} value={item.name}>{presetLabel(item)}</option>)}
+      {!preset && <option value="">Custom — {banjo ? tuningLetters(tuning) : noteLetters(tuning)}</option>}
+      {presets.map(item => <option key={item.name} value={item.name}>{presetLabel(item)}</option>)}
     </select></label>{children}</div>
     <div className="settings-strings" role="group" aria-label={capital(`${prefix}open strings`)}>
       {tuning.map((_, index) => tuning.length - index).map(string => {

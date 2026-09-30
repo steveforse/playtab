@@ -14,7 +14,7 @@ export function partSound(track: Partial<model.Track> | undefined): number | nul
   return track.playbackInfo?.program ?? null;
 }
 
-function SoundOptions() {
+export function SoundOptions() {
   return <>
     <optgroup label="Common in a band">
       {COMMON_BAND_SOUNDS.map(program => <option key={`common-${program}`} value={program}>{GENERAL_MIDI_SOUNDS[program]}</option>)}
