@@ -1956,7 +1956,7 @@ describe('workspace application', () => {
     expect(dialog.textContent).toContain('Destination: before measure 1. Source: 1 measure from “Imported tune” (4/4). The score will grow by 1 measure.');
     expect(within(dialog).getByRole('note').textContent).toContain('Not pasted: a tie that crosses the passage edge.');
     fireEvent.click(within(dialog).getByLabelText('Keep pitches (frets change)'));
-    expect(pasteMusicXmlMeasures).toHaveBeenLastCalledWith(source, expect.anything(), expect.objectContaining({ title: 'Imported tune' }), 0, 'insert', 'pitches');
+    expect(pasteMusicXmlMeasures).toHaveBeenLastCalledWith(source, expect.anything(), expect.objectContaining({ title: 'Imported tune' }), 0, 'insert', 'pitches', false);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Paste passage…' }));
@@ -2041,7 +2041,7 @@ describe('workspace application', () => {
     fireEvent.click(within(dialog).getByLabelText('Replace selected measures'));
     expect(dialog.textContent).toContain('Destination: measures 1–1.');
     expect(dialog.textContent).toContain('The bar count stays the same.');
-    expect(pasteMusicXmlMeasures).toHaveBeenLastCalledWith(source, expect.anything(), expect.anything(), 0, 'replace', 'frets');
+    expect(pasteMusicXmlMeasures).toHaveBeenLastCalledWith(source, expect.anything(), expect.anything(), 0, 'replace', 'frets', false);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Paste' }));
     expect(screen.getByText('Replaced measures 1–1 with the copied 1 measure.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Select measure' }));

@@ -830,9 +830,9 @@ export function Player({ score, preview, preferences, onPreferencesChange, onEdi
   const [soundFontId, setSoundFontId] = useState(defaults.soundFontId);
   const [playbackHost, setPlaybackHost] = useState<HTMLElement | null>(null);
   const soundFont = availableSoundFonts.find(option => option.id === soundFontId) ?? availableSoundFonts[0] ?? bundledSoundFont;
-  // A score can hold other instruments' parts after the banjo. The banjo is
-  // shown by default (and always while editing); the choice is remembered
-  // per song. Every part plays, through the mixer.
+  // A score can hold several instruments' parts. The edited part is shown by
+  // default (and always while editing); the parts shown are remembered per
+  // song. Every part plays, through the mixer.
   const partNames = currentPartNames(preview ?? null);
   // Parts are known by their ids, so what is shown and the mix follow a
   // part when another becomes the edited (first) part.
@@ -1485,7 +1485,7 @@ export function Player({ score, preview, preferences, onPreferencesChange, onEdi
       </select>
     </label>;
   const partsNote = editing
-    ? `Editing ${partNames[0]}. ${partNames.slice(1).join(', ')} ${partNames.length > 2 ? 'are' : 'is'} kept as imported.`
+    ? `Editing ${partNames[0]}. To edit another part, click its name or one of its notes.`
     : soundFont.id === preferredSoundFontId ? 'This sound bank has only a banjo. Choose a General MIDI sound bank to hear the other parts.' : undefined;
   const partsColumn = editing ? editChrome?.parts ?? null : null;
   const partsPanel = partNames.length > 1 && <PartsPanel collapsible={Boolean(partsColumn)} order={displayOrder} names={partNames} tracks={preview?.score.tracks ?? []} shown={renderTracks} onShowChange={choosePart}

@@ -6,7 +6,7 @@ import { addMusicXmlRepeat } from '../../../app/frontend/music/editor/repeats';
 import { addMusicXmlPart, chosenSoundParts, moveMusicXmlPart, partNoteCount, removeMusicXmlPart, setEditedPart, setPartInstrument } from '../../../app/frontend/music/editor/parts';
 import { parseDocument, sourceTabStaff } from '../../../app/frontend/music/editor/xml';
 import { addMusicXmlNote } from '../../../app/frontend/music/musicxml-editor';
-import { copyMusicXmlMeasures, pasteMusicXmlMeasures } from '../../../app/frontend/music/editor/clipboard';
+import { copyMusicXmlMeasures, pasteableParts, pasteMusicXmlMeasures } from '../../../app/frontend/music/editor/clipboard';
 import './support';
 
 // Banjo and guitar: bar 1 both play, bar 2 both rest, bar 3 only the guitar.
@@ -47,12 +47,34 @@ describe('editing the banjo part of a band arrangement', () => {
     expect(() => changeMusicXmlMeter(band, score(band), 2, 3, 4, 'this')).toThrow(/^Guitar cannot follow this change/);
   });
 
-  it('pastes over banjo measures but does not insert measures the other parts lack', () => {
+  it('pastes measures into every part: the edited part alone, or all parts together', () => {
     const clipboard = copyMusicXmlMeasures(band, score(band), 0, 0);
-    expect(() => pasteMusicXmlMeasures(band, score(band), clipboard, 1, 'insert', 'frets')).toThrow(/other instruments’ parts/);
+    expect(clipboard.parts?.map(item => [item.id, item.name, item.tuning.length, item.measures.length])).toEqual([['P2', 'Guitar', 6, 1]]);
+    expect(pasteableParts(band, clipboard, 1)).toEqual(['Guitar']);
+
+    // Inserting only the banjo gives the guitar a rest of the same length.
+    const inserted = pasteMusicXmlMeasures(band, score(band), clipboard, 1, 'insert', 'frets');
+    expect([measures(inserted, 'P1').length, measures(inserted, 'P2').length]).toEqual([4, 4]);
+    expect(measures(inserted, 'P1')[1].getElementsByTagName('fret')).toHaveLength(4);
+    expect(measures(inserted, 'P2')[1].getElementsByTagName('rest')).toHaveLength(1);
+    const insertedScore = score(inserted);
+    expect(insertedScore.tracks[1].staves[0].bars[1].voices[0].beats.map(beat => [beat.isRest, beat.playbackDuration])).toEqual([[true, 3840]]);
+    // Inserting all parts brings the guitar's own measure.
+    const together = pasteMusicXmlMeasures(band, score(band), clipboard, 1, 'insert', 'frets', true);
+    expect(measures(together, 'P2')[1].getElementsByTagName('fret')).toHaveLength(4);
+    expect(score(together).tracks[1].staves[0].bars[1].voices[0].beats.map(beat => beat.notes.map(note => note.realValue))).toEqual([[48], [48], [48], [48]]);
+
+    // Replacing: the banjo alone, or with the guitar too.
     const replaced = pasteMusicXmlMeasures(band, score(band), clipboard, 1, 'replace', 'frets');
     expect(measures(replaced, 'P1')[1].getElementsByTagName('fret')).toHaveLength(4);
     expect(serialized(replaced, 'P2')).toBe(serialized(band, 'P2'));
+    const replacedTogether = pasteMusicXmlMeasures(band, score(band), clipboard, 1, 'replace', 'frets', true);
+    expect(measures(replacedTogether, 'P2')[1].getElementsByTagName('fret')).toHaveLength(4);
+
+    // Another score's parts are never pasted into a band's parts.
+    const renamed = band.replace('<part-name>Guitar</part-name>', '<part-name>Rhythm guitar</part-name>');
+    expect(pasteableParts(renamed, clipboard, 1)).toEqual([]);
+    expect(measures(pasteMusicXmlMeasures(renamed, score(renamed), clipboard, 1, 'insert', 'frets', true), 'P2')[1].getElementsByTagName('rest')).toHaveLength(1);
   });
 
   it('gives every part the banjo part’s repeats', () => {
