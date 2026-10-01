@@ -16,15 +16,22 @@ export function KeyboardHelpDialog({ open, onClose, returnFocus }: { open: boole
       <dt>Delete</dt><dd>Remove the selected note.</dd>
       <dt>Space</dt><dd>Play or pause.</dd>
       <dt>Shift-click</dt><dd>Extend the passage to the clicked beat.</dd>
-        <dt>Shift+Left/Right</dt><dd>Extend the range by one beat.</dd>
-        <dt>Ctrl/Cmd+Shift+Left/Right</dt><dd>Extend the range by a measure.</dd>
-        <dt>Ctrl/Cmd+A</dt><dd>Select every beat in the voice.</dd>
-        <dt>Ctrl/Cmd+C, X, V</dt><dd>Copy, cut or paste whole measures of the selected range.</dd>
-        <dt>Delete with a range</dt><dd>Clear the range to rests after confirming.</dd>
-        <dt>Click above the staff</dt><dd>Select the whole measure; Shift-click there extends by measures.</dd>
-        <dt>Double-click an empty spot</dt><dd>Select the whole measure the spot is in.</dd>
+      <dt>Shift+Left/Right</dt><dd>Extend the range by one beat.</dd>
+      <dt>Ctrl/Cmd+Shift+Left/Right</dt><dd>Extend the range by a measure.</dd>
+      <dt>Ctrl/Cmd+A</dt><dd>Select every beat in the voice.</dd>
+      <dt>Ctrl/Cmd+C, X, V</dt><dd>Copy, cut or paste whole measures of the selected range.</dd>
+      <dt>Delete with a range</dt><dd>Clear the range to rests after confirming.</dd>
+      <dt>Click above the staff</dt><dd>Select the whole measure; Shift-click there extends by measures.</dd>
+      <dt>Double-click an empty spot</dt><dd>Select the whole measure the spot is in.</dd>
       <dt>Ctrl/Cmd+Z</dt><dd>Undo. Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y: redo.</dd>
       <dt>Ctrl/Cmd+S</dt><dd>Save the score.</dd>
+    </dl>
+    <h3>Commands</h3>
+    <p>Every editing command is in the ribbon above the score; the Properties panel shows and edits what is selected.</p>
+    <dl>
+      <dt>Right-click, Shift+F10 or the Menu key</dt><dd>Open the common actions for the selected note, rest, measure or range.</dd>
+      <dt>Tab to the ribbon</dt><dd>Left/Right move between its buttons and menus; Down opens a menu.</dd>
+      <dt>In a menu</dt><dd>Up/Down move, Right opens a submenu, Enter runs, Escape closes. Type a letter to jump to an item.</dd>
     </dl>
     <div className="duplicate-dialog-actions"><button type="button" data-dialog-first="" onClick={onClose}>Close</button></div>
   </dialog>;

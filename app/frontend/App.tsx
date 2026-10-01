@@ -1633,7 +1633,7 @@ export function App() {
   const statusKeys = passage ? 'Shift+←/→ extend · Ctrl+C copy · Del clear · Esc deselect'
     : typingHere ? 'Type another digit for a two-digit fret'
       : selection?.string != null ? '0–9 fret · ←/→ move · ↑/↓ string · Del remove · right-click for more'
-        : selection ? '←/→ move · ↑/↓ string · right-click for more' : 'Click a note to select · Shift-click extends · ? shortcuts';
+        : selection ? '←/→ move · ↑/↓ string · right-click for more' : 'Click a note to select · right-click for actions · ? shortcuts';
   const commands = buildEditorCommands({
     beginTransition, changeSelectedDuration, changeSelectedTriplet, checkFret, clipboard, confirmSelectedFret, copyPassage, focusFretEntry, fretDraft, graceReason, history,
     insertSelectedMeasure, measureCount, moveHistory, moveOutcome, moveSelectedString, noteSelected, onSelection, openAnchorDialog, openBendDialog,
