@@ -1,18 +1,28 @@
 import { Settings, model } from '@coderline/alphatab';
 import type { SilentNote } from './silentPlayback';
 import type { NeckNote } from './editor/tuning';
+import { readSourceDocument } from './xml-cache';
 
 type Marker = { part: number; bar: number; tick: number; staff: number; voice: string; string: number; fret: number; ghost?: boolean; grace?: boolean; kind: string; type: string; number: string };
 type PlaytabBeat = model.Beat & { playtabFingerings?: string[]; playtabBaseText?: string };
 const children = (node: Element) => Array.from(node.childNodes).filter((n): n is Element => n.nodeType === 1);
-const child = (node: Element, name: string) => children(node).find(n => n.localName === name);
+const child = (node: Element, name: string) => {
+  const nodes = node.childNodes;
+  for (let index = 0; index < nodes.length; index++) {
+    const candidate = nodes[index];
+    if (candidate.nodeType === 1 && (candidate as Element).localName === name) return candidate as Element;
+  }
+  return undefined;
+};
 const value = (node: Element, name: string) => child(node, name)?.textContent ?? '';
 
 // alphaTab 1.8.4 treats stop markers as starts and resolves techniques before
 // imported string lookup tables are ready. Read explicit pairs separately.
 export function extractTechniques(source: string) {
-  const doc = new DOMParser().parseFromString(source, 'application/xml');
-  if (doc.getElementsByTagName('parsererror').length) throw new Error('Invalid MusicXML.');
+  // A copy of the shared parse: technique marks are taken out of it.
+  const shared = readSourceDocument(source);
+  if (shared.getElementsByTagName('parsererror').length) throw new Error('Invalid MusicXML.');
+  const doc = shared.cloneNode(true) as Document;
   const lyricsField = Array.from(doc.getElementsByTagName('miscellaneous-field'))
     .find(field => field.getAttribute('name') === 'playtab-lyrics');
   const lyricsSection = lyricsField?.textContent?.replaceAll('\0', '').replace(/^\s*(?:LYRICS\s*&\s*CHORDS|CHORDS\s*&\s*LYRICS)\s*\r?\n?/i, '').trimEnd() || null;

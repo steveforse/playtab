@@ -1,5 +1,5 @@
 import { sourceTabNoteRecords } from './musicxml-editor';
-import { readSourceDocument } from './xml-cache';
+import { derived, isReadOnlyDocument, originDocument, readSourceDocument } from './xml-cache';
 import { scorePart } from './editor/xml';
 
 // These IDs belong to the editing session, not to MusicXML. They are saved in
@@ -14,8 +14,17 @@ export type SourceIdentityMap = {
 };
 export type IdentityCarry = { id: string; address: string; kind?: 'note' | 'measure' | 'beat' };
 
+const recordStore = new WeakMap<Document, ReturnType<typeof sourceTabNoteRecords>>();
+const structureStore = new WeakMap<Document, { measureRecords: StructuralRecord[]; beatRecords: (StructuralRecord & { measure: number; voice: string; ordinal: number })[] }>();
+const laneStore = new WeakMap<Document, Map<string, number>>();
+const fingerprints = new WeakMap<Element, string>();
+
 function records(source: string) {
   const document = readSourceDocument(source);
+  return derived(recordStore, document, () => computeRecords(document));
+}
+
+function computeRecords(document: Document) {
   if (document.getElementsByTagName('parsererror').length || document.documentElement.localName !== 'score-partwise') {
     throw new Error('Invalid MusicXML for source identity mapping.');
   }
@@ -24,6 +33,10 @@ function records(source: string) {
 
 function structureRecords(source: string) {
   const document = readSourceDocument(source);
+  return derived(structureStore, document, () => computeStructureRecords(document));
+}
+
+function computeStructureRecords(document: Document) {
   if (document.getElementsByTagName('parsererror').length || document.documentElement.localName !== 'score-partwise') {
     throw new Error('Invalid MusicXML for source identity mapping.');
   }
@@ -32,39 +45,64 @@ function structureRecords(source: string) {
   const tabStaff = Array.from(part?.getElementsByTagName('*') ?? []).find(node => node.localName === 'staff-details'
     && Array.from(node.childNodes).some(item => item.nodeType === 1 && (item as Element).localName === 'staff-lines' && item.textContent?.trim() === '5'))?.getAttribute('number') ?? '1';
   const serializer = new XMLSerializer();
-  const measureRecords = measures.map((measure, index) => {
-    const copy = measure.cloneNode(true) as Element;
-    copy.removeAttribute('number');
-    return { address: String(index), signature: serializer.serializeToString(copy) };
+  // An edited copy reuses the records of measures it did not change.
+  const originPart = originDocument(document) && scorePart(originDocument(document)!);
+  const originMeasures = originPart ? Array.from(originPart.childNodes).filter((node): node is Element => node.nodeType === 1 && (node as Element).localName === 'measure') : [];
+  const keep = isReadOnlyDocument(document);
+  const data = measures.map((measure, index) => {
+    const origin = originMeasures[index];
+    const known = origin && measureStore.get(origin);
+    if (known && known.tabStaff === tabStaff && origin.isEqualNode(measure)) {
+      if (keep) measureStore.set(measure, known);
+      return known;
+    }
+    const computed = measureData(measure, tabStaff, serializer);
+    if (keep) measureStore.set(measure, computed);
+    return computed;
   });
-  const beatRecords = measures.flatMap((measure, measureIndex) => {
-    const ordinalByVoice = new Map<string, number>();
-    return Array.from(measure.childNodes).filter((node): node is Element => node.nodeType === 1 && (node as Element).localName === 'note')
-      .flatMap(note => {
-        const children = Array.from(note.childNodes).filter((node): node is Element => node.nodeType === 1);
-        const get = (name: string) => children.find(item => item.localName === name)?.textContent?.trim();
-        if ((get('staff') || '1') !== tabStaff || children.some(item => item.localName === 'chord')) return [];
-        const voice = get('voice') || '1';
-        const ordinal = ordinalByVoice.get(voice) ?? 0;
-        ordinalByVoice.set(voice, ordinal + 1);
-        return [{ address: `${measureIndex}:${voice}:${ordinal}`, measure: measureIndex, voice, ordinal,
-          signature: fingerprint(note, serializer) }];
-      });
-  });
+  const measureRecords = data.map((item, index) => ({ address: String(index), signature: item.signature }));
+  const beatRecords = data.flatMap((item, measureIndex) => item.beats.map(beat => ({
+    address: `${measureIndex}:${beat.voice}:${beat.ordinal}`, measure: measureIndex, voice: beat.voice, ordinal: beat.ordinal, signature: beat.signature })));
   return { measureRecords, beatRecords };
+}
+
+type MeasureData = { tabStaff: string; signature: string; beats: { voice: string; ordinal: number; signature: string }[] };
+const measureStore = new WeakMap<Element, MeasureData>();
+
+// A measure's signature (without its number) and its tablature beats.
+function measureData(measure: Element, tabStaff: string, serializer: XMLSerializer): MeasureData {
+  const copy = measure.cloneNode(true) as Element;
+  copy.removeAttribute('number');
+  const ordinalByVoice = new Map<string, number>();
+  const beats = Array.from(measure.childNodes).filter((node): node is Element => node.nodeType === 1 && (node as Element).localName === 'note')
+    .flatMap(note => {
+      const children = Array.from(note.childNodes).filter((node): node is Element => node.nodeType === 1);
+      const get = (name: string) => children.find(item => item.localName === name)?.textContent?.trim();
+      if ((get('staff') || '1') !== tabStaff || children.some(item => item.localName === 'chord')) return [];
+      const voice = get('voice') || '1';
+      const ordinal = ordinalByVoice.get(voice) ?? 0;
+      ordinalByVoice.set(voice, ordinal + 1);
+      return [{ voice, ordinal, signature: fingerprint(note, serializer) }];
+    });
+  return { tabStaff, signature: serializer.serializeToString(copy), beats };
 }
 
 function pushIndex(map: Map<string, number[]>, key: string, index: number) {
   map.set(key, [...(map.get(key) ?? []), index]);
 }
 
+// Shared documents never change, so a note's fingerprint is kept.
 function fingerprint(note: Element, serializer: XMLSerializer) {
+  const known = fingerprints.get(note);
+  if (known !== undefined) return known;
   const copy = note.cloneNode(true) as Element;
   // Promoting the next chord member after deleting its anchor removes only
   // this positional marker; the surviving musical note is still the same.
   Array.from(copy.childNodes).filter(child => child.nodeType === 1 && (child as Element).localName === 'chord')
     .forEach(child => copy.removeChild(child));
-  return serializer.serializeToString(copy);
+  const value = serializer.serializeToString(copy);
+  if (isReadOnlyDocument(note.ownerDocument)) fingerprints.set(note, value);
+  return value;
 }
 
 // A changed beat count disables ordinal matching throughout that voice. An
@@ -73,6 +111,10 @@ function fingerprint(note: Element, serializer: XMLSerializer) {
 // an explicit carry hint.
 function laneCounts(source: string) {
   const document = readSourceDocument(source);
+  return derived(laneStore, document, () => computeLaneCounts(document));
+}
+
+function computeLaneCounts(document: Document) {
   const part = scorePart(document);
   const measures = part ? Array.from(part.childNodes).filter((node): node is Element => node.nodeType === 1 && (node as Element).localName === 'measure') : [];
   const tabStaff = Array.from(part?.getElementsByTagName('*') ?? []).find(node => node.localName === 'staff-details'
@@ -202,8 +244,10 @@ export function reconcileSourceIdentityMap(beforeSource: string, before: SourceI
     const oldRecord = oldRecords[oldIndexes[0]];
     // Address alone is not identity: a replacement at the same ordinal position
     // must not inherit the removed note's ID. Changed notes need a command carry.
+    const newNote = newRecords[newIndexes[0]].note;
+    // Equal nodes have equal fingerprints; comparing them is much cheaper.
     if (stableLane(oldRecord.measure, oldRecord.voice)
-      && fingerprint(oldRecord.note, serializer) === fingerprint(newRecords[newIndexes[0]].note, serializer)
+      && (oldRecord.note.isEqualNode(newNote) || fingerprint(oldRecord.note, serializer) === fingerprint(newNote, serializer))
       && !usedOld.has(oldIndexes[0]) && !assigned[newIndexes[0]]) assign(oldIndexes[0], newIndexes[0]);
   });
   const oldFingerprint = new Map<string, number[]>();

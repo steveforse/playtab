@@ -1,6 +1,6 @@
 // Repeat regions and first/second endings.
 import type { model } from '@coderline/alphatab';
-import { child, children, descendants, directMeasures, parseDocument, readDocument, scorePart } from './xml';
+import { child, children, descendants, directMeasures, parseDocument, readDocument, scorePart, serializeDocument } from './xml';
 import { copyRepeatBarlines } from './parts';
 
 export type RepeatRegion = { start: number; end: number; count: number };
@@ -75,7 +75,7 @@ export function addMusicXmlRepeat(source: string, score: model.Score, start: num
   backward.setAttribute('times', String(count));
   repeatBarline(document, measures[end], 'right').appendChild(backward);
   copyRepeatBarlines(document);
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }
 
 export function addMusicXmlEndings(source: string, score: model.Score, repeatStart: number, repeatEnd: number,
@@ -112,7 +112,7 @@ export function addMusicXmlEndings(source: string, score: model.Score, repeatSta
   ending(measures[secondStart], 'left', '2', 'start');
   ending(measures[secondEnd], 'right', '2', 'stop');
   copyRepeatBarlines(document);
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }
 
 export type RepeatEndings = { firstStart: number; firstEnd: number; secondStart: number; secondEnd: number };
@@ -179,5 +179,5 @@ export function removeMusicXmlRepeat(source: string, score: model.Score, start: 
     removeMarker(endings.secondEnd, 'ending', 'right', { number: '2', type: 'stop' });
   }
   copyRepeatBarlines(document);
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }

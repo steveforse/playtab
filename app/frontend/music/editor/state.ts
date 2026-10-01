@@ -1,7 +1,7 @@
 // The form-editor state model and targeted note/technique edits.
 import type { model } from '@coderline/alphatab';
 import type { SourceIdentityMap } from '../source-identity';
-import { child, children, descendants, directMeasures, ensure, midiToPitch, parseDocument, readDocument, removeChildren, scorePart, setPitch, setText, text } from './xml';
+import { child, children, descendants, directMeasures, ensure, midiToPitch, parseDocument, readDocument, removeChildren, scorePart, setPitch, setText, text, serializeDocument } from './xml';
 import { linkedStaffNotes, modelNotes, sourceTabNoteRecords } from './records';
 import { MAX_MEASURES } from '../score';
 import { deleteSourceNotes } from './notes';
@@ -406,7 +406,7 @@ export function applyMusicXmlEdits(source: string, state: MusicXmlEditorState, n
     if (!original || JSON.stringify(state.chords) !== JSON.stringify(original.chords)) setChords(document, state.chords);
     if (!original || state.measureCount !== original.measureCount) setMeasureCount(document, Math.max(1, Math.min(MAX_MEASURES, Math.round(state.measureCount))));
   }
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }
 
 // Marks a scanned fret as checked (it stays as written): removes the note's
@@ -421,5 +421,5 @@ export function confirmMusicXmlFret(source: string, score: model.Score, modelNot
   const marks = technical ? children(technical).filter(item => item.localName === 'other-technical' && text(item).trim() === 'Playtab check fret') : [];
   if (!marks.length) return source;
   marks.forEach(item => technical!.removeChild(item));
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }

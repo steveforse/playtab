@@ -17,8 +17,23 @@ export function record(history: History, entry: Entry): History {
     if (documentKey(last.before.document) === documentKey(entry.after.document)) undo.pop();
   } else undo.push(entry);
   // Retain bounded, serialized documents rather than alphaTab models and audio.
-  while (undo.length > 100 || (undo.length && new TextEncoder().encode(JSON.stringify(undo)).byteLength > 32 * 1024 * 1024)) undo.shift();
+  let total = undo.reduce((sum, item) => sum + entrySize(item), 0);
+  while (undo.length > 100 || (undo.length && total > MAX_HISTORY_BYTES)) total -= entrySize(undo.shift()!);
   return { undo, redo: [] };
+}
+
+const MAX_HISTORY_BYTES = 32 * 1024 * 1024;
+const sizes = new WeakMap<Entry, number>();
+
+// An entry's serialized size, measured once: entries never change, and
+// measuring the whole history on every edit is slow for long scores.
+function entrySize(entry: Entry) {
+  let size = sizes.get(entry);
+  if (size === undefined) {
+    size = new TextEncoder().encode(JSON.stringify(entry)).byteLength;
+    sizes.set(entry, size);
+  }
+  return size;
 }
 
 export function travel(history: History, direction: 'undo' | 'redo') {

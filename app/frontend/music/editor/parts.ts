@@ -3,7 +3,7 @@
 // measures in step when a measure is added, removed, resized or given
 // repeats, name them when they cannot follow, and add, name and choose
 // parts.
-import { child, children, descendants, directMeasures, EDITED_PART_FIELD, editablePart, editedPartField, midiToPitch, parseDocument, scorePart, text } from './xml';
+import { child, children, descendants, directMeasures, EDITED_PART_FIELD, editablePart, editedPartField, midiToPitch, parseDocument, scorePart, text, serializeDocument } from './xml';
 import { ensureHeader } from './settings';
 import type { model } from '@coderline/alphatab';
 import { durationTime, fillRestTime, rationalTime } from '../../editor/rhythm';
@@ -87,7 +87,7 @@ export function setEditedPart(source: string, partId: string): string {
     return created;
   })();
   field.textContent = partId;
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }
 
 // Parts whose sound was chosen in Playtab. The banjo part otherwise plays
@@ -151,7 +151,7 @@ export function setPartInstrument(source: string, partId: string, change: { name
       field.textContent = [...chosen, partId].join(',');
     }
   }
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }
 
 export type NewPart = { name: string; tuning: number[]; program: number; drums?: boolean; capo?: number };
@@ -246,7 +246,7 @@ export function addMusicXmlPart(source: string, score: model.Score, spec: NewPar
   const order = descendants(root, 'miscellaneous-field').find(field => field.getAttribute('name') === 'playtab-tef-instrument-order');
   const indices = order?.textContent?.split(',').map(Number);
   if (order && indices?.length === parts.length) order.textContent = [...indices, parts.length].join(',');
-  return { source: new XMLSerializer().serializeToString(document), partId };
+  return { source: serializeDocument(document), partId };
 }
 
 const partElements = (document: Document) => children(document.documentElement).filter(item => item.localName === 'part');
@@ -289,7 +289,7 @@ export function removeMusicXmlPart(source: string, partId: string): string {
     const kept = indices.filter((_, at) => at !== index);
     order.textContent = kept.map(value => kept.filter(other => other < value).length).join(',');
   }
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }
 
 // Moves a part before the one above it or after the one below it. The
@@ -314,5 +314,5 @@ export function moveMusicXmlPart(source: string, partId: string, direction: 'up'
   }
   const order = miscellaneousField(document, 'playtab-tef-instrument-order');
   order?.parentNode?.removeChild(order);
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }

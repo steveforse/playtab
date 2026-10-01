@@ -1,6 +1,6 @@
 // Anchored chords, sections, annotations, timed lyrics and standalone text.
 import type { model } from '@coderline/alphatab';
-import { child, children, descendants, directMeasures, ensure, parseDocument, placeLyric, readDocument, scorePart, setText, sourceTabStaff, text } from './xml';
+import { child, children, descendants, directMeasures, ensure, parseDocument, placeLyric, readDocument, scorePart, setText, sourceTabStaff, text, serializeDocument } from './xml';
 import { measureTimeline, rhythmLanes, sameTime, type Rational, type RhythmPosition } from './time';
 import { setLyrics } from './state';
 
@@ -165,7 +165,7 @@ export function changeMusicXmlAnchor(source: string, score: model.Score, positio
       else if (kind === 'chord') writeChord(element, value as ChordSpelling);
       else element.textContent = (value as string).trim();
     }
-    return new XMLSerializer().serializeToString(document);
+    return serializeDocument(document);
   }
   if (kind === 'section') {
     const direction = document.createElement('direction');
@@ -174,7 +174,7 @@ export function changeMusicXmlAnchor(source: string, score: model.Score, positio
     const first = children(measure).find(item => item.localName === 'note' || item.localName === 'backup' || item.localName === 'forward'
       || item.localName === 'harmony' || item.localName === 'direction');
     measure.insertBefore(direction, first ?? null);
-    return new XMLSerializer().serializeToString(document);
+    return serializeDocument(document);
   }
   for (const anchor of anchors) {
     const element = document.createElement(kind === 'chord' ? 'harmony' : 'direction');
@@ -183,7 +183,7 @@ export function changeMusicXmlAnchor(source: string, score: model.Score, positio
     setText(element, 'staff', String(anchor.staff));
     measure.insertBefore(element, anchor.note);
   }
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }
 
 export type LyricSyllabic = 'single' | 'begin' | 'middle' | 'end';
@@ -261,12 +261,12 @@ export function setMusicXmlLyric(source: string, score: model.Score, position: R
     setText(lyric, 'text', value.text.trim());
     placeLyric(group[0], lyric, verse);
   }
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }
 
 export function setMusicXmlStandaloneLyrics(source: string, value: string): string {
   if (value.length > STANDALONE_LYRICS_LIMIT) throw new Error(`Lyrics & chords text is limited to ${STANDALONE_LYRICS_LIMIT.toLocaleString('en-US')} characters.`);
   const document = parseDocument(source);
   setLyrics(document, value.replaceAll('\0', ''));
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }

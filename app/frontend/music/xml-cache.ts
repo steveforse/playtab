@@ -14,10 +14,36 @@ export function readSourceDocument(source: string): Document {
     return cached;
   }
   const document = new DOMParser().parseFromString(source, 'application/xml');
+  // A failed parse is not kept.
+  if (document.getElementsByTagName('parsererror').length) return document;
   cache.set(source, document);
   readOnly.add(document);
   while (cache.size > LIMIT) cache.delete(cache.keys().next().value!);
   return document;
+}
+
+// A command's finished document becomes the shared parse of the source it
+// serialized to, so reading that source again needs no parse. The command
+// must not change the document afterwards.
+export function rememberSourceDocument(source: string, document: Document) {
+  cache.delete(source);
+  cache.set(source, document);
+  readOnly.add(document);
+  while (cache.size > LIMIT) cache.delete(cache.keys().next().value!);
+}
+
+const origins = new WeakMap<Document, Document>();
+
+// A copy of a shared document to edit, remembering where it came from, so
+// work on its unchanged parts can be reused (see originDocument).
+export function cloneSourceDocument(document: Document) {
+  const copy = document.cloneNode(true) as Document;
+  origins.set(copy, document);
+  return copy;
+}
+
+export function originDocument(document: Document) {
+  return origins.get(document);
 }
 
 export function isReadOnlyDocument(document: Document) {

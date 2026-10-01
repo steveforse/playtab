@@ -1,6 +1,6 @@
 // Ties, hammer-ons, pull-offs, slides, hand annotations and bends.
 import type { model } from '@coderline/alphatab';
-import { child, children, descendants, directMeasures, ensure, ensureNotations, noteTechnical, parseDocument, readDocument, scorePart, setText, sourceTabStaff, text } from './xml';
+import { child, children, descendants, directMeasures, ensure, ensureNotations, noteTechnical, parseDocument, readDocument, scorePart, setText, sourceTabStaff, text, serializeDocument } from './xml';
 import { linkedStaffNotes, sourceBeatGroups, sourceTabNoteRecords } from './records';
 
 export type TiePosition = { measure: number; beat: number; voice: number; string: number; fret: number };
@@ -89,7 +89,7 @@ export function connectMusicXmlTie(source: string, score: model.Score, origin: T
   }
   origins.forEach(note => addTieMarker(note, 'start'));
   destinations.forEach(note => addTieMarker(note, 'stop'));
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }
 
 export function removeMusicXmlTie(source: string, score: model.Score, position: TiePosition): string {
@@ -109,7 +109,7 @@ export function removeMusicXmlTie(source: string, score: model.Score, position: 
   const linked = linkedStaffNotes(document);
   for (const note of [selected.note, ...linked(selected.note)]) removeTieMarker(note, outgoing ? 'start' : 'stop');
   for (const note of [other.note, ...linked(other.note)]) removeTieMarker(note, outgoing ? 'stop' : 'start');
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }
 
 export type GraceTransition = 'none' | 'hammer-on' | 'pull-off' | 'slide';
@@ -243,7 +243,7 @@ export function setMusicXmlHand(source: string, score: model.Score, position: Ti
     else { marker.setAttribute('enclosure', 'circle'); marker.textContent = value === 'T' ? 't' : value; }
     technical.appendChild(marker);
   }
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }
 
 // Writes a canonical bend (or removes all bends with null) on the TAB note
@@ -276,7 +276,7 @@ export function setMusicXmlBend(source: string, score: model.Score, position: Ti
       destination.appendChild(element);
     }
   }
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }
 
 export type TransitionKind = 'tie' | 'hammer-on' | 'pull-off' | 'slide';
@@ -346,7 +346,7 @@ export function connectMusicXmlTransition(source: string, score: model.Score, ki
   }
   origins.forEach(note => addTransitionMarker(note, kind, 'start', slideNumber));
   destinations.forEach(note => addTransitionMarker(note, kind, 'stop', slideNumber));
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }
 
 export function removeMusicXmlTransition(source: string, score: model.Score, position: TiePosition, kind: TransitionKind, direction: 'outgoing' | 'incoming'): string {
@@ -372,5 +372,5 @@ export function removeMusicXmlTransition(source: string, score: model.Score, pos
   };
   for (const note of [record.note, ...linked(record.note)]) strip(note, direction === 'outgoing' ? 'start' : 'stop');
   for (const note of [other.note, ...linked(other.note)]) strip(note, direction === 'outgoing' ? 'stop' : 'start');
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }

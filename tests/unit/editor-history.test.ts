@@ -23,4 +23,12 @@ describe('editor history', () => {
     expect(history.undo[0].before.document.title).toBe('10');
     expect(travel(emptyHistory(), 'undo')).toBeNull();
   });
+  it('keeps the retained history under 32 MB', () => {
+    // Each entry holds two 4 MB documents, so three fit.
+    const large = (index: number): Snapshot => ({ document: { ...demo, title: `${index}${'x'.repeat(4 * 1024 * 1024)}` }, selection: null });
+    let history = emptyHistory();
+    for (let i = 0; i < 6; i++) history = record(history, { before: large(i), after: large(i + 1), description: 'Edit' });
+    expect(history.undo).toHaveLength(3);
+    expect(history.undo[0].before.document.title.startsWith('3')).toBe(true);
+  });
 });

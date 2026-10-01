@@ -1,6 +1,6 @@
 // Whole-measure copy, cut, and paste (insert or replace).
 import type { model } from '@coderline/alphatab';
-import { child, children, descendants, directMeasures, noteTechnical, parseDocument, parseMeasure, pitchMidi, scorePart, setPitch, setText, sourceTabStaff, text, tuningMidi } from './xml';
+import { child, children, descendants, directMeasures, noteTechnical, parseDocument, parseMeasure, pitchMidi, scorePart, setPitch, setText, sourceTabStaff, text, tuningMidi, serializeDocument } from './xml';
 import { linkedStaffNotes, sourceTabNoteRecords } from './records';
 import { makeRest, measureTimeline, setMeasureDivisions, sourceDivisions } from './time';
 import { durationTime, fillRestTime } from '../../editor/rhythm';
@@ -269,7 +269,7 @@ export function pasteMusicXmlMeasures(source: string, score: model.Score, clipbo
     insertPartMeasures(document, other, otherMeasures, copied?.measures ?? restMeasuresLike(document, pasted), measureIndex);
   }
   convertPastedTuning(document, new Set(pasted), clipboard, destinationTuning, pitchMode, measureIndex);
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }
 
 export function convertPastedTuning(document: Document, pastedSet: Set<Element>, clipboard: MeasureClipboard, destinationTuning: number[],
@@ -384,7 +384,7 @@ export function replaceMusicXmlMeasures(source: string, score: model.Score, clip
   const replaced = replacePartMeasures(document, part, measures, clipboard.measures, first);
   others.forEach(({ other, measures: otherMeasures, copied }) => replacePartMeasures(document, other, otherMeasures, copied.measures, first));
   convertPastedTuning(document, new Set(replaced), clipboard, destinationTuning, pitchMode, first);
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }
 
 export type MeasureCut = { source: string; clipboard: MeasureClipboard; notes: number; labels: number; lyrics: number; spans: string[] };
@@ -414,5 +414,5 @@ export function cutMusicXmlMeasures(source: string, score: model.Score, first: n
       item.insertBefore(document.createElement('rest'), children(item)[0] ?? null);
     }
   }
-  return { source: new XMLSerializer().serializeToString(document), clipboard, notes, labels, lyrics, spans: [...spans] };
+  return { source: serializeDocument(document), clipboard, notes, labels, lyrics, spans: [...spans] };
 }
