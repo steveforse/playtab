@@ -46,6 +46,8 @@ const childText = (node: Element, name: string) => firstChild(node, name)?.textC
 
 function chordMetadata(source: string): ChordMetadata[] {
   const doc = readSourceDocument(source);
+  // Most scores have no chord names; then there is nothing to walk.
+  if (!doc.getElementsByTagNameNS('*', 'harmony').length) return [];
   const part = scorePart(doc)!;
   const metadata: ChordMetadata[] = [];
   let divisions = 1;

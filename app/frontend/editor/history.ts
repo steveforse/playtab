@@ -6,15 +6,41 @@ export type Snapshot = { document: StoredScore; selection: ScoreSelection | null
 type Entry = { before: Snapshot; after: Snapshot; description: string; group?: string };
 export type History = { undo: Entry[]; redo: Entry[] };
 export const emptyHistory = (): History => ({ undo: [], redo: [] });
-export const documentKey = (document: StoredScore) => JSON.stringify(document);
+// A document's key is its JSON. Escaping a long score's MusicXML is the
+// slow part and the app asks for the same document's key on every render,
+// so the escaped sources last asked about are kept.
+const escapedSources = new Map<string, string>();
+const SOURCE_SLOT = '\u0000playtab-source\u0000';
+
+export function documentKey(document: StoredScore) {
+  const source = (document as { source?: unknown }).source;
+  if (typeof source !== 'string' || source.length < 10_000) return JSON.stringify(document);
+  let escaped = escapedSources.get(source);
+  if (escaped === undefined) {
+    escaped = JSON.stringify(source);
+    escapedSources.set(source, escaped);
+    while (escapedSources.size > 8) escapedSources.delete(escapedSources.keys().next().value!);
+  }
+  return JSON.stringify({ ...document, source: SOURCE_SLOT }).replace(JSON.stringify(SOURCE_SLOT), () => escaped!);
+}
+
+// Documents with different sources differ; only otherwise is the whole
+// (long) document compared.
+export function sameDocument(left: StoredScore, right: StoredScore) {
+  if (left === right) return true;
+  const leftSource = (left as { source?: unknown }).source;
+  const rightSource = (right as { source?: unknown }).source;
+  if (typeof leftSource === 'string' && typeof rightSource === 'string' && leftSource !== rightSource) return false;
+  return documentKey(left) === documentKey(right);
+}
 
 export function record(history: History, entry: Entry): History {
-  if (documentKey(entry.before.document) === documentKey(entry.after.document)) return history;
+  if (sameDocument(entry.before.document, entry.after.document)) return history;
   const undo = [...history.undo];
   const last = undo.at(-1);
   if (entry.group && last?.group === entry.group) {
     undo[undo.length - 1] = { ...entry, before: last.before };
-    if (documentKey(last.before.document) === documentKey(entry.after.document)) undo.pop();
+    if (sameDocument(last.before.document, entry.after.document)) undo.pop();
   } else undo.push(entry);
   // Retain bounded, serialized documents rather than alphaTab models and audio.
   let total = undo.reduce((sum, item) => sum + entrySize(item), 0);

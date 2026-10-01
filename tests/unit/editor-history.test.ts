@@ -32,3 +32,13 @@ describe('editor history', () => {
     expect(history.undo[0].before.document.title.startsWith('3')).toBe(true);
   });
 });
+
+describe('documentKey', () => {
+  it('is the JSON of the document, also for long sources', async () => {
+    const { documentKey } = await import('../../app/frontend/editor/history');
+    const source = `<score-partwise>${'"quoted" é \\ \n'.repeat(5000)}</score-partwise>`;
+    const document = { version: 2, kind: 'musicxml', title: 'Long', sourceName: 'long.musicxml', sourceFormat: 'musicxml', source, warnings: ['w'] } as never;
+    expect(documentKey(document)).toBe(JSON.stringify(document));
+    expect(documentKey(document)).toBe(JSON.stringify(document));
+  });
+});

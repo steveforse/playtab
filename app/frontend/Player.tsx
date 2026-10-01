@@ -1096,8 +1096,12 @@ export function Player({ score, preview, preferences, onPreferencesChange, onEdi
     if (!instance) return;
     const chrome = editing ? document.querySelector<HTMLElement>('.edit-chrome') : null;
     const update = () => { instance.settings.player.scrollOffsetY = chrome ? -Math.ceil(chrome.getBoundingClientRect().height + 12) : 0; };
-    update();
-    if (!chrome || typeof ResizeObserver !== 'function') return;
+    if (!chrome || typeof ResizeObserver !== 'function') {
+      update();
+      return;
+    }
+    // The observer reports the bar's size once it is laid out; measuring it
+    // here would force a layout of the whole score after every render.
     const observer = new ResizeObserver(update);
     observer.observe(chrome);
     return () => observer.disconnect();

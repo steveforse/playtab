@@ -2,7 +2,7 @@
 import type { model } from '@coderline/alphatab';
 import type { SourceIdentityMap } from '../source-identity';
 import { child, children, descendants, directMeasures, ensure, midiToPitch, parseDocument, readDocument, removeChildren, scorePart, setPitch, setText, text, serializeDocument } from './xml';
-import { linkedStaffNotes, modelNotes, sourceTabNoteRecords } from './records';
+import { lazyLinkedStaffNotes, modelNotes, sourceTabNoteRecords } from './records';
 import { MAX_MEASURES } from '../score';
 import { deleteSourceNotes } from './notes';
 import { otherParts } from './parts';
@@ -76,7 +76,36 @@ export function chordName(harmony: Element) {
   return `${step}${accidental}${kinds[suffix] ?? suffix}`;
 }
 
+// Reading the editor state of a long score takes a while, and an edit reads
+// the state of the score it changes again. Callers change the state they
+// get, so each gets its own copy. The cache follows the score's bars, which a
+// retitled copy of the score shares (see withPreviewTitle).
+const stateCache = new WeakMap<object, { source: string; sourceIdentity?: SourceIdentityMap; state: MusicXmlEditorState }>();
+
+const copyState = (state: MusicXmlEditorState): MusicXmlEditorState => ({
+  ...state, tuning: [...state.tuning], annotations: [...state.annotations], chords: [...state.chords],
+  notes: state.notes.map(note => ({ ...note, sourceIdentity: note.sourceIdentity && { ...note.sourceIdentity } })),
+  origin: state.origin && { ...state.origin },
+});
+
 export function musicXmlEditorState(source: string, score: model.Score, sourceIdentity?: SourceIdentityMap): MusicXmlEditorState {
+  const key = score.masterBars;
+  const cached = key && stateCache.get(key);
+  if (cached && cached.source === source && cached.sourceIdentity === sourceIdentity) {
+    const state = copyState(cached.state);
+    const title = score.title.replaceAll('\u00a0', ' ');
+    if (state.title !== title) {
+      state.title = title;
+      state.origin = { source, values: JSON.stringify(editorValues(state)) };
+    }
+    return state;
+  }
+  const state = computeEditorState(source, score, sourceIdentity);
+  if (key) stateCache.set(key, { source, sourceIdentity, state: copyState(state) });
+  return state;
+}
+
+function computeEditorState(source: string, score: model.Score, sourceIdentity?: SourceIdentityMap): MusicXmlEditorState {
   const document = readDocument(source);
   const part = scorePart(document);
   const tab = score.tracks?.[0]?.staves?.[0];
@@ -341,7 +370,8 @@ export function applyMusicXmlEdits(source: string, state: MusicXmlEditorState, n
   if (original && JSON.stringify(editorValues(state)) === state.origin!.values) return source;
   const document = parseDocument(source);
   const neck = documentFifthStringNeck(document);
-  const linkedNotes = linkedStaffNotes(document);
+  // Each edited note's partners are found before its measure changes.
+  const linkedNotes = lazyLinkedStaffNotes(document);
   if (!noteIndexes && (!original || state.title !== original.title || state.tempo !== original.tempo || JSON.stringify(state.tuning) !== JSON.stringify(original.tuning))) {
     applyScoreSettings(document, state, original);
   }
