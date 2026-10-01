@@ -50,7 +50,7 @@
   padding: 3px 9px;
   border-radius: 99px;
   background: var(--accent);
-  color: #4b5a22;
+  color: #285447;
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
@@ -83,13 +83,13 @@
 .edit-titlebar .command-button.icon-only:hover:not(:disabled),
 .edit-transport-button:hover:not(:disabled),
 .edit-transport-text:hover:not(:disabled) {
-  background: #eef2e8;
+  background: #ebefee;
   border-color: var(--rule);
 }
 .edit-transport-button[aria-pressed="true"] {
-  color: #3d7a35;
-  background: #e3eed8;
-  border-color: #a9c39b;
+  color: #3a7563;
+  background: #daece7;
+  border-color: #9ec0b6;
 }
 .edit-transport {
   display: flex;
@@ -108,7 +108,7 @@
   color: #fff;
 }
 .edit-play:hover:not(:disabled) {
-  background: #476348;
+  background: #49615a;
 }
 .edit-transport-text {
   height: 32px;
@@ -134,8 +134,8 @@
   gap: 4px;
   padding: 2px 4px 2px 9px;
   border-radius: 99px;
-  background: #e3eed8;
-  color: #3d6a35;
+  background: #daece7;
+  color: #396659;
   font-size: 11px;
   white-space: nowrap;
 }
@@ -268,7 +268,7 @@
 }
 .edit-view-button:hover,
 .edit-view-button[aria-expanded="true"] {
-  background: #eef2e8;
+  background: #ebefee;
   border-color: var(--rule);
 }
 .edit-properties {
@@ -280,7 +280,7 @@
   width: var(--edit-properties);
   overflow-y: auto;
   overscroll-behavior: contain;
-  background: #f1f4ec;
+  background: #eef2f1;
   border-left: 1px solid var(--rule);
 }
 /* A band score's parts, in a column left of the score while editing. */
@@ -306,7 +306,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 14px 13px;
-  background: #f1f4ec;
+  background: #eef2f1;
   border-right: 1px solid var(--rule);
 }
 .edit-parts .parts-panel-collapsed {
@@ -404,7 +404,7 @@
     align-items: center;
     justify-content: space-between;
     padding: 6px 14px;
-    background: #f1f4ec;
+    background: #eef2f1;
     border-bottom: 1px solid var(--rule);
   }
   .edit-properties-sheet .edit-sheet-header button {
@@ -467,7 +467,7 @@ html:has(.shell.edit-mode) {
   height: 30px;
   border: 1px solid var(--edge);
   border-radius: 6px;
-  background: #f8faf4;
+  background: #f6f8f7;
   color: var(--ink);
   font-size: 15px;
   font-weight: 700;
@@ -492,7 +492,7 @@ html:has(.shell.edit-mode) {
 }
 .editor-toolbar-menu:hover,
 .editor-toolbar-menu[aria-expanded="true"] {
-  background: #eef2e8;
+  background: #ebefee;
   border-color: var(--rule);
 }
 .editor-toolbar-menu:focus-visible {

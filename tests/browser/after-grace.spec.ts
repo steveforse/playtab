@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 import { hasCommand, runCommand } from './support/ribbon';
 
 test('an end-of-measure after-grace is drawn just before the barline with its slides', async ({ page }) => {
@@ -25,7 +26,7 @@ test('edits, removes and adds a grace group after the last chord of a measure', 
   const notation = page.getByTestId('notation');
   const text = (value: RegExp) => notation.locator('svg text').filter({ hasText: value });
   await expect(text(/^3$/)).toHaveCount(1, { timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
   // Edits re-lay the staff out (a slide label above it comes and goes), so
   // the chord's top note is found again before each click.
   const clickChordTop = async () => {
@@ -78,7 +79,7 @@ test('hammers on from an earlier note into a grace before the next beat', async 
   const notation = page.getByTestId('notation');
   const text = (value: RegExp) => notation.locator('svg text').filter({ hasText: value });
   await expect(text(/^3$/)).toHaveCount(1, { timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
   const chordTop = (await text(/^1$/).last().boundingBox())!;
   await page.mouse.click(chordTop.x + chordTop.width / 2, chordTop.y + chordTop.height / 2);
   const panel = page.getByRole('complementary', { name: 'Properties' });

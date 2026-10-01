@@ -30,21 +30,31 @@ export function TechniqueTools({ selection, techniques, onHand, transitions, onR
       })}
     </div>}
     {techniques && <div className="editor-hand-tools">
-      <label>Picking hand<select aria-label="Picking hand" value={techniques.picking ?? ''} disabled={techniques.picking === null}
-        onChange={event => onHand('picking', event.target.value as PickingHand)}>
-        {techniques.picking === null && <option value="">Kept as written</option>}
-        <option value="none">None</option><option value="T">T</option><option value="I">I</option><option value="M">M</option></select></label>
-      {techniques.pickingReason && <p className="editor-rhythm-reason">{techniques.pickingReason}</p>}
-      <label>Fretting hand<select aria-label="Fretting hand" value={techniques.fretting ?? ''} disabled={techniques.fretting === null}
-        onChange={event => onHand('fretting', event.target.value as FrettingHand)}>
-        {techniques.fretting === null && <option value="">Kept as written</option>}
-        <option value="none">None</option>{['1', '2', '3', '4'].map(value => <option key={value} value={value}>{value}</option>)}<option value="T">Thumb</option></select></label>
-      {techniques.frettingReason && <p className="editor-rhythm-reason">{techniques.frettingReason}</p>}
+      <HandPicker label="Picking hand" value={techniques.picking} reason={techniques.pickingReason}
+        options={[['none', '–', 'None'], ['T', 'T', 'T'], ['I', 'I', 'I'], ['M', 'M', 'M']]} onChange={value => onHand('picking', value as PickingHand)} />
+      <HandPicker label="Fretting hand" value={techniques.fretting} reason={techniques.frettingReason}
+        options={[['none', '–', 'None'], ['1', '1', '1'], ['2', '2', '2'], ['3', '3', '3'], ['4', '4', '4'], ['T', 'T', 'Thumb']]} onChange={value => onHand('fretting', value as FrettingHand)} />
     </div>}
     {pendingTransition && <div className="editor-tie-pending" role="status">
       <p>{pendingTransition.kind === 'tie' ? 'Origin' : `${capitalized(TRANSITION_NAMES[pendingTransition.kind])} origin`}: measure {pendingTransition.origin.measure}, beat {pendingTransition.origin.beat}, string {pendingTransition.origin.string}, fret {pendingTransition.origin.fret}. Select the destination note.</p>
       <button type="button" disabled={selection.kind !== 'note'} onClick={onCompleteTransition}>Use selected note</button>
       <button type="button" onClick={onCancelTransition}>Cancel {TRANSITION_NAMES[pendingTransition.kind]}</button>
     </div>}
+  </div>;
+}
+
+// One click per choice; a note with several markings keeps them as written.
+function HandPicker({ label, value, reason, options, onChange }: {
+  // Each option: its value, its short text and its spoken name.
+  label: string; value: string | null; reason?: string; options: [string, string, string][]; onChange: (value: string) => void;
+}) {
+  return <div className="properties-hand">
+    <span className="properties-field-label">{label}</span>
+    <div className="wb-segmented" role="group" aria-label={label}>
+      {options.map(([option, text, name]) => <button key={option} type="button" aria-pressed={value === option} disabled={value === null}
+        aria-label={`${label}: ${name}`} title={name} onClick={() => { if (value !== option) onChange(option); }}>{text}</button>)}
+    </div>
+    {value === null && <p className="editor-rhythm-reason">Kept as written.</p>}
+    {reason && <p className="editor-rhythm-reason">{reason}</p>}
   </div>;
 }

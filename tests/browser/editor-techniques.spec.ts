@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
 import { DOMParser } from '@xmldom/xmldom';
 
@@ -22,17 +23,17 @@ test('ED-17 edits picking, fretting and bend independently on a hammer-on note',
   const notation = page.getByTestId('notation');
   const firstFret = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(firstFret).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByRole('combobox', { name: 'Selection voice' }).selectOption('2');
   await page.getByRole('combobox', { name: 'Selection beat' }).selectOption('2');
   await page.getByRole('combobox', { name: 'Selection string' }).selectOption('4');
-  await expect(page.getByLabel('Picking hand', { exact: true })).toHaveValue('T');
-  await expect(page.getByLabel('Fretting hand', { exact: true })).toHaveValue('1');
-  await page.getByLabel('Fretting hand', { exact: true }).selectOption('3');
+  await expect(page.getByRole('button', { name: 'Picking hand: T' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Fretting hand: 1' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Fretting hand: 3' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Fretting hand set to 3.' })).toBeVisible();
-  await page.getByLabel('Picking hand', { exact: true }).selectOption('I');
+  await page.getByRole('button', { name: 'Picking hand: I' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Picking hand set to I.' })).toBeVisible();
   await expect(notation.locator('svg text').filter({ hasText: /③/ })).toHaveCount(1);
   await expect(notation.locator('svg text').filter({ hasText: /^I$/ })).toHaveCount(1);
@@ -55,9 +56,9 @@ test('ED-17 edits picking, fretting and bend independently on a hammer-on note',
   await expect(dialog.getByLabel('Shape')).toHaveValue('release');
   await dialog.getByRole('button', { name: 'Remove bend' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Bend removed.' })).toBeVisible();
-  await page.getByLabel('Picking hand', { exact: true }).selectOption('none');
+  await page.getByRole('button', { name: 'Picking hand: None' }).click();
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect.poll(() => technical().join('|')).toBe('string=4|fret=0|hammer-on=H|fingering=3');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(page.getByLabel('Picking hand', { exact: true })).toHaveValue('I');
+  await expect(page.getByRole('button', { name: 'Picking hand: I' })).toHaveAttribute('aria-pressed', 'true');
 });

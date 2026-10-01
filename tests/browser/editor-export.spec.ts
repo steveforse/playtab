@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 import { DOMParser } from '@xmldom/xmldom';
 import fs from 'node:fs';
 
@@ -24,7 +25,7 @@ test('ED-22 exports exactly the unsaved draft and leaves the draft untouched', a
   const notation = page.getByTestId('notation');
   const first = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(first).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const box = (await first.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.keyboard.press('5');

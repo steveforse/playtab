@@ -9,10 +9,10 @@
   gap: 6px 0;
   margin: 0 0 16px;
   padding: 6px 8px;
-  background: #fbfcf8f2;
+  background: #f9fbfaf2;
   border: 1px solid var(--rule);
   border-radius: 8px;
-  box-shadow: 0 4px 14px #2335221a;
+  box-shadow: 0 4px 14px #23342f1a;
 }
 .editor-toolbar-group {
   display: flex;
@@ -38,16 +38,16 @@
   color: var(--ink);
 }
 .editor-toolbar-button:hover:not(:disabled) {
-  background: #e7efdd;
-  border-color: #cbd8c0;
+  background: #e3e9e7;
+  border-color: #c2d6d0;
 }
 .editor-toolbar-button[aria-pressed="true"] {
-  background: #dfe9d2;
-  border-color: #8fa982;
-  color: #24452e;
+  background: #d4e7e1;
+  border-color: #85a69c;
+  color: #26433a;
 }
 .editor-toolbar-button:disabled {
-  color: #aab2a3;
+  color: #a4b1ad;
   cursor: default;
 }
 .editor-toolbar-button:focus-visible {

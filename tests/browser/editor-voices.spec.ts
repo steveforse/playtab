@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
 
 test('adds a second voice to a measure, enters a note in it, and removes it again', async ({ page }) => {
@@ -8,7 +9,7 @@ test('adds a second voice to a measure, enters a note in it, and removes it agai
   const notation = page.getByTestId('notation');
   const firstFret = notation.locator('svg text').filter({ hasText: /^\d+$/ }).first();
   await expect(firstFret).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 

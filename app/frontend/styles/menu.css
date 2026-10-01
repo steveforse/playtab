@@ -30,10 +30,10 @@
 }
 .context-menu-item:focus {
   outline: none;
-  background: #e7efdd;
+  background: #e3e9e7;
 }
 .context-menu-item[aria-disabled="true"] {
-  color: #9aa394;
+  color: #95a29e;
 }
 .context-menu-item-pressed .context-menu-label {
   font-weight: 700;

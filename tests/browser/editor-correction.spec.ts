@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 import { exportAscii } from '../../app/frontend/music/ascii';
 import { demo } from '../../app/frontend/music/score';
 import { DOMParser } from '@xmldom/xmldom';
@@ -7,7 +8,7 @@ test('ED-03 applies a fret field edit and moves a note to another string', async
   await page.goto('/');
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg').first()).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const note = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   const box = (await note.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -16,8 +17,7 @@ test('ED-03 applies a fret field edit and moves a note to another string', async
   await page.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(page.getByLabel('Selection inspector')).toContainText('Fret 12');
   await expect(notation.locator('svg text').filter({ hasText: /^12$/ })).toHaveCount(1);
-  await page.getByLabel('Move to string').selectOption('2');
-  await page.getByRole('button', { name: 'Move', exact: true }).click();
+  await page.getByRole('button', { name: 'String 2', exact: true }).click();
   await expect(page.getByLabel('Selection inspector')).toContainText('String 2');
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
@@ -26,7 +26,7 @@ test('ED-03 validates fret field values before mutating the score', async ({ pag
   await page.goto('/');
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg').first()).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const note = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   const box = (await note.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -42,12 +42,11 @@ test('ED-03 moves an imported note without breaking paired notation', async ({ p
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/paired-staff.musicxml');
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg').first()).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const note = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   const box = (await note.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.getByLabel('Move to string').selectOption('2');
-  await page.getByRole('button', { name: 'Move', exact: true }).click();
+  await page.getByRole('button', { name: 'String 2', exact: true }).click();
   await expect(page.getByLabel('Selection inspector')).toContainText('String 2');
   await page.getByLabel('Fret', { exact: true }).fill('7');
   await page.getByRole('button', { name: 'Apply', exact: true }).click();
@@ -67,7 +66,7 @@ test('inspector navigation edits the newly selected imported note, not the previ
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/paired-staff.musicxml');
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg').first()).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const note = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   const box = (await note.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -111,7 +110,7 @@ test('ED-09 promotes a native high-fret edit as one undoable change and saves Mu
   await page.getByRole('button', { name: /Open in player/ }).click();
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg').first()).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const note = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   const box = (await note.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -141,7 +140,7 @@ test('ED-03 applies typed frets live and joins a quick second digit into one und
   const notation = page.getByTestId('notation');
   const first = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(first).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const box = (await first.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   const inspector = page.getByLabel('Selection inspector');
@@ -171,7 +170,7 @@ test('selects and fills any string of a rest by pointer', async ({ page }) => {
   await page.getByRole('dialog', { name: 'New score' }).getByRole('button', { name: 'Create score' }).click();
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg').first()).toBeVisible({ timeout: 45000 });
-  if (!(await page.getByRole('button', { name: 'Done editing' }).count())) await page.getByRole('button', { name: 'Edit score' }).click();
+  if (!(await page.getByRole('button', { name: 'Practice', exact: true }).count())) await enterEditMode(page);
   const status = page.getByRole('status', { name: 'Editor status' }).locator('.editor-status-selection');
   const box = (await notation.boundingBox())!;
   const strings = new Set<string>();

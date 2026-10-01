@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 import fs from 'node:fs';
 
 test('saves and reopens an imported MusicXML document', async ({ page }) => {
@@ -20,8 +21,8 @@ test('saves and reopens an imported MusicXML document', async ({ page }) => {
   await page.getByRole('button', { name: '＋ Import a tab' }).click();
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'editor-rich.musicxml', mimeType: 'application/xml', buffer: Buffer.from(originalSource) });
   await expect(page.getByRole('heading', { name: 'Rich editor exercise' })).toBeVisible();
-  await page.getByRole('button', { name: 'Edit score' }).click();
-  await page.getByRole('button', { name: 'Done editing' }).click();
+  await enterEditMode(page);
+  await page.getByRole('button', { name: 'Practice', exact: true }).click();
   const save = page.getByRole('button', { name: '＋ Save to library' });
   await expect(save).toBeEnabled();
   await save.click();

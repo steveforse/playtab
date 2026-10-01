@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 import { hasCommand, runCommand } from './support/ribbon';
 import { DOMParser } from '@xmldom/xmldom';
 import fs from 'node:fs';
@@ -16,7 +17,7 @@ test('ED-16 adds a grace chord before a note and saves it without changing the n
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-tie.musicxml');
   const firstFret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(firstFret).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await runCommand(page, 'Add grace…');
@@ -68,7 +69,7 @@ test('ED-16 edits and removes grace notes without disturbing the destination', a
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-tie.musicxml');
   const firstFret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(firstFret).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await runCommand(page, 'Add grace…');
@@ -123,7 +124,7 @@ test('ED-16 edits a grace group with a pull-off into the main note and reopens i
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-tie.musicxml');
   const firstFret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(firstFret).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await runCommand(page, 'Add grace…');
@@ -182,7 +183,7 @@ test('ED-16 keeps an imported grace group read-only until it is removed whole', 
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'rich-tef-grace.musicxml', mimeType: 'application/xml', buffer: Buffer.from(source) });
   const lowNote = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(lowNote).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const box = (await lowNote.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByRole('combobox', { name: 'Selection voice' }).selectOption('2');

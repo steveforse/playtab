@@ -1,26 +1,41 @@
 /* Page shell, typography, controls and the library and player chrome. */
 :root {
-  --ink: #354b38;
-  --edge: #b7c7ae;
-  --surface-soft: #f7faf2;
+  /* Edit workbench palette and type (docs/design/edit-workbench.md). */
+  --font-ui: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+  --font-title: 'Newsreader', Georgia, serif;
+  --wb-canvas: #eef0ed;
+  --wb-surface: #ffffff;
+  --wb-ink: #1d2420;
+  --wb-muted: #5c6862;
+  --wb-rule: #d8ddd9;
+  --wb-accent: #1f5f55;
+  --wb-accent-strong: #174a42;
+  --wb-accent-soft: #e2eeeb;
+  --wb-amber: #a86a14;
+  --wb-amber-soft: #fbf1df;
+  --wb-danger: #a73b2a;
+  --ink: #374944;
+  --edge: #b0c5bf;
+  --surface-soft: #f5f7f6;
   --danger-ink: #8b4e36;
-  --rule: #d8dfcf;
-  --label: #5d6857;
-  --ink-strong: #3e513d;
-  --faint: #626d5c;
-  --subtle: #52664d;
-  --backdrop: #15251b70;
-  --shadow: #23352244;
-  --field: #f9faf5;
-  font-family: 'DM Sans',sans-serif;
-  color: #29392e;
-  background: #f8f8f3;
+  --rule: #d0deda;
+  --label: #586762;
+  --ink-strong: #3f504a;
+  --faint: #5d6c67;
+  --subtle: #4f645e;
+  --backdrop: #16242070;
+  --shadow: #23342f44;
+  --field: #f7f8f8;
+  font-family: var(--font-ui);
+  color: #2a3834;
+  background: #f4f7f6;
   font-synthesis: none;
   font-size: 14px;
-  --green: #2b4938;
-  --muted: #5d6857;
-  --line: #e3e6dd;
-  --accent: #e8efbc;
+  --green: #2d473f;
+  --muted: #586762;
+  --line: #dee5e3;
+  --accent: #c7e4db;
 }
 * {
   box-sizing: border-box;
@@ -57,7 +72,7 @@ button {
   padding: 10px 14px;
 }
 button:hover:not(:disabled) {
-  background: #eaf0e4;
+  background: #e7edeb;
 }
 a {
   color: inherit;
@@ -72,7 +87,7 @@ a {
   flex-shrink: 0;
   border-right: 1px solid var(--line);
   padding: 33px 22px;
-  background: #f1f3eb;
+  background: #edf1f0;
   display: flex;
   flex-direction: column;
 }
@@ -87,7 +102,7 @@ a {
 .brand-mark {
   font-size: 34px;
   background: var(--green);
-  color: #eff2d8;
+  color: #dceee9;
   width: 33px;
   height: 37px;
   border-radius: 18px;
@@ -96,7 +111,7 @@ a {
   line-height: 35px;
 }
 .brand-dot {
-  color: #8a9d55;
+  color: #5a9885;
 }
 .sidebar-section,
 .library-heading {
@@ -122,12 +137,12 @@ a {
   font-size: 13px;
 }
 .nav-item.active {
-  background: #e1e8d7;
+  background: #d8e7e2;
   font-weight: 600;
 }
 .nav-item .count {
   margin-left: auto;
-  background: #f5f7ee;
+  background: #f1f4f3;
   border-radius: 4px;
   padding: 1px 6px;
   font-size: 11px;
@@ -155,7 +170,7 @@ a {
   overflow-wrap: anywhere;
 }
 .library-list .current {
-  background: #e1e8d7;
+  background: #d8e7e2;
 }
 /* A band arrangement lists its instruments under the title. */
 .library-instruments {
@@ -169,7 +184,7 @@ a {
   padding: 70px 13px 0;
 }
 .sidebar-bottom p {
-  font-family: 'Libre Baskerville',serif;
+  font-family: var(--font-title);
   line-height: 1.7;
   font-size: 17px;
 }
@@ -179,10 +194,10 @@ a {
 .sidebar-bottom>span {
   font-size: 8px;
   letter-spacing: 1.2px;
-  color: #8c9285;
+  color: #86918e;
 }
 .small-banjo {
-  border: 1px solid #c8cfb9;
+  border: 1px solid #bbcdc8;
   border-radius: 50%;
   width: 40px;
   height: 40px;
@@ -205,19 +220,19 @@ main {
   font-size: 12px;
 }
 .breadcrumb {
-  color: #94998e;
+  color: #8f9895;
   margin-left: 9px;
 }
 .primary {
   background: var(--green);
-  color: #f7f8ec;
+  color: #f0f4f3;
   border-color: var(--green);
   padding: 11px 18px;
   font-size: 12px;
   font-weight: 600;
 }
 .primary:hover:not(:disabled) {
-  background: #41634b;
+  background: #446058;
 }
 .workspace {
   max-width: 1200px;
@@ -238,7 +253,7 @@ main {
   gap: 20px;
 }
 h1 {
-  font-family: 'Libre Baskerville',serif;
+  font-family: var(--font-title);
   font-size: 29px;
   font-weight: 400;
   letter-spacing: -.8px;
@@ -263,16 +278,16 @@ h1 {
   display: flex;
   align-items: center;
   gap: 13px;
-  background: #eef1df;
-  border: 1px solid #e3e8cd;
+  background: #e5ebe9;
+  border: 1px solid #cfe6df;
   border-radius: 7px;
   padding: 12px 17px;
   margin: 30px 0;
-  color: #70795b;
+  color: #5d776f;
 }
 .note-icon {
   font-size: 21px;
-  color: #8f9a54;
+  color: #599583;
 }
 .practice-note p {
   font-size: 11px;
@@ -280,7 +295,7 @@ h1 {
   line-height: 1.7;
 }
 .practice-note strong {
-  color: #586449;
+  color: #4b625b;
   margin-right: 5px;
 }
 .practice-badge {
@@ -288,7 +303,7 @@ h1 {
   letter-spacing: 1.1px;
   margin-left: auto;
   white-space: nowrap;
-  color: #8d986f;
+  color: #72958a;
 }
 .score-toolbar {
   display: flex;
@@ -309,7 +324,7 @@ h1 {
   padding: 8px 13px;
 }
 .muted {
-  color: #9ca290;
+  color: #91a19c;
 }
 .export-label {
   font-size: 11px;
@@ -327,9 +342,9 @@ h1 {
 }
 .score-paper {
   background: white;
-  border: 1px solid #e2e3d9;
+  border: 1px solid #dae2e0;
   border-radius: 5px;
-  box-shadow: 0 4px 15px #37402204;
+  box-shadow: 0 4px 15px #243e3604;
   min-height: 390px;
   overflow: hidden;
   padding: 24px 27px 0;
@@ -340,12 +355,12 @@ h1 {
   font-size: 8px;
   letter-spacing: 1.4px;
   color: var(--faint);
-  border-bottom: 1px solid #eceee6;
+  border-bottom: 1px solid #e7edeb;
   padding-bottom: 18px;
 }
 .paper-footer {
   text-align: center;
-  border-top: 1px solid #eff0eb;
+  border-top: 1px solid #ebf0ee;
   padding: 15px;
   font-size: 10px;
   color: var(--faint);
@@ -354,18 +369,18 @@ h1 {
 .loading {
   padding: 50px;
   text-align: center;
-  color: #8d9585;
+  color: #869490;
 }
 .lyrics-section {
   margin-top: 23px;
   background: white;
-  border: 1px solid #e2e3d9;
+  border: 1px solid #dae2e0;
   border-radius: 5px;
-  box-shadow: 0 4px 15px #37402204;
+  box-shadow: 0 4px 15px #243e3604;
   padding: 27px 34px 32px;
 }
 .lyrics-section h2 {
-  font-family: 'Libre Baskerville',serif;
+  font-family: var(--font-title);
   font-size: 22px;
   font-weight: 400;
   margin: 0 0 20px;
@@ -375,13 +390,13 @@ h1 {
   margin: 0;
   overflow-x: auto;
   white-space: pre-wrap;
-  font: 13px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;
-  color: #27362b;
+  font: 13px/1.65 var(--font-mono);
+  color: #283531;
 }
 .player {
   margin-top: 23px;
-  border: 1px solid #dde3d6;
-  background: #f0f3e8;
+  border: 1px solid #d7e2df;
+  background: #ebf0ee;
   border-radius: 8px;
   padding: 18px 21px;
   display: flex;
@@ -410,7 +425,7 @@ h1 {
   font-size: 15px;
 }
 .play-button:hover:not(:disabled) {
-  background: #476348;
+  background: #49615a;
 }
 .player-status {
   display: grid;
@@ -423,7 +438,7 @@ h1 {
 }
 .player-status span {
   font-size: 10px;
-  color: #8b9480;
+  color: #82938d;
   font-variant-numeric: tabular-nums;
 }
 .speed-control {
@@ -441,7 +456,7 @@ h1 {
 .speed-control input {
   width: 90px;
   margin: 0 8px;
-  accent-color: #46643d;
+  accent-color: #406157;
 }
 .speed-control small {
   font-size: 9px;
@@ -455,11 +470,11 @@ h1 {
   font-size: 11px;
   background: transparent;
   padding: 8px 10px;
-  border-color: #dbe1d2;
+  border-color: #d3e0dc;
 }
 .player-toggles button[aria-pressed=true] {
-  background: #d9e5bd;
-  border-color: #aab995;
+  background: #c1e1d8;
+  border-color: #98b6ad;
 }
 .player-hint {
   text-align: center;
@@ -485,14 +500,14 @@ h1 {
   line-height: 1.6;
 }
 .success {
-  color: #45673d;
+  color: #406459;
   font-size: 12px;
 }
 .import-notice {
   font-size: 11px;
   line-height: 1.6;
-  background: #fff7dd;
-  border: 1px solid #e9dfba;
+  background: #ecf0ef;
+  border: 1px solid #c1e2d8;
   border-radius: 6px;
   padding: 12px;
   margin-top: 20px;
@@ -508,15 +523,15 @@ h1 {
   width: min(730px,calc(100vw - 30px));
   max-height: 90vh;
   overflow: auto;
-  border: 1px solid #d9dfcf;
+  border: 1px solid #d0deda;
   border-radius: 12px;
   padding: 30px;
   background: var(--field);
   color: var(--ink);
-  box-shadow: 0 20px 100px #15231733;
+  box-shadow: 0 20px 100px #16221e33;
 }
 .import-dialog::backdrop {
-  background: #1f302962;
+  background: #202f2a62;
   backdrop-filter: blur(3px);
 }
 .dialog-heading {
@@ -525,7 +540,7 @@ h1 {
   align-items: center;
 }
 .dialog-heading h2 {
-  font-family: 'Libre Baskerville',serif;
+  font-family: var(--font-title);
   font-weight: 400;
   font-size: 25px;
   margin: 0;
@@ -536,7 +551,7 @@ h1 {
   line-height: 1.7;
 }
 .file-picker {
-  border: 1px dashed #bcc8ad;
+  border: 1px dashed #afc6bf;
   border-radius: 6px;
   display: block;
   padding: 17px;
@@ -562,7 +577,7 @@ h1 {
   display: block;
   width: 100%;
   margin-top: 8px;
-  border: 1px solid #d9dfd1;
+  border: 1px solid #d2deda;
   border-radius: 5px;
   padding: 9px;
   background: white;
@@ -573,19 +588,19 @@ h1 {
 .text-label span {
   float: right;
   font-size: 10px;
-  color: #959d8b;
+  color: #8c9c97;
 }
 textarea {
   display: block;
   width: 100%;
   height: 195px;
   margin-top: 9px;
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.8;
   white-space: pre;
   resize: vertical;
-  border: 1px solid #d9dfd1;
+  border: 1px solid #d2deda;
   border-radius: 6px;
   padding: 14px;
   background: white;
@@ -599,21 +614,21 @@ textarea {
 }
 .dialog-footer>span {
   font-size: 10px;
-  color: #939a89;
+  color: #8a9994;
 }
 .at-cursor-bar {
-  background: #c4d6a130;
+  background: #a5d2c530;
 }
 .at-cursor-beat {
-  background: #92ad56;
+  background: #5da690;
   width: 3px!important;
 }
 .at-selection div {
-  background: #a7c17340;
+  background: #79bba740;
 }
 .at-highlight * {
-  fill: #5c823e;
-  stroke: #5c823e;
+  fill: #437d6c;
+  stroke: #437d6c;
 }
 @media (min-width:1500px) {
   .workspace {
@@ -755,13 +770,13 @@ textarea {
   white-space: nowrap;
 }
 .layout-checkbox input {
-  accent-color: #46643d;
+  accent-color: #406157;
   margin: 0;
 }
 .editor-panel {
   margin: 24px 0;
-  background: #f8faf3;
-  border: 1px solid #dbe3d1;
+  background: #f5f8f7;
+  border: 1px solid #d2e2dd;
   border-radius: 8px;
   padding: 22px 24px;
 }
@@ -772,7 +787,7 @@ textarea {
   gap: 15px;
 }
 .editor-heading h2 {
-  font-family: 'Libre Baskerville',serif;
+  font-family: var(--font-title);
   font-weight: 400;
   font-size: 22px;
   margin: 0;
@@ -781,7 +796,7 @@ textarea {
   font-size: 9px;
   letter-spacing: 1px;
   text-transform: uppercase;
-  color: #8a9677;
+  color: #79948c;
 }
 .editor-help {
   font-size: 11px;
@@ -800,7 +815,7 @@ textarea {
 .editor-text-fields label,
 .editor-note label {
   font-size: 10px;
-  color: #65705f;
+  color: #606f6a;
 }
 .editor-fields input,
 .editor-tuning input,
@@ -809,21 +824,21 @@ textarea {
   display: block;
   width: 100%;
   margin-top: 6px;
-  border: 1px solid #d5dec9;
+  border: 1px solid #cbdcd7;
   border-radius: 5px;
   padding: 8px;
   background: white;
   color: var(--ink);
 }
 .editor-fieldset {
-  border: 1px solid #dbe3d1;
+  border: 1px solid #d2e2dd;
   border-radius: 6px;
   margin: 17px 0;
   padding: 13px;
 }
 .editor-fieldset legend {
   font-size: 10px;
-  color: #65705f;
+  color: #606f6a;
   padding: 0 5px;
 }
 .editor-tuning {
@@ -848,7 +863,7 @@ textarea {
 }
 .editor-measures details,
 .editor-notes details {
-  border: 1px solid #dbe3d1;
+  border: 1px solid #d2e2dd;
   border-radius: 5px;
   background: white;
 }
@@ -857,12 +872,12 @@ textarea {
   cursor: pointer;
   padding: 10px 12px;
   font-size: 11px;
-  color: #4f624c;
+  color: #4e605b;
 }
 .editor-measures summary span,
 .editor-notes summary span {
   float: right;
-  color: #9ba492;
+  color: #93a39e;
 }
 .editor-beats {
   display: grid;
@@ -887,7 +902,7 @@ textarea {
   width: 100%;
   margin-top: 3px;
   padding: 6px;
-  border: 1px solid #d5dec9;
+  border: 1px solid #cbdcd7;
   border-radius: 4px;
 }
 .editor-notes h3 {
@@ -920,7 +935,7 @@ textarea {
   gap: 15px;
   margin-top: 18px;
   font-size: 10px;
-  color: #8a9481;
+  color: #82938e;
 }
 .editor-footer .primary {
   font-size: 11px;

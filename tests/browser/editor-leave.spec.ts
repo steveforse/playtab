@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 
 test('ED-08 guards leaving an edited score and saves the final draft before continuing', async ({ page }, testInfo) => {
   let saved: Record<string, any> | null = null;
@@ -19,13 +20,13 @@ test('ED-08 guards leaving an edited score and saves the final draft before cont
   await page.goto('/');
   await page.getByRole('button', { name: '＋ Save to library' }).click();
   await expect(page.getByRole('button', { name: '✓ Saved' })).toBeDisabled();
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
   const first = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   const box = (await first.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.keyboard.press('4');
   await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: 'Done editing' }).click();
+  await page.getByRole('button', { name: 'Practice', exact: true }).click();
   await page.getByRole('button', { name: '＋ New score' }).click();
   await page.getByRole('dialog', { name: 'New score' }).getByRole('button', { name: 'Create score' }).click();
   await expect(page.getByRole('dialog', { name: 'Unsaved changes' })).toBeVisible();
@@ -59,7 +60,7 @@ test('ED-08 rejects a stale save and reloads only after discard confirmation', a
   });
   await page.goto('/');
   await page.getByRole('button', { name: '＋ Save to library' }).click();
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
   const first = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   const box = (await first.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -95,7 +96,7 @@ test('ED-08 can keep a conflicted draft as a new copy without overwriting the or
   });
   await page.goto('/');
   await page.getByRole('button', { name: '＋ Save to library' }).click();
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
   const first = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   const box = (await first.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
 
 async function openTieExercise(page: Page) {
@@ -7,7 +8,7 @@ async function openTieExercise(page: Page) {
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-tie.musicxml');
   const first = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(first).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   return first;
 }
 async function tap(page: Page, target: import('@playwright/test').Locator) {

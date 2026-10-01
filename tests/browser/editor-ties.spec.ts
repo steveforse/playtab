@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 import { commandDisabled, runCommand } from './support/ribbon';
 import { DOMParser } from '@xmldom/xmldom';
 
@@ -14,7 +15,7 @@ test('ED-14 connects a cross-bar tie by pointer, blocks pitch edits, removes it,
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-tie.musicxml');
   const frets = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ });
   await expect(frets).toHaveCount(2, { timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const origin = (await frets.nth(0).boundingBox())!;
   await page.mouse.click(origin.x + origin.width / 2, origin.y + origin.height / 2);
   await runCommand(page, 'Tie');
@@ -42,7 +43,7 @@ test('ED-14 connects the same tie through inspector navigation and can cancel pe
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-tie.musicxml');
   const fret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(fret).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const box = (await fret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await runCommand(page, 'Tie');

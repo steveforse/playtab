@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 
 test('ED-24 keeps only the newest revision and one player through rapid edits, view changes and song switches', async ({ page, context }) => {
   await context.addInitScript(() => {
@@ -17,7 +18,7 @@ test('ED-24 keeps only the newest revision and one player through rapid edits, v
   const notation = page.getByTestId('notation');
   const first = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(first).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const box = (await first.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   // Two commits without waiting for the first render: 12, then 15.
@@ -33,7 +34,7 @@ test('ED-24 keeps only the newest revision and one player through rapid edits, v
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await page.getByRole('button', { name: 'Redo', exact: true }).click();
   await expect(notation.locator('svg text').filter({ hasText: /^15$/ })).toHaveCount(1);
-  await page.getByRole('button', { name: 'Done editing' }).click();
+  await page.getByRole('button', { name: 'Practice', exact: true }).click();
   await page.getByRole('button', { name: '＋ Import a tab' }).click();
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-rich.musicxml');
   const guard = page.getByRole('dialog', { name: 'Unsaved changes' });

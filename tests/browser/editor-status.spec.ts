@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 
 test('UI-06 the status bar summarises the selection, fret buffer, range and last result', async ({ page }) => {
   await page.goto('/');
@@ -6,7 +7,7 @@ test('UI-06 the status bar summarises the selection, fret buffer, range and last
   const zeros = notation.locator('svg text').filter({ hasText: /^0$/ });
   await expect(zeros.first()).toBeVisible({ timeout: 45000 });
   await expect(page.getByRole('status', { name: 'Editor status' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
   const bar = page.getByRole('status', { name: 'Editor status' });
   await expect(bar).toContainText('Nothing selected');
   await expect(bar).toContainText('Click a note to select');

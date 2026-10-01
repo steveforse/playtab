@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
 import fs from 'node:fs';
 
@@ -8,7 +9,7 @@ test('Remove note keeps the other chord tone; Make rest and Undo restore the bea
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/paired-staff.musicxml');
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg text').filter({ hasText: /^0$/ }).first()).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const zero = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   const box = (await zero.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -39,7 +40,7 @@ test('dependent deletion lists the technique, Cancel changes nothing, and confir
   const notation = page.getByTestId('notation');
   const zero = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(zero).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const box = (await zero.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   const inspector = page.getByLabel('Selection inspector');
@@ -72,7 +73,7 @@ test('unknown note attachment blocks Make rest without changing history', async 
   const notation = page.getByTestId('notation');
   const zero = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(zero).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const box = (await zero.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await runCommand(page, 'Make rest');
@@ -91,7 +92,7 @@ test('Make rest confirms a grace group and Undo restores its original beat', asy
   const notation = page.getByTestId('notation');
   const zeros = notation.locator('svg text').filter({ hasText: /^0$/ });
   await expect(zeros).toHaveCount(3, { timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const box = (await zeros.nth(1).boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   const inspector = page.getByLabel('Selection inspector');
@@ -117,7 +118,7 @@ test('an overfull imported voice blocks structural removal but permits a fret co
   const notation = page.getByTestId('notation');
   const zero = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(zero).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const box = (await zero.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await runCommand(page, 'Remove note');

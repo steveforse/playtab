@@ -33,6 +33,8 @@ const alphaTab = vi.hoisted(() => {
     isLooping = false;
     metronomeVolume = 0;
     renderScore = vi.fn();
+    render = vi.fn();
+    updateSettings = vi.fn();
     destroy = vi.fn();
     stop = vi.fn();
     pause = vi.fn();
@@ -46,7 +48,7 @@ const alphaTab = vi.hoisted(() => {
     print = vi.fn();
     highlightPlaybackRange = vi.fn();
     applyPlaybackRangeFromHighlight = vi.fn();
-    constructor(_element: unknown, settings: unknown) { this.settings = settings; FakeAlphaTabApi.latest = this; }
+    constructor(_element: unknown, settings: unknown) { this.settings = { notation: { elements: new Map() }, ...(settings as object) }; FakeAlphaTabApi.latest = this; }
   }
   return { FakeAlphaTabApi, toAlphaTab: vi.fn(() => ({ tracks: [] })) };
 });
@@ -54,6 +56,7 @@ const alphaTab = vi.hoisted(() => {
 vi.mock('@coderline/alphatab', () => ({
   AlphaTabApi: alphaTab.FakeAlphaTabApi,
   PlayerOutputMode: { WebAudioAudioWorklets: 0, WebAudioScriptProcessor: 1 },
+  NotationElement: { ScoreTitle: 0, ScoreSubTitle: 1, ScoreArtist: 2, ScoreAlbum: 3, ScoreWords: 4, ScoreMusic: 5, ScoreWordsAndMusic: 6, ScoreCopyright: 7, GuitarTuning: 8 },
   model: { Clef: { Neutral: 0, F4: 3, G2: 4 }, Ottavia: { Regular: 2, _8vb: 3 } },
   midi: {},
 }));

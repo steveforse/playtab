@@ -16,9 +16,11 @@ const note = (flags: number, filled = true, stem = true, x = 0): ReactNode => {
   </>;
 };
 const text = (value: string, x = 12, y = 16.5, size = 12) =>
-  <text x={x} y={y} fontSize={size} fontWeight={700} textAnchor="middle" fill="currentColor" stroke="none" fontFamily="DM Sans, sans-serif">{value}</text>;
+  <text x={x} y={y} fontSize={size} fontWeight={700} textAnchor="middle" fill="currentColor" stroke="none" fontFamily="IBM Plex Sans, sans-serif">{value}</text>;
 
 const ICONS = {
+  // A window with its right-hand panel.
+  properties: <><rect x={3} y={4} width={18} height={16} rx={2} /><path d="M15 4v16" /></>,
   undo: <><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></>,
   redo: <><path d="m15 14 5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></>,
   play: <path d="M7 4.5v15l12-7.5z" fill="currentColor" />,

@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 
 test('UI-04 extends a blue range band by beat and measure from the keyboard', async ({ page }) => {
   await page.goto('/');
   const notation = page.getByTestId('notation');
   const zeros = notation.locator('svg text').filter({ hasText: /^0$/ });
   await expect(zeros.first()).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
   const box = (await zeros.first().boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   const summary = page.locator('.editor-range-summary');
@@ -38,7 +39,16 @@ test('UI-04 clicking above the staff selects the measure and Shift-click extends
   const notation = page.getByTestId('notation');
   const frets = notation.locator('svg text').filter({ hasText: /^[0-9]$/ });
   await expect(frets.first()).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
+  // Edit mode drops the score's title block, so the notes move up once.
+  await expect(page.locator('.paper-topline')).toHaveCount(0);
+  let settled = -1;
+  await expect.poll(async () => {
+    const y = (await frets.first().boundingBox())?.y ?? -1;
+    const same = y === settled;
+    settled = y;
+    return same && y > 0;
+  }, { intervals: [250] }).toBe(true);
   const boxes = (await frets.evaluateAll(nodes => nodes.map(node => { const r = node.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })));
   const top = Math.min(...boxes.map(item => item.y));
   const twos = notation.locator('svg text').filter({ hasText: /^2$/ });

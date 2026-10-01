@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 import { longScore } from './support/long-score';
 
 // Opt-in local measurement for ED-24 targets; CI hardware varies too much
@@ -22,7 +23,7 @@ async function measure(page: Page, measures: number) {
   await page.getByLabel('Choose tablature file').setInputFiles({ name: `perf-${measures}.musicxml`, mimeType: 'application/xml', buffer: Buffer.from(longScore(measures)) });
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg text').filter({ hasText: /^4$/ }).first()).toBeVisible({ timeout: 90000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const selection: number[] = [];
   const edits: number[] = [];
   for (let round = 0; round < 23; round++) {

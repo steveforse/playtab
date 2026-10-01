@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
 import fs from 'node:fs';
 
@@ -10,7 +11,7 @@ test('ED-06 auditions a selected beat and keeps its playback range independent o
   const notation = page.getByTestId('notation');
   const notes = notation.locator('svg text').filter({ hasText: /^0$/ });
   await expect(notes.first()).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
   const first = (await notes.first().boundingBox())!;
   await page.mouse.click(first.x + first.width / 2, first.y + first.height / 2);
   await expect(page.getByRole('button', { name: 'Play selection' })).toBeEnabled({ timeout: 45000 });
@@ -33,7 +34,7 @@ test('ED-06 Shift-click selects a written passage and Loop does not change its e
   const notation = page.getByTestId('notation');
   const notes = notation.locator('svg text').filter({ hasText: /^0$/ });
   await expect(notes.nth(2)).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
   const first = (await notes.first().boundingBox())!;
   await page.mouse.click(first.x + first.width / 2, first.y + first.height / 2);
   const third = (await notes.nth(2).boundingBox())!;
@@ -57,7 +58,7 @@ test('ED-06 sets passage endpoints through keyboard-accessible inspector control
   const notation = page.getByTestId('notation');
   const first = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(first).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
   const box = (await first.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await runCommand(page, 'Set range start');
@@ -80,7 +81,7 @@ test('ED-06 drags a passage only after crossing the pointer threshold', async ({
   const notation = page.getByTestId('notation');
   const notes = notation.locator('svg text').filter({ hasText: /^0$/ });
   await expect(notes.nth(2)).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
   const first = (await notes.first().boundingBox())!;
   const third = (await notes.nth(2).boundingBox())!;
   await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
@@ -99,7 +100,7 @@ test('ED-06 stops selection audio on an edit and retains playback settings and e
   const notation = page.getByTestId('notation');
   const first = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(first).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
   const box = (await first.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByRole('button', { name: 'Loop', exact: true }).click();
@@ -127,7 +128,7 @@ test('ED-06 auditions a repeated measure once in written order without audio err
   const notation = page.getByTestId('notation');
   const first = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(first).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
   const box = (await first.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.getByRole('button', { name: 'Play selection' })).toBeEnabled({ timeout: 45000 });
