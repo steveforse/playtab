@@ -70,7 +70,7 @@ test('ED-06 sets passage endpoints through keyboard-accessible inspector control
   await expect(notation.locator('.editor-range-endpoint')).toHaveCount(2);
   await page.getByRole('button', { name: 'Play selection' }).click();
   await expect(page.getByText('Playing range: M1 B1–M1 B3')).toBeVisible();
-  await page.getByRole('button', { name: 'Clear passage' }).click();
+  await page.getByRole('button', { name: 'Clear selection' }).click();
   await expect(page.locator('.editor-range-summary')).toHaveCount(0);
   await expect(page.getByText('Playing range: M1 B1–M1 B3')).toBeVisible();
 });
