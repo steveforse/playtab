@@ -2259,6 +2259,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     fireEvent.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }));
     const help = screen.getByRole('dialog', { name: 'Keyboard help' });
+    expect(within(help).getByText('Right-click, Shift+F10 or the Menu key')).toBeTruthy();
     expect(help.textContent).toContain('Ctrl/Cmd+S');
     fireEvent.click(within(help).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog', { name: 'Keyboard help' })).toBeNull();
