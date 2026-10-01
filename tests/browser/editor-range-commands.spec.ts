@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 
 async function editDemo(page: import('@playwright/test').Page) {
   await page.goto('/');
   const notation = page.getByTestId('notation');
   const zeros = notation.locator('svg text').filter({ hasText: /^0$/ });
   await expect(zeros.first()).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
   const box = (await zeros.first().boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   return notation;

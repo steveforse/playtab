@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
 import { DOMParser } from '@xmldom/xmldom';
 import fs from 'node:fs';
@@ -9,7 +10,7 @@ test('ED-12 inserts an inherited-meter rest measure and undoes it', async ({ pag
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-rich.musicxml');
   const firstFret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(firstFret).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
@@ -28,7 +29,7 @@ test('ED-12 previews excluded dependencies and duplicates a musical measure', as
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-rich.musicxml');
   const firstFret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(firstFret).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
@@ -59,7 +60,7 @@ test('ED-12 keeps original and copied note targets distinct after duplication', 
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-rich.musicxml');
   const firstFret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(firstFret).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
@@ -99,7 +100,7 @@ test('ED-12 confirms a safe deletion, clears the target, and restores it with Un
     mimeType: 'application/vnd.recordare.musicxml+xml', buffer: Buffer.from(source) });
   const firstFret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(firstFret).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByText('Measure', { exact: true }).last().click();
@@ -123,7 +124,7 @@ test('ED-13 expands a three-quarter measure after previewing the affected range'
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-rich.musicxml');
   const firstFret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(firstFret).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
@@ -152,7 +153,7 @@ test('ED-13 sets a first-bar eighth-note pickup without adding leading silence',
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-pickup.musicxml');
   const fret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(fret).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const box = (await fret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('1');

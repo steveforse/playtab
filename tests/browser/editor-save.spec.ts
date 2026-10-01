@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 
 test('ED-07 saves changes to the same song and switches to a separately titled copy', async ({ page }) => {
   const songs = new Map<number, { score: Record<string, unknown>; revision: number }>();
@@ -25,7 +26,7 @@ test('ED-07 saves changes to the same song and switches to a separately titled c
   await page.goto('/');
   await page.getByRole('button', { name: '＋ Save to library' }).click();
   await expect(page.getByRole('button', { name: '✓ Saved' })).toBeDisabled();
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
   const note = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   const box = (await note.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -36,7 +37,7 @@ test('ED-07 saves changes to the same song and switches to a separately titled c
   await expect(page.getByRole('button', { name: '✓ Saved' })).toBeDisabled();
   expect(songs.size).toBe(1);
   expect(songs.get(1)?.revision).toBe(1);
-  await page.getByText('More', { exact: true }).click();
+  await page.getByLabel(/: score actions$/).click();
   await page.getByRole('button', { name: 'Save a copy…' }).click();
   await expect(page.getByLabel('Copy title')).toHaveValue(/— copy$/);
   await page.getByLabel('Copy title').fill('Separate arrangement');
@@ -45,7 +46,7 @@ test('ED-07 saves changes to the same song and switches to a separately titled c
   expect(songs.size).toBe(2);
   expect(songs.get(1)?.score.title).not.toBe('Separate arrangement');
   expect(songs.get(2)?.score.title).toBe('Separate arrangement');
-  await page.getByRole('button', { name: 'Done editing' }).click();
+  await page.getByRole('button', { name: 'Practice', exact: true }).click();
   await page.getByRole('button', { name: 'An open-G kind of morning' }).click();
   await expect(page.getByRole('heading', { name: 'An open-G kind of morning' })).toBeVisible();
 });

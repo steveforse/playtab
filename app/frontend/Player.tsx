@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { AlphaTabApi, PlayerOutputMode, model } from '@coderline/alphatab';
+import { AlphaTabApi, NotationElement, PlayerOutputMode, model } from '@coderline/alphatab';
 import { toAlphaTab } from './music/alphatab';
 import { exportAscii } from './music/ascii';
 import type { Score } from './music/score';
@@ -52,6 +52,7 @@ function renderDocument(instance: AlphaTabApi, score: Score, preview: MusicXmlPr
   dimOtherParts(renderedScore, editing);
   const stylesheet = renderedScore.stylesheet ?? (renderedScore.stylesheet = {} as typeof renderedScore.stylesheet);
   (stylesheet as typeof stylesheet & { playtabHideTabClef?: boolean }).playtabHideTabClef = hideTabClef;
+  showTuningLegend(renderedScore, !editing);
   const shown = tracks.filter(track => track < (renderedScore.tracks?.length ?? 1));
   const trackIndexes = shown.length ? shown : [0];
   if (reuseViewport) instance.renderScore(renderedScore, trackIndexes, { reuseViewport: true });
@@ -404,6 +405,23 @@ export type SelectionScope = 'beat' | 'measure';
 // The parts host is the editor's parts column; without one (a narrow window)
 // the parts list stays in the playback settings.
 export type EditChromeHosts = { transport: HTMLElement | null; view: HTMLElement | null; export: HTMLElement | null; parts?: HTMLElement | null };
+// While editing, the title bar and context line name the score, its tuning
+// and meter, so the score drops its own title block and tuning legend.
+const SCORE_INFO = [NotationElement.ScoreTitle, NotationElement.ScoreSubTitle, NotationElement.ScoreArtist, NotationElement.ScoreAlbum,
+  NotationElement.ScoreWords, NotationElement.ScoreMusic, NotationElement.ScoreWordsAndMusic, NotationElement.ScoreCopyright];
+function showScoreInfo(api: AlphaTabApi, show: boolean) {
+  for (const element of SCORE_INFO) api.settings.notation.elements.set(element, show);
+}
+// The tuning legend follows the score's stylesheet: alphaTab 1.8.4 keeps a
+// legend it drew once if only the GuitarTuning element is hidden.
+type TuningStylesheet = model.RenderStylesheet & { playtabDisplayTuning?: boolean };
+function showTuningLegend(score: model.Score, show: boolean) {
+  const stylesheet = score.stylesheet as TuningStylesheet | undefined;
+  if (!stylesheet) return;
+  stylesheet.playtabDisplayTuning ??= stylesheet.globalDisplayTuning;
+  stylesheet.globalDisplayTuning = show && stylesheet.playtabDisplayTuning;
+}
+
 export type ContextMenuRequest = { x: number; y: number; scope: SelectionScope | 'range' };
 export type PlayerControls = { playFrom: () => void; playSelection: () => void; canPlay: boolean };
 
@@ -931,6 +949,7 @@ export function Player({ score, preview, preferences, onPreferencesChange, onEdi
       },
     });
     api.current = instance;
+    showScoreInfo(instance, !editingRef.current);
     // alphaTab reports its own note and beat presses after the staff handler
     // below has already chosen the precise target (for example a string on a
     // rest); those later reports must not replace that choice.
@@ -1087,7 +1106,17 @@ export function Player({ score, preview, preferences, onPreferencesChange, onEdi
   }, [score, currentPreview, showChordDiagrams, hideTabClef]);
 
   useEffect(() => {
-    if (api.current) api.current.settings.player.enableUserInteraction = !editing;
+    const instance = api.current;
+    if (!instance) return;
+    instance.settings.player.enableUserInteraction = !editing;
+    const shown = instance.settings.notation.elements.get(NotationElement.ScoreTitle) !== false;
+    if (shown === !editing) return;
+    showScoreInfo(instance, !editing);
+    instance.updateSettings();
+    if (instance.score) {
+      showTuningLegend(instance.score, !editing);
+      instance.render();
+    }
   }, [editing]);
   useEffect(() => {
     // Playback scrolls the current system to the top of the window; in the
@@ -1759,17 +1788,17 @@ export function Player({ score, preview, preferences, onPreferencesChange, onEdi
     {exportNotice && <p className="success export-notice" role="status">{exportNotice}</p>}
     <div ref={scoreViewport} className={`score-viewport score-viewport-${scrollDirection}`}>
     <section ref={scorePaper} id="tab-score" role="tabpanel" aria-labelledby="tab-tablature" className={`score-paper score-paper-${scoreView} score-paper-${scrollDirection}${scoreView !== 'continuous' ? ' score-paper-paginated' : ''}`} aria-label="Banjo tablature" hidden={activeView !== 'tablature'}>
-      <div className="paper-topline"><span>PLAYTAB / {preview ? 'IMPORT PREVIEW' : 'PRACTICE SERIES'}</span><span>{preview ? preview.tuningLabel : 'OPEN G · 4/4'}</span></div>
+      {!editing && <div className="paper-topline"><span>PLAYTAB / {preview ? 'IMPORT PREVIEW' : 'PRACTICE SERIES'}</span><span>{preview ? preview.tuningLabel : 'OPEN G · 4/4'}</span></div>}
       {!rendered && <p className="loading">Setting out your music…</p>}
       <div ref={element} data-testid="notation" tabIndex={editing ? 0 : -1} />
-      <div className="paper-footer">Take it slowly. Let every note ring.</div>
+      {!editing && <div className="paper-footer">Take it slowly. Let every note ring.</div>}
     </section>
     </div>
     {preview?.lyricsSection && <section ref={lyricsSection} id="tab-lyrics-content" role="tabpanel" aria-labelledby="tab-lyrics" className="lyrics-section" aria-label="Lyrics and chords" hidden={activeView !== 'lyrics'}>
       <h2>Lyrics &amp; chords</h2>
       <pre style={{ columnCount: lyricsColumns }}>{preview.lyricsSection}</pre>
     </section>}
-    {showPlayerTips && <aside className="player-tips" role="note" aria-label="Playback tips">
+    {showPlayerTips && !editing && <aside className="player-tips" role="note" aria-label="Playback tips">
       <p className="player-hint">{editing ? 'Click a note or empty string position to select it. Use the arrow keys to move, numbers to enter a fret, and Backspace to remove a note.' : 'Click a note to seek. Drag across notes to select a practice range, then turn on Loop.'}</p>
       {preview && <p className="player-hint">Audio preview: imported hammer-ons and pull-offs use held-note articulation; slides and bends retain their pitch movement.</p>}
       <button type="button" className="tip-dismiss" aria-label="Dismiss playback tips" onClick={() => setShowPlayerTips(false)}>×</button>

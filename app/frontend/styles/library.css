@@ -16,7 +16,7 @@
 }
 .notice-dismiss:hover:not(:disabled),
 .tip-dismiss:hover:not(:disabled) {
-  background: #e7ebd2;
+  background: #d4e9e3;
 }
 .tip-dismiss {
   flex: 0 0 auto;
@@ -44,12 +44,12 @@
   padding: 10px 13px;
   border: 0;
   border-radius: 6px;
-  background: #e1e8d7;
+  background: #d8e7e2;
   color: inherit;
   font-size: 13px;
 }
 .library-list .practice-demo:hover:not(:disabled) {
-  background: #d5e0c7;
+  background: #c9ded8;
 }
 .player-tips .tip-dismiss {
   position: absolute;
@@ -68,12 +68,12 @@
   padding: 8px 13px;
   background: transparent;
   border-color: transparent;
-  color: #9ca290;
+  color: #91a19c;
 }
 .segmented button[aria-selected=true] {
   background: white;
   border-color: var(--line);
-  color: #29392e;
+  color: #2a3834;
   font-weight: 600;
 }
 .score-paper[hidden],
@@ -90,19 +90,19 @@
 }
 .export-dialog {
   width: min(480px,calc(100vw - 30px));
-  border: 1px solid #d9dfcf;
+  border: 1px solid #d0deda;
   border-radius: 12px;
   padding: 30px;
   background: var(--field);
   color: var(--ink);
-  box-shadow: 0 20px 100px #15231733;
+  box-shadow: 0 20px 100px #16221e33;
 }
 .export-dialog::backdrop {
-  background: #1f302962;
+  background: #202f2a62;
   backdrop-filter: blur(3px);
 }
 .export-dialog h2 {
-  font-family: 'Libre Baskerville',serif;
+  font-family: var(--font-title);
   font-weight: 400;
   font-size: 25px;
   margin: 0;
@@ -119,7 +119,7 @@
   margin: 24px 0;
 }
 .export-format-label select {
-  border: 1px solid #d9dfd1;
+  border: 1px solid #d2deda;
   border-radius: 5px;
   padding: 9px;
   background: white;

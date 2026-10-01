@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
 
 test('changes the feel from a measure on and removes the change', async ({ page }) => {
@@ -7,7 +8,7 @@ test('changes the feel from a measure on and removes the change', async ({ page 
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-rich.musicxml');
   const firstFret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(firstFret).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');

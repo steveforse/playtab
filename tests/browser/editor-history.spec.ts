@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 
 for (const imported of [false, true]) {
   test(`ED-05 restores ${imported ? 'paired imported' : 'native'} notes, groups digits, and clears redo`, async ({ page }) => {
@@ -9,7 +10,7 @@ for (const imported of [false, true]) {
     }
     const frets = page.getByTestId('notation').locator('svg text').filter({ hasText: /^[0-9]+$/ });
     await expect(frets.first()).toBeVisible({ timeout: 45000 });
-    await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+    await enterEditMode(page);
     const undo = page.getByRole('button', { name: 'Undo', exact: true });
     const redo = page.getByRole('button', { name: 'Redo', exact: true });
     await expect(undo).toBeDisabled();
@@ -33,15 +34,15 @@ for (const imported of [false, true]) {
     await expect(frets.filter({ hasText: /^7$/ })).toHaveCount(1);
     await expect(redo).toBeDisabled();
     await expect(page.getByRole('alert')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Done editing' }).click();
-    await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+    await page.getByRole('button', { name: 'Practice', exact: true }).click();
+    await enterEditMode(page);
     await expect(undo).toBeEnabled();
-    await page.getByRole('button', { name: 'Done editing' }).click();
+    await page.getByRole('button', { name: 'Practice', exact: true }).click();
     await page.getByRole('button', { name: '＋ Import a tab' }).click();
     await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/techniques.musicxml');
     await expect(page.getByRole('dialog', { name: 'Unsaved changes' })).toBeVisible();
     await page.getByRole('button', { name: 'Discard', exact: true }).click();
-    await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+    await enterEditMode(page);
     await expect(undo).toBeDisabled();
     await expect(redo).toBeDisabled();
   });
@@ -52,7 +53,7 @@ test('ED-05 keeps history through saves and tracks the saved baseline', async ({
   await page.goto('/');
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg').first()).toBeVisible();
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const note = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   const box = (await note.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);

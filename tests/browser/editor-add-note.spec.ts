@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
@@ -8,7 +9,7 @@ test('adds an imported chord tone and rest note on paired staves with an aligned
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/paired-staff.musicxml');
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg').first()).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const firstFret = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   const noteBox = (await firstFret.boundingBox())!;
   await page.mouse.click(noteBox.x + noteBox.width / 2, noteBox.y + noteBox.height / 2);
@@ -44,7 +45,7 @@ test('clicking an empty string and entering a two-digit fret stays aligned at 20
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/paired-staff.musicxml');
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg').first()).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   await page.evaluate(() => { document.documentElement.style.zoom = '200%'; });
   await page.waitForTimeout(500);
   const firstFret = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
@@ -113,7 +114,7 @@ test('saves an added note to a TEF imported library score and reopens it', async
   await page.getByRole('button', { name: 'Paired staff exercise', exact: true }).click();
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg').first()).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const firstFret = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -136,7 +137,7 @@ test('new fret stays on its selected string in a private imported score', async 
   await page.getByLabel('Choose tablature file').setInputFiles(process.env.PLAYTAB_EDITOR_XML!);
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg').first()).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const bottomIndex = await page.evaluate(() => {
     const texts = Array.from(document.querySelectorAll('[data-testid="notation"] svg text'));
     const zeros = texts.filter(item => item.textContent === '0');
@@ -187,7 +188,7 @@ test('two digit insertion keeps the selected string in the saved Wellerman', asy
   await page.getByRole('button', { name: 'The Wellerman', exact: true }).click();
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg').first()).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   if (process.env.PLAYTAB_ZOOM) await page.evaluate(() => { document.documentElement.style.zoom = '200%'; });
   const targetPosition = await page.evaluate(() => {
     const texts = Array.from(document.querySelectorAll('[data-testid="notation"] svg text'));
@@ -226,7 +227,7 @@ test('captures a two-digit edit inside the saved Wellerman zero chord', async ({
   await page.getByRole('button', { name: 'The Wellerman', exact: true }).click();
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg').first()).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const indices = await page.evaluate(() => {
     const texts = Array.from(document.querySelectorAll('[data-testid="notation"] svg text'));
     const zeros = texts.filter(item => item.textContent === '0');

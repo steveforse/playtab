@@ -10,19 +10,19 @@
   font-size: 11px;
   white-space: nowrap;
   padding: 9px 12px;
-  background: #edf1e6;
-  border-color: #cfd9c5;
+  background: #e9eeec;
+  border-color: #c6d8d2;
 }
 .edit-mode-toggle[aria-pressed=true] {
-  background: #dce8c8;
-  border-color: #8ba56d;
-  color: #304c36;
+  background: #cae6dd;
+  border-color: #71a193;
+  color: #324a43;
   font-weight: 600;
 }
 .editor-sidebar {
   margin: 22px 0 0;
   padding: 15px 13px 17px;
-  background: #e8eee1;
+  background: #e5eae9;
   border-top: 1px solid var(--rule);
   border-bottom: 1px solid var(--rule);
 }
@@ -34,13 +34,13 @@
   display: grid;
   gap: 5px;
   margin: 0;
-  color: #51634e;
+  color: #50615c;
   font-size: 11px;
   line-height: 1.5;
 }
 .editor-sidebar-status strong {
   font-size: 12px;
-  color: #304c36;
+  color: #324a43;
 }
 .editor-sidebar-status span {
   color: var(--faint);
@@ -80,7 +80,7 @@
   top: 36px;
   z-index: 5;
   white-space: nowrap;
-  box-shadow: 0 5px 18px #23352224;
+  box-shadow: 0 5px 18px #23342f24;
 }
 .copy-dialog {
   width: min(400px,calc(100vw - 32px));
@@ -147,9 +147,9 @@
   margin-top: 20px;
 }
 .guard-dialog-actions button:last-child {
-  background: #365a3e;
+  background: #39574e;
   color: #fff;
-  border-color: #365a3e;
+  border-color: #39574e;
 }
 .guard-dialog[aria-label="Score changed in another tab"] {
   width: min(520px,calc(100vw - 32px));

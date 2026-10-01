@@ -1,11 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 
 async function editDemo(page: Page) {
   await page.goto('/');
   const notation = page.getByTestId('notation');
   const zeros = notation.locator('svg text').filter({ hasText: /^0$/ });
   await expect(zeros.first()).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
   return { notation, zeros };
 }
 const center = async (locator: import('@playwright/test').Locator) => {

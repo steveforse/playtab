@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 
 test('editing leaves the page where it is, and playback keeps the playing line below the edit toolbar', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -9,10 +10,12 @@ test('editing leaves the page where it is, and playback keeps the playing line b
   await page.getByRole('button', { name: 'Open in player' }).click();
   const zeros = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ });
   await expect(zeros.first()).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
   await page.evaluate(() => window.scrollTo(0, 300));
   const target = zeros.nth(150);
   await expect(target).toBeVisible();
+  // Clear of the sticky title and bottom bars.
+  await target.evaluate(node => node.scrollIntoView({ block: 'center' }));
   const box = (await target.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   const before = await page.evaluate(() => window.scrollY);

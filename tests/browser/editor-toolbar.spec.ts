@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 
 test('UI-02 the editing toolbar reflects the selection and runs the shared commands', async ({ page }) => {
   await page.goto('/');
@@ -6,7 +7,7 @@ test('UI-02 the editing toolbar reflects the selection and runs the shared comma
   const zeros = notation.locator('svg text').filter({ hasText: /^0$/ });
   await expect(zeros.first()).toBeVisible({ timeout: 45000 });
   await expect(page.getByRole('toolbar', { name: 'Editing toolbar' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
   const toolbar = page.getByRole('toolbar', { name: 'Editing toolbar' });
   await expect(toolbar).toBeVisible();
   await expect(toolbar.getByRole('button', { name: 'Copy' })).toBeDisabled();
@@ -33,15 +34,18 @@ test('UI-02 the editing toolbar reflects the selection and runs the shared comma
   await expect(toolbar.getByRole('button', { name: '1/8 duration' })).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('UI-02 the ribbon scrolls sideways on a phone without widening the page', async ({ page }) => {
+test('UI-02 the ribbon wraps on a phone, keeping every menu on screen without widening the page', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await page.getByTestId('notation').scrollIntoViewIfNeeded();
   await expect(page.getByTestId('notation').locator('svg').first()).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
   const toolbar = page.getByRole('toolbar', { name: 'Editing toolbar' });
   await expect(toolbar).toBeVisible();
-  const size = await toolbar.evaluate(element => ({ scroll: element.scrollWidth, client: element.clientWidth }));
-  expect(size.scroll).toBeGreaterThan(size.client);
+  for (const menu of ['Note', 'Techniques', 'Measure', 'Text', 'Selection', 'Score']) {
+    const box = (await toolbar.getByRole('button', { name: menu, exact: true }).boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

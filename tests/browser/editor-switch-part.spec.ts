@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 
 // BW-03: another part becomes the edited part, from a click on its note,
 // Alt+Up/Down or the parts list; undo and saving keep track of it.
@@ -14,7 +15,7 @@ test('switches the edited part by clicking its note, with undo, Alt+Down and sav
   await page.getByRole('button', { name: '＋ Import a tab' }).click();
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-band.musicxml');
   await expect(page.getByRole('region', { name: 'Parts' })).toBeVisible({ timeout: 30000 });
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
   const column = page.locator('.edit-parts');
   const status = page.getByRole('status', { name: 'Editor status' });
   await expect(status).toContainText('Banjo: Nothing selected');
@@ -37,13 +38,13 @@ test('switches the edited part by clicking its note, with undo, Alt+Down and sav
   await notation.focus();
   await notation.press('Alt+ArrowDown');
   await expect(column.locator('[aria-current="true"]')).toContainText('Guitar');
-  await page.getByRole('button', { name: 'Done editing' }).click();
+  await page.getByRole('button', { name: 'Practice', exact: true }).click();
   await page.getByRole('button', { name: '＋ Save to library' }).click();
   await expect(page.getByRole('button', { name: '✓ Saved' })).toBeDisabled();
   expect(String((saved as Record<string, unknown> | null)?.source)).toContain('<miscellaneous-field name="playtab-edited-part">P2</miscellaneous-field>');
 
   // From viewing, a part's Edit button opens the editor on it.
   await page.getByRole('region', { name: 'Parts' }).getByRole('button', { name: 'Edit Banjo' }).click();
-  await expect(page.getByRole('button', { name: 'Done editing' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Practice', exact: true })).toBeVisible();
   await expect(page.locator('.edit-parts [aria-current="true"]')).toContainText('Banjo');
 });

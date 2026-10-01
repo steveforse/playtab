@@ -1,0 +1,558 @@
+/* The edit workbench (docs/design/edit-workbench.md): a quiet canvas for
+   the score, one title bar, one command bar, an inspector, and a bottom bar
+   for playback and status. Loaded last; edit mode only. */
+:root {
+  --edit-titlebar: 48px;
+  --edit-ribbon: 44px;
+  --edit-bottombar: 44px;
+}
+.shell.edit-mode {
+  background: var(--wb-canvas);
+  color: var(--wb-ink);
+}
+.shell.edit-mode main {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+.shell.edit-mode .workspace {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: auto;
+  max-width: none;
+  margin: 0;
+  padding: 10px 20px 0;
+}
+
+/* Title bar. */
+.shell.edit-mode .edit-titlebar {
+  gap: 8px;
+  min-height: var(--edit-titlebar);
+  padding: 0 12px 0 16px;
+  background: var(--wb-surface);
+  border-bottom: 1px solid var(--wb-rule);
+}
+.wb-title-menu {
+  position: relative;
+  min-width: 0;
+}
+.wb-title-menu > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  list-style: none;
+  cursor: pointer;
+  color: var(--wb-ink);
+}
+.wb-title-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.wb-title-menu > summary:hover,
+.wb-title-menu[open] > summary {
+  background: var(--wb-accent-soft);
+}
+.shell.edit-mode .edit-titlebar h1 {
+  min-width: 0;
+  max-width: 34vw;
+  font-family: var(--font-title);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+}
+.wb-title-menu-items {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 40;
+  display: grid;
+  min-width: 220px;
+  padding: 4px;
+  background: var(--wb-surface);
+  border: 1px solid var(--wb-rule);
+  border-radius: 8px;
+  box-shadow: 0 12px 28px #1d242026;
+}
+.wb-title-menu-items button {
+  justify-content: flex-start;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  font-size: 13px;
+}
+.wb-title-menu-items button:hover:not(:disabled) {
+  background: var(--wb-accent-soft);
+}
+.shell.edit-mode .edit-save-pill {
+  padding: 2px 8px;
+  background: transparent;
+  border: 1px solid var(--wb-rule);
+  color: var(--wb-muted);
+  font-weight: 500;
+}
+.wb-mode {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--wb-rule);
+  border-radius: 8px;
+  background: var(--wb-canvas);
+}
+.wb-mode button {
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--wb-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.shell.edit-mode .edit-titlebar .wb-mode .edit-mode-toggle {
+  height: 30px;
+  background: transparent;
+  color: var(--wb-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.wb-mode button[aria-pressed="true"] {
+  background: var(--wb-surface);
+  color: var(--wb-ink);
+  box-shadow: 0 1px 2px #1d24201f;
+  cursor: default;
+}
+.wb-mode button:not([aria-pressed="true"]):hover {
+  background: var(--wb-accent-soft);
+  color: var(--wb-ink);
+}
+.shell.edit-mode .edit-titlebar-history {
+  border-right: 0;
+  padding-right: 4px;
+}
+.shell.edit-mode .edit-titlebar .save-button {
+  background: var(--wb-accent);
+  border-color: var(--wb-accent);
+  color: #fff;
+  font-weight: 600;
+}
+.shell.edit-mode .edit-titlebar .save-button:disabled {
+  background: var(--wb-surface);
+  border-color: var(--wb-rule);
+  color: var(--wb-muted);
+  opacity: 1;
+}
+.shell.edit-mode .edit-titlebar-export .export-button {
+  background: var(--wb-surface);
+  border: 1px solid var(--wb-rule);
+  color: var(--wb-ink);
+}
+
+/* Command bar. */
+.shell.edit-mode .edit-ribbon {
+  height: var(--edit-ribbon);
+  padding: 0 12px 0 16px;
+  background: var(--wb-surface);
+  border-bottom: 1px solid var(--wb-rule);
+}
+.shell.edit-mode .editor-toolbar-menu {
+  font-size: 13px;
+}
+.shell.edit-mode .editor-toolbar-button[aria-pressed="true"] {
+  background: var(--wb-accent-soft);
+  border-color: var(--wb-accent);
+  color: var(--wb-accent-strong);
+}
+
+.wb-panel-toggle {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--wb-muted);
+}
+.wb-panel-toggle[aria-pressed="true"] {
+  background: var(--wb-accent-soft);
+  color: var(--wb-accent-strong);
+}
+.wb-panel-toggle:hover {
+  border-color: var(--wb-rule);
+}
+/* With the panel hidden the score takes the width. */
+.shell.edit-mode.properties-hidden main {
+  padding-right: 0;
+}
+.shell.edit-mode.properties-hidden .edit-chrome {
+  margin-right: 0;
+}
+
+/* Score area: the score on a flat sheet, a context line above it. */
+.wb-context {
+  margin: 2px 0 8px;
+  color: var(--wb-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.shell.edit-mode .score-paper {
+  margin: 0;
+  padding: 8px 12px 16px;
+  border: 1px solid var(--wb-rule);
+  border-radius: 6px;
+  box-shadow: none;
+  background: var(--wb-surface);
+}
+.shell.edit-mode .import-notice.wb-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 6px 8px 6px 12px;
+  border: 1px solid #e7cf9f;
+  border-radius: 6px;
+  background: var(--wb-amber-soft);
+  color: #5d3f10;
+  font-size: 12.5px;
+}
+.wb-notice details {
+  flex: 1;
+  min-width: 0;
+}
+.wb-notice summary {
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wb-notice details[open] summary {
+  white-space: normal;
+}
+.wb-notice details p {
+  margin: 4px 0 0;
+}
+.wb-notice .notice-dismiss {
+  flex: none;
+  padding: 0 6px;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.shell.edit-mode .workspace > .alert {
+  margin: 0 0 8px;
+}
+
+/* Scrolling to a note keeps it clear of the bottom bar. */
+html:has(.shell.edit-mode) {
+  scroll-padding-bottom: calc(var(--edit-bottombar) + 12px);
+}
+/* Bottom bar: playback on the left, status on the right. It sits at the
+   foot of the window even under a short score. */
+.wb-bottombar {
+  position: sticky;
+  bottom: 0;
+  margin: auto -20px 0;
+  z-index: 24;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--edit-bottombar);
+  padding: 0 12px 0 16px;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: var(--wb-surface);
+  border-top: 1px solid var(--wb-rule);
+}
+.wb-transport {
+  flex: none;
+  padding-right: 12px;
+  border-right: 1px solid var(--wb-rule);
+}
+.shell.edit-mode .wb-transport.edit-titlebar-transport {
+  border-right: 1px solid var(--wb-rule);
+}
+.shell.edit-mode .edit-play {
+  background: var(--wb-accent);
+}
+.shell.edit-mode .edit-play:hover:not(:disabled) {
+  background: var(--wb-accent-strong);
+}
+.shell.edit-mode .edit-time {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.shell.edit-mode .edit-transport-text {
+  font-size: 12.5px;
+}
+.wb-bottombar .editor-status-bar {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.wb-bottombar .editor-status-selection {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--wb-ink);
+}
+.wb-bottombar .editor-status-buffer {
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--wb-amber-soft);
+  color: #5d3f10;
+}
+
+/* Inspector. */
+.shell.edit-mode .edit-properties {
+  background: var(--wb-surface);
+  border-left: 1px solid var(--wb-rule);
+}
+.shell.edit-mode .edit-parts {
+  top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--edit-ribbon));
+  background: var(--wb-surface);
+  border-right: 1px solid var(--wb-rule);
+}
+.edit-properties .properties-heading,
+.edit-properties .properties-empty,
+.edit-properties .properties-range {
+  padding: 12px 16px 8px;
+  background: var(--wb-surface);
+  border-bottom: 0;
+}
+.edit-properties .properties-range {
+  background: var(--wb-accent-soft);
+  border-bottom: 1px solid var(--wb-rule);
+}
+.edit-properties .properties-kind {
+  color: var(--wb-accent);
+  letter-spacing: .1em;
+}
+.edit-properties .properties-where {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 500;
+}
+.edit-properties .properties-empty .properties-where {
+  font-family: var(--font-title);
+  font-size: 18px;
+  font-weight: 600;
+}
+.edit-properties .editor-selection-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px 16px 12px;
+  border-bottom: 1px solid var(--wb-rule);
+}
+.edit-properties .editor-selection-fields label {
+  display: grid;
+  gap: 2px;
+  color: var(--wb-muted);
+  font-size: 10.5px;
+}
+.edit-properties .editor-selection-fields select {
+  height: 30px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+.properties-offset {
+  grid-column: 1 / -1;
+  color: var(--wb-muted);
+  font-size: 11px;
+}
+.edit-properties .editor-note-tools,
+.edit-properties .properties-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  margin: 0;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--wb-rule);
+}
+.edit-properties .properties-field-label {
+  color: var(--wb-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.edit-properties .properties-stepper {
+  display: grid;
+  grid-template-columns: 34px 1fr 34px auto;
+  gap: 4px;
+}
+.edit-properties .properties-stepper input {
+  height: 40px;
+  font-family: var(--font-mono);
+  font-size: 20px;
+  font-weight: 500;
+  border-color: var(--wb-rule);
+}
+.edit-properties .properties-stepper input:focus {
+  border-color: var(--wb-accent);
+  outline: 2px solid #1f5f5533;
+}
+.edit-properties .properties-stepper .command-button {
+  height: 40px;
+}
+.properties-move,
+.properties-hand {
+  display: grid;
+  gap: 6px;
+}
+.wb-segmented {
+  display: flex;
+  min-width: 0;
+}
+.wb-segmented button {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 6px;
+  margin: 0;
+  border: 1px solid var(--wb-rule);
+  border-radius: 0;
+  background: var(--wb-surface);
+  color: var(--wb-ink);
+  font-size: 12.5px;
+}
+.wb-segmented button + button {
+  margin-left: -1px;
+}
+.wb-segmented button:first-child {
+  border-radius: 6px 0 0 6px;
+}
+.wb-segmented button:last-child {
+  border-radius: 0 6px 6px 0;
+}
+.wb-segmented button:hover:not(:disabled) {
+  background: var(--wb-accent-soft);
+}
+.wb-segmented button[aria-pressed="true"] {
+  position: relative;
+  z-index: 1;
+  background: var(--wb-accent);
+  border-color: var(--wb-accent);
+  color: #fff;
+  opacity: 1;
+}
+.properties-strings button {
+  font-family: var(--font-mono);
+}
+.edit-properties .editor-hand-tools {
+  display: grid;
+  gap: 10px;
+}
+.edit-properties .properties-value {
+  font-family: var(--font-mono);
+  font-weight: 500;
+}
+.edit-properties .properties-chip {
+  border-color: var(--wb-rule);
+}
+.edit-properties .properties-text-row {
+  border-color: var(--wb-rule);
+}
+
+@media (min-width: 801px) {
+  /* The inspector shows the selection; the status line keeps the keys. */
+  .wb-bottombar .editor-status-selection {
+    display: none;
+  }
+}
+@media (max-width: 1100px) {
+  :root {
+    --edit-properties: 264px;
+  }
+  .shell.edit-mode .edit-titlebar h1 {
+    max-width: 24vw;
+  }
+  .edit-properties .properties-stepper .command-button .command-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
+@media (max-width: 800px) {
+  :root {
+    --edit-titlebar: 96px;
+  }
+  .shell.edit-mode .workspace {
+    padding: 8px 8px 0;
+  }
+  .wb-bottombar {
+    margin-inline: -8px;
+  }
+  .wb-title-menu > summary {
+    padding: 2px 4px;
+  }
+  /* The title stays visible, shortened. */
+  .shell.edit-mode .edit-titlebar h1 {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: hidden;
+    clip: auto;
+    max-width: 38vw;
+    font-size: 16px;
+  }
+  .shell.edit-mode .edit-ribbon {
+    height: auto;
+    padding: 4px 8px;
+  }
+  .shell.edit-mode .edit-ribbon {
+    flex-wrap: wrap;
+  }
+  .shell.edit-mode .edit-ribbon .editor-toolbar {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  /* Copy, cut and paste are in the Selection menu and keyboard help in the
+     Score menu; phones keep the bar to two rows. */
+  /* View sits at the end of the title bar's second row. */
+  .shell.edit-mode .edit-ribbon {
+    position: static;
+  }
+  .shell.edit-mode .edit-ribbon-view {
+    position: absolute;
+    top: 56px;
+    right: 8px;
+    z-index: 3;
+  }
+  .shell.edit-mode .editor-toolbar-menu {
+    padding: 0 5px;
+    font-size: 12.5px;
+  }
+  .shell.edit-mode .editor-toolbar-menu svg {
+    display: none;
+  }
+  .shell.edit-mode .edit-ribbon .editor-toolbar-group[aria-label="Clipboard"],
+  .shell.edit-mode .edit-ribbon .editor-toolbar-group:has(> [aria-label="Keyboard shortcuts"]) {
+    display: none;
+  }
+  .wb-bottombar {
+    gap: 8px;
+    padding: 0 8px;
+  }
+  .wb-bottombar .editor-status-keys,
+  .wb-bottombar .editor-status-message {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .wb-segmented button,
+  .wb-mode button {
+    height: 44px;
+  }
+}

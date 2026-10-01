@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
 
 // BW-07: copying a measure of a band score and pasting it with every part.
@@ -8,7 +9,7 @@ test('copies a measure of the banjo and guitar and inserts it in both', async ({
   await page.getByRole('button', { name: '＋ Import a tab' }).click();
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-band.musicxml');
   await expect(page.getByRole('region', { name: 'Parts' })).toBeVisible({ timeout: 30000 });
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
   const column = page.locator('.edit-parts');
   await column.getByLabel('Show Guitar').check({ force: true });
   const notation = page.getByTestId('notation');

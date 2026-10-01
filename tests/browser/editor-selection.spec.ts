@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 import fs from 'node:fs';
 
 test('ED-02 selects a rendered note and keeps its identity through layout changes', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('notation').locator('svg').first()).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
 
   const inspector = page.getByLabel('Selection inspector');
   const note = page.getByTestId('notation').locator('svg text').filter({ hasText: /^[0-9]+$/ }).first();
@@ -44,7 +45,7 @@ test('ED-02 selects a rendered note and keeps its identity through layout change
 test('ED-02 edits and deletes the selected fret with keyboard input', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('notation').locator('svg').first()).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
 
   const inspector = page.getByLabel('Selection inspector');
   const note = page.getByTestId('notation').locator('svg text').filter({ hasText: /^[0-9]+$/ }).first();
@@ -68,18 +69,19 @@ test('editing a fret keeps the rendered score and page position in place', async
   await page.setViewportSize({ width: 1440, height: 1050 });
   await page.goto('/');
   await page.getByRole('button', { name: '＋ Import a tab' }).click();
-  const bars = Array.from({ length: 20 }, () => '0-0-0-0-0-0-0-0').join('|');
+  // Long enough to scroll with the edit workspace's wider score.
+  const bars = Array.from({ length: 60 }, () => '0-0-0-0-0-0-0-0').join('|');
   const text = ['D', 'B', 'G', 'D', 'g'].map(label => `${label}|${bars}|`).join('\n');
   await page.getByLabel('Plaintext tablature').fill(text);
   await page.getByRole('button', { name: 'Open in player' }).click();
   const notation = page.getByTestId('notation');
   const fret = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(fret).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
   const box = (await fret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   const before = await page.evaluate(() => {
-    window.scrollTo(0, 600);
+    window.scrollTo(0, 150);
     const surface = document.querySelector('.at-surface');
     const initial = { y: window.scrollY, height: document.documentElement.scrollHeight };
     const trace = { minY: initial.y, minHeight: initial.height, surface };
@@ -109,7 +111,7 @@ test('editing a fret keeps the rendered score and page position in place', async
 test('ED-02 selects an unoccupied staff string in the same beat', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('notation').locator('svg').first()).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
 
   const inspector = page.getByLabel('Selection inspector');
   const note = page.getByTestId('notation').locator('svg text').filter({ hasText: /^[0-9]+$/ }).first();
@@ -134,7 +136,7 @@ test('ED-02 edits and deletes an existing imported note', async ({ page }) => {
     .replace('<hammer-on type="start">', '<fingering>3</fingering><hammer-on type="start">');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'stacked.musicxml', mimeType: 'application/xml', buffer: Buffer.from(source) });
   await expect(page.getByTestId('notation').locator('svg').first()).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
 
   const inspector = page.getByLabel('Selection inspector');
   // The hammer-on destination (fret 3) can become fret 12 and keep its span
@@ -163,7 +165,7 @@ test('edits a private multi-row import through direct pointer and keyboard input
   await page.getByLabel('Choose tablature file').setInputFiles(process.env.PLAYTAB_EDITOR_XML!);
   const frets = page.getByTestId('notation').locator('svg text').filter({ hasText: /^[0-9]+$/ });
   await expect(frets.first()).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
   const box = (await frets.first().boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.keyboard.press('7');
@@ -200,7 +202,7 @@ test('edits paired notation in a saved TEF library document and reopens the corr
   await page.goto('/');
   await page.getByRole('button', { name: 'Paired staff exercise', exact: true }).click();
   await expect(page.getByTestId('notation').locator('svg').first()).toBeVisible();
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const note = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   const box = (await note.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);

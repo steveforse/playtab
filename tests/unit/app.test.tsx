@@ -552,7 +552,7 @@ describe('workspace application', () => {
     // Editing another part from viewing opens the editor on it.
     fireEvent.click(screen.getByTestId('edit-part'));
     expect(partMocks.setEditedPart).toHaveBeenLastCalledWith(source, 'P2');
-    expect(screen.getByRole('button', { name: 'Done editing' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Practice', exact: true })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Undo' }).getAttribute('title')).toMatch(/^Undo: Edit /);
 
     fireEvent.click(screen.getByTestId('rename-part'));
@@ -1154,7 +1154,7 @@ describe('workspace application', () => {
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
     fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
     expect(screen.getByText('Unsaved changes')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Done editing' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Practice', exact: true }));
     openImport();
     selectFile('broken.json', '{}');
     await waitFor(() => expect(screen.getAllByRole('alert').some(node => node.textContent?.includes('Unsupported score version'))).toBe(true));
@@ -1181,7 +1181,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
     fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
-    fireEvent.click(screen.getByRole('button', { name: 'Done editing' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Practice', exact: true }));
     fireEvent.click(screen.getByRole('link', { name: 'Playtab home' }));
     await screen.findByRole('dialog', { name: 'Unsaved changes' });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -1326,13 +1326,15 @@ describe('workspace application', () => {
     expect(screen.getByTestId('player')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
-    expect(screen.getByRole('button', { name: 'Done editing' }).getAttribute('aria-pressed')).toBe('true');
+    // The mode switch shows Edit chosen; Practice goes back.
+    expect(within(screen.getByRole('group', { name: 'Mode' })).getByRole('button', { name: 'Edit' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Practice', exact: true }).getAttribute('aria-pressed')).toBe('false');
     expect(screen.getByLabelText('Edit tools')).toBeTruthy();
     expect(screen.getByText('Select a note or empty string position to begin editing.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Practice demo/ })).toBeNull();
     expect(screen.getByTestId('player')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Done editing' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Practice', exact: true }));
     expect(screen.queryByLabelText('Edit tools')).toBeNull();
     expect(screen.getByRole('button', { name: 'Edit score' }).getAttribute('aria-pressed')).toBe('false');
     expect(screen.getByTestId('player')).toBeTruthy();
@@ -1347,8 +1349,7 @@ describe('workspace application', () => {
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
     fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
     expect(screen.getByText('Fret 4')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Move to string'), { target: { value: '2' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Move', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'String 2' }));
     expect(screen.getByText('String 2')).toBeTruthy();
     fireEvent.keyDown(document, { key: 'z', ctrlKey: true });
     fireEvent.click(screen.getByRole('button', { name: 'Redo', exact: true }));
@@ -1478,12 +1479,12 @@ describe('workspace application', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    expect(screen.getByLabelText<HTMLSelectElement>('Picking hand').value).toBe('T');
-    expect(screen.getByLabelText<HTMLSelectElement>('Fretting hand').value).toBe('1');
-    fireEvent.change(screen.getByLabelText('Picking hand'), { target: { value: 'I' } });
+    expect(screen.getByRole('button', { name: 'Picking hand: T' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Fretting hand: 1' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Picking hand: I' }));
     expect(setMusicXmlHand).toHaveBeenLastCalledWith(source, expect.anything(), { measure: 0, beat: 0, voice: 1, string: 3, fret: 0 }, 'picking', 'I');
     expect(screen.getByText('Picking hand set to I.')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Fretting hand'), { target: { value: 'T' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Fretting hand: Thumb' }));
     expect(screen.getByText('Fretting hand set to Thumb.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
@@ -1502,7 +1503,7 @@ describe('workspace application', () => {
     inspectMusicXmlNoteTechniques.mockReturnValue({ picking: null, pickingReason: 'This note has more than one picking-hand marking; it is kept as written.',
       fretting: '1', bend: null, bendReason: 'This imported bend (a release-only bend curve) is kept as written. Applying a bend here replaces it.' });
     fireEvent.click(screen.getByTestId('choose-note'));
-    expect(screen.getByLabelText<HTMLSelectElement>('Picking hand').disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Picking hand: T' }).hasAttribute('disabled')).toBe(true);
     expect(screen.getByText('This note has more than one picking-hand marking; it is kept as written.')).toBeTruthy();
     runCommand('Bend…');
     dialog = screen.getByRole('dialog', { name: 'Bend' });
@@ -1516,11 +1517,11 @@ describe('workspace application', () => {
     expect(screen.getByText('Bend removed.')).toBeTruthy();
 
     setMusicXmlHand.mockImplementation(() => { throw new Error('The fretting-hand marking “5” is kept as written.'); });
-    fireEvent.change(screen.getByLabelText('Fretting hand'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Fretting hand: 2' }));
     expect(screen.getByRole('alert').textContent).toContain('kept as written');
     inspectMusicXmlNoteTechniques.mockImplementation(() => { throw new Error('The selected note cannot be uniquely identified in the source.'); });
     fireEvent.click(screen.getByTestId('choose-note'));
-    expect(screen.getByLabelText<HTMLSelectElement>('Fretting hand').disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Fretting hand: 2' }).hasAttribute('disabled')).toBe(true);
     expect(screen.getAllByText('The selected note cannot be uniquely identified in the source.').length).toBeGreaterThan(0);
   });
 
@@ -1534,14 +1535,14 @@ describe('workspace application', () => {
     await screen.findByRole('button', { name: /Practice demo/ });
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    expect(screen.getByLabelText<HTMLSelectElement>('Fretting hand').value).toBe('none');
-    fireEvent.change(screen.getByLabelText('Fretting hand'), { target: { value: '2' } });
+    expect(screen.getByRole('button', { name: 'Fretting hand: None' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Fretting hand: 2' }));
     expect(setMusicXmlHand).toHaveBeenLastCalledWith('<score-partwise/>', expect.anything(), expect.anything(), 'fretting', '2');
     expect(screen.getByText('Fretting hand set to 2.')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '3' } });
     runCommand('Bend…');
     expect(screen.getByRole('alert').textContent).toContain('Apply the pending fret');
-    fireEvent.change(screen.getByLabelText('Fretting hand'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Fretting hand: 3' }));
     expect(screen.getByRole('alert').textContent).toContain('Apply the pending fret');
   });
 
@@ -2094,7 +2095,7 @@ describe('workspace application', () => {
     expect(readMusicXml).toHaveBeenLastCalledWith('<score-partwise blank="Cluck Old Hen" tuning="62,59,55,48,67"/>', 'Cluck Old Hen.musicxml', 'musicxml');
     expect(screen.getByRole('heading', { name: 'Cluck Old Hen' })).toBeTruthy();
     expect(screen.getByText('New score “Cluck Old Hen” created. It is not saved until you choose Save to library.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Done editing' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Practice', exact: true })).toBeTruthy();
     expect(screen.getByLabelText('Selection inspector').textContent).toContain('Measure 1');
     expect(screen.getByLabelText('Selection inspector').textContent).toContain('String 1');
     expect(fetchMock.mock.calls.filter(([, options]) => (options as RequestInit | undefined)?.method === 'POST')).toHaveLength(0);
@@ -2211,10 +2212,10 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.click(screen.getByTestId('key-1'));
     expect(screen.getByText('Fret 1')).toBeTruthy();
-    expect(screen.getByLabelText('Fret entry').className).toContain('typing');
+    // The status line shows a fret still being typed.
+    expect(screen.getByText('Fret 1 — type another digit for a two-digit fret')).toBeTruthy();
     fireEvent.click(screen.getByTestId('key-2'));
     expect(screen.getByText('Fret 12')).toBeTruthy();
-    expect(screen.getByLabelText('Fret entry').textContent).toBe('12');
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByText('Fret 0')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
@@ -2244,15 +2245,13 @@ describe('workspace application', () => {
     const summary = () => screen.getByLabelText('Selection inspector').querySelector('.editor-selection-summary')!.textContent;
     expect(summary()).toContain('Offset 0');
     expect(summary()).toContain('G3');
-    fireEvent.change(screen.getByLabelText('Move to string'), { target: { value: '4' } });
-    expect(screen.getByText('Result: string 4, fret 0, D3.')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Move keeps'), { target: { value: 'pitch' } });
-    expect(screen.getByText('Result: string 4, fret 5, G3.')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Move to string'), { target: { value: '1' } });
-    expect(screen.getByText('Keeping the pitch would need fret -7 on string 1, outside 0–36.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Move' }).hasAttribute('disabled')).toBe(true);
-    fireEvent.change(screen.getByLabelText('Move to string'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Move' }));
+    // A string button moves the note at once; one that cannot keep the
+    // pitch says why.
+    expect(screen.getByRole('button', { name: 'String 3' }).hasAttribute('disabled')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep pitch' }));
+    fireEvent.click(screen.getByRole('button', { name: 'String 1' }));
+    expect(screen.getByRole('alert').textContent).toContain('Keeping the pitch would need fret -7 on string 1, outside 0–36.');
+    fireEvent.click(screen.getByRole('button', { name: 'String 4' }));
     expect(summary()).toContain('String 4');
     expect(summary()).toContain('Fret 5');
     expect(summary()).toContain('G3');
@@ -2356,7 +2355,7 @@ describe('workspace application', () => {
     fireEvent.keyDown(document, { key: 'Delete' });
     fireEvent.keyDown(document, { key: 'z', ctrlKey: true });
     expect(applyMusicXmlEdits).toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Done editing' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Practice', exact: true }));
   });
 
   it('rejects a rendered imported note without a unique source identity', async () => {

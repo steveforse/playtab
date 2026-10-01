@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
 import { DOMParser } from '@xmldom/xmldom';
 import fs from 'node:fs';
@@ -20,7 +21,7 @@ test('ED-19 applies title, opening tempo, tuning and a local tempo intentionally
   const notation = page.getByTestId('notation');
   const firstFret = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(firstFret).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   await runCommand(page, 'Score settings…');
   const dialog = page.getByRole('dialog', { name: 'Score settings' });
   await expect(dialog.getByLabel('String 4 note').locator('option:checked')).toHaveText('D3');
@@ -37,7 +38,9 @@ test('ED-19 applies title, opening tempo, tuning and a local tempo intentionally
   await expect(page.getByRole('status').filter({ hasText: 'Score settings applied. Tuning changed for measures 1–2.' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Rich settings exercise', level: 1 })).toBeVisible();
   await expect(notation.locator('svg text').filter({ hasText: /^6$/ })).toHaveCount(2);
-  await expect(notation.locator('svg text').filter({ hasText: /Dropped C/ })).toHaveCount(1);
+  // Edit mode names the tuning in the context line (the score's own legend
+  // shows in practice).
+  await expect(page.getByLabel('Score context')).toContainText(/C\d/);
 
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -75,7 +78,7 @@ test('sets a capo, credits and swing feel from Score settings', async ({ page })
   await page.goto('/');
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg text').first()).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score' }).click();
+  await enterEditMode(page);
   await runCommand(page, 'Score settings…');
   const dialog = page.getByRole('dialog', { name: 'Score settings' });
   await expect(dialog.getByLabel('Tuning preset')).toHaveValue('Open G');
@@ -95,8 +98,9 @@ test('sets a capo, credits and swing feel from Score settings', async ({ page })
   await dialog.getByRole('button', { name: 'Apply settings' }).click();
   await expect(page.getByRole('status', { name: 'Editor status' })).toContainText('Capo at fret 3.');
   await expect(notation.locator('svg text').filter({ hasText: /Capo/ })).toHaveCount(1);
-  await expect(notation.locator('svg text').filter({ hasText: /Traditional/ })).toHaveCount(1);
   await runCommand(page, 'Score settings…');
+  // Credits print with the score in practice; the settings keep them.
+  await expect(dialog.getByLabel('Composer')).toHaveValue('Traditional');
   await expect(dialog.getByLabel('Capo', { exact: true })).toHaveValue('3');
   await expect(dialog.getByLabel('Feel')).toHaveValue('swing');
 });

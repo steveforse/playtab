@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
 import fs from 'node:fs';
 
@@ -18,7 +19,7 @@ test('ED-14 authors a cross-bar hammer-on by pointer and a slide by keyboard, th
   const origin = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   const destination = notation.locator('svg text').filter({ hasText: /^2$/ }).first();
   await expect(origin).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   const click = async (target: typeof origin) => { const box = (await target.boundingBox())!; await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); };
   await click(origin);
   await runCommand(page, 'Pull-off');

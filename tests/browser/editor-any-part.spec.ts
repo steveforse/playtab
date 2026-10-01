@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 
 // BW-02: a score with no banjo edits its guitar part on six strings.
 test('edits a guitar part on its six strings', async ({ page }) => {
@@ -8,7 +9,7 @@ test('edits a guitar part on its six strings', async ({ page }) => {
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg').first()).toBeVisible({ timeout: 45000 });
   await expect(page.locator('#read-only-reason')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
 
   // The guitar's low G (string 6, fret 3).
   await notation.locator('svg text').filter({ hasText: /^3$/ }).first().click();

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
 
 // BW-05: add a part to a banjo score and fill it in.
@@ -9,7 +10,7 @@ test('adds a mandolin part to a banjo score, enters a note in it, and undoes bot
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/paired-staff.musicxml');
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg').first()).toBeVisible({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await enterEditMode(page);
   await expect(page.locator('.edit-parts')).toHaveCount(0);
 
   await runCommand(page, 'Add part…');
