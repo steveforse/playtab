@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CommandButton, CommandButtons, commandIcon, commandTitle } from '../../app/frontend/editor/commands';
+import { CommandButton, commandIcon, commandTitle } from '../../app/frontend/editor/commands';
 import { Icon, isIconName } from '../../app/frontend/ui/icons';
 
 afterEach(cleanup);
@@ -20,11 +20,11 @@ describe('editor commands', () => {
   });
 
   it('keeps labelled commands named by their label and adds shortcuts to tooltips', () => {
-    render(<CommandButtons commands={{
-      undo: { label: 'Undo', shortcut: 'Ctrl+Z', title: 'Undo: Edit fret', run: () => {} },
-      'remove-tie': { label: 'Remove tie', hidden: true, run: () => {} },
-      'copy-passage': { label: 'Copy passage', disabled: true, run: () => {} },
-    }} ids={['undo', 'remove-tie', 'copy-passage']} />);
+    render(<>
+      <CommandButton id="undo" command={{ label: 'Undo', shortcut: 'Ctrl+Z', title: 'Undo: Edit fret', run: () => {} }} />
+      <CommandButton id="remove-tie" command={{ label: 'Remove tie', hidden: true, run: () => {} }} />
+      <CommandButton id="copy-passage" command={{ label: 'Copy passage', disabled: true, run: () => {} }} />
+    </>);
     expect(screen.getByRole('button', { name: 'Undo' }).getAttribute('title')).toBe('Undo: Edit fret (Ctrl+Z)');
     expect(screen.queryByRole('button', { name: 'Remove tie' })).toBeNull();
     expect((screen.getByRole('button', { name: 'Copy passage' }) as HTMLButtonElement).disabled).toBe(true);

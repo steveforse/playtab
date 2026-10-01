@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { commandDisabled, runCommand } from './support/ribbon';
 import { DOMParser } from '@xmldom/xmldom';
 
 test('ED-14 connects a cross-bar tie by pointer, blocks pitch edits, removes it, and undoes removal', async ({ page }, testInfo) => {
@@ -16,7 +17,7 @@ test('ED-14 connects a cross-bar tie by pointer, blocks pitch edits, removes it,
   await page.getByRole('button', { name: 'Edit score', exact: true }).click();
   const origin = (await frets.nth(0).boundingBox())!;
   await page.mouse.click(origin.x + origin.width / 2, origin.y + origin.height / 2);
-  await page.getByRole('button', { name: 'Tie', exact: true }).click();
+  await runCommand(page, 'Tie');
   await expect(page.getByText(/Origin: measure 1, beat 1, string 4, fret 0/)).toBeVisible();
   await page.locator('.editor-technique-tools').screenshot({ path: testInfo.outputPath('tie-pending-sidebar.png') });
   const destination = (await frets.nth(1).boundingBox())!;
@@ -44,14 +45,14 @@ test('ED-14 connects the same tie through inspector navigation and can cancel pe
   await page.getByRole('button', { name: 'Edit score', exact: true }).click();
   const box = (await fret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.getByRole('button', { name: 'Tie', exact: true }).click();
+  await runCommand(page, 'Tie');
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
   await page.getByRole('button', { name: 'Use selected note' }).click();
   await expect(page.getByText('Tie added between the selected notes.')).toBeVisible();
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('1');
-  await page.getByRole('button', { name: 'Tie', exact: true }).click();
+  await runCommand(page, 'Tie');
   await page.getByRole('button', { name: 'Cancel tie' }).click();
   await expect(page.getByText('Tie cancelled.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Tie', exact: true })).toBeEnabled();
+  expect(await commandDisabled(page, 'Tie')).toBe(false);
 });

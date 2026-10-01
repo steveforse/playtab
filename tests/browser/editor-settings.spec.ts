@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { runCommand } from './support/ribbon';
 import { DOMParser } from '@xmldom/xmldom';
 import fs from 'node:fs';
 
@@ -20,7 +21,7 @@ test('ED-19 applies title, opening tempo, tuning and a local tempo intentionally
   const firstFret = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(firstFret).toBeVisible({ timeout: 45000 });
   await page.getByRole('button', { name: 'Edit score', exact: true }).click();
-  await page.getByRole('button', { name: 'Score settings…' }).click();
+  await runCommand(page, 'Score settings…');
   const dialog = page.getByRole('dialog', { name: 'Score settings' });
   await expect(dialog.getByLabel('String 4 note').locator('option:checked')).toHaveText('D3');
   await expect(dialog).not.toContainText('MIDI');
@@ -43,7 +44,7 @@ test('ED-19 applies title, opening tempo, tuning and a local tempo intentionally
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
   await page.getByRole('combobox', { name: 'Selection voice' }).selectOption('2');
   await page.getByRole('combobox', { name: 'Selection beat' }).selectOption('2');
-  await page.getByRole('button', { name: 'Set tempo here…' }).click();
+  await runCommand(page, 'Set tempo here…');
   const tempo = page.getByRole('dialog', { name: 'Set tempo here' });
   await expect(tempo).toContainText('108 BPM continues here from earlier in the score.');
   await tempo.getByLabel('Tempo').fill('80');
@@ -75,7 +76,7 @@ test('sets a capo, credits and swing feel from Score settings', async ({ page })
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg text').first()).toBeVisible({ timeout: 45000 });
   await page.getByRole('button', { name: 'Edit score' }).click();
-  await page.getByRole('button', { name: 'Score settings…' }).click();
+  await runCommand(page, 'Score settings…');
   const dialog = page.getByRole('dialog', { name: 'Score settings' });
   await expect(dialog.getByLabel('Tuning preset')).toHaveValue('Open G');
   await dialog.getByLabel('Tuning preset').selectOption('Double D');
@@ -95,7 +96,7 @@ test('sets a capo, credits and swing feel from Score settings', async ({ page })
   await expect(page.getByRole('status', { name: 'Editor status' })).toContainText('Capo at fret 3.');
   await expect(notation.locator('svg text').filter({ hasText: /Capo/ })).toHaveCount(1);
   await expect(notation.locator('svg text').filter({ hasText: /Traditional/ })).toHaveCount(1);
-  await page.getByRole('button', { name: 'Score settings…' }).click();
+  await runCommand(page, 'Score settings…');
   await expect(dialog.getByLabel('Capo', { exact: true })).toHaveValue('3');
   await expect(dialog.getByLabel('Feel')).toHaveValue('swing');
 });

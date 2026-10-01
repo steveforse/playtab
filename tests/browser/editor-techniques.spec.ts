@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { runCommand } from './support/ribbon';
 import { DOMParser } from '@xmldom/xmldom';
 
 test('ED-17 edits picking, fretting and bend independently on a hammer-on note', async ({ page }, testInfo) => {
@@ -37,7 +38,7 @@ test('ED-17 edits picking, fretting and bend independently on a hammer-on note',
   await expect(notation.locator('svg text').filter({ hasText: /^I$/ })).toHaveCount(1);
   await expect(notation.locator('svg text').filter({ hasText: /^H$/ })).toHaveCount(1);
 
-  await page.getByRole('button', { name: 'Bend…' }).click();
+  await runCommand(page, 'Bend…');
   const dialog = page.getByRole('dialog', { name: 'Bend' });
   await expect(dialog.getByRole('button', { name: 'Remove bend' })).toHaveCount(0);
   await dialog.getByLabel('Amount').selectOption('2');
@@ -50,7 +51,7 @@ test('ED-17 edits picking, fretting and bend independently on a hammer-on note',
   await expect.poll(() => savedSource).not.toBe('');
   expect(technical()).toEqual(['string=4', 'fret=0', 'hammer-on=H', 'fingering=3', 'other-technical=TEF fingering I', 'bend=2', 'bend=2']);
 
-  await page.getByRole('button', { name: 'Bend…' }).click();
+  await runCommand(page, 'Bend…');
   await expect(dialog.getByLabel('Shape')).toHaveValue('release');
   await dialog.getByRole('button', { name: 'Remove bend' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Bend removed.' })).toBeVisible();

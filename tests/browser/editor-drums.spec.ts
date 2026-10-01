@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { runCommand } from './support/ribbon';
 
 // BW-09: add a drum part and enter hits by drum name.
 test('adds drums, enters a snare hit from the Drum list, and changes a lane', async ({ page }) => {
@@ -8,7 +9,7 @@ test('adds drums, enters a snare hit from the Drum list, and changes a lane', as
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-band.musicxml');
   await expect(page.getByRole('region', { name: 'Parts' })).toBeVisible({ timeout: 30000 });
   await page.getByRole('button', { name: 'Edit score' }).click();
-  await page.getByRole('button', { name: 'Add part…' }).first().click();
+  await runCommand(page, 'Add part…');
   const add = page.getByRole('dialog', { name: 'Add part' });
   await add.getByLabel('Instrument').selectOption('drums');
   await add.getByRole('button', { name: 'Add part' }).click();
@@ -27,7 +28,7 @@ test('adds drums, enters a snare hit from the Drum list, and changes a lane', as
   await expect(status).toContainText('fret 2 · Electric Snare');
   await expect(page.getByRole('alert')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Score settings…' }).click();
+  await runCommand(page, 'Score settings…');
   const settings = page.getByRole('dialog', { name: 'Score settings' });
   await expect(settings.getByLabel('Lane 1 drum')).toHaveValue('42');
   await expect(settings.getByLabel('Capo')).toHaveCount(0);

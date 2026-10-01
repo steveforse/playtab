@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { commandDisabled, runCommand } from './support/ribbon';
 
 test('ED-10 changes a paired imported duration and undoes it', async ({ page }) => {
   await page.goto('/');
@@ -27,8 +28,8 @@ test('ED-10 splits a paired rest while keeping earlier onsets', async ({ page })
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByRole('combobox', { name: 'Selection beat' }).selectOption('3');
-  await expect(page.getByRole('button', { name: 'Split rest' })).toBeEnabled();
-  await page.getByRole('button', { name: 'Split rest' }).click();
+  expect(await commandDisabled(page, 'Split rest')).toBe(false);
+  await runCommand(page, 'Split rest');
   await expect(page.getByRole('combobox', { name: 'Selection beat' }).locator('option')).toHaveCount(4);
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
@@ -43,7 +44,7 @@ test('ED-10 inserts a paired note after the selection and undoes it', async ({ p
   await page.getByRole('button', { name: 'Edit score', exact: true }).click();
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.getByRole('button', { name: 'Insert beat…' }).click();
+  await runCommand(page, 'Insert beat…');
   const dialog = page.getByRole('dialog', { name: 'Insert beat' });
   await dialog.getByLabel('Type').selectOption('note');
   await dialog.getByLabel('Duration').selectOption('8');

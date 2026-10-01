@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { runCommand } from './support/ribbon';
 import { DOMParser } from '@xmldom/xmldom';
 import fs from 'node:fs';
 
@@ -13,7 +14,7 @@ test('ED-12 inserts an inherited-meter rest measure and undoes it', async ({ pag
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
   await page.getByText('Measure', { exact: true }).last().click();
-  await page.getByRole('button', { name: 'Insert measure after' }).click();
+  await runCommand(page, 'Insert measure after');
   await expect(page.getByRole('combobox', { name: 'Selection measure' }).locator('option')).toHaveCount(3);
   await expect(page.getByLabel('Selection inspector')).toContainText('Measure 3');
   await expect(page.getByRole('alert')).toHaveCount(0);
@@ -32,7 +33,7 @@ test('ED-12 previews excluded dependencies and duplicates a musical measure', as
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
   await page.getByText('Measure', { exact: true }).last().click();
-  await page.getByRole('button', { name: 'Duplicate measure…' }).click();
+  await runCommand(page, 'Duplicate measure…');
   const dialog = page.getByRole('dialog', { name: 'Duplicate measure' });
   await expect(dialog).toContainText('cross-measure tie');
   await expect(dialog).toContainText('repeat marker');
@@ -63,7 +64,7 @@ test('ED-12 keeps original and copied note targets distinct after duplication', 
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
   await page.getByText('Measure', { exact: true }).last().click();
-  await page.getByRole('button', { name: 'Duplicate measure…' }).click();
+  await runCommand(page, 'Duplicate measure…');
   await page.getByRole('dialog', { name: 'Duplicate measure' }).getByRole('button', { name: 'Duplicate measure', exact: true }).click();
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
   await page.getByRole('combobox', { name: 'Selection voice' }).selectOption('2');
@@ -102,12 +103,12 @@ test('ED-12 confirms a safe deletion, clears the target, and restores it with Un
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByText('Measure', { exact: true }).last().click();
-  await page.getByRole('button', { name: 'Delete measure…' }).click();
+  await runCommand(page, 'Delete measure…');
   const dialog = page.getByRole('dialog', { name: 'Delete measure' });
   await expect(dialog).toContainText('local label');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByRole('combobox', { name: 'Selection measure' }).locator('option')).toHaveCount(2);
-  await page.getByRole('button', { name: 'Delete measure…' }).click();
+  await runCommand(page, 'Delete measure…');
   await dialog.getByRole('button', { name: 'Delete measure', exact: true }).click();
   await expect(page.getByText('Measure deleted. Edit selection cleared.')).toBeVisible();
   await expect(page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first()).toBeVisible();
@@ -127,7 +128,7 @@ test('ED-13 expands a three-quarter measure after previewing the affected range'
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
   await page.getByText('Measure', { exact: true }).last().click();
-  await page.getByRole('button', { name: 'Time signature…' }).click();
+  await runCommand(page, 'Time signature…');
   const dialog = page.getByRole('dialog', { name: 'Time signature' });
   await dialog.getByLabel('Numerator').fill('4');
   await expect(dialog).toContainText('Affects measures 2–2 (1 total).');
@@ -156,7 +157,7 @@ test('ED-13 sets a first-bar eighth-note pickup without adding leading silence',
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('1');
   await page.getByText('Measure', { exact: true }).last().click();
-  await page.getByRole('button', { name: 'Pickup…' }).click();
+  await runCommand(page, 'Pickup…');
   const dialog = page.getByRole('dialog', { name: 'Pickup' });
   await expect(dialog.getByLabel('Numerator')).toHaveValue('1');
   await expect(dialog.getByLabel('Denominator')).toHaveValue('8');

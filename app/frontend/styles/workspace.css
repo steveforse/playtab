@@ -580,21 +580,11 @@ html:has(.shell.edit-mode) {
   font-size: 10.5px;
 }
 .edit-properties .editor-note-tools,
-.edit-properties .editor-rhythm-tools,
-.edit-properties details,
-.edit-properties .properties-actions {
+.edit-properties .properties-section {
   margin: 0;
   padding: 10px 16px 12px;
   border-top: 0;
   border-bottom: 1px solid var(--rule);
-}
-.edit-properties details > summary {
-  padding: 2px 0 8px;
-  font-size: 10.5px;
-  letter-spacing: .1em;
-  text-transform: uppercase;
-  color: var(--label);
-  font-weight: 600;
 }
 .properties-stepper {
   display: flex;
@@ -614,15 +604,6 @@ html:has(.shell.edit-mode) {
 .properties-stepper .command-button.icon-only {
   flex: none;
   width: 32px;
-}
-.properties-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-}
-.properties-range .properties-actions {
-  padding: 6px 0 0;
-  border: 0;
 }
 .properties-chips {
   display: flex;
@@ -657,12 +638,6 @@ html:has(.shell.edit-mode) {
   background: #f3e4dc;
   color: var(--danger-ink);
 }
-.properties-add {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  margin-bottom: 8px;
-}
 .edit-properties .editor-sidebar .command-button {
   justify-content: flex-start;
 }
@@ -675,9 +650,66 @@ html:has(.shell.edit-mode) {
   color: var(--label);
   font-size: 9px;
 }
-.edit-properties .editor-score-tools {
-  padding: 12px 16px 16px;
+.properties-section {
+  display: grid;
+  gap: 6px;
 }
-.edit-properties .editor-score-tools button {
+.properties-section > .properties-field-label {
+  font-size: 10.5px;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+.properties-value {
   margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.properties-facts {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 4px;
+}
+.properties-facts div {
+  display: flex;
+  gap: 8px;
+}
+.properties-facts dt {
+  width: 52px;
+  color: var(--label);
+}
+.properties-facts dd {
+  margin: 0;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.properties-text-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.properties-text-row:hover {
+  background: var(--surface-soft);
+}
+.properties-text-kind {
+  flex: none;
+  color: var(--label);
+  font-size: 11px;
+}
+.properties-text-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.edit-properties > .editor-sidebar .editor-selection > .properties-hint {
+  padding: 10px 16px;
 }

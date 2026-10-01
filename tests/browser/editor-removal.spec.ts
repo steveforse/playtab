@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { runCommand } from './support/ribbon';
 import fs from 'node:fs';
 
 test('Remove note keeps the other chord tone; Make rest and Undo restore the beat', async ({ page }, testInfo) => {
@@ -14,7 +15,7 @@ test('Remove note keeps the other chord tone; Make rest and Undo restore the bea
   const inspector = page.getByLabel('Selection inspector');
   await expect(inspector).toContainText('Fret 0');
   await page.screenshot({ path: testInfo.outputPath('removal-tools.png') });
-  await page.getByRole('button', { name: 'Remove note', exact: true }).click();
+  await runCommand(page, 'Remove note');
   await expect(inspector).not.toContainText('Fret 0');
   await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
   await notation.focus();
@@ -22,7 +23,7 @@ test('Remove note keeps the other chord tone; Make rest and Undo restore the bea
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(inspector).toContainText('Fret 0');
 
-  await page.getByRole('button', { name: 'Make rest', exact: true }).click();
+  await runCommand(page, 'Make rest');
   await expect(inspector).not.toContainText('Fret 0');
   await notation.focus();
   await notation.press('Delete');
@@ -42,7 +43,7 @@ test('dependent deletion lists the technique, Cancel changes nothing, and confir
   const box = (await zero.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   const inspector = page.getByLabel('Selection inspector');
-  await page.getByRole('button', { name: 'Make rest', exact: true }).click();
+  await runCommand(page, 'Make rest');
   const dialog = page.getByRole('dialog', { name: 'Confirm note removal' });
   await expect(dialog).toContainText('hammer-on');
   await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
@@ -52,7 +53,7 @@ test('dependent deletion lists the technique, Cancel changes nothing, and confir
   await expect(inspector).toContainText('Fret 0');
   await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
 
-  await page.getByRole('button', { name: 'Make rest', exact: true }).click();
+  await runCommand(page, 'Make rest');
   await dialog.getByRole('button', { name: 'Make rest' }).click();
   await expect(inspector).not.toContainText('Fret 0');
   await expect(notation.locator('svg text').filter({ hasText: /^0$/ })).toHaveCount(1);
@@ -74,7 +75,7 @@ test('unknown note attachment blocks Make rest without changing history', async 
   await page.getByRole('button', { name: 'Edit score', exact: true }).click();
   const box = (await zero.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.getByRole('button', { name: 'Make rest', exact: true }).click();
+  await runCommand(page, 'Make rest');
   await expect(page.getByRole('alert')).toContainText('protected tap attachment');
   await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
   await expect(page.getByLabel('Selection inspector')).toContainText('Fret 0');
@@ -95,7 +96,7 @@ test('Make rest confirms a grace group and Undo restores its original beat', asy
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   const inspector = page.getByLabel('Selection inspector');
   await expect(inspector).toContainText('Beat 2');
-  await page.getByRole('button', { name: 'Make rest', exact: true }).click();
+  await runCommand(page, 'Make rest');
   const dialog = page.getByRole('dialog', { name: 'Confirm note removal' });
   await expect(dialog).toContainText('1 grace note');
   await dialog.getByRole('button', { name: 'Make rest' }).click();
@@ -119,7 +120,7 @@ test('an overfull imported voice blocks structural removal but permits a fret co
   await page.getByRole('button', { name: 'Edit score', exact: true }).click();
   const box = (await zero.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.getByRole('button', { name: 'Remove note', exact: true }).click();
+  await runCommand(page, 'Remove note');
   await expect(page.getByRole('alert')).toContainText('extends past the measure boundary');
   await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
   await page.getByLabel('Fret', { exact: true }).fill('1');

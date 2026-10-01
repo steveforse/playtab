@@ -113,6 +113,47 @@ function openImport() {
   fireEvent.click(screen.getByRole('button', { name: /Import a tab/ }));
 }
 
+
+// Finds an editor command in the ribbon: its own button, or the item in
+// the ribbon menu that lists it (the Properties panel no longer offers
+// commands). A menu left open is closed with its button again.
+function withRibbonCommand<T>(name: string, use: (element: HTMLElement, close: () => void) => T): T {
+  const toolbar = screen.getByRole('toolbar', { name: 'Editing toolbar' });
+  const button = within(toolbar).queryByRole('button', { name });
+  if (button) return use(button, () => {});
+  const start = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
+  for (const menu of ['Note', 'Techniques', 'Measure', 'Text', 'Selection', 'Score']) {
+    const trigger = within(toolbar).getByRole('button', { name: menu });
+    fireEvent.click(trigger);
+    const item = screen.queryByRole('menuitem', { name: start });
+    if (item) return use(item, () => { if (screen.queryByRole('menu')) fireEvent.click(trigger); });
+    fireEvent.click(trigger);
+  }
+  throw new Error(`No ribbon command named ${name}`);
+}
+
+function runCommand(name: string) {
+  withRibbonCommand(name, element => fireEvent.click(element));
+}
+
+// Whether a ribbon command is unavailable; its menu is closed again.
+function commandDisabled(name: string) {
+  return withRibbonCommand(name, (element, close) => {
+    const disabled = element.hasAttribute('disabled') || element.getAttribute('aria-disabled') === 'true';
+    close();
+    return disabled;
+  });
+}
+
+// A ribbon command's text, with the reason shown when it is unavailable.
+function commandText(name: string) {
+  return withRibbonCommand(name, (element, close) => {
+    const value = `${element.textContent ?? ''} ${element.getAttribute('title') ?? ''}`;
+    close();
+    return value;
+  });
+}
+
 describe('workspace application', () => {
   beforeAll(() => {
     Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value() { this.open = true; } });
@@ -131,13 +172,12 @@ describe('workspace application', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByText('Select passage'));
-    fireEvent.click(screen.getByRole('button', { name: 'Set range start' }));
+    runCommand('Set range start');
     fireEvent.click(screen.getByTestId('choose-empty'));
-    fireEvent.click(screen.getByRole('button', { name: 'Set range end' }));
-    expect((screen.getByRole('button', { name: 'Clear selection' }) as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }));
-    expect((screen.getByRole('button', { name: 'Clear selection' }) as HTMLButtonElement).disabled).toBe(true);
+    runCommand('Set range end');
+    expect(commandDisabled('Clear selection')).toBe(false);
+    runCommand('Clear selection');
+    expect(commandDisabled('Clear selection')).toBe(true);
     expect((screen.getByRole('button', { name: 'Undo' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -282,7 +322,7 @@ describe('workspace application', () => {
     await screen.findByRole('button', { name: /Practice demo/ });
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByRole('button', { name: 'Insert beat…' }));
+    runCommand('Insert beat…');
     const dialog = screen.getByRole('dialog', { name: 'Insert beat' });
     fireEvent.change(screen.getByLabelText('Position'), { target: { value: 'before' } });
     fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'note' } });
@@ -299,7 +339,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
     insertMusicXmlBeat.mockImplementation(() => { throw new Error('Not enough rest space in this measure.'); });
-    fireEvent.click(screen.getByRole('button', { name: 'Insert beat…' }));
+    runCommand('Insert beat…');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Insert', exact: true }));
     expect(within(dialog).getByRole('alert').textContent).toContain('Not enough rest space');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
@@ -322,7 +362,7 @@ describe('workspace application', () => {
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
     inspectMusicXmlTriplet.mockReturnValue({ triplet: true, canRemove: true, start: 0 });
     fireEvent.change(screen.getByRole('combobox', { name: 'Selection string' }), { target: { value: '2' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Remove triplet' }));
+    runCommand('Remove triplet');
     expect(removeMusicXmlTriplet).toHaveBeenCalledWith('<score-partwise><triplet/></score-partwise>', expect.anything(),
       { measure: 0, beat: 0, voice: 0 });
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
@@ -339,15 +379,13 @@ describe('workspace application', () => {
     await screen.findByRole('button', { name: /Practice demo/ });
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByText('Measure', { selector: 'summary' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Insert measure after' }));
+    runCommand('Insert measure after');
     expect(insertMusicXmlMeasure).toHaveBeenCalledWith('<score-partwise/>', expect.anything(), 0, 'after');
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
-    fireEvent.click(screen.getByText('Select passage', { selector: 'summary' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Set range start' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Insert measure before' }));
+    runCommand('Set range start');
+    runCommand('Insert measure before');
     expect(insertMusicXmlMeasure).toHaveBeenLastCalledWith('<score-partwise/>', expect.anything(), 0, 'before');
     expect(screen.getByText('Playback selection cleared after inserting a measure.')).toBeTruthy();
   });
@@ -362,8 +400,7 @@ describe('workspace application', () => {
     await screen.findByRole('button', { name: /Practice demo/ });
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByText('Measure', { selector: 'summary' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Repeat / endings…' }));
+    runCommand('Repeat / endings…');
     const dialog = screen.getByRole('dialog', { name: 'Repeat / endings' });
     expect(within(dialog).getByText(/Existing repeats: none/)).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText('Play count'), { target: { value: '3' } });
@@ -374,28 +411,28 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
     addMusicXmlRepeat.mockImplementation(() => { throw new Error('Nested or overlapping repeat regions cannot be authored.'); });
-    fireEvent.click(screen.getByRole('button', { name: 'Repeat / endings…' }));
+    runCommand('Repeat / endings…');
     expect(within(dialog).getByRole('alert').textContent).toContain('overlapping repeat');
     expect(within(dialog).getByRole('button', { name: 'Add repeat' }).hasAttribute('disabled')).toBe(true);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     inspectMusicXmlRepeats.mockReturnValue([{ start: 0, end: 1, count: 2 }]);
     addMusicXmlRepeat.mockReturnValue('<score-partwise><repeat/></score-partwise>');
-    fireEvent.click(screen.getByRole('button', { name: 'Repeat / endings…' }));
+    runCommand('Repeat / endings…');
     expect(within(dialog).getByText(/measures 1–2 ×2/)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     inspectMusicXmlRepeats.mockImplementation(() => { throw new Error('Imported repeat map cannot be read.'); });
-    fireEvent.click(screen.getByRole('button', { name: 'Repeat / endings…' }));
+    runCommand('Repeat / endings…');
     expect(within(dialog).getByRole('alert').textContent).toContain('Imported repeat map cannot be read');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     inspectMusicXmlRepeats.mockReturnValue([]);
     addMusicXmlRepeat.mockReturnValue('<score-partwise><repeat/></score-partwise>');
-    fireEvent.click(screen.getByRole('button', { name: 'Repeat / endings…' }));
+    runCommand('Repeat / endings…');
     readMusicXml.mockImplementationOnce(() => { throw new Error('The updated repeat could not be rendered.'); });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add repeat' }));
     expect(within(dialog).getByRole('alert').textContent).toContain('could not be rendered');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '2' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Repeat / endings…' }));
+    runCommand('Repeat / endings…');
     expect(screen.getByRole('alert').textContent).toContain('Apply the pending fret');
   });
 
@@ -412,8 +449,7 @@ describe('workspace application', () => {
     await screen.findByRole('button', { name: /Practice demo/ });
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByText('Measure', { selector: 'summary' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Repeat / endings…' }));
+    runCommand('Repeat / endings…');
     const dialog = screen.getByRole('dialog', { name: 'Repeat / endings' });
     expect(within(dialog).getByLabelText('Repeat region')).toBeTruthy();
     expect(within(dialog).getByLabelText('First ending start').getAttribute('value')).toBe('4');
@@ -428,14 +464,14 @@ describe('workspace application', () => {
     expect(screen.getByText(/First and second endings added/)).toBeTruthy();
     const endings = { firstStart: 3, firstEnd: 3, secondStart: 4, secondEnd: 4 };
     inspectMusicXmlRepeatEndings.mockReturnValue(endings);
-    fireEvent.click(screen.getByRole('button', { name: 'Repeat / endings…' }));
+    runCommand('Repeat / endings…');
     expect(within(dialog).getByText(/First ending: measures 4–4/)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Clear selected repeat/ending…' }));
     const confirmation = screen.getByRole('dialog', { name: 'Clear repeat and endings' });
     expect(within(confirmation).getByText(/dependent first ending/)).toBeTruthy();
     fireEvent.click(within(confirmation).getByRole('button', { name: 'Cancel' }));
     expect(removeMusicXmlRepeat).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole('button', { name: 'Repeat / endings…' }));
+    runCommand('Repeat / endings…');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Clear selected repeat/ending…' }));
     fireEvent.click(within(confirmation).getByRole('button', { name: 'Clear repeat and endings' }));
     expect(removeMusicXmlRepeat).toHaveBeenCalledTimes(3);
@@ -443,7 +479,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByRole('button', { name: 'Redo' }).hasAttribute('disabled')).toBe(false);
     inspectMusicXmlRepeatEndings.mockImplementation(() => { throw new Error('Unsupported imported endings.'); });
-    fireEvent.click(screen.getByRole('button', { name: 'Repeat / endings…' }));
+    runCommand('Repeat / endings…');
     expect(within(dialog).getByRole('alert').textContent).toContain('Unsupported imported endings');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Clear selected repeat/ending…' }));
     expect(within(dialog).getAllByRole('alert').at(-1)?.textContent).toContain('Unsupported imported endings');
@@ -464,8 +500,7 @@ describe('workspace application', () => {
     await screen.findByRole('button', { name: /Practice demo/ });
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByText('Techniques', { selector: 'summary' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Add grace…' }));
+    runCommand('Add grace…');
     const dialog = screen.getByRole('dialog', { name: 'Add grace group' });
     expect(within(dialog).queryByRole('button', { name: 'Remove grace group' })).toBeNull();
     fireEvent.change(within(dialog).getByLabelText('Grace note 1 fret 1'), { target: { value: '2' } });
@@ -485,21 +520,21 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
     applyMusicXmlGraceGroup.mockImplementation(() => { throw new Error('Grace note 1, string 4: a hammer-on needs a higher fret.'); });
-    fireEvent.click(screen.getByRole('button', { name: 'Add grace…' }));
+    runCommand('Add grace…');
     expect(within(dialog).getByRole('alert').textContent).toContain('needs a higher fret');
     expect(within(dialog).getByRole('button', { name: 'Apply grace group' }).hasAttribute('disabled')).toBe(true);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     applyMusicXmlGraceGroup.mockReturnValue('<score-partwise><grace/></score-partwise>');
-    fireEvent.click(screen.getByRole('button', { name: 'Add grace…' }));
+    runCommand('Add grace…');
     readMusicXml.mockImplementationOnce(() => { throw new Error('Grace preview could not be rendered.'); });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Apply grace group' }));
     expect(within(dialog).getByRole('alert').textContent).toContain('could not be rendered');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     inspectMusicXmlGraceGroup.mockImplementationOnce(() => { throw new Error('The paired grace group cannot be matched safely.'); });
-    fireEvent.click(screen.getByRole('button', { name: 'Add grace…' }));
+    runCommand('Add grace…');
     expect(screen.getByRole('alert').textContent).toContain('cannot be matched safely');
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add grace…' }));
+    runCommand('Add grace…');
     expect(screen.getByRole('alert').textContent).toContain('Apply the pending fret');
   });
 
@@ -565,9 +600,8 @@ describe('workspace application', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByText('Techniques', { selector: 'summary' }));
     fireEvent.click(screen.getByTestId('choose-grace'));
-    fireEvent.click(screen.getByRole('button', { name: 'Edit grace…' }));
+    runCommand('Edit grace…');
     let dialog = screen.getByRole('dialog', { name: 'Edit grace group' });
     expect(dialog.textContent).toContain('Destination: measure 1, beat 2');
     expect(within(dialog).getByLabelText<HTMLSelectElement>('Grace note 1 display duration').value).toBe('');
@@ -582,7 +616,7 @@ describe('workspace application', () => {
     inspectMusicXmlGraceGroup.mockReturnValue({ destination: 1, graceBeats: existing, connections: ['slide'],
       readOnly: ['Grace note 1, string 3 has the marking “TEF grace effect 5”.'] });
     removeMusicXmlGraceGroup.mockReturnValue({ source: '<score-partwise removed="true"/>', dependencies: ['slide'] });
-    fireEvent.click(screen.getByRole('button', { name: 'Edit grace…' }));
+    runCommand('Edit grace…');
     dialog = screen.getByRole('dialog', { name: 'Edit grace group' });
     expect(within(dialog).getByRole('note').textContent).toContain('TEF grace effect 5');
     expect(within(dialog).getByRole('note').textContent).toContain('disconnects its slide');
@@ -590,7 +624,7 @@ describe('workspace application', () => {
     expect(within(dialog).queryByLabelText('Grace note 1 fret 1')).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Edit grace…' }));
+    runCommand('Edit grace…');
     removeMusicXmlGraceGroup.mockImplementationOnce(() => { throw new Error('The paired grace group cannot be matched safely.'); });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove grace group' }));
     expect(within(dialog).getByRole('alert').textContent).toContain('cannot be matched safely');
@@ -598,7 +632,7 @@ describe('workspace application', () => {
     expect(removeMusicXmlGraceGroup).toHaveBeenLastCalledWith(source, expect.anything(), { measure: 0, beat: 1, voice: 0 }, 'before');
     expect(screen.getByText('Grace group removed.')).toBeTruthy();
     expect(screen.getByText('Fret 0')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Add grace…' })).toBeTruthy();
+    expect(commandDisabled('Add grace…')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
   });
@@ -614,13 +648,12 @@ describe('workspace application', () => {
     await screen.findByRole('button', { name: /Practice demo/ });
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByText('Measure', { selector: 'summary' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Duplicate measure…' }));
+    runCommand('Duplicate measure…');
     const dialog = screen.getByRole('dialog', { name: 'Duplicate measure' });
     expect(within(dialog).getByText('cross-measure tie')).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Duplicate measure…' }));
+    runCommand('Duplicate measure…');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Duplicate measure', exact: true }));
     expect(duplicateMusicXmlMeasure).toHaveBeenCalledWith('<score-partwise/>', expect.anything(), 0);
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
@@ -647,8 +680,7 @@ describe('workspace application', () => {
     await screen.findByRole('heading', { name: 'Imported tune' });
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByText('Measure', { selector: 'summary' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Duplicate measure…' }));
+    runCommand('Duplicate measure…');
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Duplicate measure' }))
       .getByRole('button', { name: 'Duplicate measure', exact: true }));
     const carries = readMusicXml.mock.calls.at(-1)?.[3]?.carries;
@@ -671,13 +703,12 @@ describe('workspace application', () => {
     await screen.findByRole('button', { name: /Practice demo/ });
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByText('Measure', { selector: 'summary' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete measure…' }));
+    runCommand('Delete measure…');
     const dialog = screen.getByRole('dialog', { name: 'Delete measure' });
     expect(within(dialog).getByText(/2 notes, 1 rest, and 1 local label/)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Delete measure…' }));
+    runCommand('Delete measure…');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete measure', exact: true }));
     expect(deleteMusicXmlMeasure).toHaveBeenCalledWith('<score-partwise/>', expect.anything(), 0);
     expect(screen.getByText('Measure deleted. Edit selection cleared.')).toBeTruthy();
@@ -706,10 +737,8 @@ describe('workspace application', () => {
     await screen.findByRole('heading', { name: 'Imported tune' });
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByText('Select passage', { selector: 'summary' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Set range start' }));
-    fireEvent.click(screen.getByText('Measure', { selector: 'summary' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete measure…' }));
+    runCommand('Set range start');
+    runCommand('Delete measure…');
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Delete measure' }))
       .getByRole('button', { name: 'Delete measure', exact: true }));
     const carries = readMusicXml.mock.calls.at(-1)?.[3]?.carries;
@@ -734,11 +763,9 @@ describe('workspace application', () => {
     await screen.findByRole('button', { name: /Practice demo/ });
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByText('Select passage', { selector: 'summary' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Set range start' }));
+    runCommand('Set range start');
     fireEvent.change(screen.getByRole('combobox', { name: 'Selection measure' }), { target: { value: '2' } });
-    fireEvent.click(screen.getByText('Measure', { selector: 'summary' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete measure…' }));
+    runCommand('Delete measure…');
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Delete measure' }))
       .getByRole('button', { name: 'Delete measure', exact: true }));
     expect(screen.getByText('Measure deleted. Playback selection moved with surviving measures.')).toBeTruthy();
@@ -758,8 +785,7 @@ describe('workspace application', () => {
     await screen.findByRole('button', { name: /Practice demo/ });
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByText('Measure', { selector: 'summary' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Time signature…' }));
+    runCommand('Time signature…');
     const dialog = screen.getByRole('dialog', { name: 'Time signature' });
     expect(within(dialog).getByText('Affects measures 1–2 (2 total).')).toBeTruthy();
     expect(within(dialog).getByText('Measure 2, voice 1: final time is not removable rest.')).toBeTruthy();
@@ -788,8 +814,7 @@ describe('workspace application', () => {
     await screen.findByRole('button', { name: /Practice demo/ });
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByText('Measure', { selector: 'summary' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Pickup…' }));
+    runCommand('Pickup…');
     const dialog = screen.getByRole('dialog', { name: 'Pickup' });
     fireEvent.change(within(dialog).getByLabelText('Numerator'), { target: { value: '4' } });
     expect(within(dialog).getByText('Pickup length must be shorter.')).toBeTruthy();
@@ -818,20 +843,19 @@ describe('workspace application', () => {
     await screen.findByRole('button', { name: /Practice demo/ });
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByText('Measure', { selector: 'summary' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Time signature…' }));
+    runCommand('Time signature…');
     const meter = screen.getByRole('dialog', { name: 'Time signature' });
     fireEvent.click(within(meter).getByRole('button', { name: 'Apply' }));
     expect(within(meter).getByText('The candidate cannot be loaded.')).toBeTruthy();
     fireEvent.click(within(meter).getByRole('button', { name: 'Cancel' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Pickup…' }));
+    runCommand('Pickup…');
     const pickup = screen.getByRole('dialog', { name: 'Pickup' });
     fireEvent.click(within(pickup).getByRole('button', { name: 'Apply' }));
     expect(within(pickup).getByText('The candidate cannot be loaded.')).toBeTruthy();
     fireEvent.click(within(pickup).getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
     fireEvent.change(screen.getByRole('combobox', { name: 'Selection measure' }), { target: { value: '2' } });
-    expect(screen.getByRole('button', { name: 'Pickup…' }).hasAttribute('disabled')).toBe(true);
+    expect(commandDisabled('Pickup…')).toBe(true);
   });
 
   it('requires a pending fret to be applied before opening structural timing dialogs', async () => {
@@ -841,10 +865,9 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '7' } });
-    fireEvent.click(screen.getByText('Measure', { selector: 'summary' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Time signature…' }));
+    runCommand('Time signature…');
     expect(screen.getByText('Apply the pending fret before changing the time signature.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Pickup…' }));
+    runCommand('Pickup…');
     expect(screen.getByText('Apply the pending fret before changing the pickup.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
   });
@@ -863,8 +886,7 @@ describe('workspace application', () => {
     await screen.findByRole('button', { name: /Practice demo/ });
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByText('Techniques', { selector: 'summary' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Tie', exact: true }));
+    runCommand('Tie');
     expect(screen.getByText(/Origin: measure 1, beat 1, string 3, fret 0/)).toBeTruthy();
     fireEvent.click(screen.getByTestId('choose-next-note'));
     expect(connectMusicXmlTie).toHaveBeenCalledWith('<score-partwise/>', expect.anything(),
@@ -888,8 +910,7 @@ describe('workspace application', () => {
     await screen.findByRole('button', { name: /Practice demo/ });
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByText('Techniques', { selector: 'summary' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Tie', exact: true }));
+    runCommand('Tie');
     fireEvent.click(screen.getByTestId('choose-empty'));
     expect(screen.getByText('Tie destination must be a pitched note. Choose another note or cancel.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Use selected note' }).hasAttribute('disabled')).toBe(true);
@@ -900,7 +921,7 @@ describe('workspace application', () => {
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '7' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Tie', exact: true }));
+    runCommand('Tie');
     expect(screen.getByText('Apply the pending fret before starting a tie.')).toBeTruthy();
   });
 
@@ -1361,12 +1382,12 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('delete-empty'));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove note' }));
+    runCommand('Remove note');
     expect(screen.queryByText('Fret 0')).toBeNull();
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByText('Fret 0')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Make rest' }));
+    runCommand('Make rest');
     expect(screen.queryByText('Fret 0')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByText('Fret 0')).toBeTruthy();
@@ -1389,12 +1410,12 @@ describe('workspace application', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByRole('button', { name: 'Make rest' }));
+    runCommand('Make rest');
     expect(screen.getByRole('dialog', { name: 'Confirm note removal' }).textContent).toContain('hammer-on');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.getByText('Fret 0')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Make rest' }));
+    runCommand('Make rest');
     fireEvent.click(screen.getByRole('dialog', { name: 'Confirm note removal' }).querySelector('button:last-child')!);
     expect(screen.queryByText('Fret 0')).toBeNull();
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
@@ -1419,9 +1440,8 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-grace'));
     expect(screen.queryByRole('button', { name: 'Make rest' })).toBeNull();
-    fireEvent.click(screen.getByText('Techniques', { selector: 'summary' }));
-    expect(screen.getByRole('button', { name: 'Edit grace…' }).hasAttribute('disabled')).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Remove grace' }));
+    expect(commandDisabled('Edit grace…')).toBe(false);
+    runCommand('Remove grace');
     expect(removeMusicXmlGrace).toHaveBeenLastCalledWith(source, expect.anything(), { measure: 0, beat: 0, voice: 0, string: undefined });
     const dialog = screen.getByRole('dialog', { name: 'Confirm note removal' });
     expect(dialog.textContent).toContain('slide');
@@ -1432,12 +1452,12 @@ describe('workspace application', () => {
     expect(screen.getByText('Fret 2')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
     removeMusicXmlGrace.mockReturnValue({ source: '<score-partwise removed="true"/>', dependencies: [], groupRemoved: false });
-    fireEvent.click(screen.getByRole('button', { name: 'Remove note' }));
+    runCommand('Remove note');
     expect(removeMusicXmlGrace).toHaveBeenLastCalledWith(source, expect.anything(), { measure: 0, beat: 0, voice: 0, string: 3 });
     expect(screen.getByText('Grace note removed.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     removeMusicXmlGrace.mockImplementation(() => { throw new Error('This grace note has a protected notehead attachment.'); });
-    fireEvent.click(screen.getByRole('button', { name: 'Remove grace' }));
+    runCommand('Remove grace');
     expect(screen.getByRole('alert').textContent).toContain('protected notehead');
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
   });
@@ -1458,7 +1478,6 @@ describe('workspace application', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByText('Techniques', { selector: 'summary' }));
     expect(screen.getByLabelText<HTMLSelectElement>('Picking hand').value).toBe('T');
     expect(screen.getByLabelText<HTMLSelectElement>('Fretting hand').value).toBe('1');
     fireEvent.change(screen.getByLabelText('Picking hand'), { target: { value: 'I' } });
@@ -1470,7 +1489,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Bend…' }));
+    runCommand('Bend…');
     let dialog = screen.getByRole('dialog', { name: 'Bend' });
     expect(within(dialog).queryByRole('button', { name: 'Remove bend' })).toBeNull();
     fireEvent.change(within(dialog).getByLabelText('Amount'), { target: { value: '3' } });
@@ -1485,13 +1504,13 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('choose-note'));
     expect(screen.getByLabelText<HTMLSelectElement>('Picking hand').disabled).toBe(true);
     expect(screen.getByText('This note has more than one picking-hand marking; it is kept as written.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Bend…' }));
+    runCommand('Bend…');
     dialog = screen.getByRole('dialog', { name: 'Bend' });
     expect(within(dialog).getByRole('note').textContent).toContain('release-only bend curve');
     expect(within(dialog).getByRole('button', { name: 'Replace bend' })).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Bend…' }));
+    runCommand('Bend…');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove bend' }));
     expect(setMusicXmlBend).toHaveBeenLastCalledWith(source, expect.anything(), expect.anything(), null);
     expect(screen.getByText('Bend removed.')).toBeTruthy();
@@ -1515,13 +1534,12 @@ describe('workspace application', () => {
     await screen.findByRole('button', { name: /Practice demo/ });
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByText('Techniques', { selector: 'summary' }));
     expect(screen.getByLabelText<HTMLSelectElement>('Fretting hand').value).toBe('none');
     fireEvent.change(screen.getByLabelText('Fretting hand'), { target: { value: '2' } });
     expect(setMusicXmlHand).toHaveBeenLastCalledWith('<score-partwise/>', expect.anything(), expect.anything(), 'fretting', '2');
     expect(screen.getByText('Fretting hand set to 2.')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Bend…' }));
+    runCommand('Bend…');
     expect(screen.getByRole('alert').textContent).toContain('Apply the pending fret');
     fireEvent.change(screen.getByLabelText('Fretting hand'), { target: { value: '3' } });
     expect(screen.getByRole('alert').textContent).toContain('Apply the pending fret');
@@ -1542,9 +1560,8 @@ describe('workspace application', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByText('Text', { selector: 'summary' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Chord name…' }));
+    runCommand('Chord name…');
     let dialog = screen.getByRole('dialog', { name: 'Chord name' });
     expect(within(dialog).queryByLabelText('Existing item')).toBeNull();
     expect(within(dialog).queryByRole('button', { name: 'Remove chord' })).toBeNull();
@@ -1558,7 +1575,7 @@ describe('workspace application', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(changeMusicXmlAnchor).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Chord name…' }));
+    runCommand('Chord name…');
     fireEvent.change(within(dialog).getByLabelText('Quality'), { target: { value: 'minor' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Apply chord' }));
     expect(changeMusicXmlAnchor).toHaveBeenLastCalledWith(source, expect.anything(), { measure: 0, beat: 0, voice: 0 }, 'chord', null,
@@ -1566,7 +1583,7 @@ describe('workspace application', () => {
     expect(screen.getByText('Chord “Cm” added at measure 1, beat 1.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Annotation…' }));
+    runCommand('Annotation…');
     dialog = screen.getByRole('dialog', { name: 'Annotation' });
     expect(within(dialog).getByLabelText<HTMLInputElement>('Text').value).toBe('Section A');
     fireEvent.change(within(dialog).getByLabelText('Existing item'), { target: { value: '1' } });
@@ -1575,12 +1592,12 @@ describe('workspace application', () => {
     expect(changeMusicXmlAnchor).toHaveBeenLastCalledWith(source, expect.anything(), expect.anything(), 'words', 1, 'Play loudly');
     expect(screen.getByText('Annotation “Play loudly” updated at measure 1, beat 1.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Annotation…' }));
+    runCommand('Annotation…');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove annotation' }));
     expect(changeMusicXmlAnchor).toHaveBeenLastCalledWith(source, expect.anything(), expect.anything(), 'words', 0, null);
     expect(screen.getByText('Annotation “Section A” removed from measure 1, beat 1.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Annotation…' }));
+    runCommand('Annotation…');
     fireEvent.change(within(dialog).getByLabelText('Existing item'), { target: { value: 'new' } });
     expect(within(dialog).getByRole('button', { name: 'Apply annotation' }).hasAttribute('disabled')).toBe(true);
     fireEvent.change(within(dialog).getByLabelText('Text'), { target: { value: 'Swing' } });
@@ -1590,22 +1607,22 @@ describe('workspace application', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
     inspectMusicXmlAnchor.mockReturnValue({ chords: [{ text: 'C♭m7b5', reason: 'The imported chord “C♭m7b5” … kept until you replace it.' }], words: [], sections: [{ text: 'Verse' }] });
-    fireEvent.click(screen.getByRole('button', { name: 'Chord name…' }));
+    runCommand('Chord name…');
     dialog = screen.getByRole('dialog', { name: 'Chord name' });
     expect(within(dialog).getByRole('note').textContent).toContain('kept until you replace it');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Replace chord' }));
     expect(changeMusicXmlAnchor).toHaveBeenLastCalledWith(source, expect.anything(), expect.anything(), 'chord', 0, { step: 'C', alter: 0, quality: 'major', bass: null });
-    fireEvent.click(screen.getByRole('button', { name: 'Section label…' }));
+    runCommand('Section label…');
     dialog = screen.getByRole('dialog', { name: 'Section label' });
     expect(dialog.textContent).toContain('Anchored at the start of measure 1.');
     fireEvent.change(within(dialog).getByLabelText('Text'), { target: { value: 'Chorus' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Apply section' }));
     expect(screen.getByText('Section “Chorus” updated at measure 1.')).toBeTruthy();
     inspectMusicXmlAnchor.mockImplementationOnce(() => { throw new Error('Select an ordinary beat to anchor text to it.'); });
-    fireEvent.click(screen.getByRole('button', { name: 'Annotation…' }));
+    runCommand('Annotation…');
     expect(screen.getByRole('alert').textContent).toContain('Select an ordinary beat');
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Annotation…' }));
+    runCommand('Annotation…');
     expect(screen.getByRole('alert').textContent).toContain('Apply the pending fret');
   });
 
@@ -1627,8 +1644,7 @@ describe('workspace application', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByText('Text', { selector: 'summary' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Lyric syllable…' }));
+    runCommand('Lyric syllable…');
     const dialog = screen.getByRole('dialog', { name: 'Lyric syllable' });
     expect(within(dialog).getByLabelText<HTMLInputElement>('Lyric text').value).toBe('Low');
     expect(within(dialog).getByText('The lyric verse “chorus” is kept as written.')).toBeTruthy();
@@ -1644,7 +1660,7 @@ describe('workspace application', () => {
     fireEvent.change(within(dialog).getByLabelText('Syllabic'), { target: { value: 'end' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Lyric syllable…' }));
+    runCommand('Lyric syllable…');
     fireEvent.change(within(dialog).getByLabelText('Verse'), { target: { value: '3' } });
     fireEvent.change(within(dialog).getByLabelText('Lyric text'), { target: { value: 'ship' } });
     fireEvent.change(within(dialog).getByLabelText('Syllabic'), { target: { value: 'end' } });
@@ -1652,44 +1668,44 @@ describe('workspace application', () => {
     expect(setMusicXmlLyric).toHaveBeenLastCalledWith(source, expect.anything(), { measure: 0, beat: 0, voice: 0 }, 3, { text: 'ship', syllabic: 'end' });
     expect(screen.getByText('Verse 3 lyric “ship” applied at measure 1, beat 1.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Lyric syllable…' }));
+    runCommand('Lyric syllable…');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove lyric' }));
     expect(setMusicXmlLyric).toHaveBeenLastCalledWith(source, expect.anything(), expect.anything(), 1, null);
     expect(screen.getByText('Verse 1 lyric removed from measure 1, beat 1.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     setMusicXmlLyric.mockImplementationOnce(() => { throw new Error('Lyric text must be 1–160 characters.'); });
-    fireEvent.click(screen.getByRole('button', { name: 'Lyric syllable…' }));
+    runCommand('Lyric syllable…');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Apply lyric' }));
     expect(within(dialog).getByRole('alert').textContent).toContain('1–160');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Lyrics & chords…' }));
+    runCommand('Lyrics & chords…');
     const standalone = screen.getByRole('dialog', { name: 'Lyrics and chords text' });
     const area = within(standalone).getByLabelText<HTMLTextAreaElement>('Lyrics and chords text');
     expect(area.value).toBe(preview.lyricsSection);
     fireEvent.click(within(standalone).getByRole('button', { name: 'Apply text' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Lyrics & chords…' }));
+    runCommand('Lyrics & chords…');
     fireEvent.change(area, { target: { value: 'VERSE\nNew words' } });
     expect(within(standalone).getByText('15 / 20,000 characters')).toBeTruthy();
     fireEvent.click(within(standalone).getByRole('button', { name: 'Apply text' }));
     expect(screen.getByText('Lyrics & chords text updated.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Lyrics & chords…' }));
+    runCommand('Lyrics & chords…');
     fireEvent.change(area, { target: { value: '' } });
     fireEvent.click(within(standalone).getByRole('button', { name: 'Apply text' }));
     expect(screen.getByText('Lyrics & chords text removed.')).toBeTruthy();
     setMusicXmlStandaloneLyrics.mockImplementationOnce(() => { throw new Error('Lyrics & chords text is limited to 20,000 characters.'); });
-    fireEvent.click(screen.getByRole('button', { name: 'Lyrics & chords…' }));
+    runCommand('Lyrics & chords…');
     fireEvent.click(within(standalone).getByRole('button', { name: 'Apply text' }));
     expect(within(standalone).getByRole('alert').textContent).toContain('20,000');
     fireEvent.click(within(standalone).getByRole('button', { name: 'Cancel' }));
     inspectMusicXmlLyrics.mockImplementationOnce(() => { throw new Error('Select an ordinary beat to edit its lyric.'); });
-    fireEvent.click(screen.getByRole('button', { name: 'Lyric syllable…' }));
+    runCommand('Lyric syllable…');
     expect(screen.getByRole('alert').textContent).toContain('Select an ordinary beat');
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Lyrics & chords…' }));
+    runCommand('Lyrics & chords…');
     expect(screen.getByRole('alert').textContent).toContain('Apply the pending fret');
-    fireEvent.click(screen.getByRole('button', { name: 'Lyric syllable…' }));
+    runCommand('Lyric syllable…');
     expect(screen.getByRole('alert').textContent).toContain('Apply the pending fret');
   });
 
@@ -1712,7 +1728,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('player'));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Score settings…' }));
+    runCommand('Score settings…');
     const dialog = screen.getByRole('dialog', { name: 'Score settings' });
     expect(within(dialog).getByLabelText<HTMLInputElement>('Title').value).toBe('Imported tune');
     expect(within(dialog).getByLabelText<HTMLInputElement>('Opening tempo').value).toBe('96');
@@ -1749,17 +1765,17 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Score settings…' }));
+    runCommand('Score settings…');
     fireEvent.change(within(dialog).getByLabelText('Title'), { target: { value: 'Other' } });
     readMusicXml.mockImplementationOnce(() => { throw new Error('Settings preview could not be rendered.'); });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Apply settings' }));
     expect(within(dialog).getAllByRole('alert').at(-1)!.textContent).toContain('could not be rendered');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Score settings…' }));
+    runCommand('Score settings…');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Apply settings' }));
     expect(screen.getByText('Score settings applied.')).toBeTruthy();
     inspectMusicXmlScoreSettings.mockImplementationOnce(() => { throw new Error('This score has no part to configure.'); });
-    fireEvent.click(screen.getByRole('button', { name: 'Score settings…' }));
+    runCommand('Score settings…');
     expect(screen.getByRole('alert').textContent).toContain('no part to configure');
   });
 
@@ -1776,36 +1792,36 @@ describe('workspace application', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getAllByRole('button', { name: 'Feel…' })[0]);
+    runCommand('Feel…');
     const dialog = screen.getByRole('dialog', { name: 'Change feel' });
     fireEvent.change(within(dialog).getByLabelText('Feel from this measure'), { target: { value: 'swing' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Apply feel' }));
     expect(feelMocks.setMusicXmlFeel).toHaveBeenLastCalledWith(source, 0, 'swing');
     expect(screen.getByText('Swung eighths from measure 1.')).toBeTruthy();
     feelMocks.inspectMusicXmlFeel.mockReturnValue({ feel: 'swing', inherited: 'straight', local: true, opening: false });
-    fireEvent.click(screen.getAllByRole('button', { name: 'Feel…' })[0]);
+    runCommand('Feel…');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove feel change' }));
     expect(screen.getByText('Feel change removed at measure 1; straight eighths continue.')).toBeTruthy();
     feelMocks.setMusicXmlFeel.mockImplementationOnce(() => { throw new Error('Set the opening feel in Score settings.'); });
-    fireEvent.click(screen.getAllByRole('button', { name: 'Feel…' })[0]);
+    runCommand('Feel…');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Apply feel' }));
     expect(within(dialog).getByRole('alert').textContent).toContain('Score settings');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     feelMocks.inspectMusicXmlFeel.mockImplementationOnce(() => { throw new Error('The selected measure cannot be identified safely.'); });
-    fireEvent.click(screen.getAllByRole('button', { name: 'Feel…' })[0]);
+    runCommand('Feel…');
     expect(screen.getByRole('alert').textContent).toContain('cannot be identified');
 
     feelMocks.addMusicXmlVoice.mockImplementationOnce((value: string) => ({ source: `${value}<!--voice-->`, voice: '2' }));
-    fireEvent.click(screen.getAllByRole('button', { name: 'Add second voice', hidden: true })[0]);
+    runCommand('Add second voice');
     expect(screen.getByText('Measure 1 has a second voice; its rests are selected.')).toBeTruthy();
     feelMocks.measureTabVoices.mockReturnValue(['1', '2']);
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getAllByRole('button', { name: 'Remove second voice', hidden: true })[0]);
+    runCommand('Remove second voice');
     expect(feelMocks.removeMusicXmlVoice).toHaveBeenCalled();
     expect(screen.getByText('Removed the second voice from measure 1.')).toBeTruthy();
     feelMocks.measureTabVoices.mockReturnValue(['1']);
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getAllByRole('button', { name: 'Add second voice', hidden: true })[0]);
+    runCommand('Add second voice');
     expect(screen.getByRole('alert').textContent).toContain('other voices');
   });
 
@@ -1823,7 +1839,7 @@ describe('workspace application', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByRole('button', { name: 'Set tempo here…' }));
+    runCommand('Set tempo here…');
     const dialog = screen.getByRole('dialog', { name: 'Set tempo here' });
     expect(dialog.textContent).toContain('108 BPM continues here from earlier in the score.');
     expect(within(dialog).queryByRole('button', { name: 'Remove local tempo' })).toBeNull();
@@ -1831,33 +1847,33 @@ describe('workspace application', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Apply tempo' }));
     expect(setMusicXmlLocalTempo).toHaveBeenLastCalledWith(source, expect.anything(), { measure: 0, beat: 0, voice: 0 }, 80, 0);
     expect(screen.getByText('Tempo 80 BPM set at measure 1, beat 1.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Set tempo here…' }));
+    runCommand('Set tempo here…');
     fireEvent.change(within(dialog).getByLabelText('Gradual change over'), { target: { value: '4' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Apply tempo' }));
     expect(setMusicXmlLocalTempo).toHaveBeenLastCalledWith(expect.any(String), expect.anything(), { measure: 0, beat: 0, voice: 0 }, 108, 4);
     expect(screen.getByText('Tempo 108 BPM set at measure 1, beat 1, reached over 4 quarter notes.')).toBeTruthy();
     inspectMusicXmlTempo.mockReturnValue({ local: 80, inherited: 108, opening: false });
-    fireEvent.click(screen.getByRole('button', { name: 'Set tempo here…' }));
+    runCommand('Set tempo here…');
     expect(dialog.textContent).toContain('A local tempo of 80 BPM starts here; without it, 108 BPM continues.');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove local tempo' }));
     expect(screen.getByText('Local tempo removed at measure 1, beat 1; 108 BPM continues.')).toBeTruthy();
     setMusicXmlLocalTempo.mockImplementationOnce(() => { throw new Error('Tempo must be a whole number from 30 to 240 BPM.'); });
-    fireEvent.click(screen.getByRole('button', { name: 'Set tempo here…' }));
+    runCommand('Set tempo here…');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Apply tempo' }));
     expect(within(dialog).getByRole('alert').textContent).toContain('30 to 240');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     inspectMusicXmlTempo.mockReturnValue({ local: 96, inherited: 120, opening: true });
-    fireEvent.click(screen.getByRole('button', { name: 'Set tempo here…' }));
+    runCommand('Set tempo here…');
     expect(dialog.textContent).toContain('The first beat uses the opening tempo (96 BPM). Change it in Score settings.');
     expect(within(dialog).queryByRole('button', { name: 'Apply tempo' })).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     inspectMusicXmlTempo.mockImplementationOnce(() => { throw new Error('Select an ordinary beat to anchor text to it.'); });
-    fireEvent.click(screen.getByRole('button', { name: 'Set tempo here…' }));
+    runCommand('Set tempo here…');
     expect(screen.getByRole('alert').textContent).toContain('Select an ordinary beat');
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Set tempo here…' }));
+    runCommand('Set tempo here…');
     expect(screen.getByRole('alert').textContent).toContain('Apply the pending fret');
-    fireEvent.click(screen.getByRole('button', { name: 'Score settings…' }));
+    runCommand('Score settings…');
     expect(screen.getByRole('alert').textContent).toContain('Apply the pending fret');
   });
 
@@ -1875,10 +1891,9 @@ describe('workspace application', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByText('Techniques', { selector: 'summary' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Hammer-on' }));
+    runCommand('Hammer-on');
     expect(screen.getByText(/Hammer-on origin: measure 1, beat 1, string 3, fret 0/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Pull-off' }).hasAttribute('disabled')).toBe(true);
+    expect(commandDisabled('Pull-off')).toBe(true);
     connectMusicXmlTransition.mockImplementationOnce(() => { throw new Error('A hammer-on must go to a higher fret.'); });
     fireEvent.click(screen.getByTestId('choose-next-note'));
     expect(screen.getByRole('alert').textContent).toContain('higher fret');
@@ -1889,11 +1904,11 @@ describe('workspace application', () => {
     expect(screen.getByText('Hammer-on added between the selected notes.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByRole('button', { name: 'Slide' }));
+    runCommand('Slide');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel slide' }));
     expect(screen.getByText('Slide cancelled.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Pull-off' }));
+    runCommand('Pull-off');
     fireEvent.change(screen.getByLabelText('Selection measure'), { target: { value: '2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Use selected note' }));
     expect(connectMusicXmlTransition).toHaveBeenLastCalledWith(source, expect.anything(), 'pull-off', expect.anything(), expect.objectContaining({ measure: 1 }));
@@ -1911,7 +1926,7 @@ describe('workspace application', () => {
     removeMusicXmlTransition.mockImplementationOnce(() => { throw new Error('The other slide endpoint cannot be identified safely.'); });
     fireEvent.click(screen.getByRole('button', { name: 'Remove slide from its other note' }));
     expect(screen.getByRole('alert').textContent).toContain('cannot be identified safely');
-    fireEvent.click(screen.getByRole('button', { name: 'Hammer-on' }));
+    runCommand('Hammer-on');
     expect(screen.getByRole('alert').textContent).toContain('already starts a tie or transition');
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Remove pull-off to m2 e1' }));
@@ -1935,23 +1950,21 @@ describe('workspace application', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByText('Select passage', { selector: 'summary' }));
-    expect(screen.getByRole('button', { name: 'Paste passage…' }).hasAttribute('disabled')).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Set range start' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Set range end' }));
-    expect(screen.getByRole('button', { name: 'Copy passage' }).hasAttribute('disabled')).toBe(true);
-    expect(screen.getByRole('button', { name: 'Copy passage' }).getAttribute('title')).toBe('Copy passage — Select whole measures first');
+    expect(commandDisabled('Paste passage…')).toBe(true);
+    runCommand('Set range start');
+    runCommand('Set range end');
+    expect(screen.getByRole('button', { name: 'Copy', exact: true }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Copy', exact: true }).getAttribute('title')).toBe('Copy passage — Select whole measures first');
     expect(copyMusicXmlMeasures).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText('Measure', { selector: 'summary' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Select measure' }));
+    runCommand('Select measure');
     expect(screen.getByText('Measure 1 selected as a passage.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Copy passage' }));
+    runCommand('Copy passage');
     expect(copyMusicXmlMeasures).toHaveBeenLastCalledWith(source, expect.anything(), 0, 0);
     expect(screen.getByText('Copied 1 measure (1).')).toBeTruthy();
     expect(screen.getByText('Clipboard: 1 measure from “Imported tune”.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Paste passage…' }));
+    runCommand('Paste passage…');
     const dialog = screen.getByRole('dialog', { name: 'Paste passage' });
     expect(dialog.textContent).toContain('Destination: before measure 1. Source: 1 measure from “Imported tune” (4/4). The score will grow by 1 measure.');
     expect(within(dialog).getByRole('note').textContent).toContain('Not pasted: a tie that crosses the passage edge.');
@@ -1959,29 +1972,29 @@ describe('workspace application', () => {
     expect(pasteMusicXmlMeasures).toHaveBeenLastCalledWith(source, expect.anything(), expect.objectContaining({ title: 'Imported tune' }), 0, 'insert', 'pitches', false);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Paste passage…' }));
+    runCommand('Paste passage…');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Paste' }));
     expect(screen.getByText('Pasted 1 measure before measure 1; they are now measures 1–1.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
     pasteMusicXmlMeasures.mockImplementation(() => { throw new Error('The copied measures use staves 1, 2 with tablature on staff 2.'); });
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByRole('button', { name: 'Paste passage…' }));
+    runCommand('Paste passage…');
     expect(within(dialog).getByRole('alert').textContent).toContain('staves 1, 2');
     expect(within(dialog).getByRole('button', { name: 'Paste' }).hasAttribute('disabled')).toBe(true);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     copyMusicXmlMeasures.mockImplementationOnce(() => { throw new Error('Cannot safely inherit unsupported transpose attributes.'); });
-    fireEvent.click(screen.getByRole('button', { name: 'Select measure' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Copy passage' }));
+    runCommand('Select measure');
+    runCommand('Copy passage');
     expect(screen.getByRole('alert').textContent).toContain('transpose');
     pasteMusicXmlMeasures.mockReturnValue('<score-partwise pasted="yes"/>');
-    fireEvent.click(screen.getByRole('button', { name: 'Paste passage…' }));
+    runCommand('Paste passage…');
     readMusicXml.mockImplementationOnce(() => { throw new Error('Paste preview could not be rendered.'); });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Paste' }));
     expect(within(dialog).getAllByRole('alert').at(-1)!.textContent).toContain('could not be rendered');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Paste passage…' }));
+    runCommand('Paste passage…');
     expect(screen.getByRole('alert').textContent).toContain('Apply the pending fret before pasting');
   });
 
@@ -2001,18 +2014,16 @@ describe('workspace application', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByText('Select passage', { selector: 'summary' }));
-    fireEvent.click(screen.getByText('Measure', { selector: 'summary' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Set range start' }));
+    runCommand('Set range start');
     fireEvent.change(screen.getByLabelText('Selection measure'), { target: { value: '2' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Set range end' }));
+    runCommand('Set range end');
     cutMusicXmlMeasures.mockImplementationOnce(() => { throw new Error('Cutting these measures would split a tie that crosses the passage edge. Remove it first.'); });
-    fireEvent.click(screen.getByRole('button', { name: 'Cut passage…' }));
+    runCommand('Cut passage…');
     expect(screen.getByRole('alert').textContent).toContain('would split a tie');
-    fireEvent.click(screen.getByRole('button', { name: 'Select measure' }));
+    runCommand('Select measure');
     fireEvent.change(screen.getByLabelText('Selection measure'), { target: { value: '1' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Select measure' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Cut passage…' }));
+    runCommand('Select measure');
+    runCommand('Cut passage…');
     expect(cutMusicXmlMeasures).toHaveBeenLastCalledWith(source, expect.anything(), 0, 0);
     let dialog = screen.getByRole('dialog', { name: 'Cut passage' });
     expect(dialog.textContent).toContain('Cut measure 1?');
@@ -2022,7 +2033,7 @@ describe('workspace application', () => {
     expect(dialog.textContent).toContain('Connected techniques inside: hammer-on');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Cut passage…' }));
+    runCommand('Cut passage…');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cut' }));
     expect(screen.getByText('Cut measure 1 to the clipboard; the measures now hold rests.')).toBeTruthy();
     expect(screen.getByText('Clipboard: 1 measure from “Imported tune”.')).toBeTruthy();
@@ -2030,23 +2041,23 @@ describe('workspace application', () => {
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
 
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Paste passage…' }));
+    runCommand('Clear selection');
+    runCommand('Paste passage…');
     dialog = screen.getByRole('dialog', { name: 'Paste passage' });
     expect(within(dialog).getByLabelText<HTMLInputElement>('Replace selected measures').disabled).toBe(true);
     expect(dialog.textContent).toContain('To replace, select 1 whole measure as the passage first.');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Select measure' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Paste passage…' }));
+    runCommand('Select measure');
+    runCommand('Paste passage…');
     fireEvent.click(within(dialog).getByLabelText('Replace selected measures'));
     expect(dialog.textContent).toContain('Destination: measures 1–1.');
     expect(dialog.textContent).toContain('The bar count stays the same.');
     expect(pasteMusicXmlMeasures).toHaveBeenLastCalledWith(source, expect.anything(), expect.anything(), 0, 'replace', 'frets', false);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Paste' }));
     expect(screen.getByText('Replaced measures 1–1 with the copied 1 measure.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Select measure' }));
+    runCommand('Select measure');
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Cut passage…' }));
+    runCommand('Cut passage…');
     expect(screen.getByRole('alert').textContent).toContain('Apply the pending fret before cutting');
   });
 
@@ -2295,11 +2306,11 @@ describe('workspace application', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    expect(screen.getByRole('button', { name: 'Split rest' }).hasAttribute('disabled')).toBe(true);
-    expect(screen.getByText('A 1/64 rest is the shortest rest; it cannot be split further.')).toBeTruthy();
+    expect(commandDisabled('Split rest')).toBe(true);
+    expect(commandText('Split rest')).toContain('A 1/64 rest is the shortest rest; it cannot be split further.');
     inspectMusicXmlDuration.mockReturnValue({ denominator: 4, dots: 1, rest: true });
     fireEvent.click(screen.getByTestId('choose-next-note'));
-    expect(screen.getByText('A dotted rest cannot be split; choose an undotted duration first.')).toBeTruthy();
+    expect(commandText('Split rest')).toContain('A dotted rest cannot be split; choose an undotted duration first.');
   });
 
   it('blocks an imported deletion with a protected attachment', async () => {
@@ -2314,7 +2325,7 @@ describe('workspace application', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Edit score' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByRole('button', { name: 'Make rest' }));
+    runCommand('Make rest');
     expect(screen.getByRole('alert').textContent).toContain('protected tap attachment');
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
   });

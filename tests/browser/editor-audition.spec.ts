@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { runCommand } from './support/ribbon';
 import fs from 'node:fs';
 
 test('ED-06 auditions a selected beat and keeps its playback range independent of editing', async ({ page }) => {
@@ -59,18 +60,17 @@ test('ED-06 sets passage endpoints through keyboard-accessible inspector control
   await page.getByRole('button', { name: 'Edit score' }).click();
   const box = (await first.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.getByText('Select passage').click();
-  await page.getByRole('button', { name: 'Set range start' }).click();
+  await runCommand(page, 'Set range start');
   await notation.focus();
   await notation.press('ArrowRight');
   await notation.press('ArrowRight');
-  await page.getByRole('button', { name: 'Set range end' }).click();
+  await runCommand(page, 'Set range end');
   await expect(page.locator('.editor-range-summary')).toHaveText('M1 B1 – M1 B3 selected');
   await expect(notation.locator('.editor-passage-selection')).toHaveCount(1);
   await expect(notation.locator('.editor-range-endpoint')).toHaveCount(2);
   await page.getByRole('button', { name: 'Play selection' }).click();
   await expect(page.getByText('Playing range: M1 B1–M1 B3')).toBeVisible();
-  await page.getByRole('button', { name: 'Clear selection' }).click();
+  await runCommand(page, 'Clear selection');
   await expect(page.locator('.editor-range-summary')).toHaveCount(0);
   await expect(page.getByText('Playing range: M1 B1–M1 B3')).toBeVisible();
 });

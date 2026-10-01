@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { runCommand } from './support/ribbon';
 
 // Axe over the edit-mode surfaces: title bar, ribbon and its menus, the
 // context menu, the Properties panel, the status bar and a dialog. The
@@ -29,7 +30,7 @@ test('edit mode has no automatically detectable accessibility violations', async
   found.push(...await audit(page, 'context menu'));
   await page.keyboard.press('Escape');
 
-  await page.getByRole('button', { name: 'Score settings…' }).first().click();
+  await runCommand(page, 'Score settings…');
   await expect(page.getByRole('dialog', { name: 'Score settings' })).toBeVisible();
   found.push(...await audit(page, 'settings dialog'));
   console.log(found.join('\n'));

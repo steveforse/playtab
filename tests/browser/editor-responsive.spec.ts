@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { runCommand } from './support/ribbon';
 
 async function openTieExercise(page: Page) {
   await page.goto('/');
@@ -64,9 +65,10 @@ test('ED-23 uses a side sheet on short screens and keeps the score operable at 2
   expect(box.x).toBeGreaterThan(300);
   await tap(page, first);
   await expect(sheet.getByLabel('Selection inspector')).toContainText('Fret 0');
-  const settings = sheet.getByRole('button', { name: 'Score settings…' });
-  await settings.scrollIntoViewIfNeeded();
-  await expect(settings).toBeInViewport();
+  // Score settings and every other command are in the ribbon's menus.
+  const scoreMenu = page.getByRole('toolbar', { name: 'Editing toolbar' }).getByRole('button', { name: 'Score', exact: true });
+  await scoreMenu.scrollIntoViewIfNeeded();
+  await expect(scoreMenu).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath('side-sheet.png') });
 });
 
@@ -82,8 +84,7 @@ test('ED-23 keeps selection, draft, range and history when crossing the 800 px b
   await page.keyboard.press('4');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
-  await page.locator('summary', { hasText: /^Select passage$/ }).click();
-  await page.getByRole('button', { name: 'Set range start' }).click();
+  await runCommand(page, 'Set range start');
   await page.getByLabel('Fret', { exact: true }).fill('9');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Properties' }).click();
@@ -135,15 +136,21 @@ test('ED-23 completes correction, audition, a technique and save with the keyboa
   await page.keyboard.press(' ');
   await expect(page.getByRole('button', { name: 'Play', exact: true }).first()).toBeVisible();
 
-  // Techniques is open by default in the Properties panel.
-  await expect(page.locator('details.editor-technique-tools')).toHaveAttribute('open', '');
-  await page.getByRole('button', { name: 'Bend…' }).focus();
+  // Techniques come from the ribbon's menu: ArrowDown opens it, typing a
+  // letter moves to the item.
+  const techniques = page.getByRole('toolbar', { name: 'Editing toolbar' }).getByRole('button', { name: 'Techniques', exact: true });
+  await techniques.focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('b');
+  await expect(page.getByRole('menuitem', { name: /^Bend…/ })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog', { name: 'Bend' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Bend' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Bend…' })).toBeFocused();
-  await page.getByRole('button', { name: 'Hammer-on', exact: true }).focus();
+  await techniques.focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('h');
+  await expect(page.getByRole('menuitem', { name: /^Hammer-on/ })).toBeFocused();
   await page.keyboard.press('Enter');
   await page.getByRole('combobox', { name: 'Selection measure' }).focus();
   await page.keyboard.press('ArrowDown');
