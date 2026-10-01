@@ -72,13 +72,14 @@ import { useScoreSession, type SessionSnapshot } from './editor/useScoreSession'
 import { apiRequest } from './api';
 import { readImportedDocument, withPreviewTitle } from './music/previewDocument';
 import { CommandButton, CommandButtons, CommandGroup } from './editor/commands';
+import { CONTEXT_ENTRIES, contextTarget } from './editor/contextEntries';
 import { buildEditorCommands, type RemovalMode } from './editor/editorCommands';
 import { SelectionInspector } from './editor/sidebar/SelectionInspector';
 import { inspectSelection, tiePosition } from './editor/selectionInfo';
 import { useEditorShortcuts } from './editor/useEditorShortcuts';
-import { ContextMenu, type MenuEntry } from './editor/ContextMenu';
+import { ContextMenu } from './editor/ContextMenu';
 import { EditorToolbar } from './editor/EditorToolbar';
-import { DURATION_COMMANDS, RhythmTools } from './editor/sidebar/RhythmTools';
+import { RhythmTools } from './editor/sidebar/RhythmTools';
 import { TechniqueTools } from './editor/sidebar/TechniqueTools';
 import { InsertBeatDialog, type InsertBeatDraft } from './editor/dialogs/InsertBeatDialog';
 import { ConflictDialog, DiscardDialog, LeaveDialog, RemovalDialog, SaveCopyDialog } from './editor/dialogs/SessionDialogs';
@@ -1641,16 +1642,7 @@ export function App() {
     selectedHasAfterGrace, selectedHasGrace, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleSecondVoice, tupletReason, updateSelectionFret
   });
-  const measureEntries: MenuEntry[] = ['select-measure', 'insert-measure-before', 'insert-measure-after', 'duplicate-measure', 'delete-measure', 'time-signature', 'feel', 'repeat', 'second-voice'];
-  const durationEntries: MenuEntry = { label: 'Duration', items: [...DURATION_COMMANDS, 'dotted', 'split-rest', 'triplet', 'remove-triplet'] };
-  const textEntries: MenuEntry = { label: 'Text', items: ['chord', 'section', 'words', 'lyric'] };
-  const contextEntries: MenuEntry[] = contextMenu?.scope === 'range' || contextMenu?.scope === 'measure'
-    ? ['copy-passage', 'cut-passage', 'paste-passage', 'clear-range', '-', 'play-selection', 'clear-passage', '-', ...measureEntries]
-    : noteSelected
-      ? ['edit-fret', 'confirm-fret', 'remove-note', 'make-rest', '-', durationEntries,
-        { label: 'Techniques', items: ['tie', 'hammer-on', 'pull-off', 'slide', 'bend', 'grace', 'remove-grace', 'remove-tie'] }, textEntries,
-        '-', 'paste-passage', '-', { label: 'Measure', items: measureEntries }, '-', 'play-from-here', 'play-selection']
-      : ['edit-fret', 'insert-beat', '-', durationEntries, textEntries, '-', 'paste-passage', '-', { label: 'Measure', items: measureEntries }, '-', 'play-from-here', 'play-selection'];
+  const contextEntries = CONTEXT_ENTRIES[contextTarget(contextMenu?.scope, selection)];
   const scoreTitle = preview?.score.title ?? score.title;
   // A band score's parts stay in a column beside the score while editing
   // (in the playback settings on a narrow screen).
