@@ -28,6 +28,11 @@ class Tef2FullParserCoverageTest < ActiveSupport::TestCase
     assert_raises(Tef2::FullParser::Invalid) { Tef2::FullParser.validate_header!(invalid) }
     invalid = full_header(1); invalid[240] = 0
     assert_raises(Tef2::FullParser::Invalid) { Tef2::FullParser.validate_header!(invalid) }
+    # A band arrangement's twelve instruments can have 67 strings in all.
+    band = full_header(1); band[240] = 67
+    Tef2::FullParser.validate_header!(band)
+    invalid = full_header(1); invalid[240] = 129
+    assert_raises(Tef2::FullParser::Invalid) { Tef2::FullParser.validate_header!(invalid) }
     invalid = full_header(1); put_u16(invalid, 256, 0)
     assert_raises(Tef2::FullParser::Invalid) { Tef2::FullParser.validate_header!(invalid) }
     invalid = full_header(1); invalid.slice!(258, 6)

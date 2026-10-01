@@ -18,7 +18,7 @@ module Tef2
     # General MIDI's basses (programs from 0).
     BASS_PROGRAMS = 32..39
     MAX_MEASURES = 512
-    MAX_STRINGS = 64
+    MAX_STRINGS = 128
     MAX_COMPONENTS = 32_768
     MAX_FILE_SIZE = 100_000
     MIN_FILE_SIZE = 258
