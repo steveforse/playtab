@@ -4,19 +4,27 @@ import { commandIcon, commandTitle, type EditorCommands } from './commands';
 import { ContextMenu, type MenuEntry } from './ContextMenu';
 import { DURATION_COMMANDS } from './sidebar/RhythmTools';
 
+// Commands that belong to another control: fret entry's stepper and Apply,
+// moving a note to another string, and the title bar's undo and redo.
+export const RIBBON_EXEMPT: readonly string[] = ['apply-fret', 'fret-lower', 'fret-higher', 'move-string', 'undo', 'redo'];
+
 type RibbonItem = { command: string; name?: string } | { menu: string; entries: readonly MenuEntry[] };
 
 // The ribbon keeps note entry one click away and gathers the less frequent
-// commands into labelled menus, so it fits one row at 1080 px.
+// commands into labelled menus, so it fits one row at 1080 px. It holds every
+// editor command (see RIBBON_EXEMPT); the context menu and the Properties
+// panel only offer shortcuts to some of them.
 export const RIBBON_GROUPS: ReadonlyArray<{ label: string; items: readonly RibbonItem[] }> = [
   { label: 'Duration', items: [...DURATION_COMMANDS.map(command => ({ command })), { command: 'dotted' }, { command: 'triplet' },
     // "Rest" keeps this name distinct from the Properties panel's Make rest.
     { command: 'make-rest', name: 'Rest' }] },
   { label: 'Menus', items: [
-    { menu: 'Note', entries: ['edit-fret', 'confirm-fret', 'insert-beat', 'remove-note', '-', 'split-rest', 'set-tempo'] },
+    { menu: 'Note', entries: ['edit-fret', 'confirm-fret', 'insert-beat', 'make-rest', 'remove-note', '-', 'split-rest', 'remove-triplet', 'set-tempo'] },
     { menu: 'Techniques', entries: ['tie', 'hammer-on', 'pull-off', 'slide', '-', 'bend', 'grace', '-', 'remove-tie', 'remove-grace'] },
     { menu: 'Measure', entries: ['select-measure', 'insert-measure-before', 'insert-measure-after', 'duplicate-measure', 'delete-measure', '-', 'time-signature', 'feel', 'repeat', 'pickup', 'second-voice'] },
     { menu: 'Text', entries: ['chord', 'section', 'words', 'lyric', '-', 'lyrics-chords'] },
+    { menu: 'Selection', entries: ['select-measure', 'range-start', 'range-end', 'clear-passage', '-', 'copy-passage', 'cut-passage', 'paste-passage', 'clear-range', '-', 'play-from-here', 'play-selection'] },
+    { menu: 'Score', entries: ['score-settings', 'add-part', 'lyrics-chords', '-', 'keyboard-help'] },
   ] },
   // Short names keep these distinct from the Properties panel's range actions.
   { label: 'Clipboard', items: [{ command: 'copy-passage', name: 'Copy' }, { command: 'cut-passage', name: 'Cut' }, { command: 'paste-passage', name: 'Paste' }] },
@@ -25,6 +33,17 @@ export const RIBBON_GROUPS: ReadonlyArray<{ label: string; items: readonly Ribbo
 // Editing ribbon above the score. It uses the same command table as the
 // Properties panel and context menu, and follows the ARIA toolbar pattern:
 // one Tab stop, arrow keys move between controls.
+// Every command id the ribbon offers, as a button or in a menu.
+export function ribbonCommandIds(): Set<string> {
+  const ids = new Set<string>();
+  const add = (entries: readonly MenuEntry[]) => entries.forEach(entry => {
+    if (entry === '-') return;
+    if (typeof entry === 'string') ids.add(entry); else add(entry.items);
+  });
+  RIBBON_GROUPS.forEach(group => group.items.forEach(item => { if ('command' in item) ids.add(item.command); else add(item.entries); }));
+  return ids;
+}
+
 export function EditorToolbar({ commands, fret, onHelp }: {
   commands: EditorCommands; fret?: { value: string; typing: boolean }; onHelp?: () => void;
 }) {

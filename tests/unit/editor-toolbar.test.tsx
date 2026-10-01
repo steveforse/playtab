@@ -71,3 +71,16 @@ describe('editing ribbon', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 });
+
+describe('ribbon coverage', () => {
+  it('offers every editor command', async () => {
+    const { buildEditorCommands } = await import('../../app/frontend/editor/editorCommands');
+    const { RIBBON_EXEMPT, ribbonCommandIds } = await import('../../app/frontend/editor/EditorToolbar');
+    // A stand-in for every context value: commands are only built, not run.
+    const anything: any = new Proxy(function () {}, { get: (_, key) => key === Symbol.toPrimitive ? () => '' : anything, apply: () => anything });
+    const commands = buildEditorCommands(anything);
+    const offered = ribbonCommandIds();
+    expect(Object.keys(commands).filter(id => !offered.has(id) && !RIBBON_EXEMPT.includes(id))).toEqual([]);
+    expect([...offered].filter(id => !(id in commands))).toEqual([]);
+  });
+});

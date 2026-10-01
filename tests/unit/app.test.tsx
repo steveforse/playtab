@@ -135,9 +135,9 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Set range start' }));
     fireEvent.click(screen.getByTestId('choose-empty'));
     fireEvent.click(screen.getByRole('button', { name: 'Set range end' }));
-    expect((screen.getByRole('button', { name: 'Clear passage' }) as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Clear passage' }));
-    expect((screen.getByRole('button', { name: 'Clear passage' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Clear selection' }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }));
+    expect((screen.getByRole('button', { name: 'Clear selection' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: 'Undo' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -2030,7 +2030,7 @@ describe('workspace application', () => {
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
 
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByRole('button', { name: 'Clear passage' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }));
     fireEvent.click(screen.getByRole('button', { name: 'Paste passage…' }));
     dialog = screen.getByRole('dialog', { name: 'Paste passage' });
     expect(within(dialog).getByLabelText<HTMLInputElement>('Replace selected measures').disabled).toBe(true);

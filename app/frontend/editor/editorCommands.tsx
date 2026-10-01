@@ -137,7 +137,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
       const first = passage.start.measure < current.measure || passage.start.measure === current.measure && passage.start.beat <= current.beat;
       setPassage(first ? { start: passage.start, end: current } : { start: current, end: passage.start });
     }) },
-    'clear-passage': { label: 'Clear passage', disabled: !passage, run: () => setPassage(null) },
+    'clear-passage': { label: 'Clear selection', disabled: !passage, run: () => setPassage(null) },
     'clear-range': { label: 'Clear to rests…', icon: 'make-rest', shortcut: 'Delete', disabled: !passage, run: opener => openClearRange(opener) },
     'copy-passage': { label: 'Copy passage', shortcut: 'Ctrl+C', disabled: Boolean(rangeReason), reason: rangeReason, run: () => copyPassage() },
     'cut-passage': { label: 'Cut passage…', shortcut: 'Ctrl+X', disabled: Boolean(rangeReason), reason: rangeReason, run: opener => openCutDialog(opener) },
