@@ -9,7 +9,9 @@ import { longScore } from './support/long-score';
 //   docker compose run -d --name playtab-perf -p 127.0.0.1:3002:3000 \
 //     -e VITE_RUBY_HOST=127.0.0.9 -e VITE_RUBY_PORT=1 web bash -c \
 //     "apt-get update -qq && apt-get install -y libvips poppler-utils && bundle exec rails server -b 0.0.0.0 -P /tmp/perf.pid"
-//   PLAYTAB_PERF=1 PLAYTAB_URL=http://localhost:3002 npx playwright test tests/browser/editor-performance.spec.ts
+//   PLAYTAB_PERF=1 PLAYTAB_URL=http://localhost:3002 npx playwright test tests/browser/editor-performance.spec.ts --trace off
+// (the configured trace snapshots the page around each step, which adds
+// over 100 ms to an edit on a long score).
 test.skip(!process.env.PLAYTAB_PERF, 'Set PLAYTAB_PERF=1 to record editor performance.');
 
 const p95 = (values: number[]) => [...values].sort((a, b) => a - b)[Math.ceil(values.length * 0.95) - 1];

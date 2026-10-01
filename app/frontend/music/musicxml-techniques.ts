@@ -1,7 +1,7 @@
 import { Settings, model } from '@coderline/alphatab';
 import type { SilentNote } from './silentPlayback';
 import type { NeckNote } from './editor/tuning';
-import { readSourceDocument } from './xml-cache';
+import { originDocument, readSourceDocument } from './xml-cache';
 
 type Marker = { part: number; bar: number; tick: number; staff: number; voice: string; string: number; fret: number; ghost?: boolean; grace?: boolean; kind: string; type: string; number: string };
 type PlaytabBeat = model.Beat & { playtabFingerings?: string[]; playtabBaseText?: string };
@@ -19,106 +19,163 @@ const value = (node: Element, name: string) => child(node, name)?.textContent ??
 // alphaTab 1.8.4 treats stop markers as starts and resolves techniques before
 // imported string lookup tables are ready. Read explicit pairs separately.
 export function extractTechniques(source: string) {
-  // A copy of the shared parse: technique marks are taken out of it.
   const shared = readSourceDocument(source);
   if (shared.getElementsByTagName('parsererror').length) throw new Error('Invalid MusicXML.');
-  const doc = shared.cloneNode(true) as Document;
-  const lyricsField = Array.from(doc.getElementsByTagName('miscellaneous-field'))
+  const lyricsField = Array.from(shared.getElementsByTagName('miscellaneous-field'))
     .find(field => field.getAttribute('name') === 'playtab-lyrics');
   const lyricsSection = lyricsField?.textContent?.replaceAll('\0', '').replace(/^\s*(?:LYRICS\s*&\s*CHORDS|CHORDS\s*&\s*LYRICS)\s*\r?\n?/i, '').trimEnd() || null;
   const markers: Marker[] = [];
   const paletteMarks: PaletteMark[] = [];
   const gradualTempos: GradualTempo[] = [];
-  let divisions = 1;
-  const parts = children(doc.documentElement).filter(n => n.localName === 'part');
+  const parts = children(shared.documentElement).filter(n => n.localName === 'part');
   if (!parts.length) throw new Error('MusicXML has no part.');
+  const origin = originDocument(shared);
+  const originParts = origin ? children(origin.documentElement).filter(n => n.localName === 'part') : [];
+  const removals: { part: number; bar: number; marks: [number, number][] }[] = [];
   // Each part's marks are kept for its own track.
-  parts.forEach((part, partIndex) => children(part).filter(n => n.localName === 'measure').forEach((measure, bar) => {
-    if (bar === 0) divisions = 1;
-    let tick = 0, previousTick = 0;
-    for (const item of children(measure)) {
-      if (item.localName === 'attributes') divisions = Number(value(item, 'divisions')) || divisions;
-      if (item.localName === 'direction' && Number(item.getAttribute('data-playtab-tempo-duration')) > 0) {
-        const bpm = Number(child(item, 'sound')?.getAttribute('tempo')) || Number(item.getElementsByTagName('per-minute')[0]?.textContent);
-        if (bpm > 0) gradualTempos.push({ bar, tick: tick + Number(value(item, 'offset') || 0) * 960 / divisions, bpm, quarters: Number(item.getAttribute('data-playtab-tempo-duration')) });
+  parts.forEach((part, partIndex) => {
+    const originMeasures = originParts[partIndex] ? children(originParts[partIndex]).filter(n => n.localName === 'measure') : [];
+    let divisions = 1;
+    children(part).filter(n => n.localName === 'measure').forEach((measure, bar) => {
+      const marks = measureMarks(measure, divisions, originMeasures[bar]);
+      markers.push(...marks.markers.map(marker => ({ ...marker, part: partIndex, bar })));
+      paletteMarks.push(...marks.paletteMarks.map(mark => ({ ...mark, bar })));
+      gradualTempos.push(...marks.gradualTempos.map(tempo => ({ ...tempo, bar })));
+      if (marks.removals.length) removals.push({ part: partIndex, bar, marks: marks.removals });
+      divisions = marks.divisions;
+    });
+  });
+  if (!removals.length) return { source, markers, lyricsSection, paletteMarks, gradualTempos };
+  // alphaTab reads a copy without the marks read here.
+  const doc = shared.cloneNode(true) as Document;
+  const copiedMeasures = children(doc.documentElement).filter(n => n.localName === 'part')
+    .map(part => children(part).filter(n => n.localName === 'measure'));
+  for (const { part, bar, marks } of removals) {
+    const items = children(copiedMeasures[part][bar]);
+    const technicals = new Map<number, { technical: Element; tags: Element[] }>();
+    for (const [position, index] of marks) {
+      if (!technicals.has(position)) {
+        const technical = child(child(items[position], 'notations')!, 'technical')!;
+        technicals.set(position, { technical, tags: children(technical) });
       }
-      if (item.localName === 'direction') {
-        const kind = paletteMarkKind(child(item, 'direction-type') && value(child(item, 'direction-type')!, 'other-direction'));
-        // Palette marks carry an absolute offset from the start of the measure.
-        if (kind) paletteMarks.push({ bar, tick: Number(value(item, 'offset') || 0) * 960 / divisions, ...kind });
-      }
-      if (item.localName === 'backup') tick -= Number(value(item, 'duration')) * 960 / divisions;
-      if (item.localName === 'forward') tick += Number(value(item, 'duration')) * 960 / divisions;
-      if (item.localName !== 'note') continue;
-      const onset = child(item, 'chord') ? previousTick : tick;
-      if (!child(item, 'chord')) {
-        previousTick = onset;
-        tick += Number(value(item, 'duration')) * 960 / divisions;
-      }
-      const technical = child(item, 'notations') && child(child(item, 'notations')!, 'technical');
-      if (!technical) continue;
-      // A lone plain <bend> is Playtab's canonical Bend: reach the target by
-      // the note midpoint and hold it. alphaTab would otherwise rise linearly
-      // across the whole note. Bend-and-release pairs already import exactly.
-      const bends = children(technical).filter(tag => tag.localName === 'bend');
-      const bendAlter = bends.length === 1 && !bends[0].attributes.length && children(bends[0]).length === 1
-        ? Number(value(bends[0], 'bend-alter')) : NaN;
-      if ([1, 2, 3, 4].includes(bendAlter)) {
-        markers.push({ part: partIndex, bar, tick: onset, staff: Number(value(item, 'staff') || 1) - 1, voice: value(item, 'voice') || '1',
-          string: Number(value(technical, 'string')), fret: Number(value(technical, 'fret')),
-          ghost: child(item, 'notehead')?.getAttribute('parentheses') === 'yes', grace: Boolean(child(item, 'grace')),
-          kind: 'playtab-bend', type: '', number: String(bendAlter) });
-        technical.removeChild(bends[0]);
-      }
-      for (const tag of children(technical)) {
-        let kind = tag.localName;
-        let number = tag.localName === 'fingering' ? tag.textContent?.trim() || '' : tag.getAttribute('number') || '1';
-        if (tag.localName === 'other-technical') {
-          const unresolved = tag.textContent?.match(/(?:Unresolved TEF fingering annotation code|TEF fingering code)\s+(\d+)/i);
-          // TablEdit's thumb stroke (stroke 1) is drawn as the thumb's T.
-          const thumb = tag.textContent?.match(/TEF (?:fingering\s+T(?:humb)?|stroke 1)$/i);
-          const rightHand = tag.textContent?.match(/TEF fingering\s+([IMRP])$/i);
-          const pdfRightHand = tag.textContent?.match(/TEF right-hand fingering\s+([mpt])$/i);
-          const pdfStrum = tag.textContent?.match(/TEF strum\s+(up|down)$/i);
-          const rake = tag.textContent?.match(/TEF rake/i);
-          const checkFret = tag.textContent?.trim() === 'Playtab check fret';
-          const silent = tag.textContent?.trim() === 'Playtab silent';
-          const belowFifthCapo = /^TEF below fifth capo \d+$/.test(tag.textContent?.trim() ?? '');
-          const printedTechnique = tag.textContent?.match(/TEF (slide|bend)\s+(.+)/i);
-          if (checkFret) {
-            kind = 'check-fret';
-            number = '';
-          } else if (silent) {
-            kind = 'silent';
-            number = '';
-          } else if (belowFifthCapo) {
-            kind = 'fifth-neck';
-            number = '';
-          } else if (rake) {
-            kind = 'rake';
-            number = 'R';
-          } else if (pdfStrum) {
-            kind = 'tef-strum';
-            number = pdfStrum[1].toLowerCase();
-          } else if (printedTechnique) {
-            kind = `tef-${printedTechnique[1].toLowerCase()}`;
-            number = printedTechnique[2].trim();
-          } else {
-            if (!unresolved && !thumb && !rightHand && !pdfRightHand) continue;
-            kind = pdfRightHand ? 'tef-right-hand' : 'tef-fingering';
-            number = unresolved?.[1] ?? (thumb ? 'T' : rightHand ? rightHand[1].toUpperCase() : pdfRightHand![1].toLowerCase());
-          }
-        }
-        if (kind !== 'hammer-on' && kind !== 'pull-off' && kind !== 'fingering' && kind !== 'tef-fingering' && kind !== 'tef-right-hand' && kind !== 'rake' && kind !== 'check-fret' && kind !== 'silent' && kind !== 'fifth-neck' && kind !== 'tef-strum' && kind !== 'tef-slide' && kind !== 'tef-bend') continue;
-        markers.push({ part: partIndex, bar, tick: onset, staff: Number(value(item, 'staff') || 1) - 1, voice: value(item, 'voice') || '1',
-          string: Number(value(technical, 'string')), fret: Number(value(technical, 'fret')),
-          ghost: child(item, 'notehead')?.getAttribute('parentheses') === 'yes', grace: Boolean(child(item, 'grace')),
-          kind, type: tag.getAttribute('type') || '', number });
-        technical.removeChild(tag);
-      }
+      const { technical, tags } = technicals.get(position)!;
+      technical.removeChild(tags[index]);
     }
-  }));
+  }
   return { source: new XMLSerializer().serializeToString(doc), markers, lyricsSection, paletteMarks, gradualTempos };
+}
+
+type MeasureMarks = { markers: Omit<Marker, 'part' | 'bar'>[]; paletteMarks: Omit<PaletteMark, 'bar'>[]; gradualTempos: Omit<GradualTempo, 'bar'>[];
+  removals: [number, number][]; divisions: number };
+// Shared documents never change: a measure's marks are kept, and an edited
+// copy reuses those of measures it did not change.
+const measureMarkStore = new WeakMap<Element, { divisions: number; marks: MeasureMarks }>();
+
+// A measure's technique marks, read without changing it: each removal is a
+// note (by its position among the measure's elements) and the mark's
+// position among the note's technical elements.
+function measureMarks(measure: Element, startDivisions: number, previous?: Element): MeasureMarks {
+  const known = measureMarkStore.get(measure);
+  if (known && known.divisions === startDivisions) return known.marks;
+  const reused = previous && measureMarkStore.get(previous);
+  if (reused && reused.divisions === startDivisions && previous!.isEqualNode(measure)) {
+    measureMarkStore.set(measure, reused);
+    return reused.marks;
+  }
+  const markers: MeasureMarks['markers'] = [];
+  const paletteMarks: MeasureMarks['paletteMarks'] = [];
+  const gradualTempos: MeasureMarks['gradualTempos'] = [];
+  const removals: [number, number][] = [];
+  let divisions = startDivisions;
+  let tick = 0, previousTick = 0;
+  for (const [position, item] of children(measure).entries()) {
+    if (item.localName === 'attributes') divisions = Number(value(item, 'divisions')) || divisions;
+    if (item.localName === 'direction' && Number(item.getAttribute('data-playtab-tempo-duration')) > 0) {
+      const bpm = Number(child(item, 'sound')?.getAttribute('tempo')) || Number(item.getElementsByTagName('per-minute')[0]?.textContent);
+      if (bpm > 0) gradualTempos.push({ tick: tick + Number(value(item, 'offset') || 0) * 960 / divisions, bpm, quarters: Number(item.getAttribute('data-playtab-tempo-duration')) });
+    }
+    if (item.localName === 'direction') {
+      const kind = paletteMarkKind(child(item, 'direction-type') && value(child(item, 'direction-type')!, 'other-direction'));
+      // Palette marks carry an absolute offset from the start of the measure.
+      if (kind) paletteMarks.push({ tick: Number(value(item, 'offset') || 0) * 960 / divisions, ...kind });
+    }
+    if (item.localName === 'backup') tick -= Number(value(item, 'duration')) * 960 / divisions;
+    if (item.localName === 'forward') tick += Number(value(item, 'duration')) * 960 / divisions;
+    if (item.localName !== 'note') continue;
+    const onset = child(item, 'chord') ? previousTick : tick;
+    if (!child(item, 'chord')) {
+      previousTick = onset;
+      tick += Number(value(item, 'duration')) * 960 / divisions;
+    }
+    const technical = child(item, 'notations') && child(child(item, 'notations')!, 'technical');
+    if (!technical) continue;
+    // A lone plain <bend> is Playtab's canonical Bend: reach the target by
+    // the note midpoint and hold it. alphaTab would otherwise rise linearly
+    // across the whole note. Bend-and-release pairs already import exactly.
+    const technicalChildren = children(technical);
+    const bends = technicalChildren.filter(tag => tag.localName === 'bend');
+    let removedBend: Element | undefined;
+    const bendAlter = bends.length === 1 && !bends[0].attributes.length && children(bends[0]).length === 1
+      ? Number(value(bends[0], 'bend-alter')) : NaN;
+    if ([1, 2, 3, 4].includes(bendAlter)) {
+      markers.push({ tick: onset, staff: Number(value(item, 'staff') || 1) - 1, voice: value(item, 'voice') || '1',
+        string: Number(value(technical, 'string')), fret: Number(value(technical, 'fret')),
+        ghost: child(item, 'notehead')?.getAttribute('parentheses') === 'yes', grace: Boolean(child(item, 'grace')),
+        kind: 'playtab-bend', type: '', number: String(bendAlter) });
+      removals.push([position, technicalChildren.indexOf(bends[0])]);
+      removedBend = bends[0];
+    }
+    for (const tag of technicalChildren) {
+      if (tag === removedBend) continue;
+      let kind = tag.localName;
+      let number = tag.localName === 'fingering' ? tag.textContent?.trim() || '' : tag.getAttribute('number') || '1';
+      if (tag.localName === 'other-technical') {
+        const unresolved = tag.textContent?.match(/(?:Unresolved TEF fingering annotation code|TEF fingering code)\s+(\d+)/i);
+        // TablEdit's thumb stroke (stroke 1) is drawn as the thumb's T.
+        const thumb = tag.textContent?.match(/TEF (?:fingering\s+T(?:humb)?|stroke 1)$/i);
+        const rightHand = tag.textContent?.match(/TEF fingering\s+([IMRP])$/i);
+        const pdfRightHand = tag.textContent?.match(/TEF right-hand fingering\s+([mpt])$/i);
+        const pdfStrum = tag.textContent?.match(/TEF strum\s+(up|down)$/i);
+        const rake = tag.textContent?.match(/TEF rake/i);
+        const checkFret = tag.textContent?.trim() === 'Playtab check fret';
+        const silent = tag.textContent?.trim() === 'Playtab silent';
+        const belowFifthCapo = /^TEF below fifth capo \d+$/.test(tag.textContent?.trim() ?? '');
+        const printedTechnique = tag.textContent?.match(/TEF (slide|bend)\s+(.+)/i);
+        if (checkFret) {
+          kind = 'check-fret';
+          number = '';
+        } else if (silent) {
+          kind = 'silent';
+          number = '';
+        } else if (belowFifthCapo) {
+          kind = 'fifth-neck';
+          number = '';
+        } else if (rake) {
+          kind = 'rake';
+          number = 'R';
+        } else if (pdfStrum) {
+          kind = 'tef-strum';
+          number = pdfStrum[1].toLowerCase();
+        } else if (printedTechnique) {
+          kind = `tef-${printedTechnique[1].toLowerCase()}`;
+          number = printedTechnique[2].trim();
+        } else {
+          if (!unresolved && !thumb && !rightHand && !pdfRightHand) continue;
+          kind = pdfRightHand ? 'tef-right-hand' : 'tef-fingering';
+          number = unresolved?.[1] ?? (thumb ? 'T' : rightHand ? rightHand[1].toUpperCase() : pdfRightHand![1].toLowerCase());
+        }
+      }
+      if (kind !== 'hammer-on' && kind !== 'pull-off' && kind !== 'fingering' && kind !== 'tef-fingering' && kind !== 'tef-right-hand' && kind !== 'rake' && kind !== 'check-fret' && kind !== 'silent' && kind !== 'fifth-neck' && kind !== 'tef-strum' && kind !== 'tef-slide' && kind !== 'tef-bend') continue;
+      markers.push({ tick: onset, staff: Number(value(item, 'staff') || 1) - 1, voice: value(item, 'voice') || '1',
+        string: Number(value(technical, 'string')), fret: Number(value(technical, 'fret')),
+        ghost: child(item, 'notehead')?.getAttribute('parentheses') === 'yes', grace: Boolean(child(item, 'grace')),
+        kind, type: tag.getAttribute('type') || '', number });
+      removals.push([position, technicalChildren.indexOf(tag)]);
+    }
+  }
+  const marks = { markers, paletteMarks, gradualTempos, removals, divisions };
+  measureMarkStore.set(measure, { divisions: startDivisions, marks });
+  return marks;
 }
 
 type GradualTempo = { bar: number; tick: number; bpm: number; quarters: number };

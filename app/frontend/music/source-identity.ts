@@ -42,8 +42,7 @@ function computeStructureRecords(document: Document) {
   }
   const part = scorePart(document);
   const measures = part ? Array.from(part.childNodes).filter((node): node is Element => node.nodeType === 1 && (node as Element).localName === 'measure') : [];
-  const tabStaff = Array.from(part?.getElementsByTagName('*') ?? []).find(node => node.localName === 'staff-details'
-    && Array.from(node.childNodes).some(item => item.nodeType === 1 && (item as Element).localName === 'staff-lines' && item.textContent?.trim() === '5'))?.getAttribute('number') ?? '1';
+  const tabStaff = Array.from(part?.getElementsByTagNameNS('*', 'staff-details') ?? []).find(node => Array.from(node.childNodes).some(item => item.nodeType === 1 && (item as Element).localName === 'staff-lines' && item.textContent?.trim() === '5'))?.getAttribute('number') ?? '1';
   const serializer = new XMLSerializer();
   // An edited copy reuses the records of measures it did not change.
   const originPart = originDocument(document) && scorePart(originDocument(document)!);
@@ -111,25 +110,15 @@ function fingerprint(note: Element, serializer: XMLSerializer) {
 // an explicit carry hint.
 function laneCounts(source: string) {
   const document = readSourceDocument(source);
-  return derived(laneStore, document, () => computeLaneCounts(document));
-}
-
-function computeLaneCounts(document: Document) {
-  const part = scorePart(document);
-  const measures = part ? Array.from(part.childNodes).filter((node): node is Element => node.nodeType === 1 && (node as Element).localName === 'measure') : [];
-  const tabStaff = Array.from(part?.getElementsByTagName('*') ?? []).find(node => node.localName === 'staff-details'
-    && Array.from(node.childNodes).some(item => item.nodeType === 1 && (item as Element).localName === 'staff-lines' && item.textContent?.trim() === '5'))?.getAttribute('number') ?? '1';
-  const counts = new Map<string, number>();
-  measures.forEach((measure, measureIndex) => {
-    Array.from(measure.childNodes).filter((node): node is Element => node.nodeType === 1 && (node as Element).localName === 'note').forEach(note => {
-      const children = Array.from(note.childNodes).filter((node): node is Element => node.nodeType === 1);
-      const get = (name: string) => children.find(item => item.localName === name)?.textContent?.trim();
-      if ((get('staff') || '1') !== tabStaff || children.some(item => item.localName === 'chord')) return;
-      const key = `${measureIndex}:${get('voice') || '1'}`;
+  // The tablature's beats (non-chord notes) in each measure and voice.
+  return derived(laneStore, document, () => {
+    const counts = new Map<string, number>();
+    structureRecords(source).beatRecords.forEach(record => {
+      const key = `${record.measure}:${record.voice}`;
       counts.set(key, (counts.get(key) ?? 0) + 1);
     });
+    return counts;
   });
-  return counts;
 }
 
 type StructuralRecord = { address: string; signature: string };
