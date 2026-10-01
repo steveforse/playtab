@@ -118,12 +118,6 @@
   color: var(--ink);
   padding: 6px 10px;
 }
-.editor-note-tools .editor-remove-note {
-  grid-column: 1/-1;
-  border-color: #c9b6aa;
-  background: #faf4f0;
-  color: #78462f;
-}
 .removal-dialog {
   width: min(360px,calc(100vw - 32px));
   border: 1px solid var(--edge);
@@ -167,57 +161,11 @@
   border-color: var(--danger-ink);
   color: white;
 }
-.editor-rhythm-tools {
-  margin-top: 14px;
-  border-top: 1px solid #dbe4d4;
-  padding-top: 10px;
-}
-.editor-rhythm-tools>p:first-child {
-  margin: 0 0 7px;
-  color: #53664e;
-  font-size: 11px;
-  font-weight: 700;
-}
-.editor-duration-buttons {
-  display: grid;
-  grid-template-columns: repeat(4,minmax(0,1fr));
-  gap: 5px;
-}
-.editor-rhythm-tools button {
-  min-height: 32px;
-  border: 1px solid var(--edge);
-  border-radius: 4px;
-  background: var(--surface-soft);
-  color: var(--ink);
-  padding: 5px;
-  font-size: 11px;
-}
-.editor-rhythm-tools button[aria-pressed="true"] {
-  border-color: var(--danger-ink);
-  background: #f6e9dc;
-  color: #693923;
-}
-.editor-rhythm-tools button:disabled {
-  opacity: .45;
-  cursor: default;
-}
-.editor-dotted-button,
-.editor-split-rest {
-  width: calc(50% - 3px);
-  margin-top: 6px;
-}
-.editor-split-rest {
-  margin-left: 6px;
-}
 .editor-rhythm-reason {
   margin: 7px 0 0;
   color: #7a614e;
   font-size: 11px;
   line-height: 1.4;
-}
-.editor-insert-beat {
-  width: 100%;
-  margin-top: 6px;
 }
 .insert-dialog {
   width: min(400px,calc(100vw - 32px));
@@ -285,14 +233,6 @@
   border-color: var(--danger-ink);
   color: #fff;
 }
-.editor-triplet-button,
-.editor-remove-triplet {
-  width: calc(50% - 3px);
-  margin-top: 6px;
-}
-.editor-remove-triplet {
-  margin-left: 6px;
-}
 .audition-controls {
   display: grid;
   gap: 6px;
@@ -314,48 +254,6 @@
   color: var(--subtle);
   font-size: 10px;
   line-height: 1.4;
-}
-.editor-passage-tools {
-  margin-top: 10px;
-  color: var(--subtle);
-  font-size: 10px;
-}
-.editor-passage-tools summary {
-  cursor: pointer;
-  padding: 5px 0;
-}
-.editor-passage-tools button {
-  display: block;
-  width: 100%;
-  min-height: 32px;
-  margin-top: 6px;
-  border: 1px solid var(--edge);
-  border-radius: 4px;
-  background: var(--surface-soft);
-  color: var(--ink);
-}
-.editor-passage-tools button:disabled {
-  opacity: .5;
-}
-.editor-measure-tools {
-  margin-top: 10px;
-  color: var(--subtle);
-  font-size: 10px;
-}
-.editor-measure-tools summary {
-  cursor: pointer;
-  padding: 5px 0;
-}
-.editor-measure-tools button {
-  display: block;
-  width: 100%;
-  min-height: 32px;
-  margin-top: 6px;
-  border: 1px solid var(--edge);
-  border-radius: 4px;
-  background: var(--surface-soft);
-  color: var(--ink);
-  padding: 6px;
 }
 .duplicate-dialog {
   width: min(420px,calc(100vw - 32px));
@@ -560,10 +458,6 @@
   grid-column: 1/-1;
   margin: 0;
 }
-.editor-text-tools button {
-  width: 100%;
-  margin-top: 6px;
-}
 .standalone-dialog {
   width: min(640px,calc(100vw - 32px));
 }
@@ -687,10 +581,6 @@
   .settings-tuning-top {
     grid-template-columns: 1fr;
   }
-}
-.editor-score-tools button {
-  width: 100%;
-  margin-top: 6px;
 }
 .duplicate-dialog .anchor-text {
   display: grid;

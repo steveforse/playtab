@@ -1,12 +1,14 @@
 import type { ScoreSelection } from '../../Player';
 import type { FrettingHand, NoteTechniqueInfo, NoteTransition, PickingHand, TransitionKind } from '../../music/musicxml-editor';
-import { CommandButtons, type EditorCommands } from '../commands';
+import type { EditorCommands } from '../commands';
 import { Icon } from '../../ui/icons';
 import { capitalized, TRANSITION_NAMES } from '../labels';
 
 export const TRANSITION_COMMANDS: readonly TransitionKind[] = ['hammer-on', 'pull-off', 'slide', 'tie'];
 
-// Grace notes, hand annotations, bends and note-to-note transitions.
+// The selected note's connections (removable), its hand annotations and a
+// transition waiting for its destination. Techniques are added from the
+// ribbon or the right-click menu.
 export function TechniqueTools({ selection, techniques, onHand, transitions, onRemoveTransition, pendingTransition, onCompleteTransition, onCancelTransition, commands }: {
   selection: ScoreSelection; techniques: NoteTechniqueInfo | null;
   onHand: (hand: 'picking' | 'fretting', value: PickingHand | FrettingHand) => void;
@@ -15,8 +17,11 @@ export function TechniqueTools({ selection, techniques, onHand, transitions, onR
   onCompleteTransition: () => void; onCancelTransition: () => void; commands: EditorCommands;
 }) {
   const tie = commands['remove-tie'];
-  return <details className="editor-technique-tools" open><summary>Techniques</summary>
-    {(transitions.length > 0 || !tie.hidden) && <div className="properties-chips" aria-label="Connections">
+  const connections = transitions.length > 0 || !tie.hidden;
+  if (!connections && !techniques && !pendingTransition) return null;
+  return <div className="properties-section editor-technique-tools" aria-label="Techniques">
+    {connections && <span className="properties-field-label">Connections</span>}
+    {connections && <div className="properties-chips" aria-label="Connections">
       {!tie.hidden && <span className="properties-chip">Tie<button type="button" aria-label="Remove tie" title="Remove tie" onClick={event => tie.run(event.currentTarget)}><Icon name="clear" size={12} /></button></span>}
       {transitions.map(item => {
         const name = `Remove ${TRANSITION_NAMES[item.kind]} ${item.direction === 'outgoing' ? 'to' : 'from'} ${item.other ? `m${item.other.measure} e${item.other.beat}` : 'its other note'}`;
@@ -24,7 +29,6 @@ export function TechniqueTools({ selection, techniques, onHand, transitions, onR
           <button type="button" aria-label={name} title={name} onClick={() => onRemoveTransition(item)}><Icon name="clear" size={12} /></button></span>;
       })}
     </div>}
-    <div className="properties-add"><CommandButtons commands={commands} ids={[...TRANSITION_COMMANDS, 'bend', 'grace', 'remove-grace']} /></div>
     {techniques && <div className="editor-hand-tools">
       <label>Picking hand<select aria-label="Picking hand" value={techniques.picking ?? ''} disabled={techniques.picking === null}
         onChange={event => onHand('picking', event.target.value as PickingHand)}>
@@ -42,5 +46,5 @@ export function TechniqueTools({ selection, techniques, onHand, transitions, onR
       <button type="button" disabled={selection.kind !== 'note'} onClick={onCompleteTransition}>Use selected note</button>
       <button type="button" onClick={onCancelTransition}>Cancel {TRANSITION_NAMES[pendingTransition.kind]}</button>
     </div>}
-  </details>;
+  </div>;
 }

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { commandDisabled } from './support/ribbon';
 
 test('UX-03 the Properties panel follows the selection and edits the note it shows', async ({ page }) => {
   await page.goto('/');
@@ -39,8 +40,8 @@ test('UX-03 the Properties panel follows the selection and edits the note it sho
   await page.keyboard.press('Shift+ArrowRight');
   await expect(panel.locator('.properties-range .properties-kind')).toHaveText('Range');
   await expect(panel.locator('.properties-range')).toContainText('M1 B1 – M1 B2 selected');
-  await expect(panel.locator('.properties-range').getByRole('button', { name: 'Copy passage' })).toBeDisabled();
-  await expect(panel.locator('.properties-range').getByRole('button', { name: 'Clear to rests…' })).toBeEnabled();
+  expect(await commandDisabled(page, 'Copy passage')).toBe(true);
+  expect(await commandDisabled(page, 'Clear to rests…')).toBe(false);
 });
 
 test('UX-02 ribbon menus run the shared commands and keep one row at 1080 px', async ({ page }) => {

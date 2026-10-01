@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { commandDisabled, runCommand } from './support/ribbon';
 
 test('ED-11 creates and removes a paired triplet with one undo step each', async ({ page }, testInfo) => {
   await page.goto('/');
@@ -12,10 +13,10 @@ test('ED-11 creates and removes a paired triplet with one undo step each', async
   await page.getByRole('button', { name: 'Triplet', exact: true }).click();
   await expect(page.getByRole('combobox', { name: 'Selection beat' }).locator('option')).toHaveCount(5);
   await page.getByRole('combobox', { name: 'Selection beat' }).selectOption('2');
-  await page.locator('.editor-rhythm-tools').screenshot({ path: testInfo.outputPath('triplet-tools.png') });
+  await page.locator('.properties-duration').screenshot({ path: testInfo.outputPath('triplet-tools.png') });
   await expect(page.getByRole('button', { name: '1/8 duration' })).toBeDisabled();
   await expect(page.getByText('Edit this triplet as a group.')).toBeVisible();
-  await page.getByRole('button', { name: 'Remove triplet' }).click();
+  await runCommand(page, 'Remove triplet');
   await expect(page.getByRole('combobox', { name: 'Selection beat' }).locator('option')).toHaveCount(3);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByRole('combobox', { name: 'Selection beat' }).locator('option')).toHaveCount(5);
@@ -35,7 +36,7 @@ test('ED-11 will not remove a triplet with a sounding later child', async ({ pag
   await page.getByRole('combobox', { name: 'Selection beat' }).selectOption('2');
   await page.getByLabel('Fret', { exact: true }).fill('5');
   await page.getByRole('button', { name: 'Add note' }).click();
-  await expect(page.getByRole('button', { name: 'Remove triplet' })).toBeDisabled();
+  expect(await commandDisabled(page, 'Remove triplet')).toBe(true);
   await expect(page.getByText(/Remove the last two notes or protected attachments/)).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Selection beat' }).locator('option')).toHaveCount(5);
 });

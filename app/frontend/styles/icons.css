@@ -15,13 +15,6 @@
 .editor-sidebar .command-button {
   display: flex;
 }
-.editor-passage-tools .command-button,
-.editor-measure-tools .command-button,
-.editor-text-tools .command-button,
-.editor-score-tools .command-button,
-.editor-technique-tools .command-button {
-  justify-content: flex-start;
-}
 .command-button .command-label {
   min-width: 0;
 }

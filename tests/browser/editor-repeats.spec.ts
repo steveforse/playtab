@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { runCommand } from './support/ribbon';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import fs from 'node:fs';
 
@@ -18,7 +19,7 @@ test('ED-15 adds and saves a two-bar repeat, then undoes it', async ({ page }) =
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByText('Measure', { exact: true }).last().click();
-  await page.getByRole('button', { name: 'Repeat / endings…' }).click();
+  await runCommand(page, 'Repeat / endings…');
   const dialog = page.getByRole('dialog', { name: 'Repeat / endings' });
   await expect(dialog).toContainText('Existing repeats: none');
   await dialog.getByLabel('Start measure').fill('1');
@@ -33,7 +34,7 @@ test('ED-15 adds and saves a two-bar repeat, then undoes it', async ({ page }) =
   expect(repeats.map(repeat => repeat.getAttribute('direction'))).toEqual(['forward', 'backward']);
   expect(repeats[1].getAttribute('times')).toBe('2');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await page.getByRole('button', { name: 'Repeat / endings…' }).click();
+  await runCommand(page, 'Repeat / endings…');
   await expect(page.getByRole('dialog', { name: 'Repeat / endings' })).toContainText('Existing repeats: none');
 });
 
@@ -62,12 +63,12 @@ test('ED-15 adds two endings and confirms dependent removal', async ({ page }, t
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByText('Measure', { exact: true }).last().click();
-  await page.getByRole('button', { name: 'Repeat / endings…' }).click();
+  await runCommand(page, 'Repeat / endings…');
   let dialog = page.getByRole('dialog', { name: 'Repeat / endings' });
   await dialog.getByLabel('Start measure').fill('2');
   await dialog.getByLabel('End measure').fill('4');
   await dialog.getByRole('button', { name: 'Add repeat' }).click();
-  await page.getByRole('button', { name: 'Repeat / endings…' }).click();
+  await runCommand(page, 'Repeat / endings…');
   dialog = page.getByRole('dialog', { name: 'Repeat / endings' });
   await expect(dialog.getByLabel('Repeat region')).toHaveValue('1:3');
   await expect(dialog.getByLabel('First ending start')).toHaveValue('4');
@@ -84,7 +85,7 @@ test('ED-15 adds two endings and confirms dependent removal', async ({ page }, t
   const saved = new DOMParser().parseFromString(savedSource, 'application/xml');
   expect(Array.from(saved.getElementsByTagName('ending')).map(item => `${item.getAttribute('number')}:${item.getAttribute('type')}`))
     .toEqual(['1:start', '1:stop', '2:start', '2:stop']);
-  await page.getByRole('button', { name: 'Repeat / endings…' }).click();
+  await runCommand(page, 'Repeat / endings…');
   dialog = page.getByRole('dialog', { name: 'Repeat / endings' });
   await expect(dialog).toContainText('First ending: measures 4–4; second ending: measures 5–5');
   await dialog.getByRole('button', { name: 'Clear selected repeat/ending…' }).click();
@@ -93,6 +94,6 @@ test('ED-15 adds two endings and confirms dependent removal', async ({ page }, t
   await confirmation.getByRole('button', { name: 'Clear repeat and endings' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'removed with its dependent endings' })).toBeVisible();
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await page.getByRole('button', { name: 'Repeat / endings…' }).click();
+  await runCommand(page, 'Repeat / endings…');
   await expect(page.getByRole('dialog', { name: 'Repeat / endings' })).toContainText('First ending: measures 4–4');
 });

@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { Icon, isIconName, type IconName } from '../ui/icons';
 
 // A single description of each editor action, shared by the edit sidebar,
@@ -55,15 +54,4 @@ export function CommandButton({ command, id }: { command: EditorCommand; id?: st
     aria-label={command.iconOnly ? command.ariaLabel ?? command.label : command.ariaLabel} title={commandTitle(command)}
     aria-pressed={command.pressed} disabled={command.disabled} onClick={event => command.run(event.currentTarget)}>
     {icon && <Icon name={icon} />}{label !== undefined && <span className="command-label">{label}</span>}</button>;
-}
-
-export function CommandButtons({ commands, ids }: { commands: EditorCommands; ids: readonly string[] }) {
-  return <>{ids.map(id => <CommandButton key={id} id={id} command={commands[id]} />)}</>;
-}
-
-// A collapsible sidebar group of commands with optional explanatory notes.
-export function CommandGroup({ className, summary, commands, ids, children, open }: {
-  className: string; summary: string; commands: EditorCommands; ids: readonly string[]; children?: ReactNode; open?: boolean;
-}) {
-  return <details className={className} open={open}><summary>{summary}</summary><CommandButtons commands={commands} ids={ids} />{children}</details>;
 }

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { hasCommand, runCommand } from './support/ribbon';
 import { DOMParser } from '@xmldom/xmldom';
 import fs from 'node:fs';
 
@@ -18,7 +19,7 @@ test('ED-16 adds a grace chord before a note and saves it without changing the n
   await page.getByRole('button', { name: 'Edit score', exact: true }).click();
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.getByRole('button', { name: 'Add grace…' }).click();
+  await runCommand(page, 'Add grace…');
   const dialog = page.getByRole('dialog', { name: 'Add grace group' });
   await expect(dialog).toContainText('Destination: measure 1, beat 1');
   await dialog.getByLabel('Grace note 1 fret 1', { exact: true }).fill('2');
@@ -70,14 +71,14 @@ test('ED-16 edits and removes grace notes without disturbing the destination', a
   await page.getByRole('button', { name: 'Edit score', exact: true }).click();
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.getByRole('button', { name: 'Add grace…' }).click();
+  await runCommand(page, 'Add grace…');
   const dialog = page.getByRole('dialog', { name: 'Add grace group' });
   await dialog.getByLabel('Grace note 1 fret 1', { exact: true }).fill('2');
   await dialog.getByRole('button', { name: 'Add string to grace note 1' }).click();
   await dialog.getByLabel('Grace note 1 string 2', { exact: true }).selectOption('3');
   await dialog.getByRole('button', { name: 'Apply grace group' }).click();
   await expect(page.getByLabel('Selection inspector')).toContainText('Fret 2');
-  await expect(page.getByRole('button', { name: 'Make rest' })).toHaveCount(0);
+  expect(await hasCommand(page, 'Make rest')).toBe(false);
 
   await page.getByLabel('Fret', { exact: true }).fill('3');
   await page.getByRole('button', { name: 'Apply', exact: true }).click();
@@ -87,16 +88,16 @@ test('ED-16 edits and removes grace notes without disturbing the destination', a
     .map(note => note.getElementsByTagName('fret')[0]?.textContent).sort().join(',')).toBe('0,3');
   expect(firstMeasure()[2].getElementsByTagName('fret')[0].textContent).toBe('0');
 
-  await page.getByRole('button', { name: 'Remove note' }).click();
+  await runCommand(page, 'Remove note');
   await expect(page.getByRole('status').filter({ hasText: 'Grace note removed.' })).toBeVisible();
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect.poll(() => firstMeasure().filter(note => note.getElementsByTagName('grace').length).length).toBe(1);
   expect(firstMeasure()[0].getElementsByTagName('chord')).toHaveLength(0);
 
   await page.getByLabel('Selection string').selectOption('3');
-  await page.getByRole('button', { name: 'Remove grace' }).click();
+  await runCommand(page, 'Remove grace');
   await expect(page.getByRole('status').filter({ hasText: 'Grace note removed.' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Remove grace' })).toHaveCount(0);
+  expect(await hasCommand(page, 'Remove grace')).toBe(false);
   await page.getByLabel('Selection string').selectOption('4');
   await expect(page.getByLabel('Selection inspector')).toContainText('Fret 0');
   await page.getByRole('button', { name: 'Save changes' }).click();
@@ -104,7 +105,7 @@ test('ED-16 edits and removes grace notes without disturbing the destination', a
   expect(firstMeasure()[0].getElementsByTagName('fret')[0].textContent).toBe('0');
 
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Remove grace' })).toBeVisible();
+  expect(await hasCommand(page, 'Remove grace')).toBe(true);
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect.poll(() => firstMeasure().filter(note => note.getElementsByTagName('grace').length).length).toBe(1);
 });
@@ -125,7 +126,7 @@ test('ED-16 edits a grace group with a pull-off into the main note and reopens i
   await page.getByRole('button', { name: 'Edit score', exact: true }).click();
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.getByRole('button', { name: 'Add grace…' }).click();
+  await runCommand(page, 'Add grace…');
   let dialog = page.getByRole('dialog', { name: 'Add grace group' });
   await dialog.getByLabel('Grace note 1 fret 1', { exact: true }).fill('5');
   await dialog.getByLabel('Grace note 1 transition 1', { exact: true }).selectOption('slide');
@@ -151,7 +152,7 @@ test('ED-16 edits a grace group with a pull-off into the main note and reopens i
   expect(notes[2].getElementsByTagName('pull-off')[0].getAttribute('type')).toBe('stop');
   expect(notes[2].getElementsByTagName('grace')).toHaveLength(0);
 
-  await page.getByRole('button', { name: 'Edit grace…' }).click();
+  await runCommand(page, 'Edit grace…');
   dialog = page.getByRole('dialog', { name: 'Edit grace group' });
   await expect(dialog.getByLabel('Grace note 1 transition 1', { exact: true })).toHaveValue('slide');
   await expect(dialog.getByLabel('Grace note 2 transition 1', { exact: true })).toHaveValue('pull-off');
@@ -188,7 +189,7 @@ test('ED-16 keeps an imported grace group read-only until it is removed whole', 
   await page.getByRole('combobox', { name: 'Selection beat' }).selectOption('1');
   await page.getByRole('combobox', { name: 'Selection string' }).selectOption('4');
   await expect(page.getByLabel('Selection inspector')).toContainText('Fret 0');
-  await page.getByRole('button', { name: 'Edit grace…' }).click();
+  await runCommand(page, 'Edit grace…');
   const dialog = page.getByRole('dialog', { name: 'Edit grace group' });
   await expect(dialog.getByRole('note')).toContainText('Grace note 1, string 4 has the marking “TEF grace effect 5”.');
   await expect(dialog.getByRole('button', { name: 'Apply grace group' })).toHaveCount(0);
@@ -196,7 +197,7 @@ test('ED-16 keeps an imported grace group read-only until it is removed whole', 
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await page.getByRole('button', { name: '＋ Save to library' }).click();
   await expect.poll(() => savedSource).toBe(source);
-  await page.getByRole('button', { name: 'Edit grace…' }).click();
+  await runCommand(page, 'Edit grace…');
   await dialog.getByRole('button', { name: 'Remove grace group' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Grace group removed.' })).toBeVisible();
   await page.getByRole('button', { name: 'Save changes' }).click();

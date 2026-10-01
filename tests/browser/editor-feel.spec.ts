@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { runCommand } from './support/ribbon';
 
 test('changes the feel from a measure on and removes the change', async ({ page }) => {
   await page.goto('/');
@@ -12,14 +13,14 @@ test('changes the feel from a measure on and removes the change', async ({ page 
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
 
   await page.getByText('Measure', { exact: true }).last().click();
-  await page.getByRole('button', { name: 'Feel…' }).click();
+  await runCommand(page, 'Feel…');
   const dialog = page.getByRole('dialog', { name: 'Change feel' });
   await expect(dialog).toContainText('Straight eighths continue here');
   await dialog.getByRole('combobox', { name: 'Feel from this measure' }).selectOption('swing');
   await dialog.getByRole('button', { name: 'Apply feel' }).click();
   await expect(page.getByText('Swung eighths from measure 2.')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Feel…' }).click();
+  await runCommand(page, 'Feel…');
   await expect(dialog).toContainText('changes to swung eighths here');
   await dialog.getByRole('button', { name: 'Remove feel change' }).click();
   await expect(page.getByText(/Feel change removed at measure 2/)).toBeVisible();

@@ -10,7 +10,8 @@ export type MoveOutcome = { destination: number; fret: number; pitch: string; re
 type Navigation = Partial<Pick<ScoreSelection, 'measure' | 'beat' | 'voice' | 'string'>>;
 
 // Where the selection is, how to move it, and the fret and string edits
-// for the selected position.
+// for the selected position. Other commands are in the ribbon and the
+// right-click menu.
 export function SelectionInspector({ selection, details, measureCount, beatCount, onNavigate, fretDraft, onFretDraft,
   moveString, onMoveString, moveMode, onMoveMode, moveOutcome, commands, strings = 5, onDrum }: {
   selection: ScoreSelection; details: SelectionDetails | null; measureCount: number; beatCount: number; onNavigate: (changes: Navigation) => void;
@@ -35,11 +36,12 @@ export function SelectionInspector({ selection, details, measureCount, beatCount
       <span className="properties-where">Measure {selection.measure} · Beat {selection.beat}</span>
     </div>
     <div className="editor-selection-summary" aria-live="polite">
-      <span>Measure {selection.measure}</span>
-      <span>Beat {selection.beat}</span>
+      {/* The header shows where; screen readers hear it with the rest. */}
+      <span className="visually-hidden">Measure {selection.measure}</span>
+      <span className="visually-hidden">Beat {selection.beat}</span>
       <span>{lane} {selection.string ?? '—'}</span>
-      {details && <span>{details.offset}</span>}
       {details && <span>{details.pitch}</span>}
+      {details && <span>{details.offset}</span>}
       {selection.fret !== null && <span>Fret {selection.fret}</span>}
     </div>
     <div className="editor-selection-fields" aria-label="Go to">
@@ -72,6 +74,5 @@ export function SelectionInspector({ selection, details, measureCount, beatCount
         <CommandButton id="move-string" command={commands['move-string']} />
       </>}
     </div>}
-    {selection.kind === 'note' && <div className="properties-actions"><CommandButton id="make-rest" command={commands['make-rest']} /><CommandButton id="remove-note" command={commands['remove-note']} /></div>}
   </>;
 }

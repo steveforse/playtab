@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { hasCommand, runCommand } from './support/ribbon';
 
 test('an end-of-measure after-grace is drawn just before the barline with its slides', async ({ page }) => {
   await page.goto('/');
@@ -34,8 +35,8 @@ test('edits, removes and adds a grace group after the last chord of a measure', 
   };
   const chordTop = await clickChordTop();
   const panel = page.getByRole('complementary', { name: 'Properties' });
-  await expect(panel.getByRole('button', { name: 'Edit grace…' })).toBeVisible();
-  await panel.getByRole('button', { name: 'Edit grace…' }).click();
+  expect(await hasCommand(page, 'Edit grace…')).toBe(true);
+  await runCommand(page, 'Edit grace…');
   // The chord only has a group after it, so the dialog opens on that side.
   const dialog = page.getByRole('dialog', { name: 'Edit grace group after' });
   await expect(dialog.getByLabel('Grace position')).toHaveValue('after');
@@ -51,13 +52,13 @@ test('edits, removes and adds a grace group after the last chord of a measure', 
   expect(grace.x).toBeLessThan(nextMeasure.x);
 
   await clickChordTop();
-  await panel.getByRole('button', { name: 'Edit grace…' }).click();
+  await runCommand(page, 'Edit grace…');
   await dialog.getByRole('button', { name: 'Remove grace group' }).click();
   await expect(text(/^4$/)).toHaveCount(0);
   await expect(text(/^3$/)).toHaveCount(0);
 
   await clickChordTop();
-  await panel.getByRole('button', { name: 'Add grace…' }).click();
+  await runCommand(page, 'Add grace…');
   await expect(page.getByRole('dialog', { name: 'Add grace group' })).toBeVisible();
   await page.getByLabel('Grace position').selectOption('after');
   const add = page.getByRole('dialog', { name: 'Add grace group after' });
@@ -81,7 +82,7 @@ test('hammers on from an earlier note into a grace before the next beat', async 
   const chordTop = (await text(/^1$/).last().boundingBox())!;
   await page.mouse.click(chordTop.x + chordTop.width / 2, chordTop.y + chordTop.height / 2);
   const panel = page.getByRole('complementary', { name: 'Properties' });
-  await panel.getByRole('button', { name: 'Edit grace…' }).click();
+  await runCommand(page, 'Edit grace…');
   await page.getByRole('dialog', { name: 'Edit grace group after' }).getByLabel('Grace position').selectOption('before');
   const dialog = page.getByRole('dialog', { name: 'Add grace group' });
   await dialog.getByRole('button', { name: 'Add grace note' }).click();
@@ -96,7 +97,7 @@ test('hammers on from an earlier note into a grace before the next beat', async 
   await expect(page.getByRole('status').filter({ hasText: 'Grace group added' })).toBeVisible();
   await expect(text(/^H$/)).toHaveCount(1);
   await notation.screenshot({ path: testInfo.outputPath('grace-from-earlier-score.png') });
-  await page.getByRole('button', { name: 'Edit grace…' }).first().click();
+  await runCommand(page, 'Edit grace…');
   const reopened = page.getByRole('dialog', { name: /Edit grace group/ });
   await reopened.getByLabel('Grace position').selectOption('before');
   await expect(reopened.getByLabel('Grace note 1 from earlier note 1', { exact: true })).toHaveValue('hammer-on');

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { runCommand } from './support/ribbon';
 import { DOMParser } from '@xmldom/xmldom';
 
 async function selectBeat(page: Page, measure: string, voice: string, event: string) {
@@ -23,18 +24,18 @@ test('ED-18 anchors a chord, section and annotation at the selected beat and kee
   await page.getByRole('button', { name: '＋ Import a tab' }).click();
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-rich.musicxml');
   await selectBeat(page, '2', '2', '3');
-  await page.getByRole('button', { name: 'Chord name…' }).click();
+  await runCommand(page, 'Chord name…');
   let dialog = page.getByRole('dialog', { name: 'Chord name' });
   await dialog.getByLabel('Quality').selectOption('minor');
   await expect(dialog).toContainText('Shows as Cm');
   await dialog.screenshot({ path: testInfo.outputPath('chord-dialog.png') });
   await dialog.getByRole('button', { name: 'Apply chord' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Chord “Cm” added at measure 2, beat 3.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Section label…' }).click();
+  await runCommand(page, 'Section label…');
   dialog = page.getByRole('dialog', { name: 'Section label' });
   await dialog.getByLabel('Text').fill('Chorus');
   await dialog.getByRole('button', { name: 'Apply section' }).click();
-  await page.getByRole('button', { name: 'Annotation…' }).click();
+  await runCommand(page, 'Annotation…');
   dialog = page.getByRole('dialog', { name: 'Annotation' });
   await dialog.getByLabel('Text').fill('Let ring');
   await dialog.getByRole('button', { name: 'Apply annotation' }).click();
@@ -58,7 +59,7 @@ test('ED-18 anchors a chord, section and annotation at the selected beat and kee
   await page.getByRole('button', { name: '＋ Import a tab' }).click();
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'reopened.musicxml', mimeType: 'application/xml', buffer: Buffer.from(savedSource) });
   await selectBeat(page, '2', '2', '3');
-  await page.getByRole('button', { name: 'Chord name…' }).click();
+  await runCommand(page, 'Chord name…');
   dialog = page.getByRole('dialog', { name: 'Chord name' });
   await expect(dialog.getByLabel('Existing item')).toHaveValue('0');
   await expect(dialog.getByLabel('Quality')).toHaveValue('minor');
@@ -79,7 +80,7 @@ test('ED-18 edits a timed lyric verse and the separate Lyrics & chords text', as
   await page.getByRole('button', { name: '＋ Import a tab' }).click();
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-rich.musicxml');
   await selectBeat(page, '1', '2', '2');
-  await page.getByRole('button', { name: 'Lyric syllable…' }).click();
+  await runCommand(page, 'Lyric syllable…');
   let dialog = page.getByRole('dialog', { name: 'Lyric syllable' });
   await expect(dialog.getByLabel('Lyric text')).toHaveValue('Low');
   await dialog.getByLabel('Verse').selectOption('2');
@@ -92,7 +93,7 @@ test('ED-18 edits a timed lyric verse and the separate Lyrics & chords text', as
   await expect(notation.locator('svg text').filter({ hasText: /^High/ })).toHaveCount(1);
   await expect(notation.locator('svg text').filter({ hasText: /^Low$/ })).toHaveCount(1);
 
-  await page.getByRole('button', { name: 'Lyrics & chords…' }).click();
+  await runCommand(page, 'Lyrics & chords…');
   dialog = page.getByRole('dialog', { name: 'Lyrics and chords text' });
   await dialog.getByLabel('Lyrics and chords text').fill('VERSE 1\n  C       G\nLow and high\n\nCHORUS\nSing it again');
   await dialog.getByRole('button', { name: 'Apply text' }).click();

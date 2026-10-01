@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { runCommand } from './support/ribbon';
 
 // BW-05: add a part to a banjo score and fill it in.
 test('adds a mandolin part to a banjo score, enters a note in it, and undoes both', async ({ page }) => {
@@ -11,7 +12,7 @@ test('adds a mandolin part to a banjo score, enters a note in it, and undoes bot
   await page.getByRole('button', { name: 'Edit score', exact: true }).click();
   await expect(page.locator('.edit-parts')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Add part…' }).click();
+  await runCommand(page, 'Add part…');
   const dialog = page.getByRole('dialog', { name: 'Add part' });
   await dialog.getByLabel('Instrument').selectOption('mandolin');
   await expect(dialog.getByLabel('Part name')).toHaveValue('Mandolin');

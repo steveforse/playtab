@@ -71,7 +71,7 @@ import { FeelDialog, type FeelDialogTarget } from './editor/dialogs/FeelDialog';
 import { useScoreSession, type SessionSnapshot } from './editor/useScoreSession';
 import { apiRequest } from './api';
 import { readImportedDocument, withPreviewTitle } from './music/previewDocument';
-import { CommandButton, CommandButtons, CommandGroup } from './editor/commands';
+import { CommandButton } from './editor/commands';
 import { CONTEXT_ENTRIES, contextTarget } from './editor/contextEntries';
 import { buildEditorCommands, type RemovalMode } from './editor/editorCommands';
 import { SelectionInspector } from './editor/sidebar/SelectionInspector';
@@ -79,11 +79,12 @@ import { inspectSelection, tiePosition } from './editor/selectionInfo';
 import { useEditorShortcuts } from './editor/useEditorShortcuts';
 import { ContextMenu } from './editor/ContextMenu';
 import { EditorToolbar } from './editor/EditorToolbar';
-import { RhythmTools } from './editor/sidebar/RhythmTools';
+import { DurationSummary } from './editor/sidebar/RhythmTools';
+import { openTabTuning } from './music/editor/tuning';
 import { TechniqueTools } from './editor/sidebar/TechniqueTools';
 import { InsertBeatDialog, type InsertBeatDraft } from './editor/dialogs/InsertBeatDialog';
 import { ConflictDialog, DiscardDialog, LeaveDialog, RemovalDialog, SaveCopyDialog } from './editor/dialogs/SessionDialogs';
-import { ANCHOR_NAMES, BEND_LABELS, capitalized, TRANSITION_NAMES } from './editor/labels';
+import { ANCHOR_NAMES, BEND_LABELS, capitalized, midiName, TRANSITION_NAMES } from './editor/labels';
 const initialText = exportAscii(demo);
 const userEmail = () => document.getElementById('playtab-root')?.dataset.userEmail ?? '';
 function structuralCarries(preview: MusicXmlPreview, selection: ScoreSelection, carryBeat = true): IdentityCarry[] {
@@ -1647,19 +1648,48 @@ export function App() {
   // A band score's parts stay in a column beside the score while editing
   // (in the playback settings on a narrow screen).
   const bandColumn = editMode && !narrow && (preview?.score.tracks?.length ?? 1) > 1;
+  // Text anchored to the selected beat, shown in Properties; each row opens
+  // its dialog.
+  const textHere: { kind: AnchorKind | 'lyric'; label: string; text: string }[] = (() => {
+    if (!editMode || !preview || !selection || selection.graceIndex !== null) return [];
+    try {
+      const position = anchorPosition(selection);
+      const anchors = inspectMusicXmlAnchor(preview.source, preview.score, position);
+      return [
+        ...anchors.chords.map(item => ({ kind: 'chord' as const, label: 'Chord', text: item.text })),
+        ...anchors.sections.map(item => ({ kind: 'section' as const, label: 'Section', text: item.text })),
+        ...anchors.words.map(item => ({ kind: 'words' as const, label: 'Words', text: item.text })),
+        ...inspectMusicXmlLyrics(preview.source, preview.score, position).filter(lyric => lyric.text)
+          .map(lyric => ({ kind: 'lyric' as const, label: lyric.verse ? `Lyric, verse ${lyric.verse}` : 'Lyric', text: lyric.text })),
+      ];
+    } catch { return []; }
+  })();
+  const scoreSummary = preview ? {
+    // From the highest-numbered string, as players name a tuning (gDGBD).
+    tuning: (preview.score.tracks?.[0]?.staves?.[0] ? openTabTuning(preview.score) : []).map(midiName).reverse().join(' '),
+    tempo: Math.round(preview.score.tempo), meter: preview.score.masterBars?.[0]
+      ? `${preview.score.masterBars[0].timeSignatureNumerator}/${preview.score.masterBars[0].timeSignatureDenominator}` : null,
+  } : { tuning: score.tuning.map(midiName).reverse().join(' '), tempo: score.tempo, meter: null };
+  // Properties shows and edits the selection; every command is in the
+  // ribbon, and the common ones in the right-click menu.
   const editorTools = <section className="editor-sidebar" aria-label="Edit tools">
         <div className="editor-selection" aria-label="Selection inspector">
           {passage && <div className="properties-range">
             <span className="properties-kind">Range</span>
             <p className="editor-range-summary" role="status">{rangeDescription(passage, wholeRange, preview?.source)}</p>
-            <div className="properties-actions"><CommandButtons commands={commands} ids={['copy-passage', 'cut-passage', 'clear-range']} /></div>
+            <p className="properties-hint">Copy, cut, clear or play it from the Selection menu or by right-clicking it.</p>
           </div>}
           {!selection ? <div className="properties-empty">
             <span className="properties-kind">Score</span>
             <p className="properties-where">{scoreTitle}</p>
+            <dl className="properties-facts">
+              <div><dt>Tuning</dt><dd>{scoreSummary.tuning || '—'}</dd></div>
+              <div><dt>Tempo</dt><dd>{scoreSummary.tempo} BPM</dd></div>
+              {scoreSummary.meter && <div><dt>Time</dt><dd>{scoreSummary.meter}</dd></div>}
+            </dl>
             <p className="editor-selection-empty">No note, rest, or staff position selected.</p>
             <p className="properties-hint">Select a note or empty string position to begin editing.</p>
-            <p className="properties-hint">Click above the staff or double-click an empty spot to select a measure; Shift-click extends.</p>
+            <p className="properties-hint">Click above the staff or double-click an empty spot to select a measure; Shift-click extends. Right-click for actions.</p>
           </div> : <>
             <SelectionInspector strings={editedStrings} onDrum={key => {
               // A drum hit is the lane's open drum plus a fret.
@@ -1668,24 +1698,20 @@ export function App() {
             }} selection={selection} details={selectedDetails} measureCount={measureCount} beatCount={selectedBeatCount}
               onNavigate={navigateInspector} fretDraft={fretDraft} onFretDraft={setFretDraft}
               moveString={moveString} onMoveString={setMoveString} moveMode={moveMode} onMoveMode={setMoveMode} moveOutcome={moveOutcome} commands={commands} />
-            {selectedRhythm && <RhythmTools rhythm={selectedRhythm} triplet={selectedTriplet} tupletLocked={selectedTupletLocked} commands={commands} />}
+            {selectedRhythm && <DurationSummary rhythm={selectedRhythm} triplet={selectedTriplet} />}
             <TechniqueTools selection={selection} techniques={selectedTechniques} onHand={changeHand} transitions={selectedTransitions}
               onRemoveTransition={removeTransition} pendingTransition={pendingTie} onCompleteTransition={() => completeTransition(selection)}
               onCancelTransition={() => { if (!pendingTie) return; const name = TRANSITION_NAMES[pendingTie.kind]; setPendingTie(null); setError(''); setMessage(`${capitalized(name)} cancelled.`); }}
               commands={commands} />
-            <CommandGroup open className="editor-text-tools" summary="Text" commands={commands} ids={['chord', 'section', 'words', 'lyric', 'lyrics-chords']} />
-            <CommandGroup className="editor-passage-tools" summary="Select passage" commands={commands}
-              ids={['range-start', 'range-end', 'clear-passage', 'paste-passage']}>
-              {clipboard && <p className="editor-rhythm-reason">Clipboard: {clipboard.measures.length} measure{clipboard.measures.length === 1 ? '' : 's'} from “{clipboard.title}”.</p>}
-            </CommandGroup>
-            <CommandGroup className="editor-measure-tools" summary="Measure" commands={commands} ids={['select-measure', 'insert-measure-before', 'insert-measure-after',
-              'duplicate-measure', 'delete-measure', 'time-signature', 'feel', 'repeat', 'pickup', 'second-voice']}>
-              {measureCount <= 1 && <p>The last remaining measure cannot be deleted.</p>}
-              {selection.measure !== 1 && <p>Pickup length is available only in the first measure.</p>}
-            </CommandGroup>
+            {textHere.length > 0 && <div className="properties-section properties-text" aria-label="Text here">
+              <span className="properties-field-label">Text here</span>
+              {textHere.map((item, index) => <button key={`${item.kind}:${index}`} type="button" className="properties-text-row"
+                title={`Edit ${item.label.toLowerCase()}`} onClick={event => item.kind === 'lyric' ? openLyricDialog(event.currentTarget) : openAnchorDialog(item.kind, event.currentTarget)}>
+                <span className="properties-text-kind">{item.label}</span><span className="properties-text-value">{item.text}</span></button>)}
+            </div>}
           </>}
+          {clipboard && <p className="properties-hint">Clipboard: {clipboard.measures.length} measure{clipboard.measures.length === 1 ? '' : 's'} from “{clipboard.title}”.</p>}
         </div>
-        <div className="editor-score-tools"><CommandButton id="score-settings" command={commands['score-settings']} /><CommandButton id="add-part" command={commands['add-part']} /></div>
       </section>;
   return <div className={editMode ? 'shell edit-mode' : 'shell'}>
     <aside className="sidebar">

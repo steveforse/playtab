@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { runCommand } from './support/ribbon';
 
 test('adds a second voice to a measure, enters a note in it, and removes it again', async ({ page }) => {
   await page.goto('/');
@@ -14,7 +15,7 @@ test('adds a second voice to a measure, enters a note in it, and removes it agai
   const voice = page.getByRole('combobox', { name: 'Selection voice' });
   const before = await voice.inputValue();
   await page.getByText('Measure', { exact: true }).last().click();
-  await page.getByRole('button', { name: 'Add second voice' }).click();
+  await runCommand(page, 'Add second voice');
   await expect(page.getByText(/Measure 1 has a second voice/)).toBeVisible();
   await expect(voice).not.toHaveValue(before);
   await expect(page.getByLabel('Selection inspector')).toContainText(/rest/i);
@@ -25,10 +26,10 @@ test('adds a second voice to a measure, enters a note in it, and removes it agai
   await page.getByRole('button', { name: 'Add note' }).click();
   await expect(notation.locator('svg text').filter({ hasText: /^7$/ })).toHaveCount(frets + 1);
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Select measure' }).click();
+  await runCommand(page, 'Select measure');
   await expect(page.locator('.editor-range-summary')).toHaveText('Measure 1 selected, all voices');
 
-  await page.getByRole('button', { name: 'Remove second voice' }).click();
+  await runCommand(page, 'Remove second voice');
   await expect(page.getByRole('alert')).toContainText('Clear the second voice to rests');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await page.getByRole('button', { name: 'Undo', exact: true }).click();

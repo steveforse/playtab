@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { runCommand } from './support/ribbon';
 
 // BW-07: copying a measure of a band score and pasting it with every part.
 test('copies a measure of the banjo and guitar and inserts it in both', async ({ page }) => {
@@ -15,12 +16,10 @@ test('copies a measure of the banjo and guitar and inserts it in both', async ({
   await expect(guitarThrees).toHaveCount(4);
 
   await notation.locator('svg text:not([fill="#969E92"])').filter({ hasText: /^0$/ }).first().click();
-  await page.locator('summary', { hasText: /^Measure$/ }).click();
-  await page.getByRole('button', { name: 'Select measure' }).click();
-  await page.locator('summary', { hasText: /^Select passage$/ }).click();
-  await page.getByRole('button', { name: 'Copy passage' }).click();
+  await runCommand(page, 'Select measure');
+  await runCommand(page, 'Copy passage');
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
-  await page.getByRole('button', { name: 'Paste passage…' }).click();
+  await runCommand(page, 'Paste passage…');
   const dialog = page.getByRole('dialog', { name: 'Paste passage' });
   await expect(dialog.getByLabel('Also paste Guitar')).toBeChecked();
   await dialog.getByRole('button', { name: 'Paste', exact: true }).click();
