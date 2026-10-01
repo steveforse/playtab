@@ -1,7 +1,7 @@
 // Feel (straight, swung or dotted eighths) that changes at a measure. Score
 // settings owns the opening feel in measure 1; a change here lasts until the
 // next one, as alphaTab plays it.
-import { directMeasures, parseDocument, readDocument, scorePart } from './xml';
+import { directMeasures, parseDocument, readDocument, scorePart, serializeDocument } from './xml';
 import { measureHasFeel, readFeel, writeFeel, type Feel } from './settings';
 
 export type FeelInfo = { feel: Feel; inherited: Feel; local: boolean; opening: boolean };
@@ -33,5 +33,5 @@ export function setMusicXmlFeel(source: string, measureIndex: number, feel: Feel
   const measures = measuresOf(document, measureIndex);
   const inherited = feelBefore(measures, measureIndex);
   writeFeel(document, measures[measureIndex], feel === null || feel === inherited ? null : feel);
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }

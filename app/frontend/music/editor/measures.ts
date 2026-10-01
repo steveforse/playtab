@@ -1,7 +1,7 @@
 // Inserting, duplicating and deleting measures; meter and pickup changes.
 import type { model } from '@coderline/alphatab';
 import { addTime as addRhythmTime, subtractTime as subtractRhythmTime, durationTime, fillRestTime, rationalTime, compareTime, type DurationDenominator, type RationalTime } from '../../editor/rhythm';
-import { child, children, descendants, directMeasures, parseDocument, readDocument, scorePart, setText, text } from './xml';
+import { child, children, descendants, directMeasures, parseDocument, readDocument, scorePart, setText, text, serializeDocument } from './xml';
 import { beatTime, makeRest, rescaleDivisions, setMeasureDivisions, simpleRest, sourceDivisions } from './time';
 import { alignedOtherParts, partName, renumber, sequentialNumbers } from './parts';
 import { MAX_MEASURES } from '../score';
@@ -30,7 +30,7 @@ export function insertMusicXmlMeasure(source: string, score: model.Score, measur
   const others = alignedOtherParts(document, measures.length);
   insertRestMeasure(document, part, measureIndex, contextIndex, insertAt, capacity, restValues, false);
   for (const other of others) insertRestMeasure(document, other, measureIndex, contextIndex, insertAt, capacity, restValues, true);
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }
 
 function insertRestMeasure(document: Document, part: Element, measureIndex: number, contextIndex: number, insertAt: number,
@@ -164,7 +164,7 @@ export function duplicateMusicXmlMeasure(source: string, score: model.Score, mea
     other.insertBefore(otherCopy, own[measureIndex + 1] ?? null);
     renumber(other, otherSequential);
   }
-  return { source: new XMLSerializer().serializeToString(document), excluded: [...excluded] };
+  return { source: serializeDocument(document), excluded: [...excluded] };
 }
 
 // A copy of a measure without what marks one place in the score: spans that
@@ -282,7 +282,7 @@ export function deleteMusicXmlMeasure(source: string, score: model.Score, measur
     + descendants(selected, 'lyric').length;
   // The measure goes from every part.
   for (const target of [part, ...others]) removeMeasure(document, target, measureIndex);
-  return { source: new XMLSerializer().serializeToString(document), noteCount, restCount, labelCount };
+  return { source: serializeDocument(document), noteCount, restCount, labelCount };
 }
 
 // Removes a measure, restating the timing and tempo it set in the next one.
@@ -470,7 +470,7 @@ export function changeMusicXmlMeter(source: string, score: model.Score, measureI
       setMeasureTime(following, previous.timeSignatureNumerator, previous.timeSignatureDenominator);
     }
   }
-  return { source: new XMLSerializer().serializeToString(document), ...range };
+  return { source: serializeDocument(document), ...range };
 }
 
 export function firstLaneLength(measure: Element, divisions: bigint): RationalTime {
@@ -514,7 +514,7 @@ export function changeMusicXmlPickup(source: string, score: model.Score, numerat
     resizeOtherPart(document, other, 0, oldLength, actual);
     directMeasures(other)[0].setAttribute('implicit', 'yes');
   }
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }
 
 // Another part follows a meter change where its measure ends in rests;

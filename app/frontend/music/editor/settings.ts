@@ -1,6 +1,6 @@
 // Title, opening and local tempo, and tuning changes.
 import type { model } from '@coderline/alphatab';
-import { child, children, descendants, directMeasures, drumPart, ensure, midiToPitch, noteTechnical, parseDocument, pitchMidi, readDocument, scorePart, setPitch, setText, sourceTabStaff, text, tuningMidi } from './xml';
+import { child, children, descendants, directMeasures, drumPart, ensure, midiToPitch, noteTechnical, parseDocument, pitchMidi, readDocument, scorePart, setPitch, setText, sourceTabStaff, text, tuningMidi, serializeDocument } from './xml';
 import { linkedStaffNotes, sourceTabNoteRecords } from './records';
 import { measureTimeline, rational, sameTime, timeGreater, type Rational, type RhythmPosition } from './time';
 import { ANCHOR_TEXT_LIMIT, anchorBeat } from './text';
@@ -217,7 +217,7 @@ export function applyMusicXmlScoreSettings(source: string, score: model.Score, s
   }
   const tuningRange = { first: 1, last: end };
   writeHeaderSettings(document, measures[0], tabStaff, current, settings);
-  if (settings.tuning.every((value, index) => value === initial[index])) return { source: new XMLSerializer().serializeToString(document), tuningRange };
+  if (settings.tuning.every((value, index) => value === initial[index])) return { source: serializeDocument(document), tuningRange };
   const linked = linkedStaffNotes(document);
   const records = sourceTabNoteRecords(document).filter(record => record.measure < end);
   const neck = documentFifthStringNeck(document);
@@ -283,7 +283,7 @@ export function applyMusicXmlScoreSettings(source: string, score: model.Score, s
   if (conflict) {
     throw new Error(`${conflict.where}: this score changes tuning again at measure ${end + 1}, and the preview plays one tuning per staff, so this note would sound wrong. No tuning change was applied.`);
   }
-  return { source: new XMLSerializer().serializeToString(document), tuningRange };
+  return { source: serializeDocument(document), tuningRange };
 }
 
 function writeHeaderSettings(document: Document, measure: Element, tabStaff: number, current: ScoreSettingsInfo, settings: ScoreSettings) {
@@ -447,7 +447,7 @@ export function setMusicXmlLocalTempo(source: string, score: model.Score, positi
         } else direction.parentNode!.removeChild(direction);
       }
     }
-    return new XMLSerializer().serializeToString(document);
+    return serializeDocument(document);
   }
   const written = directives.length ? directives : [measure.insertBefore(newTempoDirection(document, tempo, tabStaff), anchors[0].note)];
   written.forEach(direction => {
@@ -455,5 +455,5 @@ export function setMusicXmlLocalTempo(source: string, score: model.Score, positi
     if (duration) direction.setAttribute('data-playtab-tempo-duration', String(duration));
     else direction.removeAttribute('data-playtab-tempo-duration');
   });
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }

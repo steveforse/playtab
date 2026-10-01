@@ -1,11 +1,19 @@
 // DOM, pitch and parsing helpers shared by every editing command.
-import { derived, readSourceDocument } from '../xml-cache';
+import { cloneSourceDocument, derived, readSourceDocument, rememberSourceDocument } from '../xml-cache';
 
 export const children = (node: Element) => Array.from(node.childNodes).filter((child): child is Element => child.nodeType === 1);
 
-export const child = (node: Element, name: string) => children(node).find(candidate => candidate.localName === name);
+export const child = (node: Element, name: string) => {
+  const nodes = node.childNodes;
+  for (let index = 0; index < nodes.length; index++) {
+    const candidate = nodes[index];
+    if (candidate.nodeType === 1 && (candidate as Element).localName === name) return candidate as Element;
+  }
+  return undefined;
+};
 
-export const descendants = (node: Element | Document, name: string) => Array.from(node.getElementsByTagName('*')).filter(candidate => candidate.localName === name);
+// Elements named name in any namespace, in document order.
+export const descendants = (node: Element | Document, name: string) => Array.from(node.getElementsByTagNameNS('*', name));
 
 export const directMeasures = (part: Element) => children(part).filter(candidate => candidate.localName === 'measure');
 
@@ -20,12 +28,20 @@ export function readDocument(source: string) {
   return document;
 }
 
+// A fresh copy to edit: a clone of the shared parse, which is much faster
+// than parsing a long score again.
 export function parseDocument(source: string) {
-  const document = new DOMParser().parseFromString(source, 'application/xml');
-  if (document.getElementsByTagName('parsererror').length || document.documentElement.localName !== 'score-partwise') {
-    throw new Error('Invalid MusicXML.');
-  }
-  return document;
+  return cloneSourceDocument(readDocument(source));
+}
+
+// A command's edited document as MusicXML. The document becomes the shared
+// parse of the result (see rememberSourceDocument), so it must not be changed
+// afterwards.
+export function serializeDocument(document: Document) {
+  document.normalize();
+  const source = new XMLSerializer().serializeToString(document);
+  rememberSourceDocument(source, document);
+  return source;
 }
 
 // The part chosen for editing, kept in the score's identification.

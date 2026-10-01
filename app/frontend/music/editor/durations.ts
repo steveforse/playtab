@@ -1,7 +1,7 @@
 // Beat durations, inserted beats and 3:2 triplets.
 import type { model } from '@coderline/alphatab';
 import { DURATION_DENOMINATORS, REST_SPACE_ERROR, durationTime, fillRestTime, planDurationChange, rationalTime, compareTime, type DurationDenominator, type RationalTime } from '../../editor/rhythm';
-import { child, children, descendants, directMeasures, ensure, parseDocument, readDocument, removeChildren, scorePart, setText, sourceTabStaff, text } from './xml';
+import { child, children, descendants, directMeasures, ensure, parseDocument, readDocument, removeChildren, scorePart, setText, sourceTabStaff, text, serializeDocument } from './xml';
 import { noteMember, staffStrings } from './strings';
 import { sourceBeatGroups } from './records';
 import { addTime, beatTime, makeRest, rescaleDivisions, rhythmLanes, simpleRest, sourceDivisions, subtractTime, timingBoundary, type RhythmPosition, writeDuration } from './time';
@@ -102,7 +102,7 @@ export function changeMusicXmlDuration(source: string, score: model.Score, posit
       measure.insertBefore(makeRest(document, lane.voice, lane.staff, value, ticks(durationTime(value))), reference);
     }
   }
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }
 
 export type InsertBeatOptions = RhythmPosition & { placement: 'before' | 'after'; kind: 'note' | 'rest';
@@ -214,7 +214,7 @@ export function insertMusicXmlBeat(source: string, score: model.Score, options: 
     for (const value of replacementRests) measure.insertBefore(makeRest(document, lane.voice, lane.staff,
       value, ticks(durationTime(value))), trailing);
   }
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }
 
 export const durationTypes: Record<string, DurationDenominator> = { whole: 1, half: 2, quarter: 4, eighth: 8,
@@ -299,7 +299,7 @@ export function createMusicXmlTriplet(source: string, score: model.Score, positi
       measure.insertBefore(rest, reference);
     }
   }
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }
 
 export function isThreeTwo(group: Element[]) {
@@ -408,5 +408,5 @@ export function removeMusicXmlTriplet(source: string, score: model.Score, positi
     });
     lane.groups.slice(start + 1, start + 3).flat().forEach(note => note.parentNode?.removeChild(note));
   }
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }

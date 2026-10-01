@@ -1,6 +1,6 @@
 // Adding and removing notes while keeping rhythm and dependent spans intact.
 import type { model } from '@coderline/alphatab';
-import { child, children, descendants, directMeasures, ensure, parseDocument, placeLyric, removeChildren, scorePart, setPitch, setText, sourceTabStaff, text } from './xml';
+import { child, children, descendants, directMeasures, ensure, parseDocument, placeLyric, removeChildren, scorePart, setPitch, setText, sourceTabStaff, text, serializeDocument } from './xml';
 import { noteMember, playerString } from './strings';
 import { linkedStaffNotes, sourceBeatGroups } from './records';
 import { timingBoundary } from './time';
@@ -148,7 +148,7 @@ export function removeMusicXmlNotes(source: string, score: model.Score, position
   if (grace.length) dependencies.add(`${grace.length} grace note${grace.length === 1 ? '' : 's'}`);
   attachedDependencies(all).forEach(dependency => dependencies.add(dependency));
   repairAndDeleteNotes(document, part!, all);
-  return { source: new XMLSerializer().serializeToString(document), dependencies: [...dependencies] };
+  return { source: serializeDocument(document), dependencies: [...dependencies] };
 }
 
 export function attachedDependencies(notes: Element[]): string[] {
@@ -257,5 +257,5 @@ export function addMusicXmlNote(source: string, score: model.Score, position: No
     insert(group[0], position.string, position.fret);
     paired.forEach(note => insert(note));
   }
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }

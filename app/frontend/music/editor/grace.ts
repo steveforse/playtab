@@ -1,6 +1,6 @@
 // Grace groups: inspection, rewriting, and removal of grace notes.
 import type { model } from '@coderline/alphatab';
-import { child, children, descendants, directMeasures, ensure, noteTechnical, parseDocument, readDocument, scorePart, setPitch, setText, sourceTabStaff, tabFretOf, tabStringOf, text } from './xml';
+import { child, children, descendants, directMeasures, ensure, noteTechnical, parseDocument, readDocument, scorePart, setPitch, setText, sourceTabStaff, tabFretOf, tabStringOf, text, serializeDocument } from './xml';
 import { DEFAULT_STRINGS, noteMember, staffStrings } from './strings';
 import { linkedStaffNotes } from './records';
 import { rhythmLanes, type RhythmPosition } from './time';
@@ -51,7 +51,7 @@ export function removeMusicXmlGrace(source: string, score: model.Score, position
   }
   const dependencies = attachedDependencies(all);
   repairAndDeleteNotes(document, part, all);
-  return { source: new XMLSerializer().serializeToString(document), dependencies, groupRemoved };
+  return { source: serializeDocument(document), dependencies, groupRemoved };
 }
 
 export type GraceMember = { string: number; fret: number };
@@ -392,7 +392,7 @@ export function applyMusicXmlGraceGroup(source: string, score: model.Score, posi
     withPartners(main, where).forEach(note => addTransitionMarker(note, member.from as Exclude<GraceTransition, 'none'>, 'start', slideNumber));
     created.forEach(lane => addTransitionMarker(lane[beatIndex][memberIndex], member.from as Exclude<GraceTransition, 'none'>, 'stop', slideNumber));
   }));
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }
 
 export function addMusicXmlGraceGroup(source: string, score: model.Score, position: RhythmPosition,
@@ -414,5 +414,5 @@ export function removeMusicXmlGraceGroup(source: string, score: model.Score, pos
   const existing = lanes.flatMap(lane => lane.groups.slice(first, end).flat());
   const dependencies = attachedDependencies(existing);
   repairAndDeleteNotes(document, part, existing);
-  return { source: new XMLSerializer().serializeToString(document), dependencies };
+  return { source: serializeDocument(document), dependencies };
 }

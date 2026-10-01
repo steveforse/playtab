@@ -4,7 +4,7 @@
 // so a staff's voices are paired by the order they first appear in.
 import type { model } from '@coderline/alphatab';
 import { durationTime, fillRestTime, rationalTime } from '../../editor/rhythm';
-import { child, children, directMeasures, parseDocument, readDocument, scorePart, sourceTabStaff, text } from './xml';
+import { child, children, directMeasures, parseDocument, readDocument, scorePart, sourceTabStaff, text, serializeDocument } from './xml';
 import { makeRest, sourceDivisions } from './time';
 
 const voiceOf = (note: Element) => text(child(note, 'voice')) || '1';
@@ -59,7 +59,7 @@ export function addMusicXmlVoice(source: string, score: model.Score, measureInde
     measure.insertBefore(backup, closing);
     for (const rest of rests) measure.insertBefore(makeRest(document, voice, staff, rest, ticks(durationTime(rest))), closing);
   }
-  return { source: new XMLSerializer().serializeToString(document), voice };
+  return { source: serializeDocument(document), voice };
 }
 
 // Removes each staff's second voice and the <backup> before each of its
@@ -75,5 +75,5 @@ export function removeMusicXmlVoice(source: string, score: model.Score, measureI
     if (previous?.localName === 'backup') measure.removeChild(previous);
     measure.removeChild(note);
   }
-  return new XMLSerializer().serializeToString(document);
+  return serializeDocument(document);
 }
