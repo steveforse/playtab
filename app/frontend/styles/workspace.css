@@ -105,7 +105,7 @@
   border: 0;
   border-radius: 50%;
   background: var(--green);
-  color: var(--wb-surface);
+  color: var(--ink-on-accent);
 }
 .edit-play:hover:not(:disabled) {
   background: var(--surface-8);
@@ -227,8 +227,8 @@
 }
 .edit-titlebar .edit-mode-toggle {
   background: var(--green);
-  border-color: var(--green);
-  color: var(--wb-surface);
+  border-color: var(--green-ink);
+  color: var(--ink-on-accent);
   font-weight: 600;
 }
 .edit-ribbon {

@@ -1,19 +1,34 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  applyColorMode,
+  applyScoreColours,
   applyScoreFace,
   applyScoreScale,
   clampScoreScale,
+  colorModeLabels,
   defaultAppearance,
   isScoreFace,
   maximumScoreScale,
   minimumScoreScale,
   readAppearance,
+  resolveColorMode,
   scoreFaces,
   scoreFontFamilies,
   writeAppearance,
+  type ScoreColour,
   type ScoreRenderResources,
 } from '../../app/frontend/appearance';
+
+/** alphaTab's Color: `raw` is the ARGB int, `rgba` what `updateRgba()` derives. */
+type TestColour = ScoreColour & { rgba: string };
+const colour = (): TestColour => ({
+  raw: 0,
+  rgba: '',
+  updateRgba() {
+    this.rgba = `rgba(${(this.raw >> 16) & 255},${(this.raw >> 8) & 255},${this.raw & 255},${this.raw >>> 24})`;
+  },
+});
 
 const serifDefaults = () => ({
   fingeringFont: { families: ['Georgia', 'serif'], size: 12 },
@@ -87,15 +102,15 @@ describe('stored appearance', () => {
   afterEach(() => window.localStorage.clear());
 
   it('stores the choice and reads it back', () => {
-    writeAppearance({ scoreFace: 'source-serif', scoreScale: 1.15 });
-    expect(readAppearance()).toEqual({ scoreFace: 'source-serif', scoreScale: 1.15 });
+    writeAppearance({ scoreFace: 'source-serif', scoreScale: 1.15, colorMode: 'dark' });
+    expect(readAppearance()).toEqual({ scoreFace: 'source-serif', scoreScale: 1.15, colorMode: 'dark' });
   });
 
   it('maps the values AP-01 stored before the face list existed', () => {
     window.localStorage.setItem('playtab:appearance', 'serif');
-    expect(readAppearance()).toEqual({ scoreFace: 'newsreader', scoreScale: 1 });
+    expect(readAppearance()).toEqual({ scoreFace: 'newsreader', scoreScale: 1, colorMode: defaultAppearance.colorMode });
     window.localStorage.setItem('playtab:appearance', 'sans');
-    expect(readAppearance()).toEqual({ scoreFace: 'plex-sans', scoreScale: 1 });
+    expect(readAppearance()).toEqual({ scoreFace: 'plex-sans', scoreScale: 1, colorMode: defaultAppearance.colorMode });
   });
 
   it('falls back to the default for a missing, corrupt or unreadable value', () => {
@@ -108,6 +123,55 @@ describe('stored appearance', () => {
 
   it('clamps a stored scale outside the range', () => {
     window.localStorage.setItem('playtab:appearance', JSON.stringify({ scoreFace: 'atkinson', scoreScale: 9 }));
-    expect(readAppearance()).toEqual({ scoreFace: 'atkinson', scoreScale: maximumScoreScale });
+    expect(readAppearance()).toEqual({ scoreFace: 'atkinson', scoreScale: maximumScoreScale, colorMode: defaultAppearance.colorMode });
+  });
+});
+
+describe('colour mode', () => {
+  afterEach(() => {
+    window.localStorage.clear();
+    delete document.documentElement.dataset.colorMode;
+  });
+
+  it('resolves system to the OS setting and passes the other two through', () => {
+    expect(resolveColorMode('system', true)).toBe('dark');
+    expect(resolveColorMode('system', false)).toBe('light');
+    expect(resolveColorMode('dark', false)).toBe('dark');
+    expect(resolveColorMode('light', true)).toBe('light');
+  });
+
+  it('sets the attribute the dark palette hangs on', () => {
+    expect(applyColorMode('dark')).toBe('dark');
+    expect(document.documentElement.dataset.colorMode).toBe('dark');
+    expect(applyColorMode('light')).toBe('light');
+    expect(document.documentElement.dataset.colorMode).toBe('light');
+  });
+
+  it('stores the mode and falls back to the default for a bad one', () => {
+    writeAppearance({ scoreFace: 'gentium', scoreScale: 1, colorMode: 'dark' });
+    expect(readAppearance().colorMode).toBe('dark');
+    window.localStorage.setItem('playtab:appearance', JSON.stringify({ scoreFace: 'gentium', scoreScale: 1, colorMode: 'neon' }));
+    expect(readAppearance().colorMode).toBe(defaultAppearance.colorMode);
+  });
+
+  it('paints the score ink for the chosen mode', () => {
+    const resources = {
+      staffLineColor: colour(), barSeparatorColor: colour(), barNumberColor: colour(),
+      mainGlyphColor: colour(), secondaryGlyphColor: colour(), scoreInfoColor: colour(),
+    };
+    applyScoreColours(resources, 'light');
+    expect(resources.staffLineColor?.rgba).toBe('rgba(165,165,165,255)');
+    expect(resources.mainGlyphColor?.rgba).toBe('rgba(0,0,0,255)');
+    expect(resources.secondaryGlyphColor?.rgba).toBe('rgba(0,0,0,99)');
+    applyScoreColours(resources, 'dark');
+    expect(resources.staffLineColor?.rgba).toBe('rgba(95,111,106,255)');
+    expect(resources.mainGlyphColor?.rgba).toBe('rgba(232,239,236,255)');
+    expect(resources.secondaryGlyphColor?.rgba).toBe('rgba(232,239,236,158)');
+    expect(resources.barNumberColor?.rgba).toBe('rgba(255,156,134,255)');
+  });
+
+  it('offers light, dark and match system', () => {
+    expect(Object.keys(colorModeLabels)).toEqual(['light', 'dark', 'system']);
+    expect(defaultAppearance.colorMode).toBe('system');
   });
 });

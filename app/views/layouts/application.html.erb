@@ -3,6 +3,19 @@
   <head>
     <title>Playtab — A little practice, every day.</title>
     <meta name="viewport" content="width=device-width,initial-scale=1">
+    <script>
+      // The stored colour mode is applied before the first paint, so a dark
+      // page never flashes light. Mirrors applyColorMode in
+      // app/frontend/appearance.ts, which owns the real logic.
+      try {
+        var stored = JSON.parse(localStorage.getItem('playtab:appearance') || '{}');
+        var mode = stored.colorMode === 'light' || stored.colorMode === 'dark' ? stored.colorMode : 'system';
+        var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.colorMode = mode === 'dark' || (mode === 'system' && prefersDark) ? 'dark' : 'light';
+      } catch (error) {
+        document.documentElement.dataset.colorMode = 'light';
+      }
+    </script>
     <%= csrf_meta_tags %>
     <%= csp_meta_tag %>
     <%= vite_client_tag %>

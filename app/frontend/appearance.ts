@@ -1,15 +1,18 @@
 /**
- * Score appearance: the typeface and text size the rendered score uses.
+ * Score appearance: the typeface, text size and colour mode the app renders in.
  *
- * The interface keeps the palette and type in `styles/base.css`; the score is
- * drawn by alphaTab, which reads its fonts from `settings.display.resources`
- * (defaults: Georgia for fingering/effect text, Arial for TAB and numbered
- * notation). Those Font objects expose `families` and `size` setters, so the
- * stored choice is applied to them before the score renders.
+ * The interface colours are custom properties in `styles/base.css`; the dark
+ * palette is the same roles under `:root[data-color-mode='dark']`, so a mode
+ * is one attribute on the root element. The score is drawn by alphaTab, which
+ * reads its fonts from `settings.display.resources` (defaults: Georgia for
+ * fingering/effect text, Arial for TAB and numbered notation) and its ink from
+ * the colour entries of the same object. Those Font objects expose `families`
+ * and `size` setters and the colours expose `r`/`g`/`b`/`a` with
+ * `updateRgba()`, so the stored choice is applied to them before a render.
  *
- * Bravura is deliberately NOT in these stacks. It is the notation glyph font,
- * loaded through `core.fontDirectory`, and its ASCII letterforms are serif
- * engraving forms — naming it first made the "sans" option render serifs.
+ * Bravura is deliberately NOT in the text stacks. It is the notation glyph
+ * font, loaded through `core.fontDirectory`, and its ASCII letterforms are
+ * serif engraving forms — naming it first made the "sans" option render serifs.
  *
  * Size scales the score's text only. Notation glyphs follow
  * `engravingSettings.musicFontSize` and `display.scale`, which is the app's
@@ -31,14 +34,52 @@ export const scoreFaces: Record<ScoreFaceId, ScoreFace> = {
   edwin: { label: 'Edwin', group: 'serif', families: ['"Edwin"', 'Georgia', 'serif'] },
 };
 
-export type AppearanceSettings = { scoreFace: ScoreFaceId; scoreScale: number };
+export type AppearanceSettings = { scoreFace: ScoreFaceId; scoreScale: number; colorMode: ColorMode };
 
 export const minimumScoreScale = 0.7;
 export const maximumScoreScale = 1.5;
 
-export const defaultAppearance: AppearanceSettings = { scoreFace: 'plex-sans', scoreScale: 1 };
+export const defaultAppearance: AppearanceSettings = { scoreFace: 'plex-sans', scoreScale: 1, colorMode: 'system' };
 
 const storageKey = 'playtab:appearance';
+
+/** The colour mode the user asks for; `system` follows the OS setting. */
+export type ColorMode = 'light' | 'dark' | 'system';
+
+/** The mode the interface actually renders in. */
+export type ResolvedColorMode = 'light' | 'dark';
+
+export const colorModeLabels: Record<ColorMode, string> = { light: 'Light', dark: 'Dark', system: 'Match system' };
+
+/** alphaTab's score ink: the six colour entries in `display.resources`. */
+const scoreColourKeys = ['staffLineColor', 'barSeparatorColor', 'barNumberColor', 'mainGlyphColor', 'secondaryGlyphColor', 'scoreInfoColor'] as const;
+
+export type ScoreColour = { raw: number; updateRgba: () => void };
+export type ScoreColourResources = Partial<Record<(typeof scoreColourKeys)[number], ScoreColour>>;
+
+/**
+ * The score's ink per mode. Light is alphaTab's own default; dark keeps the
+ * roles — staff lines stay quiet, barlines and glyphs go light, bar numbers
+ * stay the red accent, lifted so they read on a dark page.
+ */
+export const scoreColours: Record<ResolvedColorMode, Record<(typeof scoreColourKeys)[number], string>> = {
+  light: {
+    staffLineColor: '#A5A5A5',
+    barSeparatorColor: '#222211',
+    barNumberColor: '#C80000',
+    mainGlyphColor: '#000000',
+    secondaryGlyphColor: 'rgba(0,0,0,0.39)',
+    scoreInfoColor: '#000000',
+  },
+  dark: {
+    staffLineColor: '#5f6f6a',
+    barSeparatorColor: '#d8e7e2',
+    barNumberColor: '#ff9c86',
+    mainGlyphColor: '#e8efec',
+    secondaryGlyphColor: 'rgba(232,239,236,0.62)',
+    scoreInfoColor: '#e8efec',
+  },
+};
 
 /** The alphaTab render resources that carry score text, in their default fonts. */
 const scoreFontKeys = ['fingeringFont', 'inlineFingeringFont', 'effectFont', 'numberedNotationFont', 'numberedNotationGraceFont', 'tablatureFont', 'graceFont'] as const;
@@ -78,6 +119,53 @@ export function applyScoreScale(resources: ScoreRenderResources, scale: number):
   }
 }
 
+export function isColorMode(value: unknown): value is ColorMode {
+  return typeof value === 'string' && value in colorModeLabels;
+}
+
+/** jsdom has no matchMedia; every browser does. */
+export function prefersDarkColourScheme(): boolean {
+  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
+/** `system` follows the OS; the other two are the user's own word. */
+export function resolveColorMode(mode: ColorMode, prefersDark: boolean): ResolvedColorMode {
+  return mode === 'system' ? (prefersDark ? 'dark' : 'light') : mode;
+}
+
+/**
+ * Set the attribute the dark palette hangs on. The layout's inline script runs
+ * this before the first paint, and the page calls it on every change.
+ */
+export function applyColorMode(mode: ColorMode): ResolvedColorMode {
+  const resolved = resolveColorMode(mode, prefersDarkColourScheme());
+  document.documentElement.dataset.colorMode = resolved;
+  return resolved;
+}
+
+const parseColour = (value: string): number => {
+  const hex = value.match(/^#([0-9a-fA-F]{6})$/);
+  if (hex) return (255 << 24 | parseInt(hex[1].slice(0, 2), 16) << 16 | parseInt(hex[1].slice(2, 4), 16) << 8 | parseInt(hex[1].slice(4, 6), 16)) | 0;
+  const rgba = value.match(/^rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)$/);
+  if (rgba) return (Math.round(Number(rgba[4]) * 255) << 24 | Number(rgba[1]) << 16 | Number(rgba[2]) << 8 | Number(rgba[3])) | 0;
+  throw new Error(`unsupported colour: ${value}`);
+};
+
+/**
+ * alphaTab builds these Color instances itself, and their `r`/`g`/`b`/`a` are
+ * read-only views of `raw` (an ARGB int), so the code writes `raw` and lets
+ * `updateRgba()` recompute the views.
+ */
+export function applyScoreColours(resources: ScoreColourResources, mode: ResolvedColorMode): void {
+  const colours = scoreColours[mode];
+  for (const key of scoreColourKeys) {
+    const colour = resources[key];
+    if (!colour) continue;
+    colour.raw = parseColour(colours[key]);
+    colour.updateRgba();
+  }
+}
+
 /** The values AP-01 stored before the face list existed. */
 const legacyFaces: Record<string, ScoreFaceId> = { sans: 'plex-sans', serif: 'newsreader' };
 
@@ -92,9 +180,11 @@ export function readAppearance(): AppearanceSettings {
     const fields = new Map<string, unknown>(Object.entries(parsed));
     const face = fields.get('scoreFace');
     const scale = fields.get('scoreScale');
+    const mode = fields.get('colorMode');
     return {
       scoreFace: isScoreFace(face) ? face : defaultAppearance.scoreFace,
       scoreScale: typeof scale === 'number' && Number.isFinite(scale) ? clampScoreScale(scale) : defaultAppearance.scoreScale,
+      colorMode: isColorMode(mode) ? mode : defaultAppearance.colorMode,
     };
   } catch { /* storage unavailable */ }
   return defaultAppearance;
