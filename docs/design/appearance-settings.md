@@ -76,14 +76,14 @@ Consequence for this feature: a serif/sans choice is not a toggle — the fonts 
 | AP-03 | Dark palette + `data-color-mode` + system matching + apply-before-paint | Light/dark/system all work; axe reports no contrast failure in **either** mode (≥4.5:1); print stays light |
 | AP-04 | Appearance page (route, controls, live preview, reset) | All controls change the live UI immediately; keyboard-operable; axe clean |
 | AP-05 | Size scale across UI + score (`--ui-scale`, alphaTab font settings) | 12 px and 22 px both render without clipping, overflow or unreadable notation; score text scale follows its control |
-| AP-06 | Persistence + tests | Choice survives reload, sign-out/sign-in and a second tab; unit tests cover the store, the browser test covers the page end to end |
+| AP-06 | Account store: `preferences` column, `PATCH` endpoint scoped to the signed-in account, `localStorage` fallback, apply-before-paint | Choice survives reload, sign-out/sign-in and a second browser; the endpoint rejects writes to another account; unit tests cover the store, the browser test covers the page end to end |
 
 ---
 
-## D. Open decisions
+## D. Decisions (2026-10-07)
 
-- **D1 — where the settings live.** (a) `localStorage` only: no schema, no migration, per-browser. (b) A `preferences` JSON column on the account: syncs across devices, fits item 9's "synchronized … library" story, needs a migration + endpoint. Recommendation: **(b)**, with `localStorage` as the pre-sign-in fallback.
-- **D2 — score typography in scope?** UI-only is a smaller, safer build; including the alphaTab surface means font parity for notation/TAB and print, and a re-check of the notation layout tests. Recommendation: **include it** (AP-05), because a serif/sans choice that skips the score is half a feature.
+- **D1 — persistence: on the account.** A `preferences` JSON column on the user, read at sign-in and written on change, with `localStorage` as the fallback for signed-out pages. Consequences: a migration, a `PATCH` endpoint scoped to the signed-in account (matching item 9's per-account APIs), and a read that must not block first paint.
+- **D2 — score typography: in scope.** Serif/sans and the size scale apply to the alphaTab surface through `settings.notation` / `settings.guitarTabScore`, not CSS. Consequences: AP-05 carries the notation layout tests and print parity, and the page's live preview is the real player component.
 
 ---
 

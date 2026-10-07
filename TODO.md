@@ -286,7 +286,7 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
   - Design, the measured starting state, tickets AP-01..AP-06 and the risks are written up in `docs/design/appearance-settings.md`.
   - Fix first: the three declared font stacks (`app/frontend/styles/base.css:4-6`) are never loaded — no `@font-face` anywhere and no font link in the layout — so the app renders system-ui, ui-monospace and Georgia today, and `THIRD_PARTY.md:16`'s Google Fonts row is stale.
   - The risky ticket is AP-02, replacing literal colours and pixel sizes with tokens: a missed literal only shows up in dark mode.
-  - Open decisions: store the settings on the account (recommended, with a `localStorage` fallback before sign-in) or in `localStorage` only; and whether score typography through alphaTab is in scope (recommended: yes).
+  - Decided (2026-10-07): settings persist on the account — a `preferences` JSON column plus a per-account `PATCH` endpoint, with a `localStorage` fallback before sign-in — and score typography through alphaTab is in scope.
 
 ## Project rules
 
