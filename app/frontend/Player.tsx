@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } f
 import { createPortal } from 'react-dom';
 import { AlphaTabApi, NotationElement, PlayerOutputMode, model } from '@coderline/alphatab';
 import { toAlphaTab } from './music/alphatab';
-import { applyScoreScale, applyScoreTypeface, defaultAppearance, type AppearanceSettings } from './appearance';
+import { applyScoreFace, applyScoreScale, defaultAppearance, type AppearanceSettings } from './appearance';
 import { exportAscii } from './music/ascii';
 import type { Score } from './music/score';
 import { configureChordDiagrams, toImportedScoreDocument, type MusicXmlPreview } from './music/musicxml';
@@ -953,8 +953,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     });
     api.current = instance;
     // alphaTab draws score text from its own render resources (Georgia and
-    // Arial by default), so the stored typeface is applied before the render.
-    applyScoreTypeface(instance.settings.display.resources, appearance.scoreTypeface);
+    // Arial by default), so the stored appearance is applied before the render.
+    applyScoreFace(instance.settings.display.resources, appearance.scoreFace);
     applyScoreScale(instance.settings.display.resources, appearance.scoreScale);
     showScoreInfo(instance, !editingRef.current);
     // alphaTab reports its own note and beat presses after the staff handler
@@ -1080,7 +1080,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
       api.current = null;
       renderedDocument.current = null;
     };
-  }, [previewMode, scoreView, barsPerRow, scrollDirection, showChordDiagrams, hideTabClef, notationShown, soundFont, audioRetryRevision, appearance.scoreTypeface, appearance.scoreScale]);
+  }, [previewMode, scoreView, barsPerRow, scrollDirection, showChordDiagrams, hideTabClef, notationShown, soundFont, audioRetryRevision, appearance.scoreFace, appearance.scoreScale]);
 
   // Showing other parts draws the same score again with those tracks.
   const renderedTracks = useRef(renderTracksKey);

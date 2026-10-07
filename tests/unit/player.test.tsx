@@ -1051,7 +1051,7 @@ describe('notation player', () => {
     expect(settings.player.soundFont).toBe('/notation/soundfont/philharmonia-banjo-f.sf2');
   });
 
-  it('sets the score text fonts to the chosen typeface and size', () => {
+  it('sets the score text fonts to the chosen face and size', () => {
     type FakeScoreSettings = { display: { resources: Record<string, { families: string[]; size: number }> } };
     const scoreFonts = () => {
       // The fake API stores the settings object alphaTab was built with.
@@ -1059,13 +1059,15 @@ describe('notation player', () => {
       return settings.display.resources;
     };
     readyPlayer();
-    expect(scoreFonts().tablatureFont.families).toEqual(scoreFontFamilies('sans'));
-    expect(scoreFonts().effectFont.families).toEqual(scoreFontFamilies('sans'));
+    expect(scoreFonts().tablatureFont.families).toEqual(scoreFontFamilies('plex-sans'));
+    expect(scoreFonts().effectFont.families).toEqual(scoreFontFamilies('plex-sans'));
+    // Bravura's letterforms are serif; naming it made the sans faces show serifs.
+    expect(scoreFonts().tablatureFont.families).not.toContain('Bravura');
     expect(scoreFonts().tablatureFont.size).toBe(14);
     cleanup();
-    render(<Player score={demo} preview={null} appearance={{ scoreTypeface: 'serif', scoreScale: 1.5 }} />);
-    expect(scoreFonts().tablatureFont.families).toEqual(scoreFontFamilies('serif'));
-    expect(scoreFonts().numberedNotationFont.families).toEqual(scoreFontFamilies('serif'));
+    render(<Player score={demo} preview={null} appearance={{ scoreFace: 'source-serif', scoreScale: 1.5 }} />);
+    expect(scoreFonts().tablatureFont.families).toEqual(scoreFontFamilies('source-serif'));
+    expect(scoreFonts().numberedNotationFont.families).toEqual(scoreFontFamilies('source-serif'));
     expect(scoreFonts().tablatureFont.size).toBe(21);
     expect(scoreFonts().effectFont.size).toBe(18);
   });

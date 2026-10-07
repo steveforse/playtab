@@ -1,15 +1,19 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Player } from './Player';
 import { demo } from './music/score';
-import { defaultAppearance, scoreFontFamilies, type AppearanceSettings, type ScoreTypeface } from './appearance';
+import { defaultAppearance, scoreFaces, scoreFontFamilies, type AppearanceSettings, type ScoreFaceId } from './appearance';
 
 export type AppearancePanelHandle = { open: () => void };
 
+// The keys of a Record keyed by ScoreFaceId are exactly the ScoreFaceIds.
+const faceIds = Object.keys(scoreFaces) as ScoreFaceId[];
+const faceGroups = ['sans', 'serif'] as const;
+
 /**
- * The appearance page: the score's typeface, with the real player as the
- * preview so the choice is judged on a score, not on a sample of text. The
- * preview mounts only while the page is open, so a closed page costs no
- * renderer instance.
+ * The appearance page: the score's typeface and text size, with the real
+ * player as the preview so the choices are judged on a score, not on a sample
+ * of text. The preview mounts only while the page is open, so a closed page
+ * costs no renderer instance.
  */
 export const AppearancePanel = forwardRef<AppearancePanelHandle, {
   appearance: AppearanceSettings;
@@ -20,15 +24,20 @@ export const AppearancePanel = forwardRef<AppearancePanelHandle, {
   useEffect(() => {
     const node = dialog.current;
     if (!node) return;
-    // React's dialog props have no onOpen, so the events are bound directly.
-    const show = () => setOpen(true);
+    // `showModal` fires no `open` event in Chromium, so the state is set where
+    // the dialog is opened; only the close side needs the element's event.
     const hide = () => setOpen(false);
-    node.addEventListener('open', show);
     node.addEventListener('close', hide);
-    return () => { node.removeEventListener('open', show); node.removeEventListener('close', hide); };
+    return () => { node.removeEventListener('close', hide); };
   }, []);
-  useImperativeHandle(ref, () => ({ open: () => dialog.current?.showModal() }), []);
-  const choose = (scoreTypeface: ScoreTypeface) => onChange({ ...appearance, scoreTypeface });
+  useImperativeHandle(ref, () => ({
+    open: () => {
+      // jsdom has no showModal; every browser does.
+      dialog.current?.showModal?.();
+      setOpen(true);
+    },
+  }), []);
+  const choose = (scoreFace: ScoreFaceId) => onChange({ ...appearance, scoreFace });
   return (
     <dialog ref={dialog} className="appearance-panel">
       <form method="dialog">
@@ -38,9 +47,17 @@ export const AppearancePanel = forwardRef<AppearancePanelHandle, {
         </header>
         <fieldset className="appearance-group">
           <legend>Score typeface</legend>
-          <label className="appearance-choice"><input type="radio" name="score-typeface" value="sans" checked={appearance.scoreTypeface === 'sans'} onChange={() => choose('sans')} /> <span>Sans</span> <span className="appearance-face">IBM Plex Sans</span></label>
-          <label className="appearance-choice"><input type="radio" name="score-typeface" value="serif" checked={appearance.scoreTypeface === 'serif'} onChange={() => choose('serif')} /> <span>Serif</span> <span className="appearance-face">Newsreader</span></label>
-          <p className="appearance-note">Score text: {scoreFontFamilies(appearance.scoreTypeface).join(', ')}</p>
+          {faceGroups.map(group => (
+            <fieldset className="appearance-face-group" key={group}>
+              <legend>{group === 'sans' ? 'Sans serif' : 'Serif'}</legend>
+              {faceIds.filter(id => scoreFaces[id].group === group).map(id => (
+                <label className="appearance-choice" key={id} style={{ fontFamily: scoreFontFamilies(id).join(', ') }}>
+                  <input type="radio" name="score-face" value={id} checked={appearance.scoreFace === id} onChange={() => choose(id)} /> <span>{scoreFaces[id].label}</span>
+                </label>
+              ))}
+            </fieldset>
+          ))}
+          <p className="appearance-note">Score text: {scoreFontFamilies(appearance.scoreFace).join(', ')}</p>
         </fieldset>
         <fieldset className="appearance-group">
           <legend>Score text size</legend>

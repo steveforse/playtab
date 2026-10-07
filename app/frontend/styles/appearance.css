@@ -91,3 +91,19 @@
   min-width: 180px;
   accent-color: var(--wb-accent);
 }
+
+.appearance-face-group {
+  border: 0;
+  margin: 10px 0 0;
+  padding: 0 0 0 12px;
+}
+.appearance-face-group legend {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--label);
+  padding: 0;
+}
+.appearance-choice {
+  cursor: pointer;
+}
