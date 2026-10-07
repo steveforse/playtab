@@ -1,10 +1,10 @@
 [
   {
     "id": "philharmonia-banjo-f",
-    "label": "Philharmonia Banjo-F",
+    "label": "Philharmonia Banjo",
     "filename": "philharmonia-banjo-f.sf2",
     "description": "Dedicated banjo comparison bank",
-    "source": "tmp/soundfonts/extracted/philharmonia banjo-f.sf2"
+    "source": "app/frontend/public/soundfont/philharmonia-banjo-f.sf2"
   },
   {
     "id": "musescore-general-lite",
