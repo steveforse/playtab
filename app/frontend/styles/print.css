@@ -3,7 +3,7 @@
    selection highlights. */
 @media print {
   body {
-    background: #fff;
+    background: var(--wb-surface);
   }
   body * {
     visibility: hidden;

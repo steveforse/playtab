@@ -6,7 +6,7 @@
   gap: 4px 18px;
   margin: 12px 0 0;
   padding: 7px 12px;
-  background: #ebefeef2;
+  background: var(--surface-29);
   border: 1px solid var(--rule);
   border-radius: 6px;
   color: var(--ink);
@@ -17,9 +17,9 @@
   font-weight: 600;
 }
 .editor-status-buffer {
-  color: #2c5f8a;
+  color: var(--ink-26);
   font-weight: 600;
 }
 .editor-status-message {
-  color: #48675e;
+  color: var(--ink-33);
 }

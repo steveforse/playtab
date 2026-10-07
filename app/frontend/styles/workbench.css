@@ -74,7 +74,7 @@
   background: var(--wb-surface);
   border: 1px solid var(--wb-rule);
   border-radius: 8px;
-  box-shadow: 0 12px 28px #1d242026;
+  box-shadow: 0 12px 28px var(--shadow-6);
 }
 .wb-title-menu-items button {
   justify-content: flex-start;
@@ -122,7 +122,7 @@
 .wb-mode button[aria-pressed="true"] {
   background: var(--wb-surface);
   color: var(--wb-ink);
-  box-shadow: 0 1px 2px #1d24201f;
+  box-shadow: 0 1px 2px var(--shadow-7);
   cursor: default;
 }
 .wb-mode button:not([aria-pressed="true"]):hover {
@@ -136,7 +136,7 @@
 .shell.edit-mode .edit-titlebar .save-button {
   background: var(--wb-accent);
   border-color: var(--wb-accent);
-  color: #fff;
+  color: var(--wb-surface);
   font-weight: 600;
 }
 .shell.edit-mode .edit-titlebar .save-button:disabled {
@@ -215,10 +215,10 @@
   gap: 8px;
   margin: 0 0 8px;
   padding: 6px 8px 6px 12px;
-  border: 1px solid #e7cf9f;
+  border: 1px solid var(--rule-26);
   border-radius: 6px;
   background: var(--wb-amber-soft);
-  color: #5d3f10;
+  color: var(--ink-36);
   font-size: 12.5px;
 }
 .wb-notice details {
@@ -307,7 +307,7 @@ html:has(.shell.edit-mode) {
   padding: 2px 8px;
   border-radius: 99px;
   background: var(--wb-amber-soft);
-  color: #5d3f10;
+  color: var(--ink-36);
 }
 
 /* Inspector. */
@@ -399,7 +399,7 @@ html:has(.shell.edit-mode) {
 }
 .edit-properties .properties-stepper input:focus {
   border-color: var(--wb-accent);
-  outline: 2px solid #1f5f5533;
+  outline: 2px solid var(--accent-5);
 }
 .edit-properties .properties-stepper .command-button {
   height: 40px;
@@ -442,7 +442,7 @@ html:has(.shell.edit-mode) {
   z-index: 1;
   background: var(--wb-accent);
   border-color: var(--wb-accent);
-  color: #fff;
+  color: var(--wb-surface);
   opacity: 1;
 }
 .properties-strings button {
