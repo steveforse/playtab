@@ -281,6 +281,12 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
     4. A chained hammer-on/pull-off (0 h 2 p 0) kept only one mark on the middle note. Also, in the TEF2 parser a time-signature change's position offset carried on past its measure, giving later notes negative positions.
   - `tests/unit/tef-corpus-preview.test.ts` runs the corpus check when `PLAYTAB_TEF_PREVIEW_DIR` is set.
 
+- [ ] **33. Add an appearance settings page (fonts, size, colour mode)** — `feature/appearance-settings`
+  - A real page for typeface (serif / sans, plus mono for numbers and technical text), interface and score text size, and colour mode (light / dark / match system), with a live preview and a reset to defaults.
+  - Design, the measured starting state, tickets AP-01..AP-06 and the risks are written up in `docs/design/appearance-settings.md`.
+  - Fix first: the three declared font stacks (`app/frontend/styles/base.css:4-6`) are never loaded — no `@font-face` anywhere and no font link in the layout — so the app renders system-ui, ui-monospace and Georgia today, and `THIRD_PARTY.md:16`'s Google Fonts row is stale.
+  - The risky ticket is AP-02, replacing literal colours and pixel sizes with tokens: a missed literal only shows up in dark mode.
+  - Open decisions: store the settings on the account (recommended, with a `localStorage` fallback before sign-in) or in `localStorage` only; and whether score typography through alphaTab is in scope (recommended: yes).
 
 ## Project rules
 
