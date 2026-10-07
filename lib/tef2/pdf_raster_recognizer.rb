@@ -1516,7 +1516,7 @@ module Tef2
           line[:x] = [ line[:x], word[:x] ].min
           line[:confidence] = [ line[:confidence], word[:confidence] ].min
         else
-          lines << word.except(:ocr_line, :width, :word)
+          lines << word.except(:ocr_line, :width, :word).merge(visual: true)
         end
       end
       visual_lines + line_texts + words.map { |word| word.except(:ocr_line) }
@@ -1735,7 +1735,6 @@ module Tef2
         chords_for_system(system, confident_texts(pages[system[:page]][:texts]) { |label| !normalize_chord(label).empty? })
       end)
       score[:chord_diagrams] = []
-      score[:lyrics] = nil
       score[:notes] = score[:notes].to_a.uniq do |note|
         note.values_at(:measure, :position, :string, :fret, :dead, :ghost)
       end
@@ -1770,10 +1769,87 @@ module Tef2
       score[:tempo] = nil
       score[:warnings].reject! { |warning| warning.match?(/PDF legato mark\(s\)/) }
       score[:warnings].delete("No chord names were confidently associated with tablature measures.") unless score[:chords].empty?
-      missing = [ "lyrics", "chord diagrams", ("techniques" if score[:techniques].empty?) ].compact
-      score[:warnings] << "Only clearly read chord names and section labels were imported from the scan; " \
-        "#{missing[0..-2].join(", ")} and #{missing.last} are not imported yet. Verify them against the scan."
+      missing = [ ("lyrics" if score[:lyrics].to_s.empty?), "chord diagrams", ("techniques" if score[:techniques].empty?) ].compact
+      listed = missing.length == 1 ? missing.first : "#{missing[0..-2].join(", ")} and #{missing.last}"
+      score[:warnings] << "Only clearly read chord names and section labels were imported from the scan; #{listed} are not imported yet. Verify them against the scan." if missing.any?
       score
+    end
+
+    # Scanned lyric text: whole lines Tesseract read on the printed lyric page
+    # (TablEdit's "Notes" page, headed "LYRICS & CHORDS") or on a page with no
+    # tablature. Words inside a staff band are fret digits, fingering letters
+    # and technique labels, so they are never lyrics, and a line with a word
+    # read below CONFIDENT_TEXT is dropped whole rather than partly guessed.
+    def lyrics(pages)
+      collected = []
+      lyrics_started = false
+      pages.each do |page|
+        lines = raster_lyric_lines(page)
+        heading = lines.find { |line| lyric_heading?(line[:text]) }
+        if heading
+          lyrics_started = true
+          collected.concat(ordered_lyric_lines(raster_lyric_items(page, lines, maximum_y: heading[:y])))
+        elsif lyrics_started && page[:systems].to_a.empty?
+          collected.concat(ordered_lyric_lines(raster_lyric_items(page, lines)))
+        end
+      end
+      return join_raster_lyrics(collected) if collected.any?
+
+      candidates = pages.filter_map do |page|
+        next unless page[:systems].to_a.empty?
+
+        body = raster_lyric_items(page, raster_lyric_lines(page))
+        ordered_lyric_lines(body) if body.length >= 4
+      end
+      return nil unless candidates.any?
+
+      join_raster_lyrics(candidates.first)
+    end
+
+    # Only the lines built from words on one row: Tesseract's own line groupings
+    # and the single words repeat the same text at other granularities.
+    def raster_lyric_lines(page)
+      page[:texts].to_a.select { |item| item[:visual] }
+    end
+
+    def raster_lyric_items(page, lines, maximum_y: 735)
+      bands = page[:systems].to_a.map do |system|
+        margin = (system[:bottom] - system[:top]) / 4.0
+        [ system[:top] - 2 * margin, system[:bottom] + margin ]
+      end
+      lines.select do |item|
+        item[:y] < maximum_y && item[:y] > 55 && item[:x] < 120 &&
+          item[:confidence].to_f >= CONFIDENT_TEXT &&
+          bands.none? { |low, high| item[:y].between?(low, high) } &&
+          !lyric_heading?(item[:text]) && !fingering_letters?(item[:text]) &&
+          normalize_chord(item[:text]).empty? && !item[:text].match?(/\A\d{1,2}\z/)
+      end
+    end
+
+    # Top to bottom on the page; pages keep their own order, so a lyric section
+    # printed over several pages stays in reading order.
+    def ordered_lyric_lines(lines)
+      lines.sort_by { |item| [ -item[:y], item[:x] ] }
+    end
+
+    def join_raster_lyrics(lines)
+      value = lines.map { |item| item[:text].gsub(/\s+/, " ").strip }.reject(&:empty?).join("\n")
+      value.empty? ? nil : value
+    end
+
+    # TablEdit prints its lyric page under "LYRICS & CHORDS"; OCR adds stray
+    # punctuation, so only letters, "&" and spacing are compared.
+    def lyric_heading?(text)
+      cleaned = text.to_s.gsub(/[^A-Za-z&]+/, " ").gsub(/\s+/, " ").strip
+      cleaned.match?(/\Alyrics(?:\s*(?:&|and)\s*chords)?\z/i)
+    end
+
+    # The fingering letters TablEdit prints under a staff read as a row of
+    # single lowercase letters; lyric lines are words, and a chord row's
+    # single-letter names are uppercase.
+    def fingering_letters?(text)
+      tokens = text.to_s.split(/\s+/).reject(&:empty?)
+      tokens.any? && tokens.all? { |token| token.match?(/\A[a-z]\z/) }
     end
 
     # Scanned words Tesseract read confidently that also look like what the

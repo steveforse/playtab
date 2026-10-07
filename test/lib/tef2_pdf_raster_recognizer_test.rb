@@ -112,7 +112,7 @@ class Tef2PdfRasterRecognizerTest < ActiveSupport::TestCase
     assert_empty result[:sections]
     assert_empty result[:chords]
     assert_empty result[:chord_diagrams]
-    assert_nil result[:lyrics]
+    assert_equal "Verse", result[:lyrics], "scanned lyrics are kept, not dropped"
     assert_equal 1, result[:notes].length
     assert_empty result[:techniques]
     assert_equal [ { value: "T" } ], result[:fingerings]
@@ -224,6 +224,66 @@ class Tef2PdfRasterRecognizerTest < ActiveSupport::TestCase
     assert_nil result[:lyrics]
     assert result[:warnings].none? { |warning| warning.start_with?("No chord names") }
     assert result[:warnings].any? { |warning| warning.include?("lyrics, chord diagrams and techniques are not imported yet") }
+  end
+
+  test "imports scanned lyric lines from the printed lyric page" do
+    recognizer = Tef2::PdfRasterRecognizer.new
+    system = { page: 0, top: 400, bottom: 423, bars: [ 100, 200, 300 ], measure_start: 0, events: [] }
+    line = ->(text, y, confidence = 92, x = 72) { { text: text, x: x, y: y, confidence: confidence, visual: true } }
+    pages = [ { systems: [ system ], texts: [
+      line.call("LYRICS & CHORDS.", 700),
+      line.call("VERSE 1", 680),
+      line.call("Foggy mountain breakdown", 660),
+      line.call("C G", 640),
+      line.call("2", 620),
+      line.call("Read this line poorly", 600, 60),
+      line.call("t i m a", 380),
+      line.call("Key of G", 405),
+      line.call("Low and high", 360),
+      line.call("Wide lyric line", 360, 92, 140)
+    ] } ]
+
+    assert_equal "VERSE 1\nFoggy mountain breakdown\nC G\nLow and high", recognizer.send(:lyrics, pages)
+  end
+
+  test "keeps a lyric page printed after the tablature in reading order" do
+    recognizer = Tef2::PdfRasterRecognizer.new
+    system = { page: 0, top: 400, bottom: 423, bars: [ 100, 200, 300 ], measure_start: 0, events: [] }
+    line = ->(text, y, confidence = 92, x = 72) { { text: text, x: x, y: y, confidence: confidence, visual: true } }
+    pages = [
+      { systems: [ system ], texts: [ line.call("LYRICS & CHORDS", 700), line.call("Verse one line", 660), line.call("t i m a", 380) ] },
+      { systems: [], texts: [ line.call("Verse two line", 700), line.call("Verse two line two", 660) ] }
+    ]
+
+    assert_equal "Verse one line\nVerse two line\nVerse two line two", recognizer.send(:lyrics, pages)
+  end
+
+  test "imports scanned lyric lines from a page with no tablature" do
+    recognizer = Tef2::PdfRasterRecognizer.new
+    line = ->(text, y) { { text: text, x: 72, y: y, confidence: 92, visual: true } }
+    pages = [ { systems: [], texts: [
+      line.call("Line one", 700), line.call("Line two", 680),
+      line.call("Line three", 660), line.call("Line four", 640)
+    ] } ]
+
+    assert_equal "Line one\nLine two\nLine three\nLine four", recognizer.send(:lyrics, pages)
+
+    short = [ { systems: [], texts: [ line.call("Line one", 700), line.call("Line two", 680) ] } ]
+    assert_nil recognizer.send(:lyrics, short), "a page with too little text to be a lyric page"
+
+    words_only = [ { systems: [], texts: [ { text: "Line one", x: 72, y: 700, confidence: 95, word: true } ] } ]
+    assert_nil recognizer.send(:lyrics, words_only), "single words are not lyric lines"
+  end
+
+  test "keeps imported scanned lyrics out of the not-imported warning" do
+    recognizer = Tef2::PdfRasterRecognizer.new
+    score = { tuning_label: "gDGBD", notes: [], techniques: [], lyrics: "VERSE\nLow and high", warnings: [] }
+
+    result = recognizer.send(:apply_raster_metadata_fallbacks, score, [ { texts: [], systems: [] } ], [])
+
+    assert_equal "VERSE\nLow and high", result[:lyrics]
+    assert result[:warnings].any? { |warning| warning.include?("chord diagrams and techniques are not imported yet") }
+    assert result[:warnings].none? { |warning| warning.include?("lyrics") }
   end
 
   test "associates a grace note with the following event" do
