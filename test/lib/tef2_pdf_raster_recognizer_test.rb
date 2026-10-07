@@ -112,7 +112,7 @@ class Tef2PdfRasterRecognizerTest < ActiveSupport::TestCase
     assert_empty result[:sections]
     assert_empty result[:chords]
     assert_empty result[:chord_diagrams]
-    assert_nil result[:lyrics]
+    assert_equal "Verse", result[:lyrics], "scanned lyrics are kept, not dropped"
     assert_equal 1, result[:notes].length
     assert_empty result[:techniques]
     assert_equal [ { value: "T" } ], result[:fingerings]
