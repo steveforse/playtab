@@ -86,7 +86,8 @@ import { TechniqueTools } from './editor/sidebar/TechniqueTools';
 import { InsertBeatDialog, type InsertBeatDraft } from './editor/dialogs/InsertBeatDialog';
 import { ConflictDialog, DiscardDialog, LeaveDialog, RemovalDialog, SaveCopyDialog } from './editor/dialogs/SessionDialogs';
 import { ANCHOR_NAMES, BEND_LABELS, capitalized, midiName, TRANSITION_NAMES } from './editor/labels';
-import { readAppearance, type AppearanceSettings } from './appearance';
+import { readAppearance, writeAppearance, type AppearanceSettings } from './appearance';
+import { AppearancePanel, type AppearancePanelHandle } from './AppearancePanel';
 const initialText = exportAscii(demo);
 const userEmail = () => document.getElementById('playtab-root')?.dataset.userEmail ?? '';
 function structuralCarries(preview: MusicXmlPreview, selection: ScoreSelection, carryBeat = true): IdentityCarry[] {
@@ -258,7 +259,8 @@ export function App() {
   const [importError, setImportError] = useState('');
   const [reading, setReading] = useState(false);
   const [playerPreferences, setPlayerPreferences] = useState<PlayerPreferences>(defaultPlayerPreferences);
-  const [appearance] = useState<AppearanceSettings>(readAppearance);
+  const [appearance, setAppearance] = useState<AppearanceSettings>(readAppearance);
+  const appearancePanel = useRef<AppearancePanelHandle>(null);
 
 
   function load(next: Score, original: string | null, diagnostics: string[] = [], id: number | null = null, revision: number | null = null) {
@@ -1744,7 +1746,7 @@ export function App() {
       <div className="sidebar-bottom"><div className="small-banjo">♫</div><p>A little practice,<br /><em>every day.</em></p><span>LOCAL WORKSPACE · EARLY PREVIEW</span></div>
     </aside>
     <main>
-      {!editMode && <header className="topbar"><span>My library <span className="breadcrumb">/ Practice room</span></span><div className="account-controls">{userEmail() && <span className="account-email">{userEmail()}</span>}<button onClick={event => requestLeave(() => signOut().catch(e => setError(e.message)), event.currentTarget)}>Sign out</button><button className="primary" onClick={() => { setImportError(''); dialog.current?.showModal(); }}>＋ Import a tab</button></div></header>}
+      {!editMode && <header className="topbar"><span>My library <span className="breadcrumb">/ Practice room</span></span><div className="account-controls">{userEmail() && <span className="account-email">{userEmail()}</span>}<button onClick={() => appearancePanel.current?.open()}>Appearance</button><button onClick={event => requestLeave(() => signOut().catch(e => setError(e.message)), event.currentTarget)}>Sign out</button><button className="primary" onClick={() => { setImportError(''); dialog.current?.showModal(); }}>＋ Import a tab</button></div></header>}
       {editMode && <div className="edit-chrome"><div className="edit-titlebar">
         {/* The title opens the score's own actions. */}
         <details className="wb-title-menu">
@@ -1882,6 +1884,8 @@ export function App() {
     <ConflictDialog open={conflictOpen} onKeep={() => setConflictOpen(false)}
       onSaveCopy={() => { setConflictOpen(false); requestAnimationFrame(openCopyDialog); }}
       onReload={() => { setConflictOpen(false); askDiscard(() => reloadSavedVersion()); }} />
+    <AppearancePanel ref={appearancePanel} appearance={appearance}
+      onChange={settings => { setAppearance(settings); writeAppearance(settings); }} />
     <dialog ref={dialog} className="import-dialog">
       <div className="dialog-heading"><div><div className="eyebrow">BRING YOUR OWN MUSIC</div><h2>Import a tab</h2></div><button className="icon-button" aria-label="Close import" onClick={() => dialog.current?.close()}>×</button></div>
       <p>Open a TEF or PDF to convert and play it, or preview uncompressed MusicXML. You can also paste simple five-string tablature below.</p>
