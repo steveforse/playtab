@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } f
 import { createPortal } from 'react-dom';
 import { AlphaTabApi, NotationElement, PlayerOutputMode, model } from '@coderline/alphatab';
 import { toAlphaTab } from './music/alphatab';
-import { applyScoreFace, applyScoreScale, defaultAppearance, type AppearanceSettings } from './appearance';
+import { applyColorMode, applyScoreColours, applyScoreFace, applyScoreScale, defaultAppearance, type AppearanceSettings } from './appearance';
 import { exportAscii } from './music/ascii';
 import type { Score } from './music/score';
 import { configureChordDiagrams, toImportedScoreDocument, type MusicXmlPreview } from './music/musicxml';
@@ -747,7 +747,7 @@ function applyMix(instance: AlphaTabApi, mix: PartMix[]) {
   });
 }
 
-export function Player({ score, preview, preferences, appearance = defaultAppearance, onPreferencesChange, onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, editing = false, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, onSelectionDelete, historyRevision = 0, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, controlsRef }: {
+export function Player({ score, preview, preferences, appearance = defaultAppearance, colorModeRevision = 0, onPreferencesChange, onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, editing = false, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, onSelectionDelete, historyRevision = 0, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, controlsRef }: {
   score: Score;
   preview?: MusicXmlPreview | null;
   preferences?: PlayerPreferences;
@@ -782,6 +782,9 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   onSelectionDelete?: (selection: ScoreSelection) => void;
   historyRevision?: number;
   sessionKey?: number;
+  // Bumped when the colour mode resolves differently (the OS flips while the
+  // page is set to match system), so the score re-renders in the new ink.
+  colorModeRevision?: number;
 }) {
   const defaults = preferences ?? defaultPlayerPreferences();
   const element = useRef<HTMLDivElement>(null);
@@ -953,9 +956,11 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     });
     api.current = instance;
     // alphaTab draws score text from its own render resources (Georgia and
-    // Arial by default), so the stored appearance is applied before the render.
+    // Arial by default) and its ink from the colour entries beside them, so the
+    // stored appearance is applied before the render.
     applyScoreFace(instance.settings.display.resources, appearance.scoreFace);
     applyScoreScale(instance.settings.display.resources, appearance.scoreScale);
+    applyScoreColours(instance.settings.display.resources, applyColorMode(appearance.colorMode));
     showScoreInfo(instance, !editingRef.current);
     // alphaTab reports its own note and beat presses after the staff handler
     // below has already chosen the precise target (for example a string on a
@@ -1080,7 +1085,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
       api.current = null;
       renderedDocument.current = null;
     };
-  }, [previewMode, scoreView, barsPerRow, scrollDirection, showChordDiagrams, hideTabClef, notationShown, soundFont, audioRetryRevision, appearance.scoreFace, appearance.scoreScale]);
+  }, [previewMode, scoreView, barsPerRow, scrollDirection, showChordDiagrams, hideTabClef, notationShown, soundFont, audioRetryRevision, appearance.scoreFace, appearance.scoreScale, appearance.colorMode, colorModeRevision]);
 
   // Showing other parts draws the same score again with those tracks.
   const renderedTracks = useRef(renderTracksKey);

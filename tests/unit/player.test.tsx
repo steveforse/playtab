@@ -54,9 +54,22 @@ const alphaTab = vi.hoisted(() => {
     constructor(_element: unknown, settings: unknown) {
       const built: Record<string, unknown> = { notation: { elements: new Map() }, ...(settings as object) };
       const display = (built.display ?? {}) as Record<string, unknown>;
-      const resources = (display.resources ?? {}) as Record<string, { families: string[]; size: number }>;
+      const resources = (display.resources ?? {}) as Record<string, { families: string[]; size: number } | { raw: number; rgba: string; updateRgba(): void }>;
       const defaults: Record<string, number> = { fingeringFont: 12, inlineFingeringFont: 12, effectFont: 12, numberedNotationFont: 16, numberedNotationGraceFont: 14, tablatureFont: 14, graceFont: 12 };
       for (const [font, size] of Object.entries(defaults)) resources[font] = { families: ['Arial', 'sans-serif'], size };
+      // alphaTab builds a Color per score colour, with `raw` the ARGB int and
+      // `r`/`g`/`b`/`a` read-only views of it.
+      const colours: Record<string, [number, number, number, number]> = {
+        staffLineColor: [165, 165, 165, 255], barSeparatorColor: [34, 34, 17, 255], barNumberColor: [200, 0, 0, 255],
+        mainGlyphColor: [0, 0, 0, 255], secondaryGlyphColor: [0, 0, 0, 100], scoreInfoColor: [0, 0, 0, 255],
+      };
+      for (const [name, [r, g, b, a]] of Object.entries(colours)) {
+        resources[name] = {
+          raw: ((a << 24) | (r << 16) | (g << 8) | b) | 0,
+          rgba: '',
+          updateRgba() { this.rgba = `rgba(${(this.raw >> 16) & 255},${(this.raw >> 8) & 255},${this.raw & 255},${this.raw >>> 24})`; },
+        };
+      }
       display.resources = resources;
       built.display = display;
       this.settings = built;
@@ -1051,25 +1064,42 @@ describe('notation player', () => {
     expect(settings.player.soundFont).toBe('/notation/soundfont/philharmonia-banjo-f.sf2');
   });
 
-  it('sets the score text fonts to the chosen face and size', () => {
-    type FakeScoreSettings = { display: { resources: Record<string, { families: string[]; size: number }> } };
-    const scoreFonts = () => {
+  it('sets the score text fonts, size and ink on the fake API', () => {
+    type FakeFont = { families: string[]; size: number };
+    type FakeColour = { raw: number; rgba: string; updateRgba(): void };
+    type FakeScoreSettings = { display: { resources: Record<string, FakeFont | FakeColour> } };
+    const resources = () => {
       // The fake API stores the settings object alphaTab was built with.
       const settings = alphaTab.FakeAlphaTabApi.latest.settings as unknown as FakeScoreSettings;
       return settings.display.resources;
     };
+    const font = (name: string): FakeFont => {
+      const value = resources()[name];
+      if (!('families' in value)) throw new Error(`${name} is not a font`);
+      return value;
+    };
+    const colour = (name: string): FakeColour => {
+      const value = resources()[name];
+      if (!('updateRgba' in value)) throw new Error(`${name} is not a colour`);
+      return value;
+    };
     readyPlayer();
-    expect(scoreFonts().tablatureFont.families).toEqual(scoreFontFamilies('plex-sans'));
-    expect(scoreFonts().effectFont.families).toEqual(scoreFontFamilies('plex-sans'));
+    expect(font('tablatureFont').families).toEqual(scoreFontFamilies('plex-sans'));
+    expect(font('effectFont').families).toEqual(scoreFontFamilies('plex-sans'));
     // Bravura's letterforms are serif; naming it made the sans faces show serifs.
-    expect(scoreFonts().tablatureFont.families).not.toContain('Bravura');
-    expect(scoreFonts().tablatureFont.size).toBe(14);
+    expect(font('tablatureFont').families).not.toContain('Bravura');
+    expect(font('tablatureFont').size).toBe(14);
+    expect(colour('mainGlyphColor').rgba).toBe('rgba(0,0,0,255)');
     cleanup();
-    render(<Player score={demo} preview={null} appearance={{ scoreFace: 'source-serif', scoreScale: 1.5 }} />);
-    expect(scoreFonts().tablatureFont.families).toEqual(scoreFontFamilies('source-serif'));
-    expect(scoreFonts().numberedNotationFont.families).toEqual(scoreFontFamilies('source-serif'));
-    expect(scoreFonts().tablatureFont.size).toBe(21);
-    expect(scoreFonts().effectFont.size).toBe(18);
+    render(<Player score={demo} preview={null} appearance={{ scoreFace: 'source-serif', scoreScale: 1.5, colorMode: 'dark' }} />);
+    expect(font('tablatureFont').families).toEqual(scoreFontFamilies('source-serif'));
+    expect(font('numberedNotationFont').families).toEqual(scoreFontFamilies('source-serif'));
+    expect(font('tablatureFont').size).toBe(21);
+    expect(font('effectFont').size).toBe(18);
+    // The dark mode repaints the score's ink, not just the interface.
+    expect(colour('mainGlyphColor').rgba).toBe('rgba(232,239,236,255)');
+    expect(colour('staffLineColor').rgba).toBe('rgba(95,111,106,255)');
+    expect(colour('barNumberColor').rgba).toBe('rgba(255,156,134,255)');
   });
 
   it('lists the committed banks from the build-time module in every mode', () => {

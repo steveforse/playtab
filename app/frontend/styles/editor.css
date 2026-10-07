@@ -157,9 +157,9 @@
   color: var(--ink);
 }
 .removal-dialog-actions button:last-child {
-  background: var(--danger-ink);
+  background: var(--danger-surface);
   border-color: var(--danger-ink);
-  color: var(--wb-surface);
+  color: var(--ink-on-accent);
 }
 .editor-rhythm-reason {
   margin: 7px 0 0;
@@ -229,9 +229,9 @@
   padding: 7px 14px;
 }
 .insert-dialog-actions button:last-child {
-  background: var(--danger-ink);
+  background: var(--danger-surface);
   border-color: var(--danger-ink);
-  color: var(--wb-surface);
+  color: var(--ink-on-accent);
 }
 .audition-controls {
   display: grid;
@@ -296,8 +296,8 @@
 }
 .duplicate-dialog-actions button:last-child {
   border-color: var(--danger-ink);
-  background: var(--danger-ink);
-  color: var(--wb-surface);
+  background: var(--danger-surface);
+  color: var(--ink-on-accent);
 }
 .editor-passage-selection {
   position: absolute;

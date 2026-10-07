@@ -148,7 +148,7 @@
 }
 .guard-dialog-actions button:last-child {
   background: var(--surface-28);
-  color: var(--wb-surface);
+  color: var(--ink-on-accent);
   border-color: var(--surface-28);
 }
 .guard-dialog[aria-label="Score changed in another tab"] {

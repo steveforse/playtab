@@ -188,14 +188,14 @@ main {
   margin: 0;
 }
 .part-row-edited .part-name {
-  color: var(--green);
+  color: var(--green-ink);
 }
 .part-badge {
   flex: none;
   padding: 1px 6px;
   border-radius: 999px;
   background: var(--accent);
-  color: var(--green);
+  color: var(--green-ink);
   font-size: 10px;
   font-weight: 700;
 }
@@ -357,18 +357,18 @@ button.part-name {
   color: var(--danger-ink);
 }
 .part-mute[aria-pressed="true"] {
-  background: var(--danger-ink);
+  background: var(--danger-surface);
   border-color: var(--danger-ink);
-  color: var(--wb-surface);
+  color: var(--ink-on-accent);
 }
 .part-solo {
   border: 1px solid var(--rule-22);
   color: var(--ink-30);
 }
 .part-solo[aria-pressed="true"] {
-  background: var(--ink-30);
+  background: var(--pressed-surface);
   border-color: var(--ink-30);
-  color: var(--wb-surface);
+  color: var(--ink-on-accent);
 }
 .part-mix input[type="range"] {
   width: 100%;

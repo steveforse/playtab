@@ -136,7 +136,7 @@
 .shell.edit-mode .edit-titlebar .save-button {
   background: var(--wb-accent);
   border-color: var(--wb-accent);
-  color: var(--wb-surface);
+  color: var(--ink-on-accent);
   font-weight: 600;
 }
 .shell.edit-mode .edit-titlebar .save-button:disabled {
@@ -332,7 +332,7 @@ html:has(.shell.edit-mode) {
   border-bottom: 1px solid var(--wb-rule);
 }
 .edit-properties .properties-kind {
-  color: var(--wb-accent);
+  color: var(--accent-ink);
   letter-spacing: .1em;
 }
 .edit-properties .properties-where {
@@ -442,7 +442,7 @@ html:has(.shell.edit-mode) {
   z-index: 1;
   background: var(--wb-accent);
   border-color: var(--wb-accent);
-  color: var(--wb-surface);
+  color: var(--ink-on-accent);
   opacity: 1;
 }
 .properties-strings button {

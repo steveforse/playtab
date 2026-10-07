@@ -41,7 +41,7 @@ describe('appearance panel', () => {
   });
 
   it('marks the stored face and reports the stack it sets', () => {
-    openPanel({ scoreFace: 'gentium', scoreScale: 1 });
+    openPanel({ scoreFace: 'gentium', scoreScale: 1, colorMode: 'light' });
     expect((screen.getByLabelText(/Gentium Plus/) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText(/IBM Plex Sans/) as HTMLInputElement).checked).toBe(false);
     expect(screen.getByText(/"Gentium Plus", Georgia, serif/)).toBeTruthy();
@@ -51,7 +51,7 @@ describe('appearance panel', () => {
     const onChange = vi.fn();
     openPanel(defaultAppearance, onChange);
     fireEvent.click(screen.getByLabelText(/Source Serif 4/));
-    expect(onChange).toHaveBeenLastCalledWith({ scoreFace: 'source-serif', scoreScale: 1 });
+    expect(onChange).toHaveBeenLastCalledWith({ scoreFace: 'source-serif', scoreScale: 1, colorMode: 'system' });
   });
 
   it('reports the chosen text size', () => {
@@ -60,20 +60,34 @@ describe('appearance panel', () => {
     const slider = screen.getByLabelText('Score text size') as HTMLInputElement;
     expect(slider.value).toBe('100');
     fireEvent.change(slider, { target: { value: '125' } });
-    expect(onChange).toHaveBeenLastCalledWith({ scoreFace: 'plex-sans', scoreScale: 1.25 });
+    expect(onChange).toHaveBeenLastCalledWith({ scoreFace: 'plex-sans', scoreScale: 1.25, colorMode: 'system' });
   });
 
   it('resets to the defaults', () => {
     const onChange = vi.fn();
-    openPanel({ scoreFace: 'atkinson', scoreScale: 1.4 }, onChange);
+    openPanel({ scoreFace: 'atkinson', scoreScale: 1.4, colorMode: 'dark' }, onChange);
     fireEvent.click(screen.getByRole('button', { name: 'Reset to defaults' }));
     expect(onChange).toHaveBeenLastCalledWith(defaultAppearance);
   });
 
   it('previews the score with the chosen appearance', () => {
-    openPanel({ scoreFace: 'newsreader', scoreScale: 1.2 });
+    openPanel({ scoreFace: 'newsreader', scoreScale: 1.2, colorMode: 'light' });
     expect(screen.getByTestId('preview')).toBeTruthy();
-    expect(seen.at(-1)).toEqual({ scoreFace: 'newsreader', scoreScale: 1.2 });
+    expect(seen.at(-1)).toEqual({ scoreFace: 'newsreader', scoreScale: 1.2, colorMode: 'light' });
+  });
+
+  it('marks the stored colour mode and reports the chosen one', () => {
+    const onChange = vi.fn();
+    openPanel({ scoreFace: 'plex-sans', scoreScale: 1, colorMode: 'dark' }, onChange);
+    expect((screen.getByLabelText('Dark') as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText('Light') as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getByLabelText('Match system'));
+    expect(onChange).toHaveBeenLastCalledWith({ scoreFace: 'plex-sans', scoreScale: 1, colorMode: 'system' });
+  });
+
+  it('says what a system page is following', () => {
+    openPanel({ scoreFace: 'plex-sans', scoreScale: 1, colorMode: 'system' });
+    expect(screen.getByText(/Following the system/)).toBeTruthy();
   });
 
   it('writes each option in the face it names', () => {

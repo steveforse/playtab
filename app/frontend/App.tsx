@@ -86,7 +86,7 @@ import { TechniqueTools } from './editor/sidebar/TechniqueTools';
 import { InsertBeatDialog, type InsertBeatDraft } from './editor/dialogs/InsertBeatDialog';
 import { ConflictDialog, DiscardDialog, LeaveDialog, RemovalDialog, SaveCopyDialog } from './editor/dialogs/SessionDialogs';
 import { ANCHOR_NAMES, BEND_LABELS, capitalized, midiName, TRANSITION_NAMES } from './editor/labels';
-import { readAppearance, writeAppearance, type AppearanceSettings } from './appearance';
+import { applyColorMode, readAppearance, writeAppearance, type AppearanceSettings } from './appearance';
 import { AppearancePanel, type AppearancePanelHandle } from './AppearancePanel';
 const initialText = exportAscii(demo);
 const userEmail = () => document.getElementById('playtab-root')?.dataset.userEmail ?? '';
@@ -261,6 +261,21 @@ export function App() {
   const [playerPreferences, setPlayerPreferences] = useState<PlayerPreferences>(defaultPlayerPreferences);
   const [appearance, setAppearance] = useState<AppearanceSettings>(readAppearance);
   const appearancePanel = useRef<AppearancePanelHandle>(null);
+  const [colorModeRevision, setColorModeRevision] = useState(0);
+  // The dark palette hangs on one attribute on the root element. The layout's
+  // inline script sets it before the first paint; this keeps it current, and a
+  // system-mode page follows the OS the moment the OS changes.
+  useEffect(() => {
+    applyColorMode(appearance.colorMode);
+    if (typeof window.matchMedia !== 'function') return;
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)');
+    const follow = () => {
+      applyColorMode(appearance.colorMode);
+      setColorModeRevision(value => value + 1);
+    };
+    prefersDark.addEventListener('change', follow);
+    return () => prefersDark.removeEventListener('change', follow);
+  }, [appearance.colorMode]);
 
 
   function load(next: Score, original: string | null, diagnostics: string[] = [], id: number | null = null, revision: number | null = null) {
@@ -1790,6 +1805,7 @@ export function App() {
           preview={preview}
           preferences={playerPreferences}
           appearance={appearance}
+          colorModeRevision={colorModeRevision}
           onEditPart={editPart}
           onAddPart={openAddPartDialog}
           onMovePart={movePart}

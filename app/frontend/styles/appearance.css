@@ -89,7 +89,7 @@
 .appearance-size input[type="range"] {
   flex: 1;
   min-width: 180px;
-  accent-color: var(--wb-accent);
+  accent-color: var(--accent-ink);
 }
 
 .appearance-face-group {
