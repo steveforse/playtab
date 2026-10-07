@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } f
 import { createPortal } from 'react-dom';
 import { AlphaTabApi, NotationElement, PlayerOutputMode, model } from '@coderline/alphatab';
 import { toAlphaTab } from './music/alphatab';
+import { applyScoreTypeface, defaultAppearance, type AppearanceSettings } from './appearance';
 import { exportAscii } from './music/ascii';
 import type { Score } from './music/score';
 import { configureChordDiagrams, toImportedScoreDocument, type MusicXmlPreview } from './music/musicxml';
@@ -746,10 +747,11 @@ function applyMix(instance: AlphaTabApi, mix: PartMix[]) {
   });
 }
 
-export function Player({ score, preview, preferences, onPreferencesChange, onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, editing = false, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, onSelectionDelete, historyRevision = 0, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, controlsRef }: {
+export function Player({ score, preview, preferences, appearance = defaultAppearance, onPreferencesChange, onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, editing = false, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, onSelectionDelete, historyRevision = 0, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, controlsRef }: {
   score: Score;
   preview?: MusicXmlPreview | null;
   preferences?: PlayerPreferences;
+  appearance?: AppearanceSettings;
   onPreferencesChange?: (changes: Partial<PlayerPreferences>) => void;
   // Edit another part (from the parts list, a click on its note, or
   // Alt+Up/Down), selecting a place in it.
@@ -950,6 +952,9 @@ export function Player({ score, preview, preferences, onPreferencesChange, onEdi
       },
     });
     api.current = instance;
+    // alphaTab draws score text from its own render resources (Georgia and
+    // Arial by default), so the stored typeface is applied before the render.
+    applyScoreTypeface(instance.settings.display.resources, appearance.scoreTypeface);
     showScoreInfo(instance, !editingRef.current);
     // alphaTab reports its own note and beat presses after the staff handler
     // below has already chosen the precise target (for example a string on a
@@ -1074,7 +1079,7 @@ export function Player({ score, preview, preferences, onPreferencesChange, onEdi
       api.current = null;
       renderedDocument.current = null;
     };
-  }, [previewMode, scoreView, barsPerRow, scrollDirection, showChordDiagrams, hideTabClef, notationShown, soundFont, audioRetryRevision]);
+  }, [previewMode, scoreView, barsPerRow, scrollDirection, showChordDiagrams, hideTabClef, notationShown, soundFont, audioRetryRevision, appearance.scoreTypeface]);
 
   // Showing other parts draws the same score again with those tracks.
   const renderedTracks = useRef(renderTracksKey);

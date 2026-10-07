@@ -86,6 +86,7 @@ import { TechniqueTools } from './editor/sidebar/TechniqueTools';
 import { InsertBeatDialog, type InsertBeatDraft } from './editor/dialogs/InsertBeatDialog';
 import { ConflictDialog, DiscardDialog, LeaveDialog, RemovalDialog, SaveCopyDialog } from './editor/dialogs/SessionDialogs';
 import { ANCHOR_NAMES, BEND_LABELS, capitalized, midiName, TRANSITION_NAMES } from './editor/labels';
+import { readAppearance, type AppearanceSettings } from './appearance';
 const initialText = exportAscii(demo);
 const userEmail = () => document.getElementById('playtab-root')?.dataset.userEmail ?? '';
 function structuralCarries(preview: MusicXmlPreview, selection: ScoreSelection, carryBeat = true): IdentityCarry[] {
@@ -257,6 +258,7 @@ export function App() {
   const [importError, setImportError] = useState('');
   const [reading, setReading] = useState(false);
   const [playerPreferences, setPlayerPreferences] = useState<PlayerPreferences>(defaultPlayerPreferences);
+  const [appearance] = useState<AppearanceSettings>(readAppearance);
 
 
   function load(next: Score, original: string | null, diagnostics: string[] = [], id: number | null = null, revision: number | null = null) {
@@ -1785,6 +1787,7 @@ export function App() {
           score={score}
           preview={preview}
           preferences={playerPreferences}
+          appearance={appearance}
           onEditPart={editPart}
           onAddPart={openAddPartDialog}
           onMovePart={movePart}
