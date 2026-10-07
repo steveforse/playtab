@@ -10,5 +10,6 @@ Rails.application.routes.draw do
     resources :pdf_imports, only: [ :create ]
     resources :tef_exports, only: [ :create ]
     resources :songs, only: [ :index, :show, :create, :update ]
+    resource :account, only: [ :show, :update ], controller: :account
   end
 end

@@ -1,20 +1,25 @@
 <!DOCTYPE html>
-<html lang="en">
+<% pinned_color_mode = Current.user&.preferences&.dig("colorMode") %>
+<html lang="en" data-color-mode="<%= pinned_color_mode if pinned_color_mode == "light" || pinned_color_mode == "dark" %>">
   <head>
     <title>Playtab — A little practice, every day.</title>
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <script>
-      // The stored colour mode is applied before the first paint, so a dark
-      // page never flashes light. Mirrors applyColorMode in
-      // app/frontend/appearance.ts, which owns the real logic.
-      try {
-        var stored = JSON.parse(localStorage.getItem('playtab:appearance') || '{}');
-        var mode = stored.colorMode === 'light' || stored.colorMode === 'dark' ? stored.colorMode : 'system';
-        var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-        document.documentElement.dataset.colorMode = mode === 'dark' || (mode === 'system' && prefersDark) ? 'dark' : 'light';
-      } catch (error) {
-        document.documentElement.dataset.colorMode = 'light';
-      }
+      // The colour mode is applied before the first paint, so a dark page never
+      // flashes light. The server pins it from the account's stored settings;
+      // "system" and the signed-out pages resolve here. Mirrors applyColorMode
+      // in app/frontend/appearance.ts, which owns the real logic.
+      (function () {
+        var root = document.documentElement;
+        if (root.dataset.colorMode === "light" || root.dataset.colorMode === "dark") return;
+        var mode = "system";
+        try {
+          var stored = JSON.parse(localStorage.getItem("playtab:appearance") || "{}");
+          if (stored.colorMode === "light" || stored.colorMode === "dark") mode = stored.colorMode;
+        } catch (error) { /* storage unavailable */ }
+        var prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+        root.dataset.colorMode = mode === "dark" || (mode === "system" && prefersDark) ? "dark" : "light";
+      })();
     </script>
     <%= csrf_meta_tags %>
     <%= csp_meta_tag %>

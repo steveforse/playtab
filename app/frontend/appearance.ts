@@ -1,3 +1,5 @@
+import { apiRequest } from './api';
+
 /**
  * Score appearance: the typeface, text size and colour mode the app renders in.
  *
@@ -169,27 +171,60 @@ export function applyScoreColours(resources: ScoreColourResources, mode: Resolve
 /** The values AP-01 stored before the face list existed. */
 const legacyFaces: Record<string, ScoreFaceId> = { sans: 'plex-sans', serif: 'newsreader' };
 
+const appearanceOf = (fields: Map<string, unknown>): AppearanceSettings => {
+  const face = fields.get('scoreFace');
+  const scale = fields.get('scoreScale');
+  const mode = fields.get('colorMode');
+  return {
+    scoreFace: isScoreFace(face) ? face : defaultAppearance.scoreFace,
+    scoreScale: typeof scale === 'number' && Number.isFinite(scale) ? clampScoreScale(scale) : defaultAppearance.scoreScale,
+    colorMode: isColorMode(mode) ? mode : defaultAppearance.colorMode,
+  };
+};
+
+const fieldsOf = (raw: string): Map<string, unknown> | null => {
+  const legacy = legacyFaces[raw];
+  if (legacy) return new Map<string, unknown>([['scoreFace', legacy]]);
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    return new Map<string, unknown>(Object.entries(parsed));
+  } catch { return null; }
+};
+
+/** The account's stored settings, rendered into the page by Rails. */
+const accountAppearance = (): AppearanceSettings | null => {
+  const raw = document.getElementById('playtab-root')?.dataset.preferences;
+  if (!raw) return null;
+  const fields = fieldsOf(raw);
+  return fields && fields.size > 0 ? appearanceOf(fields) : null;
+};
+
+/**
+ * The account's settings win; `localStorage` carries them before sign-in and
+ * for browsers where the account has nothing stored yet.
+ */
 export function readAppearance(): AppearanceSettings {
+  const account = accountAppearance();
+  if (account) return account;
   try {
     const stored = window.localStorage.getItem(storageKey);
     if (!stored) return defaultAppearance;
-    const legacy = legacyFaces[stored];
-    if (legacy) return { ...defaultAppearance, scoreFace: legacy };
-    const parsed: unknown = JSON.parse(stored);
-    if (!parsed || typeof parsed !== 'object') return defaultAppearance;
-    const fields = new Map<string, unknown>(Object.entries(parsed));
-    const face = fields.get('scoreFace');
-    const scale = fields.get('scoreScale');
-    const mode = fields.get('colorMode');
-    return {
-      scoreFace: isScoreFace(face) ? face : defaultAppearance.scoreFace,
-      scoreScale: typeof scale === 'number' && Number.isFinite(scale) ? clampScoreScale(scale) : defaultAppearance.scoreScale,
-      colorMode: isColorMode(mode) ? mode : defaultAppearance.colorMode,
-    };
+    const fields = fieldsOf(stored);
+    return fields ? appearanceOf(fields) : defaultAppearance;
   } catch { /* storage unavailable */ }
   return defaultAppearance;
 }
 
+// A slider drag writes on every step; the account is written once the movement settles.
+const writeDelayMs = 400;
+let pendingWrite: NodeJS.Timeout | undefined;
+
 export function writeAppearance(settings: AppearanceSettings): void {
   try { window.localStorage.setItem(storageKey, JSON.stringify(settings)); } catch { /* storage unavailable */ }
+  clearTimeout(pendingWrite);
+  pendingWrite = setTimeout(() => {
+    void apiRequest('/api/account', { method: 'PATCH', body: JSON.stringify({ preferences: settings }) })
+      .catch(() => { /* the local copy stands; the next change retries */ });
+  }, writeDelayMs);
 }

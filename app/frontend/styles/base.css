@@ -7,14 +7,12 @@
   --font-mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
   --font-title: 'Newsreader', Georgia, serif;
   --wb-canvas: #eef0ed;
-  /* Text on an accent-filled surface. */
   /* Text and fills that sit on an accent- or danger-filled surface. */
   --accent-ink: #1f5f55;
-  --ink-on-accent: #0f0f0f;
   --danger-surface: #8b4e36;
-  --pressed-surface: #d8dfdd;
+  --pressed-surface: #336657;
   --green-ink: #2d473f;
-  --wb-surface: #ffffff;
+  --ink-on-accent: #ffffff;
   --wb-ink: #1d2420;
   --wb-muted: #5c6862;
   --wb-rule: #d8ddd9;
