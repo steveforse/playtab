@@ -9,10 +9,10 @@
   gap: 6px 0;
   margin: 0 0 16px;
   padding: 6px 8px;
-  background: #f9fbfaf2;
+  background: var(--surface-30);
   border: 1px solid var(--rule);
   border-radius: 8px;
-  box-shadow: 0 4px 14px #23342f1a;
+  box-shadow: 0 4px 14px var(--shadow-5);
 }
 .editor-toolbar-group {
   display: flex;
@@ -38,20 +38,20 @@
   color: var(--ink);
 }
 .editor-toolbar-button:hover:not(:disabled) {
-  background: #e3e9e7;
-  border-color: #c2d6d0;
+  background: var(--surface-25);
+  border-color: var(--rule-24);
 }
 .editor-toolbar-button[aria-pressed="true"] {
-  background: #d4e7e1;
-  border-color: #85a69c;
-  color: #26433a;
+  background: var(--surface-31);
+  border-color: var(--rule-25);
+  color: var(--ink-34);
 }
 .editor-toolbar-button:disabled {
-  color: #a4b1ad;
+  color: var(--ink-35);
   cursor: default;
 }
 .editor-toolbar-button:focus-visible {
-  outline: 2px solid #2c5f8a;
+  outline: 2px solid var(--ink-26);
   outline-offset: 1px;
 }
 @media (pointer: coarse) {

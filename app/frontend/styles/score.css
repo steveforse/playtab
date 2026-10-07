@@ -60,12 +60,12 @@
   width: calc(100% + 54px);
   margin-left: -27px;
   padding: 24px 27px 18px;
-  background: white;
+  background: var(--wb-surface);
 }
 .score-paper-paginated>.paper-footer {
   width: calc(100% + 54px);
   margin-left: -27px;
-  background: white;
+  background: var(--wb-surface);
 }
 .score-paper-paginated .at-surface {
   overflow: visible!important;
@@ -75,9 +75,9 @@
   width: calc(100% + 54px);
   margin-left: -27px;
   margin-bottom: 24px;
-  background: white;
-  border: 1px solid #dae2e0;
-  box-shadow: 0 4px 15px #243e3608;
+  background: var(--wb-surface);
+  border: 1px solid var(--rule-3);
+  box-shadow: 0 4px 15px var(--shadow-3);
   box-sizing: border-box;
   overflow: hidden;
   break-after: page;

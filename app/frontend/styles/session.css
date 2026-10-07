@@ -10,19 +10,19 @@
   font-size: 11px;
   white-space: nowrap;
   padding: 9px 12px;
-  background: #e9eeec;
-  border-color: #c6d8d2;
+  background: var(--surface-27);
+  border-color: var(--rule-23);
 }
 .edit-mode-toggle[aria-pressed=true] {
-  background: #cae6dd;
-  border-color: #71a193;
-  color: #324a43;
+  background: var(--surface-21);
+  border-color: var(--rule-20);
+  color: var(--ink-31);
   font-weight: 600;
 }
 .editor-sidebar {
   margin: 22px 0 0;
   padding: 15px 13px 17px;
-  background: #e5eae9;
+  background: var(--surface-26);
   border-top: 1px solid var(--rule);
   border-bottom: 1px solid var(--rule);
 }
@@ -34,13 +34,13 @@
   display: grid;
   gap: 5px;
   margin: 0;
-  color: #50615c;
+  color: var(--ink-32);
   font-size: 11px;
   line-height: 1.5;
 }
 .editor-sidebar-status strong {
   font-size: 12px;
-  color: #324a43;
+  color: var(--ink-31);
 }
 .editor-sidebar-status span {
   color: var(--faint);
@@ -69,7 +69,7 @@
   border: 1px solid var(--line);
   border-radius: 7px;
   padding: 9px 12px;
-  background: white;
+  background: var(--wb-surface);
 }
 .score-more summary::-webkit-details-marker {
   display: none;
@@ -80,14 +80,14 @@
   top: 36px;
   z-index: 5;
   white-space: nowrap;
-  box-shadow: 0 5px 18px #23342f24;
+  box-shadow: 0 5px 18px var(--shadow-4);
 }
 .copy-dialog {
   width: min(400px,calc(100vw - 32px));
   border: 1px solid var(--edge);
   border-radius: 8px;
   padding: 22px;
-  background: #fff;
+  background: var(--wb-surface);
   color: var(--ink);
   box-shadow: 0 12px 36px var(--shadow);
 }
@@ -124,7 +124,7 @@
   border: 1px solid var(--edge);
   border-radius: 8px;
   padding: 22px;
-  background: #fff;
+  background: var(--wb-surface);
   color: var(--ink);
   box-shadow: 0 12px 36px var(--shadow);
 }
@@ -147,9 +147,9 @@
   margin-top: 20px;
 }
 .guard-dialog-actions button:last-child {
-  background: #39574e;
-  color: #fff;
-  border-color: #39574e;
+  background: var(--surface-28);
+  color: var(--wb-surface);
+  border-color: var(--surface-28);
 }
 .guard-dialog[aria-label="Score changed in another tab"] {
   width: min(520px,calc(100vw - 32px));
