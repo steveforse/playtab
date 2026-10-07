@@ -75,7 +75,9 @@ describe('ED-12 measure insertion', () => {
     expect(measures[2].getElementsByTagName('divisions')[0].textContent).toBe('1');
   });
 
-  it('rejects insertion beyond the 512-measure limit', () => {
+  // Building and parsing 512 measures is the work under test; under the
+  // coverage instrument it runs well past vitest's 5s default.
+  it('rejects insertion beyond the 512-measure limit', { timeout: 60_000 }, () => {
     const original = readMusicXml(rich, 'rich.musicxml');
     const xml = new DOMParser().parseFromString(rich, 'application/xml');
     const part = xml.getElementsByTagName('part')[0];
