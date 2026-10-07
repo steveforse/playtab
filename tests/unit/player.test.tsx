@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { demo } from '../../app/frontend/music/score';
+import { scoreFontFamilies } from '../../app/frontend/appearance';
 import soundFontBanks from 'playtab:soundfonts';
 
 const alphaTab = vi.hoisted(() => {
@@ -50,7 +51,16 @@ const alphaTab = vi.hoisted(() => {
     print = vi.fn();
     highlightPlaybackRange = vi.fn();
     applyPlaybackRangeFromHighlight = vi.fn();
-    constructor(_element: unknown, settings: unknown) { this.settings = { notation: { elements: new Map() }, ...(settings as object) }; FakeAlphaTabApi.latest = this; }
+    constructor(_element: unknown, settings: unknown) {
+      const built: Record<string, unknown> = { notation: { elements: new Map() }, ...(settings as object) };
+      const display = (built.display ?? {}) as Record<string, unknown>;
+      const resources = (display.resources ?? {}) as Record<string, { families: string[] }>;
+      for (const font of ['fingeringFont', 'inlineFingeringFont', 'effectFont', 'numberedNotationFont', 'numberedNotationGraceFont', 'tablatureFont', 'graceFont']) resources[font] = { families: ['Arial', 'sans-serif'] };
+      display.resources = resources;
+      built.display = display;
+      this.settings = built;
+      FakeAlphaTabApi.latest = this;
+    }
   }
   return { FakeAlphaTabApi, toAlphaTab: vi.fn(() => ({ tracks: [] })) };
 });
@@ -1038,6 +1048,22 @@ describe('notation player', () => {
     const settings = api.settings as unknown as { player: { soundFont: string } };
     expect((screen.getByLabelText('Sound bank') as HTMLSelectElement).value).toBe('philharmonia-banjo-f');
     expect(settings.player.soundFont).toBe('/notation/soundfont/philharmonia-banjo-f.sf2');
+  });
+
+  it('sets the score text fonts to the chosen typeface', () => {
+    type FakeScoreSettings = { display: { resources: Record<string, { families: string[] }> } };
+    const scoreFonts = () => {
+      // The fake API stores the settings object alphaTab was built with.
+      const settings = alphaTab.FakeAlphaTabApi.latest.settings as unknown as FakeScoreSettings;
+      return settings.display.resources;
+    };
+    readyPlayer();
+    expect(scoreFonts().tablatureFont.families).toEqual(scoreFontFamilies('sans'));
+    expect(scoreFonts().effectFont.families).toEqual(scoreFontFamilies('sans'));
+    cleanup();
+    render(<Player score={demo} preview={null} appearance={{ scoreTypeface: 'serif' }} />);
+    expect(scoreFonts().tablatureFont.families).toEqual(scoreFontFamilies('serif'));
+    expect(scoreFonts().numberedNotationFont.families).toEqual(scoreFontFamilies('serif'));
   });
 
   it('lists the committed banks from the build-time module in every mode', () => {
