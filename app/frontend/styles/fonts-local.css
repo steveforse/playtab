@@ -1,0 +1,26 @@
+/* Self-hosted faces that @fontsource does not carry. They are served from the
+   copied asset directory `/notation/font/`, the same path alphaTab loads
+   Bravura from, and reach the built image through `public/notation`.
+   Edwin is MuseScore's score text font (OFL); browsers fetch a face only when
+   something renders in it, so this costs nothing until it is chosen. */
+@font-face {
+  font-family: 'Edwin';
+  src: url('/notation/font/Edwin-Roman.otf') format('opentype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Edwin';
+  src: url('/notation/font/Edwin-Italic.otf') format('opentype');
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Edwin';
+  src: url('/notation/font/Edwin-Bold.otf') format('opentype');
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}

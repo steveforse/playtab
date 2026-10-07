@@ -1,6 +1,6 @@
 # Appearance settings: score fonts, size, colour mode
 
-Status: AP-01 (score typeface) and AP-04 (the appearance page, typeface control) landed 2026-10-07 on `feature/appearance-settings`; AP-02, AP-03, AP-05, AP-06 to build. Roadmap item 33.
+Status: AP-01 (faces), AP-01b (six faces + Edwin, Bravura out of the text stacks), AP-04 (the page) and AP-05 (score text size) landed 2026-10-07 on `feature/appearance-settings`; AP-02, AP-03, AP-06 to build. Roadmap item 33.
 Scope, per the user (2026-10-07): **typeface and size are the score's, not the website's** — the interface keeps its current typography. The colour mode covers the **whole app** (decision D3).
 Mirrors the BookStack page (book *Playtab*, page id 62); the repo copy is authoritative.
 
@@ -10,16 +10,16 @@ Mirrors the BookStack page (book *Playtab*, page id 62); the repo copy is author
 
 | Fact | Evidence |
 | --- | --- |
-| The three design fonts **already ship** | `app/frontend/styles.css:3-12` imports `@fontsource/ibm-plex-sans` (400/500/600/700 + 400 italic), `@fontsource/ibm-plex-mono` (400/500) and `@fontsource/newsreader` (400/600 + 400 italic); `package.json:16-18` carries the packages. The production stylesheet contains **10 `@font-face` rules and 10 woff2 URLs** (measured in `public/vite/assets/application-*.css` after `npm run build`). |
+| The design fonts ship through `@fontsource` | `app/frontend/styles.css` imports `@fontsource/ibm-plex-sans` (400/500/600/700 + 400 italic), `@fontsource/ibm-plex-mono` (400/500), `@fontsource/newsreader` (400/600 + 400 italic) and, for the score faces, `@fontsource/source-sans-3`, `@fontsource/source-serif-4`, `@fontsource/atkinson-hyperlegible`, `@fontsource/gentium-plus` (400/700 + 400 italic each). The production stylesheet contains **22 `@font-face` rules and 22 woff2 URLs** (measured in `public/vite/assets/application-*.css` after `npm run build`). Edwin is the one self-hosted face: three OTFs in `app/frontend/public/font/`, referenced by `styles/fonts-local.css` at `/notation/font/`, the directory the Vite copy plugin already ships. |
 | Newsreader has no 700 weight bundled | `styles.css:10-12` imports 400, 600 and 400-italic only. A serif score face therefore has no bold; bold dynamics need 700, or 600 must stand in. |
 | The score's typography is **untouched**, and it is not the app's fonts | alphaTab draws score text from `settings.display.resources`, and nothing in `app/frontend` sets it: `fingeringFont`/`inlineFingeringFont`/`effectFont` default to *italic 12px Georgia, serif*, `tablatureFont` to *14px Arial*, `numberedNotationFont` to *16px Arial*, `graceFont` to *12px Arial*. The only `fontFamily` in `app/frontend` is `ui/icons.tsx:19` (an SVG glyph). |
-| Bravura is the notation glyph font | `app/frontend/public/font/` holds Bravura only; alphaTab loads it from its font directory. Glyphs (stems, flags, TAB numbers) are Bravura, not a text face. |
+| Bravura is the notation glyph font, and **must not be in a text stack** | `app/frontend/public/font/` holds Bravura only; alphaTab loads it from its font directory. Its ASCII letterforms are serif engraving forms (`Bravura-FONTLOG.txt:46` speaks of "letterforms with serifs"), so naming it first in the score text stacks made the "sans" option render serifs — the user's report, reproduced. |
 | No colour mode of any kind | Zero matches for `prefers-color-scheme`, `color-scheme`, `data-theme`, `data-color-mode` in `app/frontend` and `app/views`. |
 | Colour literals, not tokens | **222 hex colour literals** across `app/frontend/styles/*.css` + `styles.css`. The score surface is `background: white` in `styles/score.css:63,68,78` and `transparent` at `:54`. |
 | Player preferences are not persisted | `App.tsx:259` keeps them in `useState(defaultPlayerPreferences)`; the only stored preference in the app is `playtab:properties-hidden` (`App.tsx:202,205`). |
-| Attribution is stale | `THIRD_PARTY.md:16` claims DM Sans / Libre Baskerville "served through Google Fonts". That row is the only reference to them anywhere. |
+| Attribution was stale | `THIRD_PARTY.md:16` claimed DM Sans / Libre Baskerville "served through Google Fonts"; nothing referenced them. Fixed 2026-10-07: the row now lists the seven bundled families with their OFL licence locations. |
 
-**Correction (2026-10-07).** The first version of this document claimed the three font stacks never load, because the check grepped `app/frontend/styles/*.css` and the layout, and missed the aggregator `app/frontend/styles.css` at the frontend root. It was published to BookStack and to `main` in `de38c6c`. The fonts do load. The rest of the table was re-checked and stands.
+**Corrections (2026-10-07).** The first version claimed the three font stacks never load — the check grepped `app/frontend/styles/*.css` and the layout and missed the aggregator `app/frontend/styles.css`. The fonts do load. The second version put Bravura first in the score text stacks "so notation glyphs resolve"; that was wrong and it is what made the sans option show serifs. Notation glyphs come from `core.fontDirectory` and the SMuFL family, not from the text stacks. A third finding, from the live page: **Chromium fires no `open` event on `showModal()`**, so the panel's preview (mounted on that event) never appeared in the browser even though the jsdom test passed — the jsdom test dispatched the event by hand. The panel now sets its open state where it opens the dialog, and the test opens the panel through its handle.
 
 ---
 
@@ -28,7 +28,7 @@ Mirrors the BookStack page (book *Playtab*, page id 62); the repo copy is author
 ### Principles
 
 1. **The score is the thing being styled.** Typeface, size and colour mode change the rendered score (notation, TAB, lyrics, titles) and its paper. The library, transport and editor chrome keep today's look.
-2. **Ship no new fonts.** Newsreader (serif) and IBM Plex Sans (sans) are already bundled; the work is plumbing, not licensing.
+2. **Faces are OFL and self-hosted.** Seven faces ship in the repo: six through `@fontsource` (OFL, woff2 subsets) and Edwin as OTFs. No Google Fonts requests, no new licence class — every face is SIL OFL 1.1.
 3. **Tokens for the score surface.** The score's paper, ink and rules become custom properties so a colour mode is a flip, not a rewrite.
 4. **No flash.** The stored choice is applied before the score paints.
 5. **Print parity.** What you choose on screen is what prints.
@@ -55,8 +55,8 @@ Mirrors the BookStack page (book *Playtab*, page id 62); the repo copy is author
 
 | Concern | Decision |
 | --- | --- |
-| Typeface | `settings.display.resources` Font objects — `fingeringFont`, `inlineFingeringFont`, `effectFont`, `numberedNotationFont`, `numberedNotationGraceFont`, `tablatureFont`, `graceFont` — each exposing `families`/`size` setters. The stored choice sets all seven to `Bravura, Newsreader, Georgia, serif` or `Bravura, IBM Plex Sans, system-ui, sans-serif`; Bravura stays first so notation glyphs resolve. `settings.notation.fontFamily` and `settings.guitarTabScore` **do not exist** in this alphaTab build. |
-| Size | The same Font objects' `size`, scaled by the stored factor, plus `resources.engravingSettings.musicFontSize` (default 36) for notation glyph scale. Interface sizes are untouched. |
+| Typeface | `settings.display.resources` Font objects — `fingeringFont`, `inlineFingeringFont`, `effectFont`, `numberedNotationFont`, `numberedNotationGraceFont`, `tablatureFont`, `graceFont` — each exposing `families`/`size` setters. Those seven are **the complete set of score text fonts in this build**; there is no title/lyrics/chord font to set. Seven faces: three sans (IBM Plex Sans, Source Sans 3, Atkinson Hyperlegible) and four serif (Newsreader, Source Serif 4, Gentium Plus, Edwin), each quoted in its own stack with `system-ui`/`Georgia` fallbacks. **No Bravura in the text stacks** — its letterforms are serif. `settings.notation.fontFamily` and `settings.guitarTabScore` **do not exist** in this alphaTab build. |
+| Size | The same Font objects' `size`, each scaled from the size alphaTab chose for it (TAB 14 → 21 at 150%, effect 12 → 18), so the relative sizes survive. **`engravingSettings.musicFontSize` (36) and `display.scale` (1.1) are deliberately untouched**: they size the staves and glyphs, which is the score's zoom, not its text size. Interface sizes are untouched. |
 | Colour mode | Score paper/ink/rules move from literals to tokens (`--score-paper`, `--score-ink`, `--score-rule`), then `:root[data-color-mode='dark']` overrides them; `matchMedia('(prefers-color-scheme: dark)')` drives `match system`. In alphaTab the matching surface is `resources.staffLineColor` (#A5A5A5), `barSeparatorColor` (#222211), `barNumberColor` (#C80000), `mainGlyphColor` (#000000), `secondaryGlyphColor` (rgba(0,0,0,.39)) and `scoreInfoColor` (#000000). |
 | No flash | A short inline script in `app/views/layouts/application.html.erb` reads the stored settings and sets `data-color-mode` before paint; the typeface/size are read by the player before it renders. |
 | Persistence | Decision D1: on the account. |
@@ -68,12 +68,13 @@ Mirrors the BookStack page (book *Playtab*, page id 62); the repo copy is author
 
 | ID | Work | Acceptance |
 | --- | --- | --- |
-| AP-01 ✅ | Score typeface: the stored choice applied to the seven `settings.display.resources` fonts, Bravura first (`app/frontend/appearance.ts`, applied in `Player.tsx` before render, re-created on change) | Done 2026-10-07: serif and sans both set every score text font; unit tests cover the mapping, the apply step, storage and the Player wiring (56 tests in the two files, 417 in the suite) |
+| AP-01 ✅ | Score typeface: the stored choice applied to the seven `settings.display.resources` fonts (`app/frontend/appearance.ts`, applied in `Player.tsx` before render, re-created on change) | Done 2026-10-07: serif and sans both set every score text font; unit tests cover the mapping, the apply step, storage and the Player wiring (56 tests in the two files, 417 in the suite) |
+| AP-01b ✅ | More faces, and Bravura out of the text stacks | Done 2026-10-07: the user's report "our sans serif option appears to have serifs" traced to Bravura's serif engraving letterforms in the stacks; removed. Faces grew from 2 to 7 (3 sans, 4 serif incl. self-hosted Edwin, the MuseScore text face). Live-page check: the preview's score text computes to `Edwin, Georgia, serif` (39 text elements, 505.19 units of text) and to IBM Plex Sans (573.8 units) after switching — the face reaches the score |
 | AP-02 | Token sweep: every literal colour in the 13 stylesheets becomes a custom property (222 literals), including the score's paper/ink/rule | Light-mode rendering is unchanged; no hex literal remains outside the palette block |
 | AP-03 | Colour mode: `data-color-mode` with a dark palette for the whole app, `matchMedia('(prefers-color-scheme: dark)')` for system matching, apply-before-paint, and the alphaTab `resources` colours (`staffLineColor`, `barSeparatorColor`, `barNumberColor`, `mainGlyphColor`, `secondaryGlyphColor`, `scoreInfoColor`) so the score matches | Light, dark and system all render; contrast ≥4.5:1 in both modes; print stays light |
-| AP-04 ✅ | The appearance page: `AppearancePanel` opened from the topbar, the typeface control, the real player as a live preview, reset to defaults | Done 2026-10-07: the page opens from the practice topbar, the choice applies to the score immediately, and the preview is the real `Player` (mounted only while the page is open, so a closed page costs no renderer). Size and colour-mode controls join it in AP-05 and AP-03. 4 panel tests; 421 tests in the suite |
-| AP-05 | Size: the `resources` Font objects' `size` scaled 70%…150% plus `engravingSettings.musicFontSize` for notation glyphs, with notation layout and print checks | 70% and 150% both render without clipping, overlap or unreadable TAB; print matches the screen |
-| AP-06 | Account store: `preferences` JSON column, per-account `PATCH`, `localStorage` fallback before sign-in, read before first score render | Choice survives reload, sign-out/sign-in and a second browser; the endpoint rejects writes to another account; unit tests cover the store, the browser test covers the page end to end |
+| AP-04 ✅ | The appearance page: `AppearancePanel` opened from the topbar, the typeface control, the real player as a live preview, reset to defaults | Done 2026-10-07: the page opens from the practice topbar, the choice applies to the score immediately, and the preview is the real `Player` (mounted only while the page is open, so a closed page costs no renderer). Size and colour-mode controls join it in AP-05 and AP-03. 4 panel tests; 421 tests in the suite. Fixed 2026-10-07 in the browser: the preview never mounted in Chromium because `showModal()` fires no `open` event; the open state is now set where the dialog is opened |
+| AP-05 ✅ | Size: the `resources` Font objects' `size` scaled 70%…150% from each font's own default, with the slider on the page | Done 2026-10-07: the slider (70–150%, 5% steps) scales TAB numbers, lyrics, fingering, dynamics and the numbered-notation fonts proportionally; clamped in code and on read; staves keep the score's zoom. 7 new unit tests plus the Player wiring test |
+| AP-06 | Account store: `preferences` JSON column, per-account `PATCH`, `localStorage` fallback before sign-in, read before first score render. The local key `playtab:appearance` holds JSON `{"scoreTypeface","scoreScale"}`; the reader also accepts the bare typeface string AP-01 wrote | Choice survives reload, sign-out/sign-in and a second browser; the endpoint rejects writes to another account; unit tests cover the store, the browser test covers the page end to end |
 
 ---
 
@@ -110,3 +111,16 @@ Mirrors the BookStack page (book *Playtab*, page id 62); the repo copy is author
 | `mainGlyphColor` / `secondaryGlyphColor` / `scoreInfoColor` | #000000 / rgba(0,0,0,.39) / #000000 |
 
 `Font` and `Color` are not exported from `@coderline/alphatab` (only `model.Color` is), so the code mutates the instances alphaTab already built — `resources.tablatureFont.families = [...]` — rather than constructing new ones.
+
+---
+
+## G. What the other notation apps set (field research, 2026-10-07)
+
+| App | Music (glyph) font | Score text font |
+| --- | --- | --- |
+| MuseScore 3.6 → Studio | **Leland** (SMuFL, OFL) | **Edwin** — "a version of New Century Schoolbook" (OFL) |
+| Sibelius | its own Sibelius font (Opus-derived) | **Times New Roman** for the standard text styles |
+| TablEdit | **TEF265.ttf** (staff/notation), **Tef265_2.ttf** (musical symbols) | its **Tablature** font for tab numbers; other text per object in `Edit ▸ Format` |
+| Guitar Pro 6/7/8 | **Leland** [INFERENCE] | per-stylesheet in `Texts & Styles`; Times-like default [INFERENCE] |
+
+Every one of them sets score text in a Times/Schoolbook-style serif, which is why the serif group carries four faces and why Edwin — MuseScore's own text face — is in the list. Leland and Edwin are not on `@fontsource` (`npm view @fontsource/edwin` and `…/leland` → MISSING); Edwin ships as three OTFs (~120 KB each, fetched only when chosen), Leland is not needed because alphaTab brings its own SMuFL glyphs.

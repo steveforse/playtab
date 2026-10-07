@@ -54,8 +54,9 @@ const alphaTab = vi.hoisted(() => {
     constructor(_element: unknown, settings: unknown) {
       const built: Record<string, unknown> = { notation: { elements: new Map() }, ...(settings as object) };
       const display = (built.display ?? {}) as Record<string, unknown>;
-      const resources = (display.resources ?? {}) as Record<string, { families: string[] }>;
-      for (const font of ['fingeringFont', 'inlineFingeringFont', 'effectFont', 'numberedNotationFont', 'numberedNotationGraceFont', 'tablatureFont', 'graceFont']) resources[font] = { families: ['Arial', 'sans-serif'] };
+      const resources = (display.resources ?? {}) as Record<string, { families: string[]; size: number }>;
+      const defaults: Record<string, number> = { fingeringFont: 12, inlineFingeringFont: 12, effectFont: 12, numberedNotationFont: 16, numberedNotationGraceFont: 14, tablatureFont: 14, graceFont: 12 };
+      for (const [font, size] of Object.entries(defaults)) resources[font] = { families: ['Arial', 'sans-serif'], size };
       display.resources = resources;
       built.display = display;
       this.settings = built;
@@ -1050,20 +1051,25 @@ describe('notation player', () => {
     expect(settings.player.soundFont).toBe('/notation/soundfont/philharmonia-banjo-f.sf2');
   });
 
-  it('sets the score text fonts to the chosen typeface', () => {
-    type FakeScoreSettings = { display: { resources: Record<string, { families: string[] }> } };
+  it('sets the score text fonts to the chosen face and size', () => {
+    type FakeScoreSettings = { display: { resources: Record<string, { families: string[]; size: number }> } };
     const scoreFonts = () => {
       // The fake API stores the settings object alphaTab was built with.
       const settings = alphaTab.FakeAlphaTabApi.latest.settings as unknown as FakeScoreSettings;
       return settings.display.resources;
     };
     readyPlayer();
-    expect(scoreFonts().tablatureFont.families).toEqual(scoreFontFamilies('sans'));
-    expect(scoreFonts().effectFont.families).toEqual(scoreFontFamilies('sans'));
+    expect(scoreFonts().tablatureFont.families).toEqual(scoreFontFamilies('plex-sans'));
+    expect(scoreFonts().effectFont.families).toEqual(scoreFontFamilies('plex-sans'));
+    // Bravura's letterforms are serif; naming it made the sans faces show serifs.
+    expect(scoreFonts().tablatureFont.families).not.toContain('Bravura');
+    expect(scoreFonts().tablatureFont.size).toBe(14);
     cleanup();
-    render(<Player score={demo} preview={null} appearance={{ scoreTypeface: 'serif' }} />);
-    expect(scoreFonts().tablatureFont.families).toEqual(scoreFontFamilies('serif'));
-    expect(scoreFonts().numberedNotationFont.families).toEqual(scoreFontFamilies('serif'));
+    render(<Player score={demo} preview={null} appearance={{ scoreFace: 'source-serif', scoreScale: 1.5 }} />);
+    expect(scoreFonts().tablatureFont.families).toEqual(scoreFontFamilies('source-serif'));
+    expect(scoreFonts().numberedNotationFont.families).toEqual(scoreFontFamilies('source-serif'));
+    expect(scoreFonts().tablatureFont.size).toBe(21);
+    expect(scoreFonts().effectFont.size).toBe(18);
   });
 
   it('lists the committed banks from the build-time module in every mode', () => {
