@@ -1,7 +1,11 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { storeAppearance } from './support/appearance';
+import { resetAppearance, storeAppearance } from './support/appearance';
 import { enterEditMode } from './support/edit';
+
+// These tests store a colour mode on the suite's shared account; the reset
+// leaves every later spec on the defaults it was written for.
+test.afterEach(async ({ page }) => { await resetAppearance(page); });
 
 // The rendered score SVG is alphaTab's own; its ink is checked through the
 // resources colours in the unit tests, so the audit covers the interface.
