@@ -1,8 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { storeAppearance } from './support/appearance';
 import { enterEditMode } from './support/edit';
-
-const darkMode = () => localStorage.setItem('playtab:appearance', JSON.stringify({ scoreFace: 'plex-sans', scoreScale: 1, colorMode: 'dark' }));
 
 // The rendered score SVG is alphaTab's own; its ink is checked through the
 // resources colours in the unit tests, so the audit covers the interface.
@@ -17,15 +16,14 @@ const scoreTextFills = (page: Page) =>
   page.evaluate(() => [...document.querySelectorAll('.at-surface text')].map(text => getComputedStyle(text).fill));
 
 test('the stored colour mode is applied before the first paint and passes axe', async ({ page }) => {
-  await page.addInitScript(darkMode);
-  await page.goto('/');
+  await storeAppearance(page, { colorMode: 'dark' });
   await expect(page.getByTestId('notation')).toBeVisible({ timeout: 45000 });
   expect(await page.evaluate(() => document.documentElement.dataset.colorMode)).toBe('dark');
   expect(await contrastViolations(page)).toEqual([]);
 });
 
 test('the colour mode control repaints the interface and the score', async ({ page }) => {
-  await page.goto('/');
+  await storeAppearance(page, {});
   await expect(page.getByTestId('notation')).toBeVisible({ timeout: 45000 });
   expect(await page.evaluate(() => document.documentElement.dataset.colorMode)).toBe('light');
   const lightFills = await scoreTextFills(page);
@@ -45,8 +43,7 @@ test('the colour mode control repaints the interface and the score', async ({ pa
 });
 
 test('the editor passes axe in dark mode', async ({ page }) => {
-  await page.addInitScript(darkMode);
-  await page.goto('/');
+  await storeAppearance(page, { colorMode: 'dark' });
   const firstFret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(firstFret).toBeVisible({ timeout: 45000 });
   await enterEditMode(page);
@@ -55,8 +52,7 @@ test('the editor passes axe in dark mode', async ({ page }) => {
 });
 
 test('print stays light whatever the screen mode', async ({ page }) => {
-  await page.addInitScript(darkMode);
-  await page.goto('/');
+  await storeAppearance(page, { colorMode: 'dark' });
   await expect(page.getByTestId('notation')).toBeVisible({ timeout: 45000 });
   expect(await page.evaluate(() => document.documentElement.dataset.colorMode)).toBe('dark');
   await page.emulateMedia({ media: 'print' });

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   applyColorMode,
   applyScoreColours,
@@ -124,6 +124,61 @@ describe('stored appearance', () => {
   it('clamps a stored scale outside the range', () => {
     window.localStorage.setItem('playtab:appearance', JSON.stringify({ scoreFace: 'atkinson', scoreScale: 9 }));
     expect(readAppearance()).toEqual({ scoreFace: 'atkinson', scoreScale: maximumScoreScale, colorMode: defaultAppearance.colorMode });
+  });
+});
+
+describe('the account store', () => {
+  const rootPreferences = (value: string | null) => {
+    const root = document.createElement('div');
+    root.id = 'playtab-root';
+    if (value !== null) root.dataset.preferences = value;
+    document.body.append(root);
+  };
+
+  afterEach(() => {
+    window.localStorage.clear();
+    document.getElementById('playtab-root')?.remove();
+    vi.useRealTimers();
+  });
+
+  it('prefers the settings stored on the account over the local copy', () => {
+    window.localStorage.setItem('playtab:appearance', JSON.stringify({ scoreFace: 'plex-sans', scoreScale: 1, colorMode: 'light' }));
+    rootPreferences(JSON.stringify({ scoreFace: 'edwin', scoreScale: 1.35, colorMode: 'dark' }));
+    expect(readAppearance()).toEqual({ scoreFace: 'edwin', scoreScale: 1.35, colorMode: 'dark' });
+  });
+
+  it('uses the local copy while the account has stored nothing', () => {
+    rootPreferences('{}');
+    window.localStorage.setItem('playtab:appearance', JSON.stringify({ scoreFace: 'gentium', scoreScale: 0.9, colorMode: 'system' }));
+    expect(readAppearance()).toEqual({ scoreFace: 'gentium', scoreScale: 0.9, colorMode: 'system' });
+  });
+
+  it('falls back to the local copy when the account payload is unreadable', () => {
+    rootPreferences('not json');
+    window.localStorage.setItem('playtab:appearance', JSON.stringify({ scoreFace: 'atkinson', scoreScale: 1.05, colorMode: 'light' }));
+    expect(readAppearance()).toEqual({ scoreFace: 'atkinson', scoreScale: 1.05, colorMode: 'light' });
+  });
+
+  it('writes the setting to the account endpoint once the movement settles', async () => {
+    const calls: [string, RequestInit][] = [];
+    vi.stubGlobal('fetch', vi.fn(async (path: string, options: RequestInit) => {
+      calls.push([path, options]);
+      return { ok: true, json: async () => ({ preferences: {} }) } as Response;
+    }));
+    vi.useFakeTimers();
+
+    writeAppearance({ scoreFace: 'source-sans', scoreScale: 1.2, colorMode: 'dark' });
+    writeAppearance({ scoreFace: 'source-sans', scoreScale: 1.25, colorMode: 'dark' });
+    expect(window.localStorage.getItem('playtab:appearance')).toBe(JSON.stringify({ scoreFace: 'source-sans', scoreScale: 1.25, colorMode: 'dark' }));
+    expect(calls).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(500);
+    expect(calls).toHaveLength(1);
+    const [path, options] = calls[0];
+    expect(path).toBe('/api/account');
+    expect(options.method).toBe('PATCH');
+    expect(JSON.parse(String(options.body))).toEqual({ preferences: { scoreFace: 'source-sans', scoreScale: 1.25, colorMode: 'dark' } });
+    vi.unstubAllGlobals();
   });
 });
 
