@@ -1,6 +1,6 @@
 # Appearance settings: score fonts, size, colour mode
 
-Status: AP-01 (score typeface) landed 2026-10-07 on `feature/appearance-settings`; AP-02..AP-06 to build. Roadmap item 33.
+Status: AP-01 (score typeface) and AP-04 (the appearance page, typeface control) landed 2026-10-07 on `feature/appearance-settings`; AP-02, AP-03, AP-05, AP-06 to build. Roadmap item 33.
 Scope, per the user (2026-10-07): **typeface and size are the score's, not the website's** — the interface keeps its current typography. The colour mode covers the **whole app** (decision D3).
 Mirrors the BookStack page (book *Playtab*, page id 62); the repo copy is authoritative.
 
@@ -71,7 +71,7 @@ Mirrors the BookStack page (book *Playtab*, page id 62); the repo copy is author
 | AP-01 ✅ | Score typeface: the stored choice applied to the seven `settings.display.resources` fonts, Bravura first (`app/frontend/appearance.ts`, applied in `Player.tsx` before render, re-created on change) | Done 2026-10-07: serif and sans both set every score text font; unit tests cover the mapping, the apply step, storage and the Player wiring (56 tests in the two files, 417 in the suite) |
 | AP-02 | Token sweep: every literal colour in the 13 stylesheets becomes a custom property (222 literals), including the score's paper/ink/rule | Light-mode rendering is unchanged; no hex literal remains outside the palette block |
 | AP-03 | Colour mode: `data-color-mode` with a dark palette for the whole app, `matchMedia('(prefers-color-scheme: dark)')` for system matching, apply-before-paint, and the alphaTab `resources` colours (`staffLineColor`, `barSeparatorColor`, `barNumberColor`, `mainGlyphColor`, `secondaryGlyphColor`, `scoreInfoColor`) so the score matches | Light, dark and system all render; contrast ≥4.5:1 in both modes; print stays light |
-| AP-04 | The appearance page: route, three controls, live preview on the real player, reset to defaults | Every control changes the rendered score immediately; keyboard-operable; axe clean |
+| AP-04 ✅ | The appearance page: `AppearancePanel` opened from the topbar, the typeface control, the real player as a live preview, reset to defaults | Done 2026-10-07: the page opens from the practice topbar, the choice applies to the score immediately, and the preview is the real `Player` (mounted only while the page is open, so a closed page costs no renderer). Size and colour-mode controls join it in AP-05 and AP-03. 4 panel tests; 421 tests in the suite |
 | AP-05 | Size: the `resources` Font objects' `size` scaled 70%…150% plus `engravingSettings.musicFontSize` for notation glyphs, with notation layout and print checks | 70% and 150% both render without clipping, overlap or unreadable TAB; print matches the screen |
 | AP-06 | Account store: `preferences` JSON column, per-account `PATCH`, `localStorage` fallback before sign-in, read before first score render | Choice survives reload, sign-out/sign-in and a second browser; the endpoint rejects writes to another account; unit tests cover the store, the browser test covers the page end to end |
 

@@ -12,6 +12,7 @@
 @import '@fontsource/newsreader/latin-400-italic.css';
 
 @import './styles/base.css';
+@import './styles/appearance.css';
 @import './styles/library.css';
 @import './styles/playback.css';
 @import './styles/score.css';
