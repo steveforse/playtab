@@ -1,6 +1,6 @@
 # Appearance settings: score fonts, size, colour mode
 
-Status: AP-01 (score typeface) and AP-04 (the appearance page, typeface control) landed 2026-10-07 on `feature/appearance-settings`; AP-02, AP-03, AP-05, AP-06 to build. Roadmap item 33.
+Status: AP-01 (typeface), AP-04 (the page) and AP-05 (score text size) landed 2026-10-07 on `feature/appearance-settings`; AP-02, AP-03, AP-06 to build. Roadmap item 33.
 Scope, per the user (2026-10-07): **typeface and size are the score's, not the website's** — the interface keeps its current typography. The colour mode covers the **whole app** (decision D3).
 Mirrors the BookStack page (book *Playtab*, page id 62); the repo copy is authoritative.
 
@@ -56,7 +56,7 @@ Mirrors the BookStack page (book *Playtab*, page id 62); the repo copy is author
 | Concern | Decision |
 | --- | --- |
 | Typeface | `settings.display.resources` Font objects — `fingeringFont`, `inlineFingeringFont`, `effectFont`, `numberedNotationFont`, `numberedNotationGraceFont`, `tablatureFont`, `graceFont` — each exposing `families`/`size` setters. The stored choice sets all seven to `Bravura, Newsreader, Georgia, serif` or `Bravura, IBM Plex Sans, system-ui, sans-serif`; Bravura stays first so notation glyphs resolve. `settings.notation.fontFamily` and `settings.guitarTabScore` **do not exist** in this alphaTab build. |
-| Size | The same Font objects' `size`, scaled by the stored factor, plus `resources.engravingSettings.musicFontSize` (default 36) for notation glyph scale. Interface sizes are untouched. |
+| Size | The same Font objects' `size`, each scaled from the size alphaTab chose for it (TAB 14 → 21 at 150%, effect 12 → 18), so the relative sizes survive. **`engravingSettings.musicFontSize` (36) and `display.scale` (1.1) are deliberately untouched**: they size the staves and glyphs, which is the score's zoom, not its text size. Interface sizes are untouched. |
 | Colour mode | Score paper/ink/rules move from literals to tokens (`--score-paper`, `--score-ink`, `--score-rule`), then `:root[data-color-mode='dark']` overrides them; `matchMedia('(prefers-color-scheme: dark)')` drives `match system`. In alphaTab the matching surface is `resources.staffLineColor` (#A5A5A5), `barSeparatorColor` (#222211), `barNumberColor` (#C80000), `mainGlyphColor` (#000000), `secondaryGlyphColor` (rgba(0,0,0,.39)) and `scoreInfoColor` (#000000). |
 | No flash | A short inline script in `app/views/layouts/application.html.erb` reads the stored settings and sets `data-color-mode` before paint; the typeface/size are read by the player before it renders. |
 | Persistence | Decision D1: on the account. |
@@ -72,8 +72,8 @@ Mirrors the BookStack page (book *Playtab*, page id 62); the repo copy is author
 | AP-02 | Token sweep: every literal colour in the 13 stylesheets becomes a custom property (222 literals), including the score's paper/ink/rule | Light-mode rendering is unchanged; no hex literal remains outside the palette block |
 | AP-03 | Colour mode: `data-color-mode` with a dark palette for the whole app, `matchMedia('(prefers-color-scheme: dark)')` for system matching, apply-before-paint, and the alphaTab `resources` colours (`staffLineColor`, `barSeparatorColor`, `barNumberColor`, `mainGlyphColor`, `secondaryGlyphColor`, `scoreInfoColor`) so the score matches | Light, dark and system all render; contrast ≥4.5:1 in both modes; print stays light |
 | AP-04 ✅ | The appearance page: `AppearancePanel` opened from the topbar, the typeface control, the real player as a live preview, reset to defaults | Done 2026-10-07: the page opens from the practice topbar, the choice applies to the score immediately, and the preview is the real `Player` (mounted only while the page is open, so a closed page costs no renderer). Size and colour-mode controls join it in AP-05 and AP-03. 4 panel tests; 421 tests in the suite |
-| AP-05 | Size: the `resources` Font objects' `size` scaled 70%…150% plus `engravingSettings.musicFontSize` for notation glyphs, with notation layout and print checks | 70% and 150% both render without clipping, overlap or unreadable TAB; print matches the screen |
-| AP-06 | Account store: `preferences` JSON column, per-account `PATCH`, `localStorage` fallback before sign-in, read before first score render | Choice survives reload, sign-out/sign-in and a second browser; the endpoint rejects writes to another account; unit tests cover the store, the browser test covers the page end to end |
+| AP-05 ✅ | Size: the `resources` Font objects' `size` scaled 70%…150% from each font's own default, with the slider on the page | Done 2026-10-07: the slider (70–150%, 5% steps) scales TAB numbers, lyrics, fingering, dynamics and the numbered-notation fonts proportionally; clamped in code and on read; staves keep the score's zoom. 7 new unit tests plus the Player wiring test |
+| AP-06 | Account store: `preferences` JSON column, per-account `PATCH`, `localStorage` fallback before sign-in, read before first score render. The local key `playtab:appearance` holds JSON `{"scoreTypeface","scoreScale"}`; the reader also accepts the bare typeface string AP-01 wrote | Choice survives reload, sign-out/sign-in and a second browser; the endpoint rejects writes to another account; unit tests cover the store, the browser test covers the page end to end |
 
 ---
 

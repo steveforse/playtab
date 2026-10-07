@@ -42,6 +42,11 @@ export const AppearancePanel = forwardRef<AppearancePanelHandle, {
           <label className="appearance-choice"><input type="radio" name="score-typeface" value="serif" checked={appearance.scoreTypeface === 'serif'} onChange={() => choose('serif')} /> <span>Serif</span> <span className="appearance-face">Newsreader</span></label>
           <p className="appearance-note">Score text: {scoreFontFamilies(appearance.scoreTypeface).join(', ')}</p>
         </fieldset>
+        <fieldset className="appearance-group">
+          <legend>Score text size</legend>
+          <label className="appearance-choice appearance-size"><input type="range" min={70} max={150} step={5} value={Math.round(appearance.scoreScale * 100)} aria-label="Score text size" onChange={event => onChange({ ...appearance, scoreScale: Number(event.target.value) / 100 })} /> <span className="appearance-face">{Math.round(appearance.scoreScale * 100)}%</span></label>
+          <p className="appearance-note">TAB numbers, lyrics, fingering and dynamics, scaled from their own sizes. Staves keep the score's zoom.</p>
+        </fieldset>
         <button type="button" className="appearance-reset" onClick={() => onChange(defaultAppearance)}>Reset to defaults</button>
         {open && <section className="appearance-preview" aria-label="Score preview">
           <Player score={demo} preview={null} appearance={appearance} />

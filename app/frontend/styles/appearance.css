@@ -82,3 +82,12 @@
   max-height: 46vh;
   overflow: auto;
 }
+
+.appearance-size {
+  gap: 12px;
+}
+.appearance-size input[type="range"] {
+  flex: 1;
+  min-width: 180px;
+  accent-color: var(--wb-accent);
+}
