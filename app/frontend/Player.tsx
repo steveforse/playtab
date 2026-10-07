@@ -11,12 +11,13 @@ import { dimOtherParts } from './music/dimParts';
 import { playerString, staffStrings } from './music/editor/strings';
 import { PartsPanel, type PartChange, type PartMix } from './PartsPanel';
 import { linearAuditionMidi, scoreHasRepeats, writtenPlaybackRange, type PlaybackEndpoints } from './editor/audition';
+import soundFontBanks from 'playtab:soundfonts';
 
 export type SoundFontOption = PlaytabSoundFontOption;
 const bundledSoundFont: SoundFontOption = {
   id: 'musescore-general-lite', label: 'MuseScore General Lite', filename: 'musescore-general-lite.sf3', description: 'Bundled General MIDI baseline',
 };
-export const availableSoundFonts: SoundFontOption[] = typeof __PLAYTAB_SOUNDFONTS__ === 'undefined' ? [bundledSoundFont] : __PLAYTAB_SOUNDFONTS__;
+export const availableSoundFonts: SoundFontOption[] = soundFontBanks.length > 0 ? soundFontBanks : [bundledSoundFont];
 const preferredSoundFontId = 'philharmonia-banjo-f';
 const MAX_PLAYBACK_BPM = 200;
 const DEFAULT_MAX_PLAYBACK_SPEED = 1.5;

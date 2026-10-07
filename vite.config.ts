@@ -15,6 +15,24 @@ function availableSoundFonts() {
     .map(({ source: _source, ...font }) => font);
 }
 
+// The bank list must reach the player identically in dev and in a build:
+// `define` is inlined only at build, so the dev server would ship the bare
+// identifier and the player would see a single bank.
+export const PLAYTAB_SOUNDFONT_MODULE = 'playtab:soundfonts';
+
+export function playtabSoundfonts() {
+  const resolved = `\0${PLAYTAB_SOUNDFONT_MODULE}`;
+  return {
+    name: 'playtab-soundfonts',
+    resolveId(id: string) {
+      return id === PLAYTAB_SOUNDFONT_MODULE ? resolved : null;
+    },
+    load(id: string) {
+      return id === resolved ? `export default ${JSON.stringify(availableSoundFonts())};` : null;
+    },
+  };
+}
+
 function copyPlaytabSoundfont() {
   return {
     name: 'playtab-soundfont',
@@ -41,7 +59,6 @@ function copyPlaytabSoundfont() {
 }
 
 export default defineConfig({
-  plugins: [RubyPlugin(), react(), alphaTab({ assetOutputDir: false }), copyPlaytabSoundfont()],
-  define: { __PLAYTAB_SOUNDFONTS__: JSON.stringify(availableSoundFonts()) },
+  plugins: [RubyPlugin(), react(), alphaTab({ assetOutputDir: false }), playtabSoundfonts(), copyPlaytabSoundfont()],
   server: { host: '0.0.0.0', hmr: { host: 'localhost' }, allowedHosts: ['vite', 'localhost'], watch: { usePolling: true, interval: 500 } },
 });

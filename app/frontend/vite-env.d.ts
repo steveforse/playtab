@@ -5,4 +5,7 @@ interface PlaytabSoundFontOption {
   description: string;
 }
 
-declare const __PLAYTAB_SOUNDFONTS__: PlaytabSoundFontOption[];
+declare module 'playtab:soundfonts' {
+  const soundFonts: PlaytabSoundFontOption[];
+  export default soundFonts;
+}

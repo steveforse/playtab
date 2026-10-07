@@ -1,6 +1,10 @@
 import { defineConfig } from 'vitest/config';
+import { playtabSoundfonts } from './vite.config';
 
 export default defineConfig({
+  // Same module the dev server and the build serve, so unit tests see the
+  // banks the player sees.
+  plugins: [playtabSoundfonts()],
   test: {
     include: ['tests/unit/**/*.test.{ts,tsx}'],
     coverage: {

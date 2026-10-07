@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import React from 'react';
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { demo } from '../../app/frontend/music/score';
+import soundFontBanks from 'playtab:soundfonts';
 
 const alphaTab = vi.hoisted(() => {
   class EventBus<T = unknown> {
@@ -1022,29 +1024,37 @@ describe('notation player', () => {
     expect((api as any).customScrollHandler).toBeTruthy();
   });
 
-  it('switches between available comparison sound banks', async () => {
-    const injected = availableSoundFonts.length < 2;
-    if (injected) availableSoundFonts.push({ id: 'test-bank', label: 'Test bank', filename: 'test-bank.sf2', description: 'Unit test bank' });
-    try {
-      readyPlayer();
-      const option = availableSoundFonts[1];
-      const select = screen.getByLabelText('Sound bank');
-      fireEvent.change(select, { target: { value: option.id } });
-      await waitFor(() => expect(alphaTab.FakeAlphaTabApi.latest.settings).toMatchObject({ player: { soundFont: `/notation/soundfont/${option.filename}` } }));
-    } finally {
-      if (injected) availableSoundFonts.pop();
-    }
+  it('switches between the available sound banks', async () => {
+    readyPlayer();
+    const option = availableSoundFonts[1];
+    const select = screen.getByLabelText('Sound bank');
+    fireEvent.change(select, { target: { value: option.id } });
+    await waitFor(() => expect(alphaTab.FakeAlphaTabApi.latest.settings).toMatchObject({ player: { soundFont: `/notation/soundfont/${option.filename}` } }));
   });
 
-  it('prefers Philharmonia Banjo when the bank is available', () => {
-    const injected = !availableSoundFonts.some(option => option.id === 'philharmonia-banjo-f');
-    if (injected) availableSoundFonts.push({ id: 'philharmonia-banjo-f', label: 'Philharmonia Banjo', filename: 'philharmonia-banjo-f.sf2', description: 'Dedicated banjo bank' });
-    try {
-      const api = readyPlayer();
-      expect((screen.getByLabelText('Sound bank') as HTMLSelectElement).value).toBe('philharmonia-banjo-f');
-      expect((api.settings as any).player.soundFont).toBe('/notation/soundfont/philharmonia-banjo-f.sf2');
-    } finally {
-      if (injected) availableSoundFonts.pop();
+  it('plays the Philharmonia Banjo bank by default', () => {
+    const api = readyPlayer();
+    // The fake API stores the settings object alphaTab was built with.
+    const settings = api.settings as unknown as { player: { soundFont: string } };
+    expect((screen.getByLabelText('Sound bank') as HTMLSelectElement).value).toBe('philharmonia-banjo-f');
+    expect(settings.player.soundFont).toBe('/notation/soundfont/philharmonia-banjo-f.sf2');
+  });
+
+  it('lists the committed banks from the build-time module in every mode', () => {
+    const catalog: { id: string; source: string }[] = [];
+    for (const entry of JSON.parse(readFileSync(resolve(process.cwd(), 'soundfont-catalog.json'), 'utf8')) as unknown[]) {
+      if (entry && typeof entry === 'object' && 'id' in entry && 'source' in entry && typeof entry.id === 'string' && typeof entry.source === 'string') {
+        catalog.push({ id: entry.id, source: entry.source });
+      }
+    }
+
+    expect(availableSoundFonts).toEqual(soundFontBanks);
+    expect(soundFontBanks.map(bank => bank.id)).toEqual(
+      catalog.filter(entry => entry.source.startsWith('app/frontend/public/')).map(entry => entry.id),
+    );
+    for (const bank of soundFontBanks) {
+      expect(bank.filename).toMatch(/\.(sf2|sf3)$/);
+      expect(existsSync(resolve(process.cwd(), 'app/frontend/public/soundfont', bank.filename))).toBe(true);
     }
   });
 
