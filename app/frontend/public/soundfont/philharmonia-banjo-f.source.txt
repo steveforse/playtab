@@ -1,0 +1,22 @@
+Philharmonia Banjo SoundFont
+===========================
+
+Asset: philharmonia-banjo-f.sf2
+Creator credit: ニボシ好き (as credited by the source page)
+
+The SoundFont was obtained from the 2011-05-02 "banjo f" entry on Today's
+SoundFont:
+https://musf.ifdef.jp/sf/Todays_Sound_Font.html
+
+That page describes it as a SoundFont made from Philharmonia Orchestra
+samples, and says the SoundFont creator approved the page host's upload. It
+does not give a separate license for redistribution of the SF2.
+
+Philharmonia's current sample terms allow use in musical works but prohibit
+selling or making the samples available as-is, including as a sampler
+instrument:
+https://philharmonia.co.uk/resources/sound-samples/
+
+Redistribution rights for this packaged SF2 have not been established. Keep
+this note with the asset. Do not publish or deploy a build containing it until
+those rights are confirmed.

@@ -1036,9 +1036,9 @@ describe('notation player', () => {
     }
   });
 
-  it('prefers Philharmonia Banjo-F when the optional bank is available', () => {
+  it('prefers Philharmonia Banjo when the bank is available', () => {
     const injected = !availableSoundFonts.some(option => option.id === 'philharmonia-banjo-f');
-    if (injected) availableSoundFonts.push({ id: 'philharmonia-banjo-f', label: 'Philharmonia Banjo-F', filename: 'philharmonia-banjo-f.sf2', description: 'Dedicated banjo bank' });
+    if (injected) availableSoundFonts.push({ id: 'philharmonia-banjo-f', label: 'Philharmonia Banjo', filename: 'philharmonia-banjo-f.sf2', description: 'Dedicated banjo bank' });
     try {
       const api = readyPlayer();
       expect((screen.getByLabelText('Sound bank') as HTMLSelectElement).value).toBe('philharmonia-banjo-f');
