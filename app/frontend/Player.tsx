@@ -944,7 +944,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     const layoutMode = scoreView !== 'continuous' || scrollDirection !== 'horizontal' ? 'page' : 'horizontal';
     const instance = new AlphaTabApi(element.current!, {
       core: { fontDirectory: `${base}font/`, includeNoteBounds: true, useWorkers: !previewMode && !hideTabClef, enableLazyLoading: !previewMode && !hideTabClef },
-      display: { scale: 1.1, barsPerRow, layoutMode },
+      // 1.0 puts the staff at 13 px; TablEdit prints 9.35 pt (12.5 px). 1.1 was 14 px.
+      display: { scale: 1, barsPerRow, layoutMode },
       player: {
         enablePlayer: true, soundFont: `${base}soundfont/${soundFont.filename}`,
         // alphaTab's AudioWorklet output now passes the start/pause smoke

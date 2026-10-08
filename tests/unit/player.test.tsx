@@ -1088,13 +1088,13 @@ describe('notation player', () => {
     expect(font('effectFont').families).toEqual(scoreFontFamilies('edwin'));
     // Bravura's letterforms are serif; naming it made the sans faces show serifs.
     expect(font('tablatureFont').families).not.toContain('Bravura');
-    expect(font('tablatureFont').size).toBe(14);
+    expect(font('tablatureFont').size).toBe(13);
     expect(colour('mainGlyphColor').rgba).toBe('rgba(0,0,0,255)');
     cleanup();
     render(<Player score={demo} preview={null} appearance={{ scoreFace: 'source-serif', scoreScale: 1.5, colorMode: 'dark' }} />);
     expect(font('tablatureFont').families).toEqual(scoreFontFamilies('source-serif'));
     expect(font('numberedNotationFont').families).toEqual(scoreFontFamilies('source-serif'));
-    expect(font('tablatureFont').size).toBe(21);
+    expect(font('tablatureFont').size).toBe(19);
     expect(font('effectFont').size).toBe(18);
     // The dark mode repaints the score's ink, not just the interface.
     expect(colour('mainGlyphColor').rgba).toBe('rgba(232,239,236,255)');
