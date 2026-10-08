@@ -165,6 +165,7 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
   - Special characters now draw as text on the beat at their position (2026-09-26).
   - Percussion and other modules: the TEF3 parser used to reject any file with more than one instrument. It now imports the first five-string instrument (TablEdit numbers all modules' strings in one sequence, as MuseScore's importer reads them) and warns which instruments, and how many notes, are left out. Playtab has no percussion part to put drum notes in.
   - Remaining, **blocked on samples**: the other musical-sign codes (trill, mordent, …), and what a legato controller draws.
+  - The TablEdit font question is answered (2026-10-08, `docs/design/tef-symbol-font.md`): `tef265.ttf` is Mac Roman text plus TablEdit's own ornaments in the spare codes, keyed by byte, and **Chromium refuses to load it** (verified: `FontFace.load()` rejects the original, a `post`-stripped copy, a fontTools round-trip, and a WOFF2 conversion, while `fetch` returns the bytes). It also ships no licence. The equivalent is **SMuFL, already bundled as Bravura (OFL, `app/frontend/public/font/`)** — trill, mordents, turn, cadences, fermatas, hairpins, custos, pluck/tap and the time-signature digits are all present in it. What is missing is a byte→glyph mapping, the eight spacer advances, and a width fallback in `numerator_value`; ticketed SF-01..SF-04 in that document.
 
 ## Already completed
 
