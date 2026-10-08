@@ -90,8 +90,8 @@ What SMuFL does **not** provide:
 
 - **SF-01** — the mapping module: byte → SMuFL code point, byte → spacer advance, byte → Mac Roman text. One table, consumed by the Ruby importer and the front end.
 - **SF-02** — *(deferred by D5)* draw the unimplemented musical-sign codes (trill, mordent, …) as Bravura glyphs on the beat, the way fermatas and accents are drawn today.
-- **SF-03** — replace the width-based numerator in `numerator_value`. Measured on 120 corpus pairs, numerators 2, 3 and 4 all fall in the 362–376 width band, so the 280/370 thresholds cannot separate them (117/120 match, and the matches ride on the `numerator code == denominator code → 4` rule and the 6/8 special case). Keep the denominator rule (code 36 → 8, else 4) and take the numerator from the durations the recognizer already measures. See §H.
-- **SF-04** — tests: mapping table completeness, one drawn ornament, one recognizer width case.
+- **SF-03** — *(done 2026-10-08, §I)* the width-based numerator is gone. Measured on 120 corpus pairs, numerators 2, 3 and 4 all fall in the 362–376 width band, so the 280/370 thresholds cannot separate them (117/120 match, and the matches rode on the `numerator code == denominator code → 4` rule and the 6/8 special case). The denominator rule (code 36 → 8, else 4) stayed; the numerator now comes from the durations the page prints.
+- **SF-04** — tests: mapping table completeness and one drawn ornament. The recognizer case is covered by the derivation tests in `test/lib/tef2_pdf_recognizer_test.rb` (2/4, 3/4, 4/4, 6/8, pickup-only pages, glyph-identified 4/4); the width-threshold tests went with the code they pinned.
 - **SF-05** — *(done 2026-10-08)* corpus scan for the D6 signature: no Mac Roman-encoded text found, no parser change.
 
 Blocked on samples for the sign-code meanings (unchanged): the mapping can be written for the codes the catalogue documents, and the rest stays a warning.
@@ -122,3 +122,20 @@ The 360 matched `.tef` + `.pdf` pairs are a verification harness: the TEF file g
 Recognizer against the TEF truth: **117 match, 3 mismatch**. The width bands overlap: numerators 2, 3 and 4 all land in 362–376, so the 280/370 thresholds cannot separate them — the matches come mostly from the `numerator code == denominator code → 4` rule and the 6/8 special case, not from width. Each PDF embeds its own subset, so the same code carries a different digit per document and width is the only signal the current code uses.
 
 Conclusion for SF-03: stop inferring the numerator from glyph width. The denominator is reliable (code 36 → 8, else 4). The numerator should come from the measure content the recognizer already measures (the sum of note durations on the first barline-bounded group), with the glyph pair used only to place the signature.
+
+## I. SF-03 resolved: the numerator from measured durations (2026-10-08)
+
+`numerator_value` and its embedded-TTF width thresholds are deleted, along with `infer_time_signature_from_spacing` as the primary rule and the `ttfunk`/`zlib` requires. `derive_time_signature_from_durations` replaces them.
+
+The measurement is per bar and uses only signals that do not depend on an assumed numerator (bar width, event x-positions, printed rest x-positions):
+
+- onsets = in-bar event positions + printed rest positions; cell = the smallest consecutive gap (> 1.5 pt);
+- the bar is **full** when its onsets plus one cell reach the closing barline (fill ratio 0.95–1.06) — a bar carrying unprinted silence is not evidence;
+- TablEdit's notation scale is fixed, so a cell under 15 pt is a 16th (64 ticks) and a wider cell is an 8th (128 ticks);
+- `numerator = round(cells × cell_ticks × denominator / MEASURE_TICKS)`, accepted for 2–9, taken as the mode over all full bars (ties → the larger).
+
+Fallbacks, in order: a full bar whose printed durations (beam counts, dots, triplets) sum exactly to `MEASURE_TICKS × N / D`; then the median printed gap (≥ 15 pt → 3, else 2) only for pages with no full bar at all, i.e. pickup-only pages. Glyph evidence is kept where it is real: the 6/8 pair (codes 37 + 36) is never overridden, the denominator rule is unchanged, and a numerator glyph identical to the denominator glyph is the 4/4 last resort.
+
+Why the widths were hopeless, measured on 200 corpus files: the numerator glyph is ink box 0–376 for 2/4 (88 files), 3/4 (2) and 4/4 (2) alike. Note heads, stems and flags are not reliably exposed either (two of the failing files print 8 and 7 events with zero detected beams, flags and curve boxes), which is why the grid, not the note values, carries the measurement.
+
+Harness on all 360 matched `.tef` + `.pdf` pairs: **360 agree, 0 disagree, 0 failed** (was 355/360; the 5 misses were true 2/4 read as 3/4 in four files and as 4/4 in one). `position_step`, `position_layout` and `measure_ticks` are never consulted, so the derivation cannot feed on its own assumption.

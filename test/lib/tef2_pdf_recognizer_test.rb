@@ -696,11 +696,26 @@ class Tef2PdfRecognizerTest < ActiveSupport::TestCase
       { measure_start: 6, bars: [ 90, 101, 200 ], repeat_barlines: [ { boundary: 101, direction: "backward" } ] }
     ])
 
-    assert_equal({ numerator: 3, denominator: 4 }, recognizer.send(:infer_time_signature_from_spacing, { numerator: 2, denominator: 4 }, [ { code: 33, y: 100 } ], [ { top: 90, bottom: 130, bars: [ 20, 100, 180 ], events: [ { x: 40 }, { x: 60 }, { x: 120 }, { x: 140 } ] } ]))
-    assert_equal({ numerator: 2, denominator: 4 }, recognizer.send(:infer_time_signature_from_spacing, { numerator: 2, denominator: 4 }, [ { code: 33, y: 100 } ], [ { top: 90, bottom: 130, bars: [ 20, 100, 180 ], events: [ { x: 40 }, { x: 50 }, { x: 120 }, { x: 130 } ] } ]))
-    assert_equal({ numerator: 2, denominator: 4 }, recognizer.send(:infer_time_signature_from_spacing, { numerator: 2, denominator: 4 }, [], []))
-    assert_equal({ numerator: 2, denominator: 4 }, recognizer.send(:infer_time_signature_from_spacing, { numerator: 2, denominator: 4 }, [ { code: 33, y: 100 } ], []))
-    assert_equal({ numerator: 3, denominator: 4 }, recognizer.send(:infer_time_signature_from_spacing, { numerator: 3, denominator: 4 }, [], []))
+    # A bar whose events fill it on a 16th-note grid is 2/4: seven 14pt cells
+    # from the first onset to the closing barline.
+    two_four = { top: 90, bottom: 130, bars: [ 20, 132, 244 ], events: [ 34, 48, 62, 76, 90, 104, 118 ].map { |x| { x: x, notes: [] } } }
+    assert_equal({ numerator: 2, denominator: 4 }, recognizer.send(:derive_time_signature_from_durations, { numerator: nil, denominator: 4 }, [ two_four ]))
+    # The same bar laid out on 16.7pt eighth-note cells is 3/4.
+    three_four = { top: 90, bottom: 130, bars: [ 20, 128, 236 ], events: [ 27.8, 44.5, 61.2, 77.9, 94.6, 111.3 ].map { |x| { x: x, notes: [] } } }
+    assert_equal({ numerator: 3, denominator: 4 }, recognizer.send(:derive_time_signature_from_durations, { numerator: nil, denominator: 4 }, [ three_four ]))
+    # Eight eighth-note cells fill a 4/4 bar.
+    four_four = { top: 90, bottom: 130, bars: [ 16, 164, 312 ], events: [ 20, 38, 56, 74, 92, 110, 128, 146 ].map { |x| { x: x, notes: [] } } }
+    assert_equal({ numerator: 4, denominator: 4 }, recognizer.send(:derive_time_signature_from_durations, { numerator: nil, denominator: 4 }, [ four_four ]))
+    # A printed 6/8 is glyph evidence, not a grid measurement, and stays.
+    assert_equal({ numerator: 6, denominator: 8 }, recognizer.send(:derive_time_signature_from_durations, { numerator: 6, denominator: 8 }, [ three_four ]))
+    # A page of pickup bars has no full measure; its gaps carry the scale.
+    sparse = { top: 90, bottom: 130, bars: [ 20, 128, 236 ], events: [ 60, 80, 100 ].map { |x| { x: x, notes: [] } } }
+    assert_equal({ numerator: 3, denominator: 4 }, recognizer.send(:derive_time_signature_from_durations, { numerator: nil, denominator: 4 }, [ sparse ]))
+    dense_pickup = { top: 90, bottom: 130, bars: [ 20, 128, 236 ], events: [ 60, 70, 80 ].map { |x| { x: x, notes: [] } } }
+    assert_equal({ numerator: 2, denominator: 4 }, recognizer.send(:derive_time_signature_from_durations, { numerator: nil, denominator: 4 }, [ dense_pickup ]))
+    # A glyph-identified 4/4 is kept when the page has no measure to measure.
+    assert_equal({ numerator: 4, denominator: 4 }, recognizer.send(:derive_time_signature_from_durations, { numerator: 4, denominator: 4 }, []))
+    assert_nil(recognizer.send(:derive_time_signature_from_durations, nil, [ two_four ]))
 
     single_layout = recognizer.send(:position_layout, 20, 100, [ 30 ], 768, 128)
     assert_equal 0, recognizer.send(:position, 30, 20, 100, step: 128, measure_ticks: 768, layout: single_layout)
@@ -853,40 +868,17 @@ class Tef2PdfRecognizerTest < ActiveSupport::TestCase
     assert_equal 3, receiver.curve_boxes.length
   end
 
-  test "page receiver recognizes embedded time-signature glyph widths" do
+  test "page receiver reads only the glyph-identifiable time signatures" do
     receiver = Tef2::PdfRecognizer::PageReceiver.new
-    stream = Object.new
-    stream.instance_variable_set(:@data, "compressed")
-    descriptor = Object.new
-    descriptor.instance_variable_set(:@font_program_stream, stream)
     font = Object.new
-    font.define_singleton_method(:font_descriptor) { descriptor }
 
-    cmap = Object.new
-    cmap.define_singleton_method(:[]) { |_code| 7 }
-    ttf = Object.new
-    ttf.define_singleton_method(:cmap) { Struct.new(:tables).new([ cmap ]) }
-    ttf.define_singleton_method(:find_glyph) { |_index| Struct.new(:x_min, :x_max).new(0, 400) }
+    # The subset notation font prints 2, 3 and 4 in one ink box, so a stacked
+    # pair of different glyphs has no readable numerator.
     receiver.instance_variable_set(:@time_signature_symbols, [
       { x: 10, y: 10, code: 33, font: font },
       { x: 10, y: 20, code: 34, font: font }
     ])
-
-    Zlib::Inflate.stub(:inflate, "ttf") do
-      TTFunk::File.stub(:open, ->(*) { ttf }) do
-        assert_equal({ numerator: 2, denominator: 4 }, receiver.time_signature)
-      end
-    end
-
-    receiver.instance_variable_set(:@time_signature_symbols, [
-      { x: 10, y: 10, code: 34, font: font },
-      { x: 10, y: 20, code: 35, font: font }
-    ])
-    Zlib::Inflate.stub(:inflate, "ttf") do
-      TTFunk::File.stub(:open, ->(*) { ttf }) do
-        assert_equal({ numerator: 2, denominator: 4 }, receiver.time_signature)
-      end
-    end
+    assert_equal({ numerator: nil, denominator: 4 }, receiver.time_signature)
 
     receiver.instance_variable_set(:@time_signature_symbols, [
       { x: 10, y: 10, code: 34, font: font },
@@ -895,43 +887,18 @@ class Tef2PdfRecognizerTest < ActiveSupport::TestCase
     assert_equal({ numerator: 4, denominator: 4 }, receiver.time_signature)
 
     receiver.instance_variable_set(:@time_signature_symbols, [
-      { x: 10, y: 10, code: 36, font: font },
-      { x: 10, y: 20, code: 37, font: font }
+      { x: 10, y: 20, code: 37, font: font },
+      { x: 10, y: 10, code: 36, font: font }
     ])
     assert_equal({ numerator: 6, denominator: 8 }, receiver.time_signature)
 
     receiver.instance_variable_set(:@time_signature_symbols, [
-      { x: 10, y: 10, code: 36, font: font },
-      { x: 10, y: 20, code: 35, font: font }
+      { x: 10, y: 20, code: 35, font: font },
+      { x: 10, y: 10, code: 36, font: font }
     ])
-    ttf.define_singleton_method(:find_glyph) { |_index| Struct.new(:x_min, :x_max).new(0, 300) }
-    Zlib::Inflate.stub(:inflate, "ttf") do
-      TTFunk::File.stub(:open, ->(*) { ttf }) do
-        assert_equal({ numerator: 3, denominator: 8 }, receiver.time_signature)
-      end
-    end
-
-    receiver.instance_variable_set(:@time_signature_symbols, [
-      { x: 10, y: 10, code: 33, font: font },
-      { x: 10, y: 20, code: 34, font: font }
-    ])
-    [ [ 200, 4 ], [ 300, 3 ], [ 400, 2 ] ].each do |width, expected|
-      ttf.define_singleton_method(:find_glyph) { |_index| Struct.new(:x_min, :x_max).new(0, width) }
-      Zlib::Inflate.stub(:inflate, "ttf") do
-        TTFunk::File.stub(:open, ->(*) { ttf }) do
-          assert_equal expected, receiver.time_signature.fetch(:numerator)
-        end
-      end
-    end
+    assert_equal({ numerator: nil, denominator: 8 }, receiver.time_signature)
 
     receiver.instance_variable_set(:@time_signature_symbols, [])
-    assert_nil receiver.time_signature
-
-    broken_font = Object.new
-    receiver.instance_variable_set(:@time_signature_symbols, [
-      { x: 10, y: 10, code: 33, font: broken_font },
-      { x: 10, y: 20, code: 34, font: broken_font }
-    ])
     assert_nil receiver.time_signature
   end
 
