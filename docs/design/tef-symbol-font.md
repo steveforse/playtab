@@ -1,6 +1,6 @@
 # The TablEdit font, and its equivalent
 
-Status: **research complete** (2026-10-08). The answer is SMuFL, which Playtab already ships; the work left is a mapping layer, ticketed as SF-01..SF-04 under roadmap item 19.
+Status: **research complete** (2026-10-08). For tab numbers and text **no font is needed** (D5) — the digits are ASCII and the text is already decoded to Unicode. For symbols the answer is SMuFL, which Playtab already ships. Work left: the mapping layer, the recognizer width fallback and the Mac Roman encoding check, ticketed SF-01..SF-05 under roadmap item 19.
 
 Question from the user: "see if we can't find an equivalent to the TablEdit font."
 
@@ -83,12 +83,15 @@ What SMuFL does **not** provide:
 - **D2 — the equivalent is the Bravura already in the repo.** No new font to acquire; OFL, self-hosted, already wired into the score renderer.
 - **D3 — the missing piece is data, not a font.** A shared table `TEF_SYMBOL_GLYPHS` (byte → SMuFL code point) and `TEF_SPACER_ADVANCES` (byte → units/em, from §A).
 - **D4 — recognition keeps the embedded-font path.** Add the measured tef265 widths as the fallback in `numerator_value` when a PDF omits the font program, so the width classification (280/370 thresholds) survives without the embedded program.
+- **D5 — numbers and strings need no font at all** (user, 2026-10-08). The tab numbers are the ASCII digits at codes 0x30–0x39, and text items are already decoded to Unicode by `decode_text` (`full_parser.rb:565-573`, `tabledit_v3_parser.rb:545-550`: UTF-8 if valid, else Windows-1252, else Latin-1). Both render in the score text fonts chosen under roadmap item 33. The symbol fonts stay where they are, so SF-02 is deferred.
+- **D6 — the Mac Roman fact is a text-encoding question, not a font question.** The font's cmap is Mac Roman because it is Mac-era; TEF *file* text is decoded as Windows-1252 today. A Mac-era file with accented letters decodes wrong: byte 0x80 is "Ä" in Mac Roman and "€" in Windows-1252, 0x8E is "é" vs "Ž", 0x83 is "É" vs "ƒ". The signature to look for in decoded titles, lyrics and text items is `€ ƒ ˆ ‰ Š Œ Ž`. Not checked: the corpus is not in the repo, so `corpus/tef/**/*.tef` is empty in this checkout.
 
 ## G. Ticket (under roadmap item 19)
 
 - **SF-01** — the mapping module: byte → SMuFL code point, byte → spacer advance, byte → Mac Roman text. One table, consumed by the Ruby importer and the front end.
-- **SF-02** — draw the unimplemented musical-sign codes (trill, mordent, …) as Bravura glyphs on the beat, the way fermatas and accents are drawn today; special characters keep text for the Mac Roman codes and switch to SMuFL for the ornament codes.
+- **SF-02** — *(deferred by D5)* draw the unimplemented musical-sign codes (trill, mordent, …) as Bravura glyphs on the beat, the way fermatas and accents are drawn today.
 - **SF-03** — `numerator_value` fallback from the measured widths when the PDF carries no font program.
 - **SF-04** — tests: mapping table completeness, one drawn ornament, one recognizer fallback case.
+- **SF-05** — scan the corpus for the D6 signature; add a Mac Roman branch to `decode_text` only if a file shows it.
 
 Blocked on samples for the sign-code meanings (unchanged): the mapping can be written for the codes the catalogue documents, and the rest stays a warning.
