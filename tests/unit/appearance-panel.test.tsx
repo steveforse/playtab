@@ -60,7 +60,7 @@ describe('appearance panel', () => {
     const slider = screen.getByLabelText('Score text size') as HTMLInputElement;
     expect(slider.value).toBe('100');
     fireEvent.change(slider, { target: { value: '125' } });
-    expect(onChange).toHaveBeenLastCalledWith({ scoreFace: 'plex-sans', scoreScale: 1.25, colorMode: 'system' });
+    expect(onChange).toHaveBeenLastCalledWith({ scoreFace: 'edwin', scoreScale: 1.25, colorMode: 'system' });
   });
 
   it('resets to the defaults', () => {
