@@ -69,6 +69,8 @@ The download ships no licence text. The site is © 1997–2026 tabledit.com and 
 | Time-signature digits | `timeSig0` … `timeSig9` | U+E080–E089 | present |
 | Glissando, arrows | `wiggleGlissando`, `arrowDown` | U+E640, U+E975 | present |
 
+Rendered in the app (2026-10-08): `new FontFace('probe', "url('/notation/font/Bravura.woff2')").load()` resolves, `document.fonts.check('44px probe')` is true, and U+E566, U+E56D, U+E567, U+E4C0, U+E460, U+E0A7, U+E0A0, U+E084 and U+E086 draw as glyphs. The equivalent font is live in the app today; only the byte→glyph mapping is missing.
+
 What SMuFL does **not** provide:
 
 - **Byte-keyed addressing.** SMuFL is Unicode-keyed with semantic glyph names; TEF is byte-keyed (0x20–0xFF, exposed to browsers as U+F020–U+F0FF). An equivalent needs a code→glyph mapping, not a font swap.
