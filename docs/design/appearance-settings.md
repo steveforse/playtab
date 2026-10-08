@@ -143,3 +143,24 @@ The goal the user set is a preview that looks like TablEdit's default output. Me
 | Gentium Plus | 0.469 | 0.375 | 0.614 | 0.275 |
 
 Edwin — already self-hosted under OFL — is within 0.005 em, so `defaultAppearance.scoreFace` moves from `plex-sans` to **`edwin`**. Verified in Chromium on an imported banjo tab: 32 of 36 digit elements compute `font-family: Edwin, Georgia, serif`; the 4 in `Arial, sans-serif` are the bar numbers, which alphaTab draws with its own font and which match TablEdit's Helvetica bar numbers in kind. Accounts that already stored a face keep it; only the default changes.
+
+
+## I. Density: matching TablEdit's spacing (2026-10-08)
+
+Measured on the corpus PDFs (TablEdit's own print output, US Letter 612 x 792 pt) and on the rendered app in Chromium:
+
+| Measure | TablEdit | Playtab before | Playtab now |
+| --- | --- | --- | --- |
+| tab digit font | 9.35 pt = 12.5 px | 15.4 px (+23%) | **13 px (+4%)** |
+| tab staff line spacing | 8.6-10.0 pt, median 9.35 = 12.5 px | 14.3 px (+14%) | **13 px (+4%)** |
+| digit height / staff spacing | 1.00 | 1.08 | 1.00 |
+| tab staves on page 1 | 5-6 | continuous scroll, one system in view | unchanged |
+
+Two knobs, both measured:
+
+- `display.scale` 1.1 -> **1.0** (`Player.tsx`): the staff moves from 14.3 px to 13 px.
+- `tablatureFont.size` alphaTab's 14 -> **12.5** (`appearance.ts`, `tablatureFontSize`), which renders at 13 px after the scale rounding.
+
+Verified in Chromium on an imported banjo tab: the tab staff lines sit 13 px apart and 125 digit elements compute `font-size: 13px` in Edwin.
+
+TablEdit fits 5-6 tab staves on a page; Playtab's default view is a continuous scroll showing one system. The page layout mode (`scoreView` = page, `barsPerRow`) is the setting that closes that gap, and it is a user-facing choice, not a metric.

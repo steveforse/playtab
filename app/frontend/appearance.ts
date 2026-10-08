@@ -101,12 +101,16 @@ export function clampScoreScale(scale: number): number {
   return Math.min(maximumScoreScale, Math.max(minimumScoreScale, scale));
 }
 
+/** TablEdit prints its tab numbers at 9.35 pt = 12.5 px; alphaTab's default is 14. */
+export const tablatureFontSize = 12.5;
+
 export function applyScoreFace(resources: ScoreRenderResources, face: ScoreFaceId): void {
   const families = scoreFontFamilies(face);
   for (const key of scoreFontKeys) {
     const font = resources[key];
     if (font) font.families = families;
   }
+  if (resources.tablatureFont) resources.tablatureFont.size = tablatureFontSize;
 }
 
 /**
