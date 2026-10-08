@@ -120,7 +120,26 @@ Mirrors the BookStack page (book *Playtab*, page id 62); the repo copy is author
 | --- | --- | --- |
 | MuseScore 3.6 → Studio | **Leland** (SMuFL, OFL) | **Edwin** — "a version of New Century Schoolbook" (OFL) |
 | Sibelius | its own Sibelius font (Opus-derived) | **Times New Roman** for the standard text styles |
-| TablEdit | **TEF265.ttf** (staff/notation), **Tef265_2.ttf** (musical symbols) | its **Tablature** font for tab numbers; other text per object in `Edit ▸ Format` |
+| TablEdit | **TEF265.ttf** (staff/notation), **Tef265_2.ttf** (musical symbols) | **Helvetica-Bold** for the tab numbers, plain Helvetica for technique letters and labels — measured on the user's banjo exports (460 of 460 digit runs in Helvetica-Bold; Windows files use Arial-BoldMT). `tef265` appears only as the time-signature glyphs, 2 per page. See `tef-symbol-font.md` §H |
 | Guitar Pro 6/7/8 | **Leland** [INFERENCE] | per-stylesheet in `Texts & Styles`; Times-like default [INFERENCE] |
 
 Every one of them sets score text in a Times/Schoolbook-style serif, which is why the serif group carries four faces and why Edwin — MuseScore's own text face — is in the list. Leland and Edwin are not on `@fontsource` (`npm view @fontsource/edwin` and `…/leland` → MISSING); Edwin ships as three OTFs (~120 KB each, fetched only when chosen), Leland is not needed because alphaTab brings its own SMuFL glyphs.
+
+---
+
+## H. Default face: Edwin (2026-10-08)
+
+The goal the user set is a preview that looks like TablEdit's default output. Measured against the tab digits TablEdit actually prints (the Helvetica-Bold subset embedded in a corpus PDF), the bundled faces rank:
+
+| Face | advance/em | ink width/em | ink height/em | distance from TablEdit |
+| --- | --- | --- | --- | --- |
+| **Helvetica-Bold (TablEdit)** | 0.556 | 0.460 | 0.717 | — |
+| **Edwin** | 0.556 | 0.462 | 0.714 | **0.005** |
+| Newsreader | 0.566 | 0.461 | 0.697 | 0.031 |
+| Atkinson Hyperlegible | 0.569 | 0.466 | 0.681 | 0.055 |
+| IBM Plex Sans | 0.600 | 0.475 | 0.710 | 0.066 |
+| Source Serif 4 | 0.529 | 0.442 | 0.665 | 0.097 |
+| Source Sans 3 | 0.497 | 0.412 | 0.652 | 0.171 |
+| Gentium Plus | 0.469 | 0.375 | 0.614 | 0.275 |
+
+Edwin — already self-hosted under OFL — is within 0.005 em, so `defaultAppearance.scoreFace` moves from `plex-sans` to **`edwin`**. Verified in Chromium on an imported banjo tab: 32 of 36 digit elements compute `font-family: Edwin, Georgia, serif`; the 4 in `Arial, sans-serif` are the bar numbers, which alphaTab draws with its own font and which match TablEdit's Helvetica bar numbers in kind. Accounts that already stored a face keep it; only the default changes.

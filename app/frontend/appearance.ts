@@ -41,7 +41,7 @@ export type AppearanceSettings = { scoreFace: ScoreFaceId; scoreScale: number; c
 export const minimumScoreScale = 0.7;
 export const maximumScoreScale = 1.5;
 
-export const defaultAppearance: AppearanceSettings = { scoreFace: 'plex-sans', scoreScale: 1, colorMode: 'system' };
+export const defaultAppearance: AppearanceSettings = { scoreFace: 'edwin', scoreScale: 1, colorMode: 'system' };
 
 const storageKey = 'playtab:appearance';
 
