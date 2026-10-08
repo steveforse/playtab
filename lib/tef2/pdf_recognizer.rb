@@ -3,8 +3,6 @@
 require "pdf/reader"
 require "set"
 require "stringio"
-require "ttfunk"
-require "zlib"
 
 module Tef2
   # Recognizes the positioned text and tablature geometry in vector PDFs.
@@ -33,6 +31,15 @@ module Tef2
     MAX_MULTI_DIGIT_FRET_GAP = 6.5
     TIME_SIGNATURE_CODES = (33..37).freeze
     PDF_REST_GLYPHS = [ "\uF051" ].freeze
+    # TablEdit lays a measure out on a grid of its smallest subdivision. Its
+    # notation scale is fixed, so a 16th-note grid cell is under 15pt wide and
+    # an 8th-note cell is wider. A measure whose events reach the closing
+    # barline is full, and its cell count times the cell duration is its
+    # duration, which gives the numerator for the printed denominator.
+    GRID_CELL_TICKS = MEASURE_TICKS / 16
+    WIDE_GRID_CELL_PX = 15.0
+    MIN_FULL_MEASURE_FILL = 0.95
+    MAX_FULL_MEASURE_FILL = 1.06
 
     SECTION_LABELS = %w[
       intro verse verses chorus bridge high\ solo low\ solo solo outro tag break ending
@@ -107,31 +114,17 @@ module Tef2
         []
       end
 
+      # The numerator digit cannot be read from the subset notation font: 2, 3
+      # and 4 share one ink box, so only the glyph identity (the numerator
+      # printed with the same glyph as the denominator, which is the 4/4 case)
+      # and the 6/8 pair are readable here. The numerator otherwise comes from
+      # the measured durations of the measure that carries the signature.
       private def time_signature_from_symbols(numerator, denominator)
         return { numerator: 6, denominator: 8 } if numerator[:code] == 37 && denominator[:code] == 36
 
         denominator_value = denominator[:code] == 36 ? 8 : 4
-        numerator_value = numerator[:code] == denominator[:code] ? 4 : numerator_value(numerator)
-        numerator_value && { numerator: numerator_value, denominator: denominator_value }
-      end
-
-      private def numerator_value(symbol)
-        font = symbol[:font]
-        descriptor = font.font_descriptor
-        stream = descriptor.instance_variable_get(:@font_program_stream)
-        raw = stream&.instance_variable_get(:@data)
-        return unless raw
-
-        ttf = TTFunk::File.open(StringIO.new(Zlib::Inflate.inflate(raw)))
-        cmap = ttf.cmap.tables.find { |table| table[symbol[:code]] }
-        return unless cmap
-
-        glyph = ttf.find_glyph(cmap[symbol[:code]])
-        width = glyph.x_max - glyph.x_min
-        return 4 if width < 280
-        return 3 if width < 370
-
-        2
+        numerator_value = numerator[:code] == denominator[:code] ? 4 : nil
+        { numerator: numerator_value, denominator: denominator_value }
       end
 
       def begin_new_subpath(x, y)
@@ -495,10 +488,9 @@ module Tef2
       curve_boxes = receiver.respond_to?(:curve_boxes) ? receiver.curve_boxes : []
       page_systems = systems(note_texts, segments, curve_boxes)
       markers = receiver.respond_to?(:time_signature_markers) ? receiver.time_signature_markers : []
-      assign_time_signature_markers(page_systems, markers)
       detected_time_signature = receiver.respond_to?(:time_signature) ? receiver.time_signature : nil
-      symbols = receiver.respond_to?(:time_signature_symbols) ? receiver.time_signature_symbols : []
-      detected_time_signature = infer_time_signature_from_spacing(detected_time_signature, symbols, page_systems)
+      detected_time_signature = derive_time_signature_from_durations(detected_time_signature, page_systems)
+      assign_time_signature_markers(page_systems, markers, time_signature: detected_time_signature)
       { texts: texts, systems: page_systems, time_signature: detected_time_signature, segments: segments, curve_boxes: curve_boxes }
     rescue Error
       raise
@@ -703,7 +695,7 @@ module Tef2
       unique_sorted(candidates, 3.0)
     end
 
-    def assign_time_signature_markers(page_systems, markers)
+    def assign_time_signature_markers(page_systems, markers, time_signature: nil)
       page_systems.each do |system|
         system[:time_signature_changes] = {}
         markers.each do |marker|
@@ -714,7 +706,9 @@ module Tef2
           end.min_by(&:last)
           next unless distance <= 24
 
-          system[:time_signature_changes][measure_offset] = marker.slice(:numerator, :denominator)
+          signature = marker.slice(:numerator, :denominator)
+          signature[:numerator] ||= time_signature&.fetch(:numerator, nil)
+          system[:time_signature_changes][measure_offset] = signature
         end
       end
     end
@@ -1474,22 +1468,90 @@ module Tef2
       end
     end
 
-    def infer_time_signature_from_spacing(time_signature, symbols, page_systems)
-      return time_signature unless time_signature&.fetch(:numerator, nil) == 2
+    # The numerator of the printed signature is derived from the durations the
+    # page actually shows. TablEdit lays a measure out on a grid of its
+    # smallest subdivision, so the events and printed rests of a bar sit on
+    # cells of one width, and a bar whose last event ends at the closing
+    # barline is full: its cell count times the cell duration is its duration,
+    # and the numerator follows from the printed denominator.
+    def derive_time_signature_from_durations(time_signature, page_systems)
+      return time_signature unless time_signature
 
-      symbol = symbols.find { |item| item[:code] == 33 }
-      system = page_systems.find do |candidate|
-        symbol && symbol[:y].between?(candidate[:top] - 5, candidate[:bottom] + 5)
+      denominator = time_signature.fetch(:denominator, 4)
+      return time_signature if time_signature[:numerator] == 6 && denominator == 8
+
+      numerator = numerator_from_durations(page_systems, denominator)
+      time_signature.merge(numerator: numerator || sparse_numerator(page_systems) || time_signature[:numerator] || 2)
+    end
+
+    def numerator_from_durations(page_systems, denominator)
+      full = page_systems.flat_map do |system|
+        system[:bars].each_cons(2).filter_map { |left, right| full_measure_grid(system, left, right) }
       end
-      return time_signature unless system
+      return nil if full.empty?
 
-      gaps = system[:bars].each_cons(2).flat_map do |left, right|
-        system[:events].select { |event| left + 4 <= event[:x] && event[:x] < right - 2 }.map { |event| event[:x] }
-          .sort.each_cons(2).map { |first, second| second - first }
+      # Each full bar is measured on its own grid: the cell width is the
+      # notation scale, and TablEdit prints a 16th-note cell under 15pt wide.
+      numerators = full.filter_map do |grid|
+        cell_ticks = grid[:cell] < WIDE_GRID_CELL_PX ? GRID_CELL_TICKS : GRID_CELL_TICKS * 2
+        numerator = (grid[:cells] * cell_ticks * denominator / MEASURE_TICKS.to_f).round
+        numerator if numerator.between?(2, 9)
+      end
+      return numerators.tally.max_by { |numerator, count| [ count, numerator ] }[0] if numerators.any?
+
+      # A full bar whose printed durations add up to exactly one measure is the
+      # same measurement from the note values instead of the grid.
+      exact = full.filter_map do |grid|
+        (2..9).find { |numerator| (grid[:duration] - MEASURE_TICKS.to_f * numerator / denominator).abs <= 1.0 }
+      end
+      return nil if exact.empty?
+
+      exact.tally.max_by { |numerator, count| [ count, -numerator ] }[0]
+    end
+
+    def full_measure_grid(system, left, right)
+      onsets = (system[:events].select { |event| left + 4 <= event[:x] && event[:x] < right - 2 }.map { |event| event[:x] } +
+                printed_rest_xs(system, left, right)).sort
+      return nil if onsets.length < 2
+
+      gaps = onsets.each_cons(2).map { |first, second| second - first }.select { |gap| gap > 1.5 }
+      return nil if gaps.empty?
+
+      cell = gaps.min
+      usable = right - onsets.first
+      return nil if usable <= 0
+      return nil unless ((onsets.last - onsets.first + cell) / usable).between?(MIN_FULL_MEASURE_FILL, MAX_FULL_MEASURE_FILL)
+
+      { cell: cell, cells: usable / cell, duration: printed_duration(system, left, right) }
+    end
+
+    def printed_duration(system, left, right)
+      events = system[:events].select { |event| left + 4 <= event[:x] && event[:x] < right - 2 }
+      return 0.0 if events.empty?
+
+      quarter_ticks = MEASURE_TICKS / 4
+      durations = events.map { |event| quarter_ticks / (2**event[:beam_count].to_i) }
+      dotted_event_indices(system, events, left, right).each { |index| durations[index] *= 1.5 }
+      triplet_event_starts(system, events, left, right).each do |start|
+        3.times { |offset| durations[start + offset] = quarter_ticks / 3.0 if durations[start + offset] }
+      end
+      durations.sum
+    end
+
+    # A page whose bars all start late carries no full measure to measure. Its
+    # printed gaps are then the only duration evidence: at TablEdit's notation
+    # scale a gap of a 16th-note cell or wider means the bar is built from
+    # 8th-note cells, and those sparse opening bars are 3/4.
+    def sparse_numerator(page_systems)
+      gaps = page_systems.flat_map do |system|
+        system[:bars].each_cons(2).flat_map do |left, right|
+          system[:events].select { |event| left + 4 <= event[:x] && event[:x] < right - 2 }.map { |event| event[:x] }
+            .sort.each_cons(2).map { |first, second| second - first }
+        end
       end.select { |gap| gap > 1.5 }.sort
-      return time_signature if gaps.empty?
+      return nil if gaps.empty?
 
-      { numerator: gaps[gaps.length / 2] >= 15 ? 3 : 2, denominator: 4 }
+      gaps[gaps.length / 2] >= WIDE_GRID_CELL_PX ? 3 : 2
     end
 
     def deduplicate_metadata(items)
