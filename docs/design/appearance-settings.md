@@ -164,3 +164,5 @@ Two knobs, both measured:
 Verified in Chromium on an imported banjo tab: the tab staff lines sit 13 px apart and 125 digit elements compute `font-size: 13px` in Edwin.
 
 TablEdit fits 5-6 tab staves on a page; Playtab's default view is a continuous scroll showing one system. The page layout mode (`scoreView` = page, `barsPerRow`) is the setting that closes that gap, and it is a user-facing choice, not a metric.
+
+Technique letters, measured the same way: TablEdit prints `H`, `T`, `Sl`, `Po` in plain Helvetica at 7.92-8.64 pt, i.e. **0.85 of its 9.35 pt tab digits** (the `X` ghost-note marker is Helvetica-Bold at the digit size). alphaTab's `effectFont` default is 12 against its 14, a ratio of 0.86, so only the base needed moving: `effectFontSize = 10.5` alongside `tablatureFontSize`, rendering at 11 px against the 13 px digits - the same 0.85 ratio. Verified in Chromium: 41 label elements at `font-size: 11px` in Edwin, 125 digit elements at 13 px.

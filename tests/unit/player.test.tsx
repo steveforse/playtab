@@ -1095,7 +1095,7 @@ describe('notation player', () => {
     expect(font('tablatureFont').families).toEqual(scoreFontFamilies('source-serif'));
     expect(font('numberedNotationFont').families).toEqual(scoreFontFamilies('source-serif'));
     expect(font('tablatureFont').size).toBe(19);
-    expect(font('effectFont').size).toBe(18);
+    expect(font('effectFont').size).toBe(16);
     // The dark mode repaints the score's ink, not just the interface.
     expect(colour('mainGlyphColor').rgba).toBe('rgba(232,239,236,255)');
     expect(colour('staffLineColor').rgba).toBe('rgba(95,111,106,255)');
