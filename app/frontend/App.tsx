@@ -230,12 +230,14 @@ export function App() {
   }
 
   const tabBar = tabs.length > 1 ? <nav className="doc-tabs" aria-label="Open scores">
-    {tabs.map(tab => <div key={tab.id} className="doc-tab">
+    {tabs.map(tab => <div key={tab.id} className={tab.id === activeId ? "doc-tab is-active" : "doc-tab"}>
       <button type="button" className="doc-tab-title" aria-pressed={tab.id === activeId} onClick={() => activate(tab.id)}>
         <span className="doc-tab-name">{tab.info.title}</span>
-        {tab.info.unsaved && <span className="doc-tab-unsaved" role="img" aria-label="unsaved changes" />}
       </button>
-      <button type="button" className="doc-tab-close" aria-label={`Close ${tab.info.title}`} onClick={() => closeTab(tab.id)}><Icon name="clear" size={10} strokeWidth={1.6} /></button>
+      <button type="button" className="doc-tab-close" data-unsaved={tab.info.unsaved || undefined} aria-label={`Close ${tab.info.title}`} title={tab.info.unsaved ? 'Unsaved changes' : undefined} onClick={() => closeTab(tab.id)}>
+        <Icon name="clear" size={10} strokeWidth={1.6} />
+        {tab.info.unsaved && <span className="doc-tab-dot" aria-hidden="true" />}
+      </button>
     </div>)}
   </nav> : null;
   return <>
@@ -257,6 +259,24 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const [error, setError] = useState('');
   const [warnings, setWarnings] = useState<string[]>([]);
   const [showWarnings, setShowWarnings] = useState(false);
+  const fileMenu = useRef<HTMLDetailsElement>(null);
+  // The File menu is a native details element, which stays open until its
+  // summary is clicked again. Close it on an outside press, as the toolbar's
+  // menus do, and when the window resizes or loses focus.
+  useEffect(() => {
+    const menu = fileMenu.current;
+    if (!menu) return;
+    const outside = (event: Event) => { if (menu.open && !menu.contains(event.target as Node)) menu.open = false; };
+    const close = () => { menu.open = false; };
+    document.addEventListener('pointerdown', outside, true);
+    window.addEventListener('resize', close);
+    window.addEventListener('blur', close);
+    return () => {
+      document.removeEventListener('pointerdown', outside, true);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('blur', close);
+    };
+  }, []);
   const [editMode, setEditMode] = useState(false);
   const [selection, setSelection] = useState<ScoreSelection | null>(null);
   const [passage, setPassage] = useState<PlaybackEndpoints | null>(null);
@@ -1812,8 +1832,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     tempo: Math.round(preview.score.tempo), meter: preview.score.masterBars?.[0]
       ? `${preview.score.masterBars[0].timeSignatureNumerator}/${preview.score.masterBars[0].timeSignatureDenominator}` : null,
   } : { tuning: score.tuning.map(midiName).reverse().join(' '), tempo: score.tempo, meter: null };
-  // The edited part's name for the context line above the score.
-  const editedPartName = (preview?.score.tracks?.[0]?.name ?? 'Banjo').replaceAll('\u00a0', ' ').trim();
   // Properties shows and edits the selection; every command is in the
   // ribbon, and the common ones in the right-click menu.
   const editorTools = <section className="editor-sidebar" aria-label="Edit tools">
@@ -1866,7 +1884,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       {narrow && !editMode && <div className="phone-account">{accountActions}</div>}
       <div className="edit-chrome"><div className="edit-titlebar">
         <a className="brand" href="/" aria-label="Playtab home" onClick={event => { event.preventDefault(); guardAll(() => window.location.assign('/')); }}><span className="brand-mark">♮</span>playtab<span className="brand-dot">.</span></a>
-        <details className="wb-file-menu">
+        <details ref={fileMenu} className="wb-file-menu">
           <summary>File<Icon name="chevron" size={12} /></summary>
           <div className="wb-file-items" onClick={event => { (event.currentTarget.parentElement as HTMLDetailsElement).open = false; }}>
             <button type="button" onClick={event => openNewScoreDialog(event.currentTarget)}><Icon name="plus" size={16} />New score…</button>
@@ -1891,7 +1909,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
             aria-describedby={preview?.readOnlyReason ? 'read-only-reason' : undefined} onClick={editMode ? undefined : toggleEditMode}>Edit</button>
         </div>
         <span className="edit-titlebar-spacer" />
-        {editMode && <span className="edit-titlebar-history"><CommandButton id="undo" command={{ ...commands.undo, iconOnly: true }} /><CommandButton id="redo" command={{ ...commands.redo, iconOnly: true }} /></span>}
         {(dirty || pendingFret || hasDocumentEdits) && <>
           <button type="button" className="discard-button" disabled={saving} onClick={() => askDiscard(() => restoreSnapshot(savedSnapshot.current ?? initialSnapshot.current))}>Discard changes</button>
           <button className="save-button" disabled={saving} onClick={() => void saveCurrent()}>{savedId ? 'Save changes' : '＋ Save to library'}</button>
@@ -1912,7 +1929,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
         {saveError && <p className="alert" role="alert">{saveError} {conflicted ? <button type="button" onClick={() => setConflictOpen(true)}>Resolve conflict…</button> : <button type="button" disabled={saving} onClick={() => void (failedCopyName ? save(failedCopyName) : saveCurrent())}>Retry save</button>}</p>}
         {error && <p className="alert" role="alert">{error}</p>}
         {message && !editMode && <p className="success" role="status">{message}</p>}
-        <p className="wb-context" aria-label="Score context">{[editedPartName, scoreSummary.tuning, scoreSummary.meter, `${scoreSummary.tempo} BPM`].filter(Boolean).join(' · ')}</p>
         {warnings.length > 0 && showWarnings && (editMode
           ? <aside className="import-notice wb-notice" role="note" aria-label="Import warnings"><details><summary><strong>Check your import</strong> · {warnings.length === 1 ? warnings[0] : `${warnings.length} notes`}</summary>{warnings.length > 1 && warnings.map(warning => <p key={warning}>{warning}</p>)}</details><button type="button" className="notice-dismiss" aria-label="Dismiss import warnings" onClick={() => setShowWarnings(false)}>×</button></aside>
           : <aside className="import-notice" role="note" aria-label="Import warnings"><div className="notice-heading"><strong>Check your import</strong><button type="button" className="notice-dismiss" aria-label="Dismiss import warnings" onClick={() => setShowWarnings(false)}>×</button></div>{warnings.map(warning => <p key={warning}>{warning}</p>)}</aside>)}
@@ -2021,7 +2037,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     <AppearancePanel ref={appearancePanel} appearance={appearance}
       onChange={settings => { setAppearance(settings); writeAppearance(settings); }} />
     <dialog ref={dialog} className="import-dialog">
-      <div className="dialog-heading"><div><div className="eyebrow">BRING YOUR OWN MUSIC</div><h2>Import a tab</h2></div><button className="icon-button" aria-label="Close import" onClick={() => dialog.current?.close()}>×</button></div>
+      <div className="dialog-heading"><div><div className="eyebrow">BRING YOUR OWN MUSIC</div><h2>Import a tab</h2></div><button className="dialog-close" aria-label="Close import" onClick={() => dialog.current?.close()}><Icon name="clear" size={12} strokeWidth={1.6} /></button></div>
       <p>Open a TEF or PDF to convert and play it, or preview uncompressed MusicXML. You can also paste simple five-string tablature below.</p>
       <label className="file-picker">↥ Open a file <input aria-label="Choose tablature file" type="file" accept=".txt,.json,.xml,.musicxml,.tef,.pdf" disabled={reading} onChange={e => { void readFile(e.target.files?.[0]); e.target.value = ''; }} /></label>
       <div className="import-fields"><label>Title<input value={title} maxLength={160} onChange={e => setTitle(e.target.value)} /></label><label>Assume each note is<select value={duration} onChange={e => setDuration(Number(e.target.value) as 4 | 8 | 16)}><option value={4}>A quarter note</option><option value={8}>An eighth note</option><option value={16}>A sixteenth note</option></select></label></div>

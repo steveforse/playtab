@@ -428,6 +428,28 @@ h1 {
   font-size: 25px;
   margin: 0;
 }
+/* Dialog close: a glyph centred in a square that highlights on its own, like the tab close. */
+.dialog-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--subtle);
+  line-height: 0;
+}
+.dialog-close svg {
+  display: block;
+}
+.dialog-close:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--ink);
+}
 .import-dialog>p {
   font-size: 12px;
   color: var(--faint);

@@ -74,10 +74,6 @@
   background: var(--wb-accent-soft);
   color: var(--wb-ink);
 }
-.shell.workbench .edit-titlebar-history {
-  border-right: 0;
-  padding-right: 4px;
-}
 .shell.workbench .edit-titlebar .save-button {
   background: var(--wb-accent);
   border-color: var(--wb-accent);
@@ -140,12 +136,6 @@
 }
 
 /* Score area: the score on a flat sheet, a context line above it. */
-.wb-context {
-  margin: 2px 0 8px;
-  color: var(--wb-muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
 .shell.edit-mode .score-paper {
   margin: 0;
   padding: 8px 12px 16px;
@@ -671,7 +661,7 @@ html:has(.shell.workbench) {
   gap: 4px;
   height: 32px;
   padding: 0 10px;
-  border: 1px solid var(--wb-rule);
+  border: 0;
   border-radius: 6px;
   background: var(--wb-surface);
   color: var(--wb-ink);
@@ -762,85 +752,6 @@ html:has(.shell.workbench) {
   text-transform: uppercase;
 }
 
-/* Open scores: a tab bar under the title bar, shown only while more than one is open. */
-.shell:has(.doc-tabs) {
-  --doc-tabs-h: 40px;
-}
-.doc-tabs {
-  display: flex;
-  align-items: flex-end;
-  gap: 4px;
-  height: var(--doc-tabs-h);
-  padding: 6px 12px 0;
-  overflow-x: auto;
-  background: var(--wb-canvas);
-  border-bottom: 1px solid var(--wb-rule);
-}
-.doc-tab {
-  display: flex;
-  align-items: center;
-  flex: 0 1 200px;
-  min-width: 120px;
-  max-width: 240px;
-  height: 34px;
-  border: 1px solid transparent;
-  border-bottom: 0;
-  border-radius: 8px 8px 0 0;
-}
-.doc-tab:hover {
-  background: var(--wb-accent-soft);
-}
-.doc-tab:has([aria-pressed="true"]) {
-  background: var(--wb-surface);
-  border-color: var(--wb-rule);
-}
-.doc-tab-title {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  padding: 0 4px 0 12px;
-  border: 0;
-  background: transparent;
-  color: var(--wb-muted);
-  font-size: 13px;
-  text-align: left;
-}
-.doc-tab-title[aria-pressed="true"] {
-  color: var(--wb-ink);
-  font-weight: 500;
-}
-.doc-tab-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.doc-tab-unsaved {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--wb-amber);
-}
-.doc-tab-close {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  margin-right: 6px;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--wb-muted);
-}
-.doc-tab-close:hover {
-  background: var(--wb-rule);
-  color: var(--wb-ink);
-}
 .edit-titlebar .discard-button {
   height: 32px;
   padding: 0 10px;
@@ -863,4 +774,104 @@ html:has(.shell.workbench) {
 }
 .shell.workbench .edit-ribbon-spacer {
   flex: 1;
+}
+
+/* Open scores: a tab bar under the title bar, shown only while more than one is open. */
+.shell:has(.doc-tabs) {
+  --doc-tabs-h: 40px;
+}
+.doc-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: var(--doc-tabs-h);
+  padding: 6px 12px 0;
+  overflow-x: auto;
+  background: var(--wb-canvas);
+  border-bottom: 1px solid var(--wb-rule);
+}
+.doc-tab {
+  display: flex;
+  align-items: stretch;
+  flex: 0 1 200px;
+  min-width: 120px;
+  max-width: 240px;
+  height: 34px;
+  border-radius: 8px 8px 0 0;
+  background: var(--wb-rule);
+}
+.doc-tab:not(.is-active):hover {
+  background: var(--wb-accent-soft);
+}
+.doc-tab.is-active {
+  background: var(--wb-surface);
+  border-top: 2px solid var(--wb-accent);
+}
+.doc-tab-title {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  padding: 0 4px 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--wb-muted);
+  font-size: 13px;
+  text-align: left;
+}
+.doc-tab-title[aria-pressed="true"] {
+  color: var(--wb-ink);
+  font-weight: 500;
+}
+.doc-tab-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doc-tab-close {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  width: 22px;
+  height: 22px;
+  margin: 0 6px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--wb-muted);
+  line-height: 0;
+}
+.doc-tab-close svg {
+  display: block;
+}
+.doc-tab-title:hover:not(:disabled) {
+  background: transparent;
+}
+.doc-tab-close:hover:not(:disabled) {
+  background: var(--wb-rule);
+  color: var(--wb-ink);
+}
+.doc-tab-dot {
+  display: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--wb-amber);
+}
+.doc-tab-close[data-unsaved] .doc-tab-dot {
+  display: block;
+}
+.doc-tab-close[data-unsaved] svg {
+  display: none;
+}
+.doc-tab-close[data-unsaved]:hover svg {
+  display: block;
+}
+.doc-tab-close[data-unsaved]:hover .doc-tab-dot {
+  display: none;
 }

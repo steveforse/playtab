@@ -1762,7 +1762,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     </section>}
     {preview && !editing && <p className="player-hint">Audio preview: imported hammer-ons and pull-offs use held-note articulation; slides and bends retain their pitch movement.</p>}
     <dialog ref={exportDialog} className="export-dialog" aria-labelledby="export-dialog-title">
-      <div className="dialog-heading"><div><div className="eyebrow">SAVE OR SHARE YOUR TAB</div><h2 id="export-dialog-title">Export score</h2></div><button type="button" className="icon-button" aria-label="Close export" onClick={closeExportDialog}>×</button></div>
+      <div className="dialog-heading"><div><div className="eyebrow">SAVE OR SHARE YOUR TAB</div><h2 id="export-dialog-title">Export score</h2></div><button type="button" className="dialog-close" aria-label="Close export" onClick={closeExportDialog}><Icon name="clear" size={12} strokeWidth={1.6} /></button></div>
       <p>Choose an output format. The current view and layout settings will be used for PDF export.</p>
       <label className="export-format-label">Format<select aria-label="Export format" value={exportFormat} onChange={e => setExportFormat(e.target.value)}>
         <option value="pdf">Print / save PDF</option><option value="midi">MIDI (.mid)</option><option value="tef2">TEF2 (.tef)</option><option value="tef3">TablEdit TEF3 (.tef)</option>{preview ? <option value="musicxml">MusicXML (.musicxml)</option> : <><option value="txt">Plaintext (.txt)</option><option value="json">Playtab (.json)</option></>}

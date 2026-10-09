@@ -39,9 +39,6 @@ test('ED-19 applies title, opening tempo, tuning and a local tempo intentionally
   await expect(page.getByRole('status').filter({ hasText: 'Score settings applied. Tuning changed for measures 1–2.' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Rich settings exercise', level: 1 })).toBeVisible();
   await expect(notation.locator('svg text').filter({ hasText: /^6$/ })).toHaveCount(2);
-  // Edit mode names the tuning in the context line (the score's own legend
-  // shows in practice).
-  await expect(page.getByLabel('Score context')).toContainText(/C\d/);
 
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);

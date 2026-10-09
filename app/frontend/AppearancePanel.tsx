@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Player } from './Player';
+import { Icon } from './ui/icons';
 import { demo } from './music/score';
 import { colorModeLabels, defaultAppearance, prefersDarkColourScheme, resolveColorMode, scoreFaces, scoreFontFamilies, type AppearanceSettings, type ColorMode, type ScoreFaceId } from './appearance';
 
@@ -54,7 +55,7 @@ export const AppearancePanel = forwardRef<AppearancePanelHandle, {
       <form method="dialog">
         <header className="appearance-head">
           <h2 id="appearance-heading">Appearance</h2>
-          <button type="submit" aria-label="Close appearance settings">×</button>
+          <button type="submit" className="dialog-close" aria-label="Close appearance settings"><Icon name="clear" size={12} strokeWidth={1.6} /></button>
         </header>
         <label className="appearance-row">
           <span>Score typeface</span>

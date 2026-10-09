@@ -188,3 +188,24 @@ Tinos (`@fontsource/tinos`, SIL OFL 1.1) is metric-compatible with Times New Rom
 ## L. Music font: deferred (2026-10-09)
 
 Notation glyphs stay on alphaTab's default music font, Bravura, for now. The Appearance page changes score text only. Changing the music font is tracked as roadmap item 35. Before offering alternatives, check SMuFL coverage against alphaTab.
+
+## M. C059 and Academico (2026-10-09)
+
+- **C059** (URW base-35, AGPL-3.0 with a document exception) is LilyPond's default serif, labelled "LilyPond’s default serif". Its licence needs review before release (see `THIRD_PARTY.md`).
+- **Academico** (Steinberg, SIL OFL 1.1, Reserved Font Name "Academico") is Dorico's default text font, labelled "Dorico’s default text font". The copy is from fontesk.com, since Steinberg has no official download.
+
+Measured against Edwin in Chromium (section J's method, Regular weights): Academico's digits match Edwin's advance widths exactly and its ink to within 0.006 em; C059's digits differ from Edwin's by about 0.017 em. Both are included so the difference can be judged by eye.
+
+C059 has since been removed from the score faces, its font files, licence notice and stylesheet rules at the user's request.
+
+## N. Face list: Lato, EB Garamond, Libre Caslon Text added; Source Sans 3 and Source Serif 4 removed (2026-10-10)
+
+Added from `@fontsource` (SIL OFL 1.1): Lato (sans), EB Garamond and Libre Caslon Text (serif). They carry no app-match note, since no measurement or source ties them to a notation app. Source Sans 3 and Source Serif 4 were removed at the user's request; they were not chosen for a measured or app-specific reason.
+
+## O. Open Sans and Fira Sans added (2026-10-10)
+
+Both are `@fontsource` packages under SIL OFL 1.1, with no app-match note. Open Sans is a neutral humanist sans; Fira Sans is a more distinctive humanist sans.
+
+## P. Creative faces and an OCR-style face (2026-10-10)
+
+Added from `@fontsource` (SIL OFL 1.1), without app-match notes: Alegreya and Lora (serif), Josefin Sans and Space Grotesk (sans). Share Tech Mono (sans group, monospace) is the OCR-style option. It is a technical monospace, not a true OCR-A or OCR-B, which are not on npm under OFL. Space Grotesk has regular and bold weights only; it has no italic.

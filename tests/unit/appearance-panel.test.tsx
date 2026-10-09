@@ -35,8 +35,8 @@ describe('appearance panel', () => {
     const select = screen.getByLabelText('Score typeface') as HTMLSelectElement;
     const sans = select.querySelector('optgroup[label="Sans serif"]')!;
     const serif = select.querySelector('optgroup[label="Serif"]')!;
-    expect(sans.querySelectorAll('option')).toHaveLength(3);
-    expect(serif.querySelectorAll('option')).toHaveLength(4);
+    expect(sans.querySelectorAll('option')).toHaveLength(8);
+    expect(serif.querySelectorAll('option')).toHaveLength(8);
   });
 
   it('marks the stored face', () => {
@@ -47,8 +47,8 @@ describe('appearance panel', () => {
   it('reports the chosen face on change', () => {
     const onChange = vi.fn();
     openPanel(defaultAppearance, onChange);
-    fireEvent.change(screen.getByLabelText('Score typeface'), { target: { value: 'source-serif' } });
-    expect(onChange).toHaveBeenLastCalledWith({ scoreFace: 'source-serif', scoreScale: 1, colorMode: 'system' });
+    fireEvent.change(screen.getByLabelText('Score typeface'), { target: { value: 'tinos' } });
+    expect(onChange).toHaveBeenLastCalledWith({ scoreFace: 'tinos', scoreScale: 1, colorMode: 'system' });
   });
 
   it('reports the chosen text size', () => {
@@ -68,9 +68,9 @@ describe('appearance panel', () => {
   });
 
   it('previews the score with the chosen appearance', () => {
-    openPanel({ scoreFace: 'source-serif', scoreScale: 1.2, colorMode: 'light' });
+    openPanel({ scoreFace: 'tinos', scoreScale: 1.2, colorMode: 'light' });
     expect(screen.getByTestId('preview')).toBeTruthy();
-    expect(seen.at(-1)).toEqual({ scoreFace: 'source-serif', scoreScale: 1.2, colorMode: 'light' });
+    expect(seen.at(-1)).toEqual({ scoreFace: 'tinos', scoreScale: 1.2, colorMode: 'light' });
   });
 
   it('marks the stored colour mode and reports the chosen one', () => {

@@ -19,9 +19,7 @@ test('the workbench: mode switch, context line, title menu and bottom-bar playba
   await expect(page.getByRole('heading', { name: 'Rich editor exercise', level: 1 })).toHaveCount(1);
   const mode = page.getByRole('group', { name: 'Mode' });
   await expect(mode.getByRole('button', { name: 'Edit', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  // The score drops its title block and tuning legend; the context line
-  // names the part, tuning, meter and tempo.
-  await expect(page.getByLabel('Score context')).toHaveText('Banjo · A4 D3 G3 B3 D4 · 4/4 · 96 BPM');
+  // The score drops its title block and tuning legend.
   await expect(notation.locator('svg text').filter({ hasText: 'Rich editor exercise' })).toHaveCount(0);
   await expect(page.locator('.wb-bottombar').getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   await expect(page.locator('.edit-titlebar').getByRole('button', { name: 'Play', exact: true })).toHaveCount(0);

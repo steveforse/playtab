@@ -41,10 +41,10 @@ const serifDefaults = () => ({
 });
 
 describe('score faces', () => {
-  it('offers three sans and four serif faces', () => {
+  it('offers eight sans and eight serif faces', () => {
     const groups = Object.values(scoreFaces).map(face => face.group);
-    expect(groups.filter(group => group === 'sans')).toHaveLength(3);
-    expect(groups.filter(group => group === 'serif')).toHaveLength(4);
+    expect(groups.filter(group => group === 'sans')).toHaveLength(8);
+    expect(groups.filter(group => group === 'serif')).toHaveLength(8);
   });
 
   it('names each face after the family it loads, not after Bravura', () => {
@@ -102,8 +102,8 @@ describe('stored appearance', () => {
   afterEach(() => window.localStorage.clear());
 
   it('stores the choice and reads it back', () => {
-    writeAppearance({ scoreFace: 'source-serif', scoreScale: 1.15, colorMode: 'dark' });
-    expect(readAppearance()).toEqual({ scoreFace: 'source-serif', scoreScale: 1.15, colorMode: 'dark' });
+    writeAppearance({ scoreFace: 'tinos', scoreScale: 1.15, colorMode: 'dark' });
+    expect(readAppearance()).toEqual({ scoreFace: 'tinos', scoreScale: 1.15, colorMode: 'dark' });
   });
 
   it('falls back to the default for the values AP-01 stored before the face list existed', () => {
@@ -167,9 +167,9 @@ describe('the account store', () => {
     }));
     vi.useFakeTimers();
 
-    writeAppearance({ scoreFace: 'source-sans', scoreScale: 1.2, colorMode: 'dark' });
-    writeAppearance({ scoreFace: 'source-sans', scoreScale: 1.25, colorMode: 'dark' });
-    expect(window.localStorage.getItem('playtab:appearance')).toBe(JSON.stringify({ scoreFace: 'source-sans', scoreScale: 1.25, colorMode: 'dark' }));
+    writeAppearance({ scoreFace: 'lato', scoreScale: 1.2, colorMode: 'dark' });
+    writeAppearance({ scoreFace: 'lato', scoreScale: 1.25, colorMode: 'dark' });
+    expect(window.localStorage.getItem('playtab:appearance')).toBe(JSON.stringify({ scoreFace: 'lato', scoreScale: 1.25, colorMode: 'dark' }));
     expect(calls).toEqual([]);
 
     await vi.advanceTimersByTimeAsync(500);
@@ -177,7 +177,7 @@ describe('the account store', () => {
     const [path, options] = calls[0];
     expect(path).toBe('/api/account');
     expect(options.method).toBe('PATCH');
-    expect(JSON.parse(String(options.body))).toEqual({ preferences: { scoreFace: 'source-sans', scoreScale: 1.25, colorMode: 'dark' } });
+    expect(JSON.parse(String(options.body))).toEqual({ preferences: { scoreFace: 'lato', scoreScale: 1.25, colorMode: 'dark' } });
     vi.unstubAllGlobals();
   });
 });

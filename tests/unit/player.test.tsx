@@ -1126,11 +1126,11 @@ describe('notation player', () => {
     expect(font('tablatureFont').size).toBe(13);
     expect(colour('mainGlyphColor').rgba).toBe('rgba(0,0,0,255)');
     cleanup();
-    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} preview={null} appearance={{ scoreFace: 'source-serif', scoreScale: 1.5, colorMode: 'dark' }} />);
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} preview={null} appearance={{ scoreFace: 'tinos', scoreScale: 1.5, colorMode: 'dark' }} />);
     openControls();
     openControls();
-    expect(font('tablatureFont').families).toEqual(scoreFontFamilies('source-serif'));
-    expect(font('numberedNotationFont').families).toEqual(scoreFontFamilies('source-serif'));
+    expect(font('tablatureFont').families).toEqual(scoreFontFamilies('tinos'));
+    expect(font('numberedNotationFont').families).toEqual(scoreFontFamilies('tinos'));
     expect(font('tablatureFont').size).toBe(19);
     expect(font('effectFont').size).toBe(16);
     // The dark mode repaints the score's ink, not just the interface.

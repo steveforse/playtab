@@ -57,14 +57,12 @@
 .edit-titlebar-spacer {
   flex: 1;
 }
-.edit-titlebar-history,
 .edit-titlebar-transport,
 .edit-titlebar-export {
   display: flex;
   align-items: center;
   gap: 2px;
 }
-.edit-titlebar-history,
 .edit-titlebar-transport {
   padding-right: 10px;
   border-right: 1px solid var(--rule);
