@@ -6,7 +6,7 @@ import { colorModeLabels, defaultAppearance, prefersDarkColourScheme, resolveCol
 export type AppearancePanelHandle = { open: () => void };
 
 // The keys of a Record keyed by ScoreFaceId are exactly the ScoreFaceIds.
-const faceIds = Object.keys(scoreFaces) as ScoreFaceId[];
+const faceIds = (Object.keys(scoreFaces) as ScoreFaceId[]).sort((a, b) => scoreFaces[a].label.localeCompare(scoreFaces[b].label));
 const faceGroups = [
   { id: 'sans', label: 'Sans serif' },
   { id: 'serif', label: 'Serif' },
@@ -63,7 +63,7 @@ export const AppearancePanel = forwardRef<AppearancePanelHandle, {
             {faceGroups.map(group => (
               <optgroup key={group.id} label={group.label}>
                 {faceIds.filter(id => scoreFaces[id].group === group.id).map(id => (
-                  <option key={id} value={id}>{scoreFaces[id].label} — {scoreFaces[id].note}</option>
+                  <option key={id} value={id}>{scoreFaces[id].note ? `${scoreFaces[id].label} — ${scoreFaces[id].note}` : scoreFaces[id].label}</option>
                 ))}
               </optgroup>
             ))}

@@ -175,6 +175,10 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
   - Build the edit workflow, then enable the Notation toggle in edit mode. Until then it stays disabled in edit mode with its current tooltip.
   - Large project: start with a design note in `docs/design/` and split it into smaller roadmap items before implementation.
 
+- [ ] **35. Support changing the music font** — `feature/music-font-choice`
+  - Deferred (2026-10-09): for now, notation glyphs come from alphaTab's default music font (Bravura). Score text can be changed on the Appearance page; music glyphs cannot.
+  - Options surveyed in `docs/design/appearance-settings.md` (section G): Finale's Maestro, Dorico's Bravura and Petaluma, LilyPond's Emmentaler. Each would need SMuFL coverage checked against alphaTab before offering it.
+
 ## Already completed
 
 - Native Ruby TEF2 and TablEdit TEF3 import with bounded validation and explicit unsupported-feature warnings.

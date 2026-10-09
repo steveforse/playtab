@@ -57,7 +57,7 @@ describe('appearance panel', () => {
     const slider = screen.getByLabelText('Score text size') as HTMLInputElement;
     expect(slider.value).toBe('100');
     fireEvent.change(slider, { target: { value: '125' } });
-    expect(onChange).toHaveBeenLastCalledWith({ scoreFace: 'edwin', scoreScale: 1.25, colorMode: 'system' });
+    expect(onChange).toHaveBeenLastCalledWith({ scoreFace: 'arimo', scoreScale: 1.25, colorMode: 'system' });
   });
 
   it('resets to the defaults', () => {
@@ -68,22 +68,22 @@ describe('appearance panel', () => {
   });
 
   it('previews the score with the chosen appearance', () => {
-    openPanel({ scoreFace: 'newsreader', scoreScale: 1.2, colorMode: 'light' });
+    openPanel({ scoreFace: 'source-serif', scoreScale: 1.2, colorMode: 'light' });
     expect(screen.getByTestId('preview')).toBeTruthy();
-    expect(seen.at(-1)).toEqual({ scoreFace: 'newsreader', scoreScale: 1.2, colorMode: 'light' });
+    expect(seen.at(-1)).toEqual({ scoreFace: 'source-serif', scoreScale: 1.2, colorMode: 'light' });
   });
 
   it('marks the stored colour mode and reports the chosen one', () => {
     const onChange = vi.fn();
-    openPanel({ scoreFace: 'plex-sans', scoreScale: 1, colorMode: 'dark' }, onChange);
+    openPanel({ scoreFace: 'edwin', scoreScale: 1, colorMode: 'dark' }, onChange);
     expect((screen.getByLabelText('Dark') as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText('Light') as HTMLInputElement).checked).toBe(false);
     fireEvent.click(screen.getByLabelText('Match system'));
-    expect(onChange).toHaveBeenLastCalledWith({ scoreFace: 'plex-sans', scoreScale: 1, colorMode: 'system' });
+    expect(onChange).toHaveBeenLastCalledWith({ scoreFace: 'edwin', scoreScale: 1, colorMode: 'system' });
   });
 
   it('says what a system page is following', () => {
-    openPanel({ scoreFace: 'plex-sans', scoreScale: 1, colorMode: 'system' });
+    openPanel({ scoreFace: 'edwin', scoreScale: 1, colorMode: 'system' });
     expect(screen.getByText(/Following the system/)).toBeTruthy();
   });
 

@@ -1119,8 +1119,8 @@ describe('notation player', () => {
       return value;
     };
     readyPlayer();
-    expect(font('tablatureFont').families).toEqual(scoreFontFamilies('edwin'));
-    expect(font('effectFont').families).toEqual(scoreFontFamilies('edwin'));
+    expect(font('tablatureFont').families).toEqual(scoreFontFamilies('arimo'));
+    expect(font('effectFont').families).toEqual(scoreFontFamilies('arimo'));
     // Bravura's letterforms are serif; naming it made the sans faces show serifs.
     expect(font('tablatureFont').families).not.toContain('Bravura');
     expect(font('tablatureFont').size).toBe(13);

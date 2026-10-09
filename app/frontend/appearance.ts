@@ -21,19 +21,19 @@ import { apiRequest } from './api';
  * zoom; moving them with the text control would resize the staves too.
  */
 
-export type ScoreFaceId = 'plex-sans' | 'source-sans' | 'atkinson' | 'newsreader' | 'source-serif' | 'gentium' | 'edwin';
+export type ScoreFaceId = 'arimo' | 'source-sans' | 'atkinson' | 'source-serif' | 'gentium' | 'tinos' | 'edwin';
 
-export type ScoreFace = { label: string; group: 'sans' | 'serif'; families: string[]; note: string };
+export type ScoreFace = { label: string; group: 'sans' | 'serif'; families: string[]; note?: string };
 
 /** The bundled faces, in the order the page lists them. */
 export const scoreFaces: Record<ScoreFaceId, ScoreFace> = {
-  'plex-sans': { label: 'IBM Plex Sans', group: 'sans', families: ['"IBM Plex Sans"', 'system-ui', 'sans-serif'], note: 'the app’s interface sans; close to TablEdit’s digits' },
-  'source-sans': { label: 'Source Sans 3', group: 'sans', families: ['"Source Sans 3"', 'system-ui', 'sans-serif'], note: 'sans alternative; no measured target' },
-  atkinson: { label: 'Atkinson Hyperlegible', group: 'sans', families: ['"Atkinson Hyperlegible"', 'system-ui', 'sans-serif'], note: 'sans built for legibility; no measured target' },
-  newsreader: { label: 'Newsreader', group: 'serif', families: ['"Newsreader"', 'Georgia', 'serif'], note: 'the app’s title serif; closest serif to TablEdit’s digits' },
-  'source-serif': { label: 'Source Serif 4', group: 'serif', families: ['"Source Serif 4"', 'Georgia', 'serif'], note: 'Times-like serif; no measured target' },
-  gentium: { label: 'Gentium Plus', group: 'serif', families: ['"Gentium Plus"', 'Georgia', 'serif'], note: 'Times-like serif; no measured target' },
-  edwin: { label: 'Edwin', group: 'serif', families: ['"Edwin"', 'Georgia', 'serif'], note: 'MuseScore’s text face; matches TablEdit’s digits' },
+  arimo: { label: 'Arimo', group: 'sans', families: ['"Arimo"', 'Arial', 'Helvetica', 'sans-serif'], note: 'most similar to TablEdit font face' },
+  'source-sans': { label: 'Source Sans 3', group: 'sans', families: ['"Source Sans 3"', 'system-ui', 'sans-serif'] },
+  atkinson: { label: 'Atkinson Hyperlegible', group: 'sans', families: ['"Atkinson Hyperlegible"', 'system-ui', 'sans-serif'] },
+  'source-serif': { label: 'Source Serif 4', group: 'serif', families: ['"Source Serif 4"', 'Georgia', 'serif'] },
+  gentium: { label: 'Gentium Plus', group: 'serif', families: ['"Gentium Plus"', 'Georgia', 'serif'] },
+  tinos: { label: 'Tinos', group: 'serif', families: ['"Tinos"', 'Times New Roman', 'Times', 'serif'], note: 'most similar to Sibelius text font' },
+  edwin: { label: 'Edwin', group: 'serif', families: ['"Edwin"', 'Georgia', 'serif'], note: 'MuseScore’s text face' },
 };
 
 export type AppearanceSettings = { scoreFace: ScoreFaceId; scoreScale: number; colorMode: ColorMode };
@@ -41,7 +41,7 @@ export type AppearanceSettings = { scoreFace: ScoreFaceId; scoreScale: number; c
 export const minimumScoreScale = 0.7;
 export const maximumScoreScale = 1.5;
 
-export const defaultAppearance: AppearanceSettings = { scoreFace: 'edwin', scoreScale: 1, colorMode: 'system' };
+export const defaultAppearance: AppearanceSettings = { scoreFace: 'arimo', scoreScale: 1, colorMode: 'system' };
 
 const storageKey = 'playtab:appearance';
 
@@ -178,8 +178,6 @@ export function applyScoreColours(resources: ScoreColourResources, mode: Resolve
   }
 }
 
-/** The values AP-01 stored before the face list existed. */
-const legacyFaces: Record<string, ScoreFaceId> = { sans: 'plex-sans', serif: 'newsreader' };
 
 const appearanceOf = (fields: Map<string, unknown>): AppearanceSettings => {
   const face = fields.get('scoreFace');
@@ -193,8 +191,6 @@ const appearanceOf = (fields: Map<string, unknown>): AppearanceSettings => {
 };
 
 const fieldsOf = (raw: string): Map<string, unknown> | null => {
-  const legacy = legacyFaces[raw];
-  if (legacy) return new Map<string, unknown>([['scoreFace', legacy]]);
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return null;

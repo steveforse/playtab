@@ -22,6 +22,12 @@
 @import '@fontsource/gentium-plus/latin-400.css';
 @import '@fontsource/gentium-plus/latin-700.css';
 @import '@fontsource/gentium-plus/latin-400-italic.css';
+@import '@fontsource/arimo/latin-400.css';
+@import '@fontsource/arimo/latin-700.css';
+@import '@fontsource/arimo/latin-400-italic.css';
+@import '@fontsource/tinos/latin-400.css';
+@import '@fontsource/tinos/latin-700.css';
+@import '@fontsource/tinos/latin-400-italic.css';
 @import './styles/fonts-local.css';
 
 @import './styles/base.css';

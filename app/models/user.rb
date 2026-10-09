@@ -1,6 +1,6 @@
 class User < ApplicationRecord
   # The appearance settings Playtab offers, as stored in `preferences`.
-  APPEARANCE_FACES = %w[plex-sans source-sans atkinson newsreader source-serif gentium edwin].freeze
+  APPEARANCE_FACES = %w[arimo source-sans atkinson source-serif gentium tinos edwin].freeze
   APPEARANCE_COLOR_MODES = %w[light dark system].freeze
   APPEARANCE_KEYS = %w[scoreFace scoreScale colorMode].freeze
 

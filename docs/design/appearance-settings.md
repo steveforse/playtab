@@ -166,3 +166,25 @@ Verified in Chromium on an imported banjo tab: the tab staff lines sit 13 px apa
 TablEdit fits 5-6 tab staves on a page; Playtab's default view is a continuous scroll showing one system. The page layout mode (`scoreView` = page, `barsPerRow`) is the setting that closes that gap, and it is a user-facing choice, not a metric.
 
 Technique letters, measured the same way: TablEdit prints `H`, `T`, `Sl`, `Po` in plain Helvetica at 7.92-8.64 pt, i.e. **0.85 of its 9.35 pt tab digits** (the `X` ghost-note marker is Helvetica-Bold at the digit size). alphaTab's `effectFont` default is 12 against its 14, a ratio of 0.86, so only the base needed moving: `effectFontSize = 10.5` alongside `tablatureFontSize`, rendering at 11 px against the 13 px digits - the same 0.85 ratio. Verified in Chromium: 41 label elements at `font-size: 11px` in Edwin, 125 digit elements at 13 px.
+
+## J. Default face: Arimo (2026-10-09)
+
+Section H chose Edwin on a measured digit match. Re-measured with one method in Chromium (canvas `measureText` on the bold digits 0–9, em units), Edwin is not as close as H claimed, and Arimo is closer on all three values:
+
+| Face | advance/em | ink width/em | ink height/em |
+| --- | --- | --- | --- |
+| Helvetica-Bold (TablEdit, from section H's corpus measurement) | 0.556 | 0.460 | 0.717 |
+| **Arimo Bold** | **0.556** | 0.504 | **0.714** |
+| Edwin Bold | 0.574 | 0.518 | 0.732 |
+
+Arimo (`@fontsource/arimo`, SIL OFL 1.1) is designed on Arial's metrics, and Arial is metric-compatible with Helvetica, so its advance widths match. The ink width differs by 0.044 em. The two measurements may not use the same glyph set, so the width gap is not yet confirmed. Section H's table was measured on a different sample, so these figures are not directly comparable to it.
+
+Arimo is now the default score face, and Edwin stays as the serif option. Arimo's weights are imported in `styles.css`.
+
+## K. Tinos (2026-10-09)
+
+Tinos (`@fontsource/tinos`, SIL OFL 1.1) is metric-compatible with Times New Roman, which Sibelius sets its standard text styles in (section G). It is added as a serif option, labelled "most similar to Sibelius text font". The metric match comes from its design; it has not been measured in this repo.
+
+## L. Music font: deferred (2026-10-09)
+
+Notation glyphs stay on alphaTab's default music font, Bravura, for now. The Appearance page changes score text only. Changing the music font is tracked as roadmap item 35. Before offering alternatives, check SMuFL coverage against alphaTab.

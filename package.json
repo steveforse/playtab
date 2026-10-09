@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@coderline/alphatab": "1.8.4",
+    "@fontsource/arimo": "^5.3.0",
     "@fontsource/atkinson-hyperlegible": "^5.3.0",
     "@fontsource/gentium-plus": "^5.3.0",
     "@fontsource/ibm-plex-mono": "^5.3.0",
@@ -20,6 +21,7 @@
     "@fontsource/newsreader": "^5.3.0",
     "@fontsource/source-sans-3": "^5.3.0",
     "@fontsource/source-serif-4": "^5.3.0",
+    "@fontsource/tinos": "^5.3.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },

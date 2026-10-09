@@ -58,7 +58,7 @@ describe('score faces', () => {
   });
 
   it('recognises only the bundled faces', () => {
-    expect(isScoreFace('newsreader')).toBe(true);
+    expect(isScoreFace('newsreader')).toBe(false);
     expect(isScoreFace('Comic Sans')).toBe(false);
     expect(isScoreFace(7)).toBe(false);
   });
@@ -106,11 +106,11 @@ describe('stored appearance', () => {
     expect(readAppearance()).toEqual({ scoreFace: 'source-serif', scoreScale: 1.15, colorMode: 'dark' });
   });
 
-  it('maps the values AP-01 stored before the face list existed', () => {
+  it('falls back to the default for the values AP-01 stored before the face list existed', () => {
     window.localStorage.setItem('playtab:appearance', 'serif');
-    expect(readAppearance()).toEqual({ scoreFace: 'newsreader', scoreScale: 1, colorMode: defaultAppearance.colorMode });
+    expect(readAppearance()).toEqual(defaultAppearance);
     window.localStorage.setItem('playtab:appearance', 'sans');
-    expect(readAppearance()).toEqual({ scoreFace: 'plex-sans', scoreScale: 1, colorMode: defaultAppearance.colorMode });
+    expect(readAppearance()).toEqual(defaultAppearance);
   });
 
   it('falls back to the default for a missing, corrupt or unreadable value', () => {
@@ -142,7 +142,7 @@ describe('the account store', () => {
   });
 
   it('prefers the settings stored on the account over the local copy', () => {
-    window.localStorage.setItem('playtab:appearance', JSON.stringify({ scoreFace: 'plex-sans', scoreScale: 1, colorMode: 'light' }));
+    window.localStorage.setItem('playtab:appearance', JSON.stringify({ scoreFace: 'gentium', scoreScale: 1, colorMode: 'light' }));
     rootPreferences(JSON.stringify({ scoreFace: 'edwin', scoreScale: 1.35, colorMode: 'dark' }));
     expect(readAppearance()).toEqual({ scoreFace: 'edwin', scoreScale: 1.35, colorMode: 'dark' });
   });
