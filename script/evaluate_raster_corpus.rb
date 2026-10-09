@@ -57,8 +57,13 @@ ids.each do |id|
   totals[:content] += content; totals[:timing] += timing; totals[:measures] += vm; totals[:measures_ok] += measures_ok
   ts = ->(x) { x[:time_signature].values.join("/") }
   totals[:ts_ok] += 1 if ts.(vector) == ts.(raster)
+  diagram_key = ->(d) { [ d[:name], d[:strings] ] }
+  vector_diagrams = vector[:chord_diagrams].index_by(&diagram_key)
+  raster_diagrams = raster[:chord_diagrams].index_by(&diagram_key)
+  diagrams_ok = vector_diagrams.keys.count { |key| raster_diagrams[key] }
+  totals[:diagrams] += vector_diagrams.size; totals[:diagrams_ok] += diagrams_ok
   totals[:files] += 1
-  puts format("%3d ts %s/%s m %d/%d notes v%4d r%4d content %4d timing %4d measures %3d/%3d %s", id, ts.(vector), ts.(raster), vector[:measures], raster[:measures], vector[:notes].length, raster[:notes].length, content, timing, measures_ok, vm, entry["key"].last)
+  puts format("%3d ts %s/%s m %d/%d notes v%4d r%4d content %4d timing %4d measures %3d/%3d diagrams %d/%d %s", id, ts.(vector), ts.(raster), vector[:measures], raster[:measures], vector[:notes].length, raster[:notes].length, content, timing, measures_ok, vm, diagrams_ok, vector_diagrams.size, entry["key"].last)
 end
 puts totals.inspect
 puts format("content %.1f%% timing-of-content %.1f%% exact measures %.1f%%", 100.0 * totals[:content] / totals[:vector], 100.0 * totals[:timing] / [ totals[:content], 1 ].max, 100.0 * totals[:measures_ok] / [ totals[:measures], 1 ].max)
