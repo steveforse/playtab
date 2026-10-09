@@ -5,8 +5,8 @@ import { ContextMenu, type MenuEntry } from './ContextMenu';
 import { DURATION_COMMANDS } from './sidebar/RhythmTools';
 
 // Commands that belong to another control: fret entry's stepper and Apply,
-// moving a note to another string, and the title bar's undo and redo.
-export const RIBBON_EXEMPT: readonly string[] = ['apply-fret', 'fret-lower', 'fret-higher', 'move-string', 'undo', 'redo'];
+// and moving a note to another string.
+export const RIBBON_EXEMPT: readonly string[] = ['apply-fret', 'fret-lower', 'fret-higher', 'move-string'];
 
 type RibbonItem = { command: string; name?: string } | { menu: string; entries: readonly MenuEntry[] };
 
@@ -15,6 +15,7 @@ type RibbonItem = { command: string; name?: string } | { menu: string; entries: 
 // editor command (see RIBBON_EXEMPT); the context menu and the Properties
 // panel only offer shortcuts to some of them.
 export const RIBBON_GROUPS: ReadonlyArray<{ label: string; items: readonly RibbonItem[] }> = [
+  { label: 'History', items: [{ command: 'undo' }, { command: 'redo' }] },
   { label: 'Duration', items: [...DURATION_COMMANDS.map(command => ({ command })), { command: 'dotted' }, { command: 'triplet' },
     // "Rest" keeps this name distinct from the Properties panel's Make rest.
     { command: 'make-rest', name: 'Rest' }] },

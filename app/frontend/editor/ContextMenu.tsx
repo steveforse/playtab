@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Icon } from '../ui/icons';
+import { queryShown } from '../ui/shown';
 import { commandIcon, type EditorCommands } from './commands';
 
 // A context menu entry: a command id, a separator, or a titled submenu.
@@ -142,7 +143,7 @@ export function ContextMenu({ at, entries, commands, label, onClose }: {
     <MenuList entries={entries} commands={commands} x={at.x} y={at.y} label={label}
       onRun={id => {
         const command = commands[id];
-        const opener = document.querySelector<HTMLElement>('[data-testid="notation"]') ?? document.body;
+        const opener = queryShown<HTMLElement>('[data-testid="notation"]') ?? document.body;
         onClose(true);
         command?.run(opener);
       }} onClose={() => onClose(false)} />

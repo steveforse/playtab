@@ -1,3 +1,4 @@
+import { openFile } from './support/file';
 import { expect, test } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 import { hasCommand, runCommand } from './support/ribbon';
@@ -13,7 +14,7 @@ test('ED-16 adds a grace chord before a note and saves it without changing the n
       json: { id: 83, title: 'Grace exercise', revision: route.request().method() === 'POST' ? 0 : 1 } });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-tie.musicxml');
   const firstFret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(firstFret).toBeVisible({ timeout: 45000 });
@@ -65,7 +66,7 @@ test('ED-16 edits and removes grace notes without disturbing the destination', a
   const firstMeasure = () => Array.from(new DOMParser().parseFromString(savedSource, 'application/xml')
     .getElementsByTagName('measure')[0].getElementsByTagName('note'));
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-tie.musicxml');
   const firstFret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(firstFret).toBeVisible({ timeout: 45000 });
@@ -120,7 +121,7 @@ test('ED-16 edits a grace group with a pull-off into the main note and reopens i
       json: { id: 85, title: 'Grace transitions', revision: route.request().method() === 'POST' ? 0 : 1 } });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-tie.musicxml');
   const firstFret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(firstFret).toBeVisible({ timeout: 45000 });
@@ -179,7 +180,7 @@ test('ED-16 keeps an imported grace group read-only until it is removed whole', 
     return route.fulfill({ status: 201, json: { id: 86, title: 'Rich editor exercise', revision: 0 } });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'rich-tef-grace.musicxml', mimeType: 'application/xml', buffer: Buffer.from(source) });
   const lowNote = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(lowNote).toBeVisible({ timeout: 45000 });

@@ -13,7 +13,7 @@ test('loads and plays every locally available comparison sound bank', async ({ p
     await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled({ timeout: 60000 });
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
-    await expect(page.locator('.player-status span')).toContainText('0:01 /', { timeout: 15000 });
+    await expect(page.locator('.edit-time')).toContainText('0:01 /', { timeout: 15000 });
     await page.getByRole('button', { name: 'Pause', exact: true }).click();
   }
 });

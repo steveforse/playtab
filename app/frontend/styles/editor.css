@@ -304,8 +304,9 @@
   z-index: 7;
   box-sizing: border-box;
   pointer-events: none;
-  border: 1px solid var(--rule-16);
   background: var(--surface-18);
+  outline: 2px solid var(--rule-17);
+  outline-offset: -2px;
   border-radius: 3px;
 }
 .editor-range-endpoint {

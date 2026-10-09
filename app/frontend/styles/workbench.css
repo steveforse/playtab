@@ -6,16 +6,16 @@
   --edit-ribbon: 44px;
   --edit-bottombar: 44px;
 }
-.shell.edit-mode {
+.shell.workbench {
   background: var(--wb-canvas);
   color: var(--wb-ink);
 }
-.shell.edit-mode main {
+.shell.workbench main {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
 }
-.shell.edit-mode .workspace {
+.shell.workbench .workspace {
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -26,69 +26,14 @@
 }
 
 /* Title bar. */
-.shell.edit-mode .edit-titlebar {
+.shell.workbench .edit-titlebar {
   gap: 8px;
   min-height: var(--edit-titlebar);
   padding: 0 12px 0 16px;
   background: var(--wb-surface);
   border-bottom: 1px solid var(--wb-rule);
 }
-.wb-title-menu {
-  position: relative;
-  min-width: 0;
-}
-.wb-title-menu > summary {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  padding: 4px 8px;
-  border-radius: 6px;
-  list-style: none;
-  cursor: pointer;
-  color: var(--wb-ink);
-}
-.wb-title-menu > summary::-webkit-details-marker {
-  display: none;
-}
-.wb-title-menu > summary:hover,
-.wb-title-menu[open] > summary {
-  background: var(--wb-accent-soft);
-}
-.shell.edit-mode .edit-titlebar h1 {
-  min-width: 0;
-  max-width: 34vw;
-  font-family: var(--font-title);
-  font-size: 19px;
-  font-weight: 600;
-  letter-spacing: -.01em;
-}
-.wb-title-menu-items {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  z-index: 40;
-  display: grid;
-  min-width: 220px;
-  padding: 4px;
-  background: var(--wb-surface);
-  border: 1px solid var(--wb-rule);
-  border-radius: 8px;
-  box-shadow: 0 12px 28px var(--shadow-6);
-}
-.wb-title-menu-items button {
-  justify-content: flex-start;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  text-align: left;
-  font-size: 13px;
-}
-.wb-title-menu-items button:hover:not(:disabled) {
-  background: var(--wb-accent-soft);
-}
-.shell.edit-mode .edit-save-pill {
+.shell.workbench .edit-save-pill {
   padding: 2px 8px;
   background: transparent;
   border: 1px solid var(--wb-rule);
@@ -112,7 +57,7 @@
   font-size: 13px;
   font-weight: 500;
 }
-.shell.edit-mode .edit-titlebar .wb-mode .edit-mode-toggle {
+.shell.workbench .edit-titlebar .wb-mode .edit-mode-toggle {
   height: 30px;
   background: transparent;
   color: var(--wb-muted);
@@ -129,30 +74,26 @@
   background: var(--wb-accent-soft);
   color: var(--wb-ink);
 }
-.shell.edit-mode .edit-titlebar-history {
-  border-right: 0;
-  padding-right: 4px;
-}
-.shell.edit-mode .edit-titlebar .save-button {
+.shell.workbench .edit-titlebar .save-button {
   background: var(--wb-accent);
   border-color: var(--wb-accent);
   color: var(--ink-on-accent);
   font-weight: 600;
 }
-.shell.edit-mode .edit-titlebar .save-button:disabled {
+.shell.workbench .edit-titlebar .save-button:disabled {
   background: var(--wb-surface);
   border-color: var(--wb-rule);
   color: var(--wb-muted);
   opacity: 1;
 }
-.shell.edit-mode .edit-titlebar-export .export-button {
+.shell.workbench .edit-titlebar-export .export-button {
   background: var(--wb-surface);
   border: 1px solid var(--wb-rule);
   color: var(--wb-ink);
 }
 
 /* Command bar. */
-.shell.edit-mode .edit-ribbon {
+.shell.workbench .edit-ribbon {
   height: var(--edit-ribbon);
   padding: 0 12px 0 16px;
   background: var(--wb-surface);
@@ -195,12 +136,6 @@
 }
 
 /* Score area: the score on a flat sheet, a context line above it. */
-.wb-context {
-  margin: 2px 0 8px;
-  color: var(--wb-muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
 .shell.edit-mode .score-paper {
   margin: 0;
   padding: 8px 12px 16px;
@@ -245,12 +180,12 @@
   background: transparent;
   color: inherit;
 }
-.shell.edit-mode .workspace > .alert {
+.shell.workbench .workspace > .alert {
   margin: 0 0 8px;
 }
 
 /* Scrolling to a note keeps it clear of the bottom bar. */
-html:has(.shell.edit-mode) {
+html:has(.shell.workbench) {
   scroll-padding-bottom: calc(var(--edit-bottombar) + 12px);
 }
 /* Bottom bar: playback on the left, status on the right. It sits at the
@@ -274,20 +209,20 @@ html:has(.shell.edit-mode) {
   padding-right: 12px;
   border-right: 1px solid var(--wb-rule);
 }
-.shell.edit-mode .wb-transport.edit-titlebar-transport {
+.shell.workbench .wb-transport.edit-titlebar-transport {
   border-right: 1px solid var(--wb-rule);
 }
-.shell.edit-mode .edit-play {
+.shell.workbench .edit-play {
   background: var(--wb-accent);
 }
-.shell.edit-mode .edit-play:hover:not(:disabled) {
+.shell.workbench .edit-play:hover:not(:disabled) {
   background: var(--wb-accent-strong);
 }
-.shell.edit-mode .edit-time {
+.shell.workbench .edit-time {
   font-family: var(--font-mono);
   font-size: 12px;
 }
-.shell.edit-mode .edit-transport-text {
+.shell.workbench .edit-transport-text {
   font-size: 12.5px;
 }
 .wb-bottombar .editor-status-bar {
@@ -316,7 +251,7 @@ html:has(.shell.edit-mode) {
   border-left: 1px solid var(--wb-rule);
 }
 .shell.edit-mode .edit-parts {
-  top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--edit-ribbon));
+  top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--doc-tabs-h, 0px) + var(--edit-ribbon));
   background: var(--wb-surface);
   border-right: 1px solid var(--wb-rule);
 }
@@ -473,7 +408,7 @@ html:has(.shell.edit-mode) {
   :root {
     --edit-properties: 264px;
   }
-  .shell.edit-mode .edit-titlebar h1 {
+  .shell.workbench .edit-titlebar h1 {
     max-width: 24vw;
   }
   .edit-properties .properties-stepper .command-button .command-label {
@@ -494,11 +429,8 @@ html:has(.shell.edit-mode) {
   .wb-bottombar {
     margin-inline: -8px;
   }
-  .wb-title-menu > summary {
-    padding: 2px 4px;
-  }
   /* The title stays visible, shortened. */
-  .shell.edit-mode .edit-titlebar h1 {
+  .shell.workbench .edit-titlebar h1 {
     position: static;
     width: auto;
     height: auto;
@@ -507,24 +439,24 @@ html:has(.shell.edit-mode) {
     max-width: 38vw;
     font-size: 16px;
   }
-  .shell.edit-mode .edit-ribbon {
+  .shell.workbench .edit-ribbon {
     height: auto;
     padding: 4px 8px;
   }
-  .shell.edit-mode .edit-ribbon {
+  .shell.workbench .edit-ribbon {
     flex-wrap: wrap;
   }
-  .shell.edit-mode .edit-ribbon .editor-toolbar {
+  .shell.workbench .edit-ribbon .editor-toolbar {
     flex-wrap: wrap;
     overflow: visible;
   }
   /* Copy, cut and paste are in the Selection menu and keyboard help in the
      Score menu; phones keep the bar to two rows. */
   /* View sits at the end of the title bar's second row. */
-  .shell.edit-mode .edit-ribbon {
+  .shell.workbench .edit-ribbon {
     position: static;
   }
-  .shell.edit-mode .edit-ribbon-view {
+  .shell.workbench .edit-ribbon-view {
     position: absolute;
     top: 56px;
     right: 8px;
@@ -537,8 +469,8 @@ html:has(.shell.edit-mode) {
   .shell.edit-mode .editor-toolbar-menu svg {
     display: none;
   }
-  .shell.edit-mode .edit-ribbon .editor-toolbar-group[aria-label="Clipboard"],
-  .shell.edit-mode .edit-ribbon .editor-toolbar-group:has(> [aria-label="Keyboard shortcuts"]) {
+  .shell.workbench .edit-ribbon .editor-toolbar-group[aria-label="Clipboard"],
+  .shell.workbench .edit-ribbon .editor-toolbar-group:has(> [aria-label="Keyboard shortcuts"]) {
     display: none;
   }
   .wb-bottombar {
@@ -555,4 +487,391 @@ html:has(.shell.edit-mode) {
   .wb-mode button {
     height: 44px;
   }
+}
+
+/* Account actions on phones, where the title bar has no room for them. */
+.account-actions {
+  display: grid;
+  gap: 6px;
+}
+.phone-account {
+  display: none;
+}
+@media (max-width: 800px) {
+  .phone-account {
+    display: flex;
+    padding: 8px 12px;
+    background: var(--wb-surface);
+    border-bottom: 1px solid var(--wb-rule);
+  }
+  .phone-account .account-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .phone-account .account-email {
+    flex-basis: 100%;
+  }
+}
+.account-corner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--wb-muted);
+  font-size: 12px;
+}
+.account-corner .account-email {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-corner button {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--wb-rule);
+  border-radius: 6px;
+  background: var(--wb-surface);
+  color: var(--wb-ink);
+  font-size: 12px;
+}
+.account-actions button {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--wb-rule);
+  border-radius: 6px;
+  background: var(--wb-surface);
+  color: var(--wb-ink);
+  font-size: 13px;
+  text-align: left;
+}
+.account-actions button.primary {
+  background: var(--wb-accent);
+  border-color: var(--wb-accent);
+  color: var(--ink-on-accent);
+  font-weight: 600;
+}
+.account-actions .account-email {
+  overflow-wrap: anywhere;
+  color: var(--wb-muted);
+  font-size: 11px;
+}
+.wb-hint {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--wb-muted);
+  font-size: 12px;
+  text-align: right;
+}
+
+/* Playback bar: volume and notation sit beside loop, in both modes. */
+.shell.workbench .volume-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--wb-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.shell.workbench .volume-control input {
+  width: 84px;
+  accent-color: var(--wb-accent);
+}
+.shell.workbench .volume-value small {
+  font-family: var(--font-mono);
+}
+.shell.workbench .edit-notation {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--wb-ink);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.shell.workbench .edit-notation:hover:not(:disabled) {
+  background: var(--wb-accent-soft);
+}
+.shell.workbench .edit-notation[aria-pressed="true"] {
+  background: var(--wb-accent-soft);
+  border-color: var(--wb-rule);
+  color: var(--wb-accent-strong);
+}
+.shell.workbench .edit-notation:disabled {
+  color: var(--wb-muted);
+  opacity: 0.6;
+  cursor: default;
+}
+@media (max-width: 800px) {
+  .shell.workbench .wb-bottombar {
+    flex-wrap: wrap;
+    padding-block: 4px;
+  }
+  .shell.workbench .wb-transport {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .shell.workbench .volume-control input {
+    width: 60px;
+  }
+}
+@media (max-width: 800px) {
+  .shell.workbench .edit-transport {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+}
+
+/* Title bar entry points: the brand, New score, Import and the Open list. */
+.edit-titlebar .brand {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--wb-ink);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+.edit-titlebar .brand-mark {
+  width: 24px;
+  height: 24px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--wb-accent);
+  color: var(--ink-on-accent);
+  font-size: 15px;
+  line-height: 24px;
+  text-align: center;
+}
+.edit-titlebar .brand-dot {
+  color: var(--wb-accent);
+}
+.wb-file-menu > summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--wb-surface);
+  color: var(--wb-ink);
+  font-size: 13px;
+  white-space: nowrap;
+  list-style: none;
+}
+.wb-file-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.wb-file-menu {
+  position: relative;
+}
+.wb-file-items {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 40;
+  display: grid;
+  min-width: 240px;
+  max-height: 60vh;
+  overflow: auto;
+  padding: 4px;
+  background: var(--wb-surface);
+  border: 1px solid var(--wb-rule);
+  border-radius: 8px;
+  box-shadow: 0 12px 28px var(--shadow-6);
+}
+.wb-file-items button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--wb-ink);
+  font-size: 13px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.wb-file-items button:hover:not(:disabled) {
+  background: var(--wb-accent-soft);
+}
+.wb-file-items button[aria-current="true"] {
+  background: var(--wb-accent-soft);
+  font-weight: 600;
+}
+.shell.workbench .edit-titlebar .edit-view-button,
+.shell.workbench .edit-titlebar .export-button,
+.shell.workbench .edit-titlebar .save-button,
+.shell.workbench .edit-titlebar .account-corner button {
+  white-space: nowrap;
+}
+.shell.workbench .edit-titlebar h1 {
+  max-width: none;
+}
+.shell.workbench .edit-titlebar h1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 1500px) {
+  .account-corner .account-email {
+    display: none;
+  }
+}
+@media (max-width: 1280px) {
+  .edit-titlebar .brand {
+    font-size: 0;
+  }
+  .edit-titlebar .brand-mark {
+    font-size: 15px;
+  }
+}
+@media (max-width: 1280px) {
+  .shell.workbench .edit-titlebar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+}
+.wb-file-items .wb-file-heading {
+  padding: 8px 10px 4px;
+  color: var(--wb-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.edit-titlebar .discard-button {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--wb-rule);
+  border-radius: 6px;
+  background: var(--wb-surface);
+  color: var(--wb-ink);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.wb-appearance {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--wb-rule);
+  border-radius: 6px;
+  background: var(--wb-surface);
+  color: var(--wb-ink);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.shell.workbench .edit-ribbon-spacer {
+  flex: 1;
+}
+
+/* Open scores: a tab bar under the title bar, shown only while more than one is open. */
+.shell:has(.doc-tabs) {
+  --doc-tabs-h: 40px;
+}
+.doc-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: var(--doc-tabs-h);
+  padding: 6px 12px 0;
+  overflow-x: auto;
+  background: var(--wb-canvas);
+  border-bottom: 1px solid var(--wb-rule);
+}
+.doc-tab {
+  display: flex;
+  align-items: stretch;
+  flex: 0 1 200px;
+  min-width: 120px;
+  max-width: 240px;
+  height: 34px;
+  border-radius: 8px 8px 0 0;
+  background: var(--wb-rule);
+}
+.doc-tab:not(.is-active):hover {
+  background: var(--wb-accent-soft);
+}
+.doc-tab.is-active {
+  background: var(--wb-surface);
+  border-top: 2px solid var(--wb-accent);
+}
+.doc-tab-title {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  padding: 0 4px 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--wb-muted);
+  font-size: 13px;
+  text-align: left;
+}
+.doc-tab-title[aria-pressed="true"] {
+  color: var(--wb-ink);
+  font-weight: 500;
+}
+.doc-tab-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doc-tab-close {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  width: 22px;
+  height: 22px;
+  margin: 0 6px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--wb-muted);
+  line-height: 0;
+}
+.doc-tab-close svg {
+  display: block;
+}
+.doc-tab-title:hover:not(:disabled) {
+  background: transparent;
+}
+.doc-tab-close:hover:not(:disabled) {
+  background: var(--wb-rule);
+  color: var(--wb-ink);
+}
+.doc-tab-dot {
+  display: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--wb-amber);
+}
+.doc-tab-close[data-unsaved] .doc-tab-dot {
+  display: block;
+}
+.doc-tab-close[data-unsaved] svg {
+  display: none;
+}
+.doc-tab-close[data-unsaved]:hover svg {
+  display: block;
+}
+.doc-tab-close[data-unsaved]:hover .doc-tab-dot {
+  display: none;
 }

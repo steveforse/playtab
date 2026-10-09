@@ -169,6 +169,16 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
   - Remaining, **blocked on samples**: the other musical-sign codes (trill, mordent, …), and what a legato controller draws.
   - The TablEdit font question is answered (2026-10-08, `docs/design/tef-symbol-font.md`): **no font is needed for tab numbers and text** — the digits are ASCII and `decode_text` already yields Unicode, drawn in the item 33 score fonts. `tef265.ttf` is Mac Roman text plus TablEdit's own ornaments keyed by byte; Chromium refuses to load it (verified against four rewrites) and it ships no licence, so it cannot be used. For symbols the equivalent is **SMuFL, already bundled as Bravura (OFL)**, which carries every symbol TablEdit's Insert menu offers; symbol fonts stay as they are. The banjo corpus (378 files) carries **no musical signs, no special characters and no unknown mark kinds**, and shows no Mac Roman text encoding, so the sign codes stay blocked on samples; SF-05 is closed and SF-01..SF-04 stay open.
 
+- [ ] **34. Design a proper notation edit mode** — `feature/notation-edit-mode`
+  - Standard notation is shown only in practice mode today: `Player.tsx` sets `notationShown = notationPreference && !editing`, and the Notation toggle is disabled while editing. Selection, entry and the inspector all work on the tablature staff.
+  - Decide how notation and tablature edits relate: which one is the source of truth, how note selection maps between the two staves, and how rhythm, ties, grace notes and techniques are entered on the notation staff.
+  - Build the edit workflow, then enable the Notation toggle in edit mode. Until then it stays disabled in edit mode with its current tooltip.
+  - Large project: start with a design note in `docs/design/` and split it into smaller roadmap items before implementation.
+
+- [ ] **35. Support changing the music font** — `feature/music-font-choice`
+  - Deferred (2026-10-09): for now, notation glyphs come from alphaTab's default music font (Bravura). Score text can be changed on the Appearance page; music glyphs cannot.
+  - Options surveyed in `docs/design/appearance-settings.md` (section G): Finale's Maestro, Dorico's Bravura and Petaluma, LilyPond's Emmentaler. Each would need SMuFL coverage checked against alphaTab before offering it.
+
 ## Already completed
 
 - Native Ruby TEF2 and TablEdit TEF3 import with bounded validation and explicit unsupported-feature warnings.

@@ -1,3 +1,6 @@
+import { expectSaved } from './support/save';
+import { openFile } from './support/file';
+import { openLibrary } from './support/library';
 import { expect, test } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 import { exportAscii } from '../../app/frontend/music/ascii';
@@ -38,7 +41,7 @@ test('ED-03 validates fret field values before mutating the score', async ({ pag
 
 test('ED-03 moves an imported note without breaking paired notation', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/paired-staff.musicxml');
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg').first()).toBeVisible({ timeout: 45000 });
@@ -62,7 +65,7 @@ test('inspector navigation edits the newly selected imported note, not the previ
     return route.fulfill({ status: 201, json: { id: 41, title: 'Selection test', revision: 0 } });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/paired-staff.musicxml');
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg').first()).toBeVisible({ timeout: 45000 });
@@ -84,7 +87,7 @@ test('inspector navigation edits the newly selected imported note, not the previ
   await page.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(page.getByLabel('Selection inspector')).toContainText('Fret 7');
   await page.getByRole('button', { name: '＋ Save to library' }).click();
-  await expect(page.getByRole('button', { name: '✓ Saved' })).toBeDisabled();
+  await expectSaved(page);
   const xml = new DOMParser().parseFromString(savedSource, 'application/xml');
   const tabNotes = Array.from(xml.getElementsByTagName('note')).filter(item => item.getElementsByTagName('string').length);
   expect(tabNotes.map(item => [item.getElementsByTagName('string')[0].textContent, item.getElementsByTagName('fret')[0].textContent]))
@@ -104,7 +107,7 @@ test('ED-09 promotes a native high-fret edit as one undoable change and saves Mu
   });
   await page.goto('/');
   const originalText = exportAscii(demo);
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Title', { exact: true }).fill('Promoted provenance');
   await page.getByLabel('Plaintext tablature').fill(originalText);
   await page.getByRole('button', { name: /Open in player/ }).click();
@@ -122,20 +125,20 @@ test('ED-09 promotes a native high-fret edit as one undoable change and saves Mu
   await page.getByRole('button', { name: 'Redo', exact: true }).click();
   await expect(page.getByLabel('Selection inspector')).toContainText('Fret 28');
   await page.getByRole('button', { name: '＋ Save to library' }).click();
-  await expect(page.getByRole('button', { name: '✓ Saved' })).toBeDisabled();
+  await expectSaved(page);
   const persisted = saved as unknown as { score: Record<string, unknown>; source_text: string | null };
   expect(persisted.score.version).toBe(2);
   expect(persisted.score.kind).toBe('musicxml');
   expect(persisted.source_text).toBe(originalText);
   await page.reload();
-  await page.getByRole('button', { name: 'Promoted provenance' }).click();
+  await openLibrary(page, 'Promoted provenance');
   await expect(page.getByRole('heading', { name: 'Promoted provenance' })).toBeVisible();
   await expect(notation.locator('svg text').filter({ hasText: /^28$/ })).toHaveCount(1);
 });
 
 test('ED-03 applies typed frets live and joins a quick second digit into one undo step', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-tie.musicxml');
   const notation = page.getByTestId('notation');
   const first = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
@@ -166,11 +169,11 @@ test('ED-03 applies typed frets live and joins a quick second digit into one und
 
 test('selects and fills any string of a rest by pointer', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ New score' }).click();
+  await openFile(page, 'New score…');
   await page.getByRole('dialog', { name: 'New score' }).getByRole('button', { name: 'Create score' }).click();
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg').first()).toBeVisible({ timeout: 45000 });
-  if (!(await page.getByRole('button', { name: 'Practice', exact: true }).count())) await enterEditMode(page);
+  if (!(await page.locator('.shell.edit-mode').count())) await enterEditMode(page);
   const status = page.getByRole('status', { name: 'Editor status' }).locator('.editor-status-selection');
   const box = (await notation.boundingBox())!;
   const strings = new Set<string>();

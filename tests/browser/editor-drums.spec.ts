@@ -1,3 +1,4 @@
+import { openFile } from './support/file';
 import { test, expect } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
@@ -6,9 +7,10 @@ import { runCommand } from './support/ribbon';
 test('adds drums, enters a snare hit from the Drum list, and changes a lane', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-band.musicxml');
-  await expect(page.getByRole('region', { name: 'Parts' })).toBeVisible({ timeout: 30000 });
+  await page.getByRole('button', { name: 'Playback settings' }).click();
+  await expect(page.getByRole('dialog', { name: 'Playback settings' }).getByRole('region', { name: 'Parts' })).toBeVisible({ timeout: 30000 });
   await enterEditMode(page);
   await runCommand(page, 'Add part…');
   const add = page.getByRole('dialog', { name: 'Add part' });

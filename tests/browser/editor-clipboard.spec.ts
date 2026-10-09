@@ -1,5 +1,7 @@
+import { openFile } from './support/file';
 import { expect, test } from '@playwright/test';
 import { enterEditMode } from './support/edit';
+import { shownScore } from './support/shown';
 import { runCommand } from './support/ribbon';
 import { DOMParser } from '@xmldom/xmldom';
 
@@ -11,9 +13,9 @@ test('ED-20 copies a whole measure and pastes it before another, keeping interna
     return route.fulfill({ status: 201, json: { id: 92, title: 'Rich editor exercise', revision: 0 } });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
-  await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-rich.musicxml');
-  const notation = page.getByTestId('notation');
+  await openFile(page, 'Import a tab…');
+  await shownScore(page).getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-rich.musicxml');
+  const notation = shownScore(page).getByTestId('notation');
   const firstFret = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(firstFret).toBeVisible({ timeout: 45000 });
   await enterEditMode(page);
@@ -23,7 +25,7 @@ test('ED-20 copies a whole measure and pastes it before another, keeping interna
   await runCommand(page, 'Select measure');
   await runCommand(page, 'Copy passage');
   await expect(page.getByRole('status').filter({ hasText: 'Copied 1 measure (1).' })).toBeVisible();
-  await expect(page.getByText('Clipboard: 1 measure from “Rich editor exercise”.')).toBeVisible();
+  await expect(shownScore(page).getByText('Clipboard: 1 measure from “Rich editor exercise”.')).toBeVisible();
 
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
   await runCommand(page, 'Paste passage…');
@@ -49,14 +51,14 @@ test('ED-20 copies a whole measure and pastes it before another, keeping interna
   expect(measures[1].getElementsByTagName('repeat')).toHaveLength(1);
 
   await page.getByRole('button', { name: 'Practice', exact: true }).click();
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
-  await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-tie.musicxml');
+  await openFile(page, 'Import a tab…');
+  await shownScore(page).getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-tie.musicxml');
   const other = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(page.getByRole('heading', { name: 'Tie exercise', level: 1 })).toBeVisible({ timeout: 45000 });
-  if (await page.getByRole('button', { name: 'Edit score', exact: true }).count()) await enterEditMode(page);
+  if (!(await shownScore(page).locator('.shell.edit-mode').count())) await enterEditMode(page);
   const otherBox = (await other.boundingBox())!;
   await page.mouse.click(otherBox.x + otherBox.width / 2, otherBox.y + otherBox.height / 2);
-  await expect(page.getByText('Clipboard: 1 measure from “Rich editor exercise”.')).toBeVisible();
+  await expect(shownScore(page).getByText('Clipboard: 1 measure from “Rich editor exercise”.')).toBeVisible();
   await runCommand(page, 'Paste passage…');
   await expect(dialog.getByRole('alert')).toContainText('The copied measures use staves 1, 2 with tablature on staff 2; this score uses staves 1 with tablature on staff 1.');
 });
@@ -69,9 +71,9 @@ test('ED-20 cuts a measure to rests and pastes it over another selected measure'
     return route.fulfill({ status: 201, json: { id: 93, title: 'Tie exercise', revision: 0 } });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
-  await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-rich.musicxml');
-  const notation = page.getByTestId('notation');
+  await openFile(page, 'Import a tab…');
+  await shownScore(page).getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-rich.musicxml');
+  const notation = shownScore(page).getByTestId('notation');
   let note = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(note).toBeVisible({ timeout: 45000 });
   await enterEditMode(page);
@@ -86,10 +88,10 @@ test('ED-20 cuts a measure to rests and pastes it over another selected measure'
   await expect(page.getByRole('alert')).toContainText('Cutting these measures is blocked by a protected keep attachment');
 
   await page.getByRole('button', { name: 'Practice', exact: true }).click();
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
-  await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-tie.musicxml');
+  await openFile(page, 'Import a tab…');
+  await shownScore(page).getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-tie.musicxml');
   await expect(page.getByRole('heading', { name: 'Tie exercise', level: 1 })).toBeVisible({ timeout: 45000 });
-  if (await page.getByRole('button', { name: 'Edit score', exact: true }).count()) await enterEditMode(page);
+  if (!(await shownScore(page).locator('.shell.edit-mode').count())) await enterEditMode(page);
   note = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   box = (await note.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);

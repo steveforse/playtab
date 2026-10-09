@@ -1,10 +1,11 @@
+import { openFile } from './support/file';
 import { expect, test } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 import { commandDisabled, runCommand } from './support/ribbon';
 
 test('ED-10 changes a paired imported duration and undoes it', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/paired-staff.musicxml');
   const notation = page.getByTestId('notation');
   const firstFret = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
@@ -21,7 +22,7 @@ test('ED-10 changes a paired imported duration and undoes it', async ({ page }) 
 
 test('ED-10 splits a paired rest while keeping earlier onsets', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/paired-staff.musicxml');
   const firstFret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(firstFret).toBeVisible({ timeout: 45000 });
@@ -37,7 +38,7 @@ test('ED-10 splits a paired rest while keeping earlier onsets', async ({ page })
 
 test('ED-10 inserts a paired note after the selection and undoes it', async ({ page }, testInfo) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/paired-staff.musicxml');
   const notation = page.getByTestId('notation');
   const firstFret = notation.locator('svg text').filter({ hasText: /^0$/ }).first();

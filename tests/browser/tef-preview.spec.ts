@@ -1,8 +1,9 @@
+import { openFile } from './support/file';
 import { expect, test } from '@playwright/test';
 
 async function exportAs(page: import('@playwright/test').Page, format: string) {
   const dialog = page.locator('.export-dialog');
-  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await openFile(page, 'Export…');
   await expect(dialog).toBeVisible();
   await dialog.getByLabel('Export format').selectOption(format);
   await dialog.getByRole('button', { name: 'Export file', exact: true }).click();
@@ -13,7 +14,7 @@ test('private Wellerman conversion renders and plays with its imported tuning', 
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles(process.env.PLAYTAB_TEFPREVIEW_XML!);
   await expect(page.getByRole('heading', { level: 1 })).toContainText(/wellerman/i);
   await expect(page.locator('.subtitle')).toContainText('g C G C E♭');
@@ -38,7 +39,7 @@ test('private Wellerman conversion renders and plays with its imported tuning', 
   await expect(page.getByRole('button', { name: 'Preview only' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled({ timeout: 45000 });
   await page.getByRole('button', { name: 'Play', exact: true }).click();
-  await expect(page.locator('.player-status span')).toContainText('0:01 /', { timeout: 10000 });
+  await expect(page.locator('.edit-time')).toContainText('0:01 /', { timeout: 10000 });
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   const selectable = page.getByTestId('notation').locator('svg').nth(2);
   await selectable.scrollIntoViewIfNeeded();
@@ -84,7 +85,7 @@ test('private Ballad preview renders its grace techniques without lookup errors'
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles(process.env.PLAYTAB_BALLAD_PREVIEW_XML!);
   await expect(page.getByRole('heading', { level: 1 })).toContainText(/ballad/i);
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled({ timeout: 45000 });

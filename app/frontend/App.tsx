@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { flushSync } from 'react-dom';
 import { defaultPlayerPreferences, Player, type ContextMenuRequest, type PlayerControls, type PlayerPreferences, type ScoreSelection } from './Player';
 import { demo, isImportedScoreDocument, MAX_MUSICXML_BYTES, normalizeScore, validateScore, type Score } from './music/score';
@@ -68,7 +68,8 @@ import { KeyboardHelpDialog } from './editor/dialogs/KeyboardHelpDialog';
 import { StandaloneTextDialog } from './editor/dialogs/StandaloneTextDialog';
 import { TempoDialog } from './editor/dialogs/TempoDialog';
 import { FeelDialog, type FeelDialogTarget } from './editor/dialogs/FeelDialog';
-import { useScoreSession, type SessionSnapshot } from './editor/useScoreSession';
+import { useScoreSession, type OpenRequest, type SessionSnapshot } from './editor/useScoreSession';
+import { queryShown } from './ui/shown';
 import { apiRequest } from './api';
 import { readImportedDocument, withPreviewTitle } from './music/previewDocument';
 import { CommandButton } from './editor/commands';
@@ -153,7 +154,102 @@ function selectionAtPosition(current: ScoreSelection, score: Score, preview: Mus
   };
 }
 
+type TabInfo = { title: string; unsaved: boolean; untouched: boolean; savedId: number | null };
+type DocumentHandle = { leave: (action: () => void) => void; open: (request: OpenRequest) => void; status: () => TabInfo };
+type DocumentProps = {
+  showing: boolean;
+  initial: OpenRequest | null;
+  onInfo: (info: TabInfo) => void;
+  openTab: (request: OpenRequest) => void;
+  guardAll: (then: () => void) => void;
+  register: (handle: DocumentHandle) => void;
+  tabBar: ReactNode;
+  clipboard: MeasureClipboard | null;
+  setClipboard: Dispatch<SetStateAction<MeasureClipboard | null>>;
+};
+
+// Each open score is its own mounted document; the shell shows the tab bar
+// only while more than one is open.
 export function App() {
+  const [tabs, setTabs] = useState<{ id: number; initial: OpenRequest | null; info: TabInfo }[]>(() => [
+    { id: 1, initial: null, info: { title: 'Practice demo', unsaved: false, untouched: true, savedId: null } },
+  ]);
+  const [activeId, setActiveId] = useState(1);
+  // Copied measures are shared by every open score, so they paste across them.
+  const [clipboard, setClipboard] = useState<MeasureClipboard | null>(null);
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
+  const activeRef = useRef(activeId);
+  activeRef.current = activeId;
+  const handles = useRef(new Map<number, DocumentHandle>());
+  const nextId = useRef(2);
+
+  function activate(id: number) {
+    if (id === activeRef.current) return;
+    activeRef.current = id;
+    setActiveId(id);
+  }
+  // A score's own status, read as it is now; the reported copy lags a render.
+  function statusOf(id: number): TabInfo | undefined {
+    return handles.current.get(id)?.status();
+  }
+  function reportInfo(id: number, info: TabInfo) {
+    setTabs(list => list.map(tab => (tab.id === id ? { ...tab, info } : tab)));
+  }
+  function openTab(request: OpenRequest) {
+    if (request.kind === 'song') {
+      const open = tabsRef.current.find(tab => statusOf(tab.id)?.savedId === request.id);
+      if (open) { activate(open.id); return; }
+    }
+    if (statusOf(activeRef.current)?.untouched) { handles.current.get(activeRef.current)?.open(request); return; }
+    const id = nextId.current++;
+    setTabs(list => [...list, { id, initial: request, info: { title: 'Untitled', unsaved: false, untouched: false, savedId: null } }]);
+    activate(id);
+  }
+  // Leaves through each unsaved score in turn, showing its own dialog.
+  function guardTabs(ids: number[], then: () => void) {
+    const step = (rest: number[]) => {
+      // The shown score decides for itself; hidden ones are checked by their report.
+      const index = rest.findIndex(id => id === activeRef.current || statusOf(id)?.unsaved);
+      if (index < 0) { then(); return; }
+      const id = rest[index];
+      activate(id);
+      handles.current.get(id)?.leave(() => step(rest.slice(index + 1)));
+    };
+    step(ids);
+  }
+  function closeTab(id: number) {
+    guardTabs([id], () => {
+      const list = tabsRef.current;
+      const index = list.findIndex(tab => tab.id === id);
+      const remaining = list.filter(tab => tab.id !== id);
+      handles.current.delete(id);
+      setTabs(remaining);
+      if (activeRef.current === id) activate(remaining[Math.max(0, index - 1)].id);
+    });
+  }
+
+  const tabBar = tabs.length > 1 ? <nav className="doc-tabs" aria-label="Open scores">
+    {tabs.map(tab => <div key={tab.id} className={tab.id === activeId ? "doc-tab is-active" : "doc-tab"}>
+      <button type="button" className="doc-tab-title" aria-pressed={tab.id === activeId} onClick={() => activate(tab.id)}>
+        <span className="doc-tab-name">{tab.info.title}</span>
+      </button>
+      <button type="button" className="doc-tab-close" data-unsaved={tab.info.unsaved || undefined} aria-label={`Close ${tab.info.title}`} title={tab.info.unsaved ? 'Unsaved changes' : undefined} onClick={() => closeTab(tab.id)}>
+        <Icon name="clear" size={10} strokeWidth={1.6} />
+        {tab.info.unsaved && <span className="doc-tab-dot" aria-hidden="true" />}
+      </button>
+    </div>)}
+  </nav> : null;
+  return <>
+    {tabs.map(tab => <div key={tab.id} className="doc-panel" hidden={tab.id !== activeId}>
+      <ScoreDocument showing={tab.id === activeId} initial={tab.initial} onInfo={info => reportInfo(tab.id, info)} openTab={openTab}
+        guardAll={then => guardTabs(tabsRef.current.map(item => item.id), then)} tabBar={tabBar} clipboard={clipboard} setClipboard={setClipboard}
+        register={handle => { handles.current.set(tab.id, handle); }} />
+    </div>)}
+  </>;
+}
+
+function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, tabBar, clipboard, setClipboard }: DocumentProps) {
   const [score, setScore] = useState<Score>(demo);
   const [preview, setPreview] = useState<MusicXmlPreview | null>(null);
   // The edited part's strings: a banjo's five, a guitar's six, a bass's four.
@@ -163,9 +259,25 @@ export function App() {
   const [error, setError] = useState('');
   const [warnings, setWarnings] = useState<string[]>([]);
   const [showWarnings, setShowWarnings] = useState(false);
-  const [showPracticeTip, setShowPracticeTip] = useState(true);
+  const fileMenu = useRef<HTMLDetailsElement>(null);
+  // The File menu is a native details element, which stays open until its
+  // summary is clicked again. Close it on an outside press, as the toolbar's
+  // menus do, and when the window resizes or loses focus.
+  useEffect(() => {
+    const menu = fileMenu.current;
+    if (!menu) return;
+    const outside = (event: Event) => { if (menu.open && !menu.contains(event.target as Node)) menu.open = false; };
+    const close = () => { menu.open = false; };
+    document.addEventListener('pointerdown', outside, true);
+    window.addEventListener('resize', close);
+    window.addEventListener('blur', close);
+    return () => {
+      document.removeEventListener('pointerdown', outside, true);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('blur', close);
+    };
+  }, []);
   const [editMode, setEditMode] = useState(false);
-  const [libraryCollapsed, setLibraryCollapsed] = useState(false);
   const [selection, setSelection] = useState<ScoreSelection | null>(null);
   const [passage, setPassage] = useState<PlaybackEndpoints | null>(null);
   // A fret draft belongs to the selection it was typed for. Keying it this
@@ -211,7 +323,6 @@ export function App() {
   const playerControls = useRef<PlayerControls | null>(null);
   const [transportHost, setTransportHost] = useState<HTMLElement | null>(null);
   const [viewHost, setViewHost] = useState<HTMLElement | null>(null);
-  const [exportHost, setExportHost] = useState<HTMLElement | null>(null);
   const [partsHost, setPartsHost] = useState<HTMLElement | null>(null);
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return;
@@ -220,7 +331,6 @@ export function App() {
     query.addEventListener?.('change', update);
     return () => query.removeEventListener?.('change', update);
   }, []);
-  const [clipboard, setClipboard] = useState<MeasureClipboard | null>(null);
   const [pasteTarget, setPasteTarget] = useState<PasteTarget | null>(null);
   const [cutTarget, setCutTarget] = useState<CutTarget | null>(null);
   const [settingsTarget, setSettingsTarget] = useState<SettingsTarget | null>(null);
@@ -248,9 +358,33 @@ export function App() {
   const {
     library, savedId, dirty, setDirty, saving, saveError, conflicted, failedCopyName, copyTitle, copyOpen, setCopyOpen,
     leaveOpen, discardOpen, setDiscardOpen, conflictOpen, setConflictOpen, guardError, currentDocumentRef, savedBaseline, initialSnapshot, savedSnapshot,
-    session, beginSession, requestLeave, cancelLeave, discardAndLeave, askDiscard, confirmDiscard, saveCurrent, saveAndContinue, openSong, reloadSavedVersion, save, openCopyDialog, signOut,
+    session, beginSession, requestLeave, cancelLeave, discardAndLeave, askDiscard, confirmDiscard, saveCurrent, saveAndContinue, openSong, loadSong, hasUnsavedWork,
+    reloadSavedVersion, save, openCopyDialog, signOut,
   } = useScoreSession({ currentDocument, pendingFretRef, source, warnings, preview, score, setPreview, setScore, setMessage, setError, setHistoryRevision,
-    commitPendingFret, load, loadPreview, restoreSnapshot, onSignOut: () => setClipboard(null) });
+    commitPendingFret, load, loadPreview, restoreSnapshot, onSignOut: () => setClipboard(null), openTab });
+  const appliedInitial = useRef(false);
+  function applyRequest(request: OpenRequest) {
+    if (request.kind === 'score') load(request.score, request.original ?? null, request.diagnostics ?? []);
+    else if (request.kind === 'preview') loadPreview(request.preview, request.diagnostics);
+    else if (request.kind === 'song') void loadSong(request.id);
+    else openCreatedScore(request.source, request.title);
+  }
+  useEffect(() => {
+    if (!initial || appliedInitial.current) return;
+    appliedInitial.current = true;
+    applyRequest(initial);
+  }, []);
+  const scoreTitle = preview?.score.title ?? score.title;
+  const status = (): TabInfo => ({
+    title: scoreTitle, unsaved: hasUnsavedWork(), savedId,
+    untouched: savedId === null && preview === null && !hasUnsavedWork() && history.undo.length === 0,
+  });
+  useLayoutEffect(() => {
+    register({ leave: action => requestLeave(action, null), open: applyRequest, status });
+  });
+  useEffect(() => {
+    onInfo(status());
+  }, [scoreTitle, savedId, dirty, preview, score, source, pendingFret, saving, historyRevision, history]);
   const hasDocumentEdits = documentKey(currentDocument) !== (savedBaseline.current ?? documentKey(initialSnapshot.current.document));
   const dialog = useRef<HTMLDialogElement>(null);
   const [text, setText] = useState(initialText);
@@ -282,7 +416,7 @@ export function App() {
     beginSession({ document: next, original, diagnostics, id, revision }, next);
     setHistory(emptyHistory()); setHistoryRevision(value => value + 1);
     setPreview(null);
-    setEditMode(false); setLibraryCollapsed(false);
+    setEditMode(false);
     setSelection(null);
     setPassage(null);
     setPendingRemoval(null);
@@ -293,7 +427,7 @@ export function App() {
     const document = toImportedScoreDocument(next, diagnostics);
     beginSession({ document, original, diagnostics, id, revision }, document);
     setHistory(emptyHistory()); setHistoryRevision(value => value + 1);
-    setEditMode(false); setLibraryCollapsed(false);
+    setEditMode(false);
     setSelection(null);
     setPassage(null);
     setPendingRemoval(null);
@@ -303,11 +437,7 @@ export function App() {
   function toggleEditMode() {
     if (editMode) setPendingTie(null);
     setHistoryRevision(value => value + 1);
-    setEditMode(current => {
-      const next = !current;
-      setLibraryCollapsed(next);
-      return next;
-    });
+    setEditMode(current => !current);
   }
   // Digits typed on the score build a visible buffer; nothing changes until
   // Enter, Tab, navigation or another editor action commits it.
@@ -407,20 +537,20 @@ export function App() {
   function focusFretEntry() {
     if (narrow) setToolsOpen(true);
     requestAnimationFrame(() => {
-      const input = document.querySelector<HTMLInputElement>('input[aria-label="Fret"]');
+      const input = queryShown<HTMLInputElement>('input[aria-label="Fret"]');
       input?.focus({ preventScroll: true });
       input?.select();
     });
   }
-  function documentRefocus() { document.querySelector<HTMLElement>('[data-testid="notation"]')?.focus({ preventScroll: true }); }
+  function documentRefocus() { queryShown<HTMLElement>('[data-testid="notation"]')?.focus({ preventScroll: true }); }
   // Ctrl/Cmd+C, X and V act on the editing range and Playtab's measure
   // clipboard; without a range they leave the browser's own behaviour alone.
-  useEditorShortcuts(editMode, {
+  useEditorShortcuts(editMode && showing, {
     save: () => { void saveCurrent(); },
     history: moveHistory,
     clipboard: key => {
       const active = document.activeElement;
-      const opener = (active instanceof HTMLElement && active !== document.body ? active : document.querySelector<HTMLElement>('[data-testid="notation"]')) ?? document.body;
+      const opener = (active instanceof HTMLElement && active !== document.body ? active : queryShown<HTMLElement>('[data-testid="notation"]')) ?? document.body;
       if (key === 'c') { if (!passage) return false; copyPassage(); return true; }
       if (key === 'x') { if (!passage) return false; openCutDialog(opener); return true; }
       if (!clipboard || !selection) return false;
@@ -1347,17 +1477,18 @@ export function App() {
       if (names.length > 1) source = setEditedPart(source, 'P1');
     } catch (failure) { return (failure as Error).message; }
     setNewScoreOpen(false);
-    requestLeave(() => {
-      try {
-        const created = withPreviewTitle(readMusicXml(source, `${title.slice(0, 148)}.musicxml`, 'musicxml'), title);
-        loadPreview(created, [], null, null, source);
-        setEditMode(true);
-        setSelection(selectionAtPosition({ track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 1, kind: 'empty', noteId: null, fret: null,
-          graceIndex: null, graceGroupId: null }, demo, created, {}));
-        setMessage(`New score “${title}” created. It is not saved until you choose Save to library.`);
-      } catch (failure) { setError((failure as Error).message); }
-    }, newScoreOpener.current);
+    openTab({ kind: 'created', source, title });
     return null;
+  }
+  function openCreatedScore(source: string, title: string) {
+    try {
+      const created = withPreviewTitle(readMusicXml(source, `${title.slice(0, 148)}.musicxml`, 'musicxml'), title);
+      loadPreview(created, [], null, null, source);
+      setEditMode(true);
+      setSelection(selectionAtPosition({ track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 1, kind: 'empty', noteId: null, fret: null,
+        graceIndex: null, graceGroupId: null }, demo, created, {}));
+      setMessage(`New score “${title}” created. It is not saved until you choose Save to library.`);
+    } catch (failure) { setError((failure as Error).message); }
   }
   function openPickupDialog(opener: HTMLElement) {
     if (!selection || selection.measure !== 1) return;
@@ -1585,7 +1716,7 @@ export function App() {
     const before = documentKey(currentDocumentRef.current);
     flushSync(() => updateSelectionFret(pending.selection, Number(pending.value)));
     if (documentKey(currentDocumentRef.current) === before) {
-      document.querySelector<HTMLInputElement>('[aria-label="Fret"]')?.focus({ preventScroll: true });
+      queryShown<HTMLInputElement>('[aria-label="Fret"]')?.focus({ preventScroll: true });
       return false;
     }
     return true;
@@ -1619,17 +1750,17 @@ export function App() {
         const filename = isTef || isPdf ? file.name.replace(/\.(tef|pdf)$/i, '.musicxml') : file.name;
         const candidate = readMusicXml(contents, filename, isTef ? 'tef' : isPdf ? 'pdf' : 'musicxml');
         const diagnostics = isTef || isPdf ? conversionWarnings : ['MusicXML preview: tuning and rhythm come from the file. Save this score to preserve the imported document in your library.'];
-        requestLeave(() => { loadPreview(candidate, diagnostics); dialog.current?.close(); });
+        openTab({ kind: 'preview', preview: candidate, diagnostics }); dialog.current?.close();
       } else if (extension === 'json') {
         const document: unknown = JSON.parse(contents); validateScore(document);
-        requestLeave(() => { load(normalizeScore(document), null); dialog.current?.close(); });
+        openTab({ kind: 'score', score: normalizeScore(document) }); dialog.current?.close();
       } else { setText(contents); setTitle(file.name.replace(/\.txt$/i, '').slice(0, 160)); }
     } catch (e) { setImportError((e as Error).message); } finally { setReading(false); }
   }
   function importText() {
     try {
       const result = parseAscii(text, title, duration);
-      requestLeave(() => { load(result.score, text, result.warnings); dialog.current?.close(); });
+      openTab({ kind: 'score', score: result.score, original: text, diagnostics: result.warnings }); dialog.current?.close();
     } catch (e) { setImportError((e as Error).message); }
   }
   // Read-only facts about the selected location: exact offset from the bar
@@ -1676,7 +1807,6 @@ export function App() {
     setHelpOpen, setPassage, toggleSecondVoice, tupletReason, updateSelectionFret
   });
   const contextEntries = CONTEXT_ENTRIES[contextTarget(contextMenu?.scope, selection)];
-  const scoreTitle = preview?.score.title ?? score.title;
   // A band score's parts stay in a column beside the score while editing
   // (in the playback settings on a narrow screen).
   const bandColumn = editMode && !narrow && (preview?.score.tracks?.length ?? 1) > 1;
@@ -1702,8 +1832,6 @@ export function App() {
     tempo: Math.round(preview.score.tempo), meter: preview.score.masterBars?.[0]
       ? `${preview.score.masterBars[0].timeSignatureNumerator}/${preview.score.masterBars[0].timeSignatureDenominator}` : null,
   } : { tuning: score.tuning.map(midiName).reverse().join(' '), tempo: score.tempo, meter: null };
-  // The edited part's name for the context line above the score.
-  const editedPartName = (preview?.score.tracks?.[0]?.name ?? 'Banjo').replaceAll('\u00a0', ' ').trim();
   // Properties shows and edits the selection; every command is in the
   // ribbon, and the common ones in the right-click menu.
   const editorTools = <section className="editor-sidebar" aria-label="Edit tools">
@@ -1748,57 +1876,62 @@ export function App() {
         </div>
       </section>;
   const showProperties = narrow ? toolsOpen : !propertiesHidden;
-  return <div className={editMode ? `shell edit-mode${!narrow && propertiesHidden ? ' properties-hidden' : ''}` : 'shell'}>
-    <aside className="sidebar">
-      <a className="brand" href="/" aria-label="Playtab home" onClick={event => { event.preventDefault(); requestLeave(() => window.location.assign('/'), event.currentTarget); }}><span className="brand-mark">♮</span>playtab<span className="brand-dot">.</span></a>
-      <div className="sidebar-section">YOUR WORKSPACE</div>
-      <button type="button" className="nav-item" onClick={event => openNewScoreDialog(event.currentTarget)}>＋ <span>New score</span></button>
-      <button className="nav-item active" aria-expanded={!libraryCollapsed} onClick={() => { if (editMode) setLibraryCollapsed(current => !current); else document.getElementById('library-list')?.scrollIntoView(); }}>▤ <span>My library</span><span className="count">{library.length}</span></button>
-      {!libraryCollapsed && <div className="library-list" id="library-list">
-        {library.length === 0 ? <div className="empty-library"><p>A home for the tunes<br />you’re working on.</p><button type="button" className="practice-demo" onClick={event => requestLeave(() => load(demo, null), event.currentTarget)}>♩ <span>Practice demo</span></button></div> : library.map(item => <button className={savedId === item.id ? 'current' : ''} key={item.id} onClick={() => void openSong(item.id)}>{item.title}{(item.instruments?.length ?? 0) > 1 && <span className="library-instruments">{item.instruments!.join(' · ')}</span>}</button>)}
-      </div>}
-      <div id="playback-controls" className="sidebar-playback" />
-      <div className="sidebar-bottom"><div className="small-banjo">♫</div><p>A little practice,<br /><em>every day.</em></p><span>LOCAL WORKSPACE · EARLY PREVIEW</span></div>
-    </aside>
+  const accountActions = <div className="account-actions">    <button type="button" onClick={event => guardAll(() => signOut().catch(e => setError(e.message)))}>Sign out</button>
+    {userEmail() && <span className="account-email">{userEmail()}</span>}
+  </div>;
+  return <div className={`shell workbench${editMode ? ' edit-mode' : ''}${editMode && !narrow && propertiesHidden ? ' properties-hidden' : ''}`}>
     <main>
-      {!editMode && <header className="topbar"><span>My library <span className="breadcrumb">/ Practice room</span></span><div className="account-controls">{userEmail() && <span className="account-email">{userEmail()}</span>}<button onClick={() => appearancePanel.current?.open()}>Appearance</button><button onClick={event => requestLeave(() => signOut().catch(e => setError(e.message)), event.currentTarget)}>Sign out</button><button className="primary" onClick={() => { setImportError(''); dialog.current?.showModal(); }}>＋ Import a tab</button></div></header>}
-      {editMode && <div className="edit-chrome"><div className="edit-titlebar">
-        {/* The title opens the score's own actions. */}
-        <details className="wb-title-menu">
-          <summary aria-label={`${scoreTitle}: score actions`}><h1>{scoreTitle}</h1><Icon name="chevron" size={14} /></summary>
-          <div className="wb-title-menu-items">
-            <button type="button" disabled={saving} onClick={openCopyDialog}>Save a copy…</button>
-            <button type="button" disabled={!hasDocumentEdits && !pendingFret} onClick={() => askDiscard(() => restoreSnapshot(savedSnapshot.current ?? initialSnapshot.current))}>Discard unsaved changes…</button>
+      {narrow && !editMode && <div className="phone-account">{accountActions}</div>}
+      <div className="edit-chrome"><div className="edit-titlebar">
+        <a className="brand" href="/" aria-label="Playtab home" onClick={event => { event.preventDefault(); guardAll(() => window.location.assign('/')); }}><span className="brand-mark">♮</span>playtab<span className="brand-dot">.</span></a>
+        <details ref={fileMenu} className="wb-file-menu">
+          <summary>File<Icon name="chevron" size={12} /></summary>
+          <div className="wb-file-items" onClick={event => { (event.currentTarget.parentElement as HTMLDetailsElement).open = false; }}>
+            <button type="button" onClick={event => openNewScoreDialog(event.currentTarget)}><Icon name="plus" size={16} />New score…</button>
+            <button type="button" onClick={() => { setImportError(''); dialog.current?.showModal(); }}><Icon name="file-in" size={16} />Import a tab…</button>
+            <button type="button" disabled={saving} onClick={openCopyDialog}><Icon name="copy" size={16} />Save a copy…</button>
+            <button type="button" onClick={() => playerControls.current?.openExport()}><Icon name="export" size={16} />Export…</button>
+            <span className="wb-file-heading">Open</span>
+            {library.length === 0
+              ? <button type="button" onClick={() => openTab({ kind: 'score', score: demo })}><Icon name="file" size={16} />Practice demo</button>
+              : library.map(item => <button key={item.id} type="button" aria-current={savedId === item.id ? 'true' : undefined}
+                onClick={() => void openSong(item.id)}>{item.title}</button>)}
           </div>
         </details>
+        <h1 className="visually-hidden">{scoreTitle}</h1>
         <p className="save-status edit-save-pill" role="status">{saving ? 'Saving…' : conflicted ? 'Changed in another tab' : saveError ? 'Could not save' : savedId === null ? hasDocumentEdits || pendingFret ? 'Unsaved changes' : 'Not saved to library' : dirty || pendingFret ? 'Unsaved changes' : 'Saved'}</p>
         <span className="edit-titlebar-spacer" />
         <div className="wb-mode" role="group" aria-label="Mode">
-          <button type="button" className="edit-mode-toggle" aria-pressed={false} onClick={toggleEditMode}>Practice</button>
-          <button type="button" aria-pressed={true} aria-disabled="true" tabIndex={-1}>Edit</button>
+          <button type="button" className={editMode ? 'edit-mode-toggle' : undefined} aria-pressed={!editMode} aria-disabled={!editMode || undefined}
+            tabIndex={!editMode ? -1 : undefined} onClick={editMode ? toggleEditMode : undefined}>Practice</button>
+          <button type="button" aria-pressed={editMode} aria-disabled={!editMode && preview?.readOnlyReason ? true : undefined}
+            disabled={!editMode && Boolean(preview?.readOnlyReason)} tabIndex={editMode ? -1 : undefined} title={preview?.readOnlyReason}
+            aria-describedby={preview?.readOnlyReason ? 'read-only-reason' : undefined} onClick={editMode ? undefined : toggleEditMode}>Edit</button>
         </div>
         <span className="edit-titlebar-spacer" />
-        <span className="edit-titlebar-history"><CommandButton id="undo" command={{ ...commands.undo, iconOnly: true }} /><CommandButton id="redo" command={{ ...commands.redo, iconOnly: true }} /></span>
-        <span ref={setExportHost} className="edit-titlebar-export" />
-        <button className="save-button" disabled={saving || (!dirty && !pendingFret)} onClick={() => void saveCurrent()}>{saving ? 'Saving…' : savedId && !dirty && !pendingFret ? '✓ Saved' : savedId ? 'Save changes' : '＋ Save to library'}</button>
-        {narrow && <button type="button" className="edit-tools-toggle" aria-expanded={toolsOpen} aria-controls="edit-properties" onClick={() => setToolsOpen(open => !open)}>Properties</button>}
+        {(dirty || pendingFret || hasDocumentEdits) && <>
+          <button type="button" className="discard-button" disabled={saving} onClick={() => askDiscard(() => restoreSnapshot(savedSnapshot.current ?? initialSnapshot.current))}>Discard changes</button>
+          <button className="save-button" disabled={saving} onClick={() => void saveCurrent()}>{savedId ? 'Save changes' : '＋ Save to library'}</button>
+        </>}
+        {!narrow && <div className="account-corner">
+          {userEmail() && <span className="account-email">{userEmail()}</span>}
+          <button type="button" onClick={event => guardAll(() => signOut().catch(e => setError(e.message)))}>Sign out</button>
+        </div>}
+        {narrow && editMode && <button type="button" className="edit-tools-toggle" aria-expanded={toolsOpen} aria-controls="edit-properties" onClick={() => setToolsOpen(open => !open)}>Properties</button>}
       </div>
-      <div className="edit-ribbon"><EditorToolbar commands={commands} onHelp={() => setHelpOpen(true)} /><span ref={setViewHost} className="edit-ribbon-view" />
+      {tabBar}
+      {editMode && <div className="edit-ribbon"><EditorToolbar commands={commands} onHelp={() => setHelpOpen(true)} /><span ref={setViewHost} className="edit-ribbon-view" />
+        <button type="button" className="wb-appearance" onClick={() => appearancePanel.current?.open()}>Appearance</button>
         {!narrow && <button type="button" className="wb-panel-toggle" aria-pressed={!propertiesHidden} aria-controls="edit-properties"
-          title={propertiesHidden ? 'Show the Properties panel' : 'Hide the Properties panel'} onClick={toggleProperties}><Icon name="properties" size={16} /><span className="visually-hidden">Properties panel</span></button>}</div></div>}
+          title={propertiesHidden ? 'Show the Properties panel' : 'Hide the Properties panel'} onClick={toggleProperties}><Icon name="properties" size={16} /><span className="visually-hidden">Properties panel</span></button>}</div>}{!editMode && <div className="edit-ribbon"><span className="edit-ribbon-spacer" /><span ref={setViewHost} className="edit-ribbon-view" /><button type="button" className="wb-appearance" onClick={() => appearancePanel.current?.open()}>Appearance</button></div>}</div>
       <div className="workspace">
-        {!editMode && <div className="eyebrow">PICK UP WHERE THE MUSIC BEGINS</div>}
-        {!editMode && <div className="title-row"><h1>{scoreTitle}</h1><div className="title-actions"><button type="button" className="edit-mode-toggle" aria-pressed={false} disabled={Boolean(preview?.readOnlyReason)} title={preview?.readOnlyReason} aria-describedby={preview?.readOnlyReason ? 'read-only-reason' : undefined} onClick={toggleEditMode}>Edit score</button><button className="save-button" disabled={saving || (!dirty && !pendingFret)} onClick={() => void saveCurrent()}>{saving ? 'Saving…' : savedId && !dirty && !pendingFret ? '✓ Saved' : savedId ? 'Save changes' : '＋ Save to library'}</button><details className="score-more"><summary>More</summary><button type="button" disabled={saving} onClick={openCopyDialog}>Save a copy…</button><button type="button" disabled={!hasDocumentEdits && !pendingFret} onClick={() => askDiscard(() => restoreSnapshot(savedSnapshot.current ?? initialSnapshot.current))}>Discard unsaved changes…</button></details></div></div>}
-        {!editMode && preview?.readOnlyReason && <p id="read-only-reason" className="read-only-reason">{preview.readOnlyReason}</p>}
-        {!editMode && <p className="save-status" role="status">{saving ? 'Saving…' : conflicted ? 'Changed in another tab' : saveError ? 'Could not save' : savedId === null ? hasDocumentEdits || pendingFret ? 'Unsaved changes' : 'Not saved to library' : dirty || pendingFret ? 'Unsaved changes' : 'Saved'}</p>}
+        {preview?.readOnlyReason && <p id="read-only-reason" className="read-only-reason">{preview.readOnlyReason}</p>}
         {saveError && <p className="alert" role="alert">{saveError} {conflicted ? <button type="button" onClick={() => setConflictOpen(true)}>Resolve conflict…</button> : <button type="button" disabled={saving} onClick={() => void (failedCopyName ? save(failedCopyName) : saveCurrent())}>Retry save</button>}</p>}
         {error && <p className="alert" role="alert">{error}</p>}
         {message && !editMode && <p className="success" role="status">{message}</p>}
-        {editMode && <p className="wb-context" aria-label="Score context">{[editedPartName, scoreSummary.tuning, scoreSummary.meter, `${scoreSummary.tempo} BPM`].filter(Boolean).join(' · ')}</p>}
         {warnings.length > 0 && showWarnings && (editMode
           ? <aside className="import-notice wb-notice" role="note" aria-label="Import warnings"><details><summary><strong>Check your import</strong> · {warnings.length === 1 ? warnings[0] : `${warnings.length} notes`}</summary>{warnings.length > 1 && warnings.map(warning => <p key={warning}>{warning}</p>)}</details><button type="button" className="notice-dismiss" aria-label="Dismiss import warnings" onClick={() => setShowWarnings(false)}>×</button></aside>
           : <aside className="import-notice" role="note" aria-label="Import warnings"><div className="notice-heading"><strong>Check your import</strong><button type="button" className="notice-dismiss" aria-label="Dismiss import warnings" onClick={() => setShowWarnings(false)}>×</button></div>{warnings.map(warning => <p key={warning}>{warning}</p>)}</aside>)}
-        {showPracticeTip && !editMode && <aside className="practice-note" role="note" aria-label="Practice tip"><span className="note-icon">✦</span><p><strong>Make it your pace.</strong> Slow down a tricky passage, loop it, and find your rhythm.</p><span className="practice-badge">PRACTICE MODE</span><button type="button" className="tip-dismiss" aria-label="Dismiss practice tip" onClick={() => setShowPracticeTip(false)}>×</button></aside>}
         <Player
           key="score"
           score={score}
@@ -1813,6 +1946,7 @@ export function App() {
           onPartChange={changePart}
           onPreferencesChange={changes => setPlayerPreferences(current => ({ ...current, ...changes }))}
           editing={editMode}
+          active={showing}
           selection={selection}
           passage={passage}
           onSelectionChange={next => {
@@ -1834,20 +1968,20 @@ export function App() {
           onSelectionDelete={current => { if (passage) openClearRange(document.activeElement instanceof HTMLElement ? document.activeElement : null); else requestRemoval(current); }}
           exportBlockedReason={pendingFret ? 'Apply or clear the pending fret before exporting.' : null}
           historyRevision={historyRevision}
-          editChrome={editMode ? { transport: transportHost, view: viewHost, export: exportHost, parts: bandColumn ? partsHost : null } : undefined}
+          editChrome={{ transport: transportHost, view: viewHost, parts: bandColumn ? partsHost : null }}
           onRenderResult={handleRenderResult}
           sessionKey={session.current}
         />
-        {editMode && <div className="wb-bottombar">
+        <div className="wb-bottombar">
           <span ref={setTransportHost} className="edit-titlebar-transport wb-transport" />
-          <div className="editor-status-bar" role="status" aria-label="Editor status">
+          {!editMode && <p className="wb-hint">Click a note to play from it · drag across notes to loop them</p>}
+          {editMode && <div className="editor-status-bar" role="status" aria-label="Editor status">
             <span className="editor-status-selection">{statusSelection}</span>
             {typingHere && <span className="editor-status-buffer">Fret {typedFret!.text} — type another digit for a two-digit fret</span>}
             {message && <span className="editor-status-message">{message}</span>}
             <span className="editor-status-keys">{statusKeys}</span>
-          </div>
-        </div>}
-        {!editMode && <div className="workspace-footer"><span>Made for five strings and a little patience.</span><span>Sound powered by alphaTab · MuseScore General Lite</span></div>}
+          </div>}
+        </div>
       </div>
       <ContextMenu at={editMode ? contextMenu : null} entries={contextEntries} commands={commands} label="Score actions"
         onClose={() => { setContextMenu(null); documentRefocus(); }} />
@@ -1855,7 +1989,7 @@ export function App() {
     {bandColumn && <div className="edit-parts" ref={setPartsHost} />}
     {editMode && showProperties && <aside id="edit-properties" className={narrow ? 'edit-properties edit-properties-sheet' : 'edit-properties'} aria-label="Properties">
       {narrow && <div className="edit-sheet-header"><strong>Properties</strong>
-        <button type="button" onClick={() => { setToolsOpen(false); document.querySelector<HTMLElement>('.edit-tools-toggle')?.focus(); }}>Close</button></div>}
+        <button type="button" onClick={() => { setToolsOpen(false); queryShown<HTMLElement>('.edit-tools-toggle')?.focus(); }}>Close</button></div>}
       {editorTools}
     </aside>}
     <DeleteMeasureDialog pending={pendingMeasureDeletion} onConfirm={confirmDeleteMeasure} onClose={() => setPendingMeasureDeletion(null)} returnFocus={deleteMeasureOpener} />
@@ -1888,7 +2022,7 @@ export function App() {
     <SaveCopyDialog open={copyOpen} initialTitle={copyTitle} saving={saving} onClose={() => setCopyOpen(false)} onSave={title => {
       setCopyOpen(false);
       if (!commitPendingFret()) {
-        requestAnimationFrame(() => document.querySelector<HTMLInputElement>('[aria-label="Fret"]')?.focus({ preventScroll: true }));
+        requestAnimationFrame(() => queryShown<HTMLInputElement>('[aria-label="Fret"]')?.focus({ preventScroll: true }));
         return;
       }
       void save(title);
@@ -1903,7 +2037,7 @@ export function App() {
     <AppearancePanel ref={appearancePanel} appearance={appearance}
       onChange={settings => { setAppearance(settings); writeAppearance(settings); }} />
     <dialog ref={dialog} className="import-dialog">
-      <div className="dialog-heading"><div><div className="eyebrow">BRING YOUR OWN MUSIC</div><h2>Import a tab</h2></div><button className="icon-button" aria-label="Close import" onClick={() => dialog.current?.close()}>×</button></div>
+      <div className="dialog-heading"><div><div className="eyebrow">BRING YOUR OWN MUSIC</div><h2>Import a tab</h2></div><button className="dialog-close" aria-label="Close import" onClick={() => dialog.current?.close()}><Icon name="clear" size={12} strokeWidth={1.6} /></button></div>
       <p>Open a TEF or PDF to convert and play it, or preview uncompressed MusicXML. You can also paste simple five-string tablature below.</p>
       <label className="file-picker">↥ Open a file <input aria-label="Choose tablature file" type="file" accept=".txt,.json,.xml,.musicxml,.tef,.pdf" disabled={reading} onChange={e => { void readFile(e.target.files?.[0]); e.target.value = ''; }} /></label>
       <div className="import-fields"><label>Title<input value={title} maxLength={160} onChange={e => setTitle(e.target.value)} /></label><label>Assume each note is<select value={duration} onChange={e => setDuration(Number(e.target.value) as 4 | 8 | 16)}><option value={4}>A quarter note</option><option value={8}>An eighth note</option><option value={16}>A sixteenth note</option></select></label></div>

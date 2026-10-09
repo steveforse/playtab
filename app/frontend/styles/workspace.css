@@ -4,9 +4,6 @@
   --edit-ribbon: 48px;
   --edit-properties: 300px;
 }
-.shell.edit-mode .sidebar {
-  display: none;
-}
 .shell.edit-mode main {
   margin-left: 0;
   padding-right: var(--edit-properties);
@@ -21,6 +18,8 @@
   position: sticky;
   top: env(safe-area-inset-top, 0px);
   z-index: 26;
+}
+.shell.edit-mode .edit-chrome {
   margin-right: calc(-1 * var(--edit-properties));
 }
 .edit-titlebar {
@@ -58,14 +57,12 @@
 .edit-titlebar-spacer {
   flex: 1;
 }
-.edit-titlebar-history,
 .edit-titlebar-transport,
 .edit-titlebar-export {
   display: flex;
   align-items: center;
   gap: 2px;
 }
-.edit-titlebar-history,
 .edit-titlebar-transport {
   padding-right: 10px;
   border-right: 1px solid var(--rule);
@@ -273,7 +270,7 @@
 }
 .edit-properties {
   position: fixed;
-  top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--edit-ribbon));
+  top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--doc-tabs-h, 0px) + var(--edit-ribbon));
   right: 0;
   bottom: 0;
   z-index: 20;
@@ -298,7 +295,7 @@
 }
 .edit-parts {
   position: fixed;
-  top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--edit-ribbon));
+  top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--doc-tabs-h, 0px) + var(--edit-ribbon));
   left: 0;
   bottom: 0;
   z-index: 20;
@@ -349,7 +346,7 @@
   :root {
     --edit-titlebar: 100px;
   }
-  .edit-chrome {
+  .shell.edit-mode .edit-chrome {
     margin-right: 0;
   }
   .shell.edit-mode .workspace {
@@ -417,7 +414,7 @@
 }
 @media (max-width: 800px) and (max-height: 600px) {
   .edit-properties-sheet {
-    top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--edit-ribbon));
+    top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--doc-tabs-h, 0px) + var(--edit-ribbon));
     left: auto;
     width: min(300px, 85vw);
     max-height: none;
@@ -445,7 +442,7 @@
   z-index: 0;
 }
 html:has(.shell.edit-mode) {
-  scroll-padding-top: calc(var(--edit-titlebar) + var(--edit-ribbon) + 12px);
+  scroll-padding-top: calc(var(--edit-titlebar) + var(--doc-tabs-h, 0px) + var(--edit-ribbon) + 12px);
 }
 @media (max-width: 800px) {
   html:has(.edit-properties-sheet) {

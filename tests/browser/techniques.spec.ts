@@ -1,3 +1,4 @@
+import { openFile } from './support/file';
 import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 
@@ -9,7 +10,7 @@ test.beforeEach(async ({ page }) => {
 
 async function exportAs(page: import('@playwright/test').Page, format: string) {
   const dialog = page.locator('.export-dialog');
-  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await openFile(page, 'Export…');
   await expect(dialog).toBeVisible();
   await dialog.getByLabel('Export format').selectOption(format);
   await dialog.getByRole('button', { name: 'Export file', exact: true }).click();
@@ -19,7 +20,7 @@ test('renders H and PO on technique slurs and retains them after resize and prin
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/techniques.musicxml');
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg text').filter({ hasText: /^H$/ })).toHaveCount(1);
@@ -47,7 +48,7 @@ test('renders printed slide labels above the technique slur', async ({ page }) =
   const source = fs.readFileSync('tests/fixtures/techniques.musicxml', 'utf8')
     .replace('<fret>3</fret><hammer-on type="stop"/>', '<fret>3</fret><other-technical>TEF slide Sl</other-technical><hammer-on type="stop"/>');
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'slide.musicxml', mimeType: 'application/xml', buffer: Buffer.from(source) });
   const readPositions = () => page.getByTestId('notation').locator('svg text').evaluateAll(nodes => {
     const positions = new Map<string, number>();
@@ -65,7 +66,7 @@ test('renders printed slide labels above the technique slur', async ({ page }) =
 
 test('renders consecutive hammer-on and pull-off segments as separate slurs', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/chained-techniques.musicxml');
 
   const notation = page.getByTestId('notation');
@@ -86,7 +87,7 @@ test('renders a native thumb fingering below the tablature staff', async ({ page
     .replace('<fret>0</fret><hammer-on type="start">H</hammer-on>', '<fret>0</fret><other-technical>TEF fingering T</other-technical><hammer-on type="start">H</hammer-on>')
     .replace('<hammer-on type="stop"/></technical></notations></note>\n    <note>', '<hammer-on type="stop"/></technical></notations></note>\n    <note><chord/><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><notations><technical><string>5</string><fret>0</fret></technical></notations></note>\n    <note>');
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'thumb.musicxml', mimeType: 'application/xml', buffer: Buffer.from(source) });
   const readThumbPosition = () => page.getByTestId('notation').locator('svg text').evaluateAll(nodes => {
     const glyph = nodes.find(node => node.textContent === 'T');
@@ -120,7 +121,7 @@ test('renders TEF index and middle finger annotations', async ({ page }) => {
     .replace('<fret>0</fret><hammer-on type="start">H</hammer-on>', '<fret>0</fret><other-technical>TEF fingering I</other-technical><hammer-on type="start">H</hammer-on>')
     .replace('<fret>3</fret><hammer-on type="stop"/>', '<fret>3</fret><other-technical>TEF fingering M</other-technical><hammer-on type="stop"/>');
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'right-hand-fingering.musicxml', mimeType: 'application/xml', buffer: Buffer.from(source) });
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg text').filter({ hasText: /^I$/ })).toHaveCount(1);
@@ -131,7 +132,7 @@ test('stacks thumb above a same-beat index annotation', async ({ page }) => {
   const source = fs.readFileSync('tests/fixtures/techniques.musicxml', 'utf8')
     .replace('<fret>0</fret><hammer-on type="start">H</hammer-on>', '<fret>0</fret><other-technical>TEF fingering T</other-technical><other-technical>TEF fingering I</other-technical><hammer-on type="start">H</hammer-on>');
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'stacked-fingering.musicxml', mimeType: 'application/xml', buffer: Buffer.from(source) });
   const readPositions = () => page.getByTestId('notation').locator('svg text').evaluateAll(nodes => {
     const positions: Record<string, number> = {};
@@ -151,7 +152,7 @@ test('renders section words below the tablature staff', async ({ page }) => {
   const source = fs.readFileSync('tests/fixtures/techniques.musicxml', 'utf8')
     .replace('<note><pitch', '<direction><direction-type><words>Banjo Solo</words></direction-type></direction><note><pitch');
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'section.musicxml', mimeType: 'application/xml', buffer: Buffer.from(source) });
   const readSectionPosition = () => page.getByTestId('notation').locator('svg text').evaluateAll(nodes => {
     const label = nodes.find(node => node.textContent === 'Banjo Solo');
@@ -173,7 +174,7 @@ test('keeps an overlapping section word below a thumb fingering', async ({ page 
     .replace('<note><pitch', '<direction><direction-type><words>Banjo Solo</words></direction-type></direction><note><pitch')
     .replace('<fret>0</fret><hammer-on type="start">H</hammer-on>', '<fret>0</fret><other-technical>TEF fingering T</other-technical><hammer-on type="start">H</hammer-on>');
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'section-thumb.musicxml', mimeType: 'application/xml', buffer: Buffer.from(source) });
   const notation = page.getByTestId('notation');
   const readPositions = () => notation.locator('svg').evaluateAll(svgs => {
@@ -202,7 +203,7 @@ test('keeps an overlapping text annotation below a circled finger number', async
     // The next note's fingering sits under the start of the long annotation.
     .replace('<fret>3</fret><hammer-on type="stop"/>', '<fret>3</fret><fingering enclosure="circle">2</fingering><hammer-on type="stop"/>');
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'section-finger.musicxml', mimeType: 'application/xml', buffer: Buffer.from(source) });
   const readPositions = () => page.getByTestId('notation').locator('svg').evaluateAll(svgs => {
     const y = (node: Element) => {
@@ -227,7 +228,7 @@ test('draws text placed above the tablature over the staff', async ({ page }) =>
   const source = fs.readFileSync('tests/fixtures/techniques.musicxml', 'utf8')
     .replace('<note><pitch', '<direction placement="above"><direction-type><words>B part variation</words></direction-type></direction><note><pitch');
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'text-above.musicxml', mimeType: 'application/xml', buffer: Buffer.from(source) });
   const readPositions = () => page.getByTestId('notation').locator('svg').evaluateAll(svgs => {
     for (const svg of svgs) {
@@ -272,7 +273,7 @@ test('renders duration dots between the tablature staff and rhythm beams in scor
   });
 
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'dotted-technique.musicxml', mimeType: 'application/xml', buffer: Buffer.from(source) });
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Technique exercise');
   const notation = page.getByTestId('notation');

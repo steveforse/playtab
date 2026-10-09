@@ -1,3 +1,4 @@
+import { openFile } from './support/file';
 import { expect, test, type Page } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
@@ -6,7 +7,7 @@ import { DOMParser } from '@xmldom/xmldom';
 async function selectBeat(page: Page, measure: string, voice: string, event: string) {
   const firstFret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(firstFret).toBeVisible({ timeout: 45000 });
-  if (!(await page.getByRole('button', { name: 'Practice', exact: true }).count())) await enterEditMode(page);
+  if (!(await page.locator('.shell.edit-mode').count())) await enterEditMode(page);
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption(measure);
@@ -22,7 +23,7 @@ test('ED-18 anchors a chord, section and annotation at the selected beat and kee
     return route.fulfill({ status: 201, json: { id: 88, title: 'Rich editor exercise', revision: 0 } });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-rich.musicxml');
   await selectBeat(page, '2', '2', '3');
   await runCommand(page, 'Chord name…');
@@ -57,7 +58,7 @@ test('ED-18 anchors a chord, section and annotation at the selected beat and kee
   expect(savedSource).toContain('<words>Section A</words>');
 
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'reopened.musicxml', mimeType: 'application/xml', buffer: Buffer.from(savedSource) });
   await selectBeat(page, '2', '2', '3');
   await runCommand(page, 'Chord name…');
@@ -78,7 +79,7 @@ test('ED-18 edits a timed lyric verse and the separate Lyrics & chords text', as
     return route.fulfill({ status: 201, json: { id: 89, title: 'Rich editor exercise', revision: 0 } });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-rich.musicxml');
   await selectBeat(page, '1', '2', '2');
   await runCommand(page, 'Lyric syllable…');
@@ -110,9 +111,10 @@ test('ED-18 edits a timed lyric verse and the separate Lyrics & chords text', as
   expect(savedSource).toContain('LYRICS &amp; CHORDS\n\nVERSE 1\n  C       G\nLow and high\n\nCHORUS\nSing it again');
 
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'reopened.musicxml', mimeType: 'application/xml', buffer: Buffer.from(savedSource) });
   await expect(page.getByTestId('notation').locator('svg text').filter({ hasText: /^High/ })).toHaveCount(1, { timeout: 45000 });
+  await page.getByRole('button', { name: 'View', exact: true }).click();
   await page.getByRole('tab', { name: 'Lyrics & chords' }).click();
   await expect(page.locator('#tab-lyrics-content pre')).toHaveText('VERSE 1\n  C       G\nLow and high\n\nCHORUS\nSing it again');
 });

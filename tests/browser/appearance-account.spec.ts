@@ -14,7 +14,7 @@ async function openAppearance(page: Page) {
 
 async function chooseAppearance(page: Page) {
   const dialog = await openAppearance(page);
-  await dialog.getByLabel('Edwin').check();
+  await dialog.getByLabel('Score typeface').selectOption('edwin');
   await dialog.getByLabel('Dark').check();
   await dialog.getByLabel('Score text size').fill('120');
   await page.keyboard.press('Escape');
@@ -33,7 +33,7 @@ test('the choice survives a reload', async ({ page }) => {
   await expect(page.getByTestId('notation')).toBeVisible({ timeout: 45000 });
   expect(await page.evaluate(() => document.documentElement.dataset.colorMode)).toBe('dark');
   const dialog = await openAppearance(page);
-  await expect(dialog.getByLabel('Edwin')).toBeChecked();
+  await expect(dialog.getByLabel('Score typeface')).toHaveValue('edwin');
   await expect(dialog.getByLabel('Dark')).toBeChecked();
   await expect(dialog.getByLabel('Score text size')).toHaveValue('120');
 });
@@ -64,7 +64,7 @@ test('the choice survives signing out and signing back in', async ({ browser }) 
   await expect(page.getByTestId('notation')).toBeVisible({ timeout: 45000 });
   expect(await page.evaluate(() => document.documentElement.dataset.colorMode)).toBe('dark');
   const dialog = await openAppearance(page);
-  await expect(dialog.getByLabel('Edwin')).toBeChecked();
+  await expect(dialog.getByLabel('Score typeface')).toHaveValue('edwin');
   await expect(dialog.getByLabel('Dark')).toBeChecked();
   await expect(dialog.getByLabel('Score text size')).toHaveValue('120');
   await context.close();
@@ -83,7 +83,7 @@ test('the choice follows the account into a second browser', async ({ browser })
   expect(await second.evaluate(() => document.documentElement.dataset.colorMode)).toBe('dark');
   expect(await second.evaluate(() => localStorage.getItem('playtab:appearance'))).toBe(null);
   const dialog = await openAppearance(second);
-  await expect(dialog.getByLabel('Edwin')).toBeChecked();
+  await expect(dialog.getByLabel('Score typeface')).toHaveValue('edwin');
   await expect(dialog.getByLabel('Score text size')).toHaveValue('120');
   await second.close();
 });

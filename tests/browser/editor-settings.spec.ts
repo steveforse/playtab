@@ -1,3 +1,4 @@
+import { openFile } from './support/file';
 import { expect, test } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
@@ -16,7 +17,7 @@ test('ED-19 applies title, opening tempo, tuning and a local tempo intentionally
     return route.fulfill({ status: 201, json: { id: 90, title: savedTitle, revision: 0 } });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'rich-settings.musicxml', mimeType: 'application/xml', buffer: Buffer.from(source) });
   const notation = page.getByTestId('notation');
   const firstFret = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
@@ -38,9 +39,6 @@ test('ED-19 applies title, opening tempo, tuning and a local tempo intentionally
   await expect(page.getByRole('status').filter({ hasText: 'Score settings applied. Tuning changed for measures 1–2.' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Rich settings exercise', level: 1 })).toBeVisible();
   await expect(notation.locator('svg text').filter({ hasText: /^6$/ })).toHaveCount(2);
-  // Edit mode names the tuning in the context line (the score's own legend
-  // shows in practice).
-  await expect(page.getByLabel('Score context')).toContainText(/C\d/);
 
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);

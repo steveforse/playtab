@@ -1,10 +1,11 @@
+import { openFile } from './support/file';
 import { expect, test, type Page } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 import { DOMParser } from '@xmldom/xmldom';
 import fs from 'node:fs';
 
 async function exportAs(page: Page, format: string) {
-  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await openFile(page, 'Export…');
   const dialog = page.locator('.export-dialog');
   await expect(dialog).toBeVisible();
   await dialog.getByLabel('Export format').selectOption(format);
@@ -20,7 +21,7 @@ test('ED-22 exports exactly the unsaved draft and leaves the draft untouched', a
   });
   await context.addInitScript(() => { window.print = () => {}; });
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-tie.musicxml');
   const notation = page.getByTestId('notation');
   const first = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
@@ -33,10 +34,9 @@ test('ED-22 exports exactly the unsaved draft and leaves the draft untouched', a
   await expect(notation.locator('svg text').filter({ hasText: /^5$/ })).toHaveCount(1);
 
   await page.getByLabel('Fret', { exact: true }).fill('7');
-  await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeDisabled();
+  await openFile(page, 'Export…');
   await expect(page.getByText('Apply or clear the pending fret before exporting.')).toBeVisible();
   await page.getByLabel('Fret', { exact: true }).fill('5');
-  await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
 
   const musicXml = page.waitForEvent('download');
   await exportAs(page, 'musicxml');

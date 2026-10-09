@@ -9,6 +9,7 @@ import { withPreviewTitle, readImportedDocument } from '../music/previewDocument
 import { demo, isImportedScoreDocument, normalizeScore, validateStoredScore, type Score, type StoredScore } from '../music/score';
 import type { MusicXmlPreview } from '../music/musicxml';
 import { documentKey } from './history';
+import { queryShown } from '../ui/shown';
 
 export type SessionSnapshot = { document: StoredScore; original: string | null; diagnostics: string[]; id: number | null; revision: number | null };
 
@@ -29,7 +30,14 @@ type SessionInputs = {
   loadPreview: (next: MusicXmlPreview, diagnostics?: string[], id?: number | null, revision?: number | null, original?: string | null) => void;
   restoreSnapshot: (snapshot: SessionSnapshot) => void;
   onSignOut: () => void;
+  openTab: (request: OpenRequest) => void;
 };
+
+export type OpenRequest =
+  | { kind: 'score'; score: Score; original?: string | null; diagnostics?: string[] }
+  | { kind: 'song'; id: number }
+  | { kind: 'created'; source: string; title: string }
+  | { kind: 'preview'; preview: MusicXmlPreview; diagnostics: string[] };
 
 export function useScoreSession(inputs: SessionInputs) {
   const { currentDocument, pendingFretRef, source, warnings, preview, score } = inputs;
@@ -116,7 +124,7 @@ export function useScoreSession(inputs: SessionInputs) {
     setGuardError('');
     if (!latest.current.commitPendingFret()) {
       leaveAction.current = null; setLeaveOpen(false);
-      requestAnimationFrame(() => document.querySelector<HTMLInputElement>('[aria-label="Fret"]')?.focus({ preventScroll: true }));
+      requestAnimationFrame(() => queryShown<HTMLInputElement>('[aria-label="Fret"]')?.focus({ preventScroll: true }));
       return;
     }
     if (!hasUnsavedWork()) {
@@ -133,7 +141,10 @@ export function useScoreSession(inputs: SessionInputs) {
     setLeaveOpen(false);
     if (action) await action();
   }
-  async function openSong(id: number) {
+  function openSong(id: number) {
+    latest.current.openTab({ kind: 'song', id });
+  }
+  async function loadSong(id: number) {
     try {
       const song = await apiRequest(`/api/songs/${id}`);
       validateStoredScore(song.score);
@@ -220,6 +231,6 @@ export function useScoreSession(inputs: SessionInputs) {
     copyTitle, setCopyTitle, copyOpen, setCopyOpen, leaveOpen, setLeaveOpen, discardOpen, setDiscardOpen, conflictOpen, setConflictOpen,
     guardError, currentDocumentRef, session, savedBaseline, initialSnapshot, savedSnapshot,
     beginSession, hasUnsavedWork, requestLeave, cancelLeave, discardAndLeave, askDiscard, confirmDiscard, saveCurrent, saveAndContinue,
-    openSong, reloadSavedVersion, save, openCopyDialog, signOut,
+    openSong, loadSong, reloadSavedVersion, save, openCopyDialog, signOut,
   };
 }

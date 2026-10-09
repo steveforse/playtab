@@ -1,3 +1,4 @@
+import { openFile } from './support/file';
 import { expect, test, type Page } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 import { longScore } from './support/long-score';
@@ -19,7 +20,7 @@ const p95 = (values: number[]) => [...values].sort((a, b) => a - b)[Math.ceil(va
 
 async function measure(page: Page, measures: number) {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: `perf-${measures}.musicxml`, mimeType: 'application/xml', buffer: Buffer.from(longScore(measures)) });
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg text').filter({ hasText: /^4$/ }).first()).toBeVisible({ timeout: 90000 });

@@ -21,19 +21,28 @@ import { apiRequest } from './api';
  * zoom; moving them with the text control would resize the staves too.
  */
 
-export type ScoreFaceId = 'plex-sans' | 'source-sans' | 'atkinson' | 'newsreader' | 'source-serif' | 'gentium' | 'edwin';
+export type ScoreFaceId = 'arimo' | 'atkinson' | 'fira-sans' | 'lato' | 'open-sans' |'gentium' | 'tinos' | 'eb-garamond' | 'libre-caslon' | 'alegreya' | 'lora' | 'josefin-sans' | 'space-grotesk' | 'share-tech-mono' | 'edwin' | 'academico';
 
-export type ScoreFace = { label: string; group: 'sans' | 'serif'; families: string[] };
+export type ScoreFace = { label: string; group: 'sans' | 'serif'; families: string[]; note?: string };
 
 /** The bundled faces, in the order the page lists them. */
 export const scoreFaces: Record<ScoreFaceId, ScoreFace> = {
-  'plex-sans': { label: 'IBM Plex Sans', group: 'sans', families: ['"IBM Plex Sans"', 'system-ui', 'sans-serif'] },
-  'source-sans': { label: 'Source Sans 3', group: 'sans', families: ['"Source Sans 3"', 'system-ui', 'sans-serif'] },
+  arimo: { label: 'Arimo', group: 'sans', families: ['"Arimo"', 'Arial', 'Helvetica', 'sans-serif'], note: 'most similar to TablEdit font face' },
   atkinson: { label: 'Atkinson Hyperlegible', group: 'sans', families: ['"Atkinson Hyperlegible"', 'system-ui', 'sans-serif'] },
-  newsreader: { label: 'Newsreader', group: 'serif', families: ['"Newsreader"', 'Georgia', 'serif'] },
-  'source-serif': { label: 'Source Serif 4', group: 'serif', families: ['"Source Serif 4"', 'Georgia', 'serif'] },
   gentium: { label: 'Gentium Plus', group: 'serif', families: ['"Gentium Plus"', 'Georgia', 'serif'] },
-  edwin: { label: 'Edwin', group: 'serif', families: ['"Edwin"', 'Georgia', 'serif'] },
+  lato: { label: 'Lato', group: 'sans', families: ['"Lato"', 'system-ui', 'sans-serif'] },
+  'open-sans': { label: 'Open Sans', group: 'sans', families: ['"Open Sans"', 'system-ui', 'sans-serif'] },
+  'fira-sans': { label: 'Fira Sans', group: 'sans', families: ['"Fira Sans"', 'system-ui', 'sans-serif'] },
+  'josefin-sans': { label: 'Josefin Sans', group: 'sans', families: ['"Josefin Sans"', 'system-ui', 'sans-serif'] },
+  'space-grotesk': { label: 'Space Grotesk', group: 'sans', families: ['"Space Grotesk"', 'system-ui', 'sans-serif'] },
+  'share-tech-mono': { label: 'Share Tech Mono', group: 'sans', families: ['"Share Tech Mono"', 'monospace'] },
+  alegreya: { label: 'Alegreya', group: 'serif', families: ['"Alegreya"', 'Georgia', 'serif'] },
+  lora: { label: 'Lora', group: 'serif', families: ['"Lora"', 'Georgia', 'serif'] },
+  'eb-garamond': { label: 'EB Garamond', group: 'serif', families: ['"EB Garamond"', 'Georgia', 'serif'] },
+  'libre-caslon': { label: 'Libre Caslon Text', group: 'serif', families: ['"Libre Caslon Text"', 'Georgia', 'serif'] },
+  tinos: { label: 'Tinos', group: 'serif', families: ['"Tinos"', 'Times New Roman', 'Times', 'serif'], note: 'most similar to Sibelius text font' },
+  academico: { label: 'Academico', group: 'serif', families: ['"Academico"', 'Georgia', 'serif'], note: 'Dorico’s default text font' },
+  edwin: { label: 'Edwin', group: 'serif', families: ['"Edwin"', 'Georgia', 'serif'], note: 'MuseScore’s text face' },
 };
 
 export type AppearanceSettings = { scoreFace: ScoreFaceId; scoreScale: number; colorMode: ColorMode };
@@ -41,7 +50,7 @@ export type AppearanceSettings = { scoreFace: ScoreFaceId; scoreScale: number; c
 export const minimumScoreScale = 0.7;
 export const maximumScoreScale = 1.5;
 
-export const defaultAppearance: AppearanceSettings = { scoreFace: 'edwin', scoreScale: 1, colorMode: 'system' };
+export const defaultAppearance: AppearanceSettings = { scoreFace: 'arimo', scoreScale: 1, colorMode: 'system' };
 
 const storageKey = 'playtab:appearance';
 
@@ -178,8 +187,6 @@ export function applyScoreColours(resources: ScoreColourResources, mode: Resolve
   }
 }
 
-/** The values AP-01 stored before the face list existed. */
-const legacyFaces: Record<string, ScoreFaceId> = { sans: 'plex-sans', serif: 'newsreader' };
 
 const appearanceOf = (fields: Map<string, unknown>): AppearanceSettings => {
   const face = fields.get('scoreFace');
@@ -193,8 +200,6 @@ const appearanceOf = (fields: Map<string, unknown>): AppearanceSettings => {
 };
 
 const fieldsOf = (raw: string): Map<string, unknown> | null => {
-  const legacy = legacyFaces[raw];
-  if (legacy) return new Map<string, unknown>([['scoreFace', legacy]]);
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return null;

@@ -1,10 +1,11 @@
+import { openFile } from './support/file';
 import { expect, test, type Page } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
 
 async function openTieExercise(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-tie.musicxml');
   const first = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(first).toBeVisible({ timeout: 45000 });
@@ -95,7 +96,7 @@ test('ED-23 keeps selection, draft, range and history when crossing the 800 px b
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
   await expect(page.locator('.editor-range-summary').first()).toContainText('Measure 1');
   await page.setViewportSize({ width: 1280, height: 720 });
-  await expect(page.getByRole('button', { name: 'Properties' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Properties', exact: true })).toHaveCount(0);
   await expect(page.getByLabel('Selection inspector')).toHaveCount(1);
   await expect(page.getByLabel('Fret', { exact: true })).toHaveValue('9');
   await expect(page.getByRole('group', { name: 'Playback controls' })).toHaveCount(1);
@@ -111,11 +112,11 @@ test('ED-23 completes correction, audition, a technique and save with the keyboa
   const source = (await import('node:fs')).readFileSync('tests/fixtures/editor-tie.musicxml', 'utf8')
     .replace(/(<measure number="2">[\s\S]*?<step>)D(<\/step>[\s\S]*?<fret>)0(<\/fret>)/, '$1E$2' + '2$3');
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'keyboard.musicxml', mimeType: 'application/xml', buffer: Buffer.from(source) });
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg text').filter({ hasText: /^0$/ })).toHaveCount(1, { timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).focus();
+  await page.getByRole('button', { name: 'Edit', exact: true }).focus();
   await page.keyboard.press('Enter');
   for (let index = 0; index < 120 && !(await notation.evaluate(node => node === document.activeElement)); index++) await page.keyboard.press('Tab');
   await expect(notation).toBeFocused();

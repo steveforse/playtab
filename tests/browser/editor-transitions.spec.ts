@@ -1,3 +1,4 @@
+import { openFile } from './support/file';
 import { expect, test } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
@@ -13,7 +14,7 @@ test('ED-14 authors a cross-bar hammer-on by pointer and a slide by keyboard, th
     return route.fulfill({ status: route.request().method() === 'POST' ? 201 : 200, json: { id: 91, title: 'Tie exercise', revision: route.request().method() === 'POST' ? 0 : 1 } });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'transitions.musicxml', mimeType: 'application/xml', buffer: Buffer.from(source) });
   const notation = page.getByTestId('notation');
   const origin = notation.locator('svg text').filter({ hasText: /^0$/ }).first();

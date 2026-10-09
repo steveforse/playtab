@@ -1,10 +1,11 @@
+import { openFile } from './support/file';
 import { test, expect } from '@playwright/test';
 import { importer } from '@coderline/alphatab';
 
 test('unavailable TEF errors allow retry without losing the score', async ({ page }) => {
   await page.route('**/api/tef_imports', route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'TEF converter is unavailable or timed out. Please try again.' }) }));
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'test.tef', mimeType: 'application/octet-stream', buffer: Buffer.alloc(300) });
   await expect(page.getByRole('alert')).toContainText('unavailable or timed out');
   await expect(page.getByLabel('Choose tablature file')).toBeEnabled();
@@ -13,7 +14,7 @@ test('unavailable TEF errors allow retry without losing the score', async ({ pag
 
 test('invalid TEF uploads display an error and leave the current score intact', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'broken.tef', mimeType: 'application/octet-stream', buffer: Buffer.from('invalid') });
   await expect(page.getByRole('alert')).toContainText('incomplete or invalid');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('An open-G kind of morning');
@@ -22,7 +23,7 @@ test('invalid TEF uploads display an error and leave the current score intact', 
 test('uploads the private TEF directly, converts, renders and plays', async ({ page }) => {
   test.skip(!process.env.PLAYTAB_TEFSOURCE, 'Set PLAYTAB_TEFSOURCE for the private end-to-end conversion.');
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   const converted = page.waitForResponse(r => r.url().endsWith('/api/tef_imports'));
   await page.getByLabel('Choose tablature file').setInputFiles(process.env.PLAYTAB_TEFSOURCE!);
   const response = await converted;
@@ -37,7 +38,7 @@ test('uploads the private TEF directly, converts, renders and plays', async ({ p
   await expect(page.locator('.subtitle')).toContainText('34 measures');
   await expect(page.getByRole('button', { name: 'Play (top)', exact: true })).toBeEnabled({ timeout: 45000 });
   await page.getByRole('button', { name: 'Play (top)', exact: true }).click();
-  await expect(page.locator('.player-status span')).toContainText('0:01 /');
+  await expect(page.locator('.edit-time')).toContainText('0:01 /');
   await page.getByRole('button', { name: 'Pause (top)', exact: true }).click();
   await page.screenshot({ path: 'tmp/tef-spike/direct-upload.png' });
 });

@@ -1,10 +1,11 @@
+import { openFile } from './support/file';
 import { expect, test } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 import { commandDisabled } from './support/ribbon';
 
 test('UX-03 the Properties panel follows the selection and edits the note it shows', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/techniques.musicxml');
   const notation = page.getByTestId('notation');
   const zero = notation.locator('svg text').filter({ hasText: /^0$/ }).first();

@@ -13,6 +13,7 @@ import { playerString, staffStrings } from './music/editor/strings';
 import { PartsPanel, type PartChange, type PartMix } from './PartsPanel';
 import { linearAuditionMidi, scoreHasRepeats, writtenPlaybackRange, type PlaybackEndpoints } from './editor/audition';
 import soundFontBanks from 'playtab:soundfonts';
+import { queryShown } from './ui/shown';
 
 export type SoundFontOption = PlaytabSoundFontOption;
 const bundledSoundFont: SoundFontOption = {
@@ -406,7 +407,7 @@ function editingStringAtY(lookup: NonNullable<AlphaTabApi['boundsLookup']>, beat
 export type SelectionScope = 'beat' | 'measure';
 // The parts host is the editor's parts column; without one (a narrow window)
 // the parts list stays in the playback settings.
-export type EditChromeHosts = { transport: HTMLElement | null; view: HTMLElement | null; export: HTMLElement | null; parts?: HTMLElement | null };
+export type EditChromeHosts = { transport: HTMLElement | null; view: HTMLElement | null; parts?: HTMLElement | null };
 // While editing, the title bar and context line name the score, its tuning
 // and meter, so the score drops its own title block and tuning legend.
 const SCORE_INFO = [NotationElement.ScoreTitle, NotationElement.ScoreSubTitle, NotationElement.ScoreArtist, NotationElement.ScoreAlbum,
@@ -425,7 +426,7 @@ function showTuningLegend(score: model.Score, show: boolean) {
 }
 
 export type ContextMenuRequest = { x: number; y: number; scope: SelectionScope | 'range' };
-export type PlayerControls = { playFrom: () => void; playSelection: () => void; canPlay: boolean };
+export type PlayerControls = { playFrom: () => void; playSelection: () => void; canPlay: boolean; openExport: () => void };
 
 // The edited part is the score's first track; the others shown while
 // editing are dimmed references.
@@ -747,7 +748,7 @@ function applyMix(instance: AlphaTabApi, mix: PartMix[]) {
   });
 }
 
-export function Player({ score, preview, preferences, appearance = defaultAppearance, colorModeRevision = 0, onPreferencesChange, onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, editing = false, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, onSelectionDelete, historyRevision = 0, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, controlsRef }: {
+export function Player({ score, preview, preferences, appearance = defaultAppearance, colorModeRevision = 0, onPreferencesChange, onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, editing = false, active = true, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, onSelectionDelete, historyRevision = 0, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, controlsRef }: {
   score: Score;
   preview?: MusicXmlPreview | null;
   preferences?: PlayerPreferences;
@@ -762,6 +763,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   // Rename a part or choose its sound; true once the change is made.
   onPartChange?: (trackIndex: number, change: PartChange) => boolean;
   editing?: boolean;
+  active?: boolean;
   selection?: ScoreSelection | null;
   passage?: PlaybackEndpoints | null;
   onSelectionChange?: (selection: ScoreSelection | null) => void;
@@ -795,6 +797,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   const api = useRef<AlphaTabApi | null>(null);
   const renderedDocument = useRef<{ score: Score; preview: MusicXmlPreview | null } | null>(null);
   const editingRef = useRef(editing);
+  const activeRef = useRef(active);
+  activeRef.current = active;
   const editPartRef = useRef(onEditPart);
   editPartRef.current = onEditPart;
   const selectionRef = useRef<ScoreSelection | null>(selection);
@@ -853,7 +857,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   const [metronome, setMetronome] = useState(defaults.metronome);
   const [position, setPosition] = useState({ currentTime: 0, endTime: 0 });
   const [rendered, setRendered] = useState(false);
-  const [showPlayerTips, setShowPlayerTips] = useState(true);
   const [barsPerRow, setBarsPerRow] = useState(defaults.barsPerRow);
   const [lyricsColumns, setLyricsColumns] = useState(defaults.lyricsColumns);
   const [scoreView, setScoreView] = useState<ScoreView>(defaults.scoreView);
@@ -867,7 +870,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   const [notationPreference, setNotationPreference] = useState(defaults.showNotation);
   const notationShown = notationPreference && !editing;
   const [soundFontId, setSoundFontId] = useState(defaults.soundFontId);
-  const [playbackHost, setPlaybackHost] = useState<HTMLElement | null>(null);
   const soundFont = availableSoundFonts.find(option => option.id === soundFontId) ?? availableSoundFonts[0] ?? bundledSoundFont;
   // A score can hold several instruments' parts. The edited part is shown by
   // default (and always while editing); the parts shown are remembered per
@@ -926,16 +928,17 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     setPlaybackEndpoints(null);
     setPlaybackMessage('');
   }, [sessionKey]);
-  useLayoutEffect(() => {
-    // Crossing the 800 px breakpoint moves the one playback panel between the
-    // sidebar and the inline position without recreating the player.
-    if (typeof window.matchMedia !== 'function') { setPlaybackHost(document.getElementById('playback-controls')); return; }
-    const query = window.matchMedia('(max-width: 800px)');
-    const update = () => setPlaybackHost(query.matches ? null : document.getElementById('playback-controls'));
-    update();
-    query.addEventListener?.('change', update);
-    return () => query.removeEventListener?.('change', update);
-  }, []);
+  // A score that is switched away from stops playing.
+  useEffect(() => {
+    if (!active) api.current?.pause();
+  }, [active]);
+  // A practice range is for listening; edit mode starts with no range.
+  useEffect(() => {
+    if (!editing) return;
+    playbackEndpointsRef.current = null;
+    setPlaybackEndpoints(null);
+    if (api.current) api.current.playbackRange = null;
+  }, [editing]);
   // Renderer configuration changes need a new instance; score edits do not.
   useEffect(() => {
     setReady(false); setPlaying(false); setRendered(false); setError(''); setExportNotice('');
@@ -1136,7 +1139,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     // edit workspace that top is covered by the sticky title bar and ribbon.
     const instance = api.current;
     if (!instance) return;
-    const chrome = editing ? document.querySelector<HTMLElement>('.edit-chrome') : null;
+    const chrome = editChrome ? queryShown<HTMLElement>(".edit-chrome") : null;
     const update = () => { instance.settings.player.scrollOffsetY = chrome ? -Math.ceil(chrome.getBoundingClientRect().height + 12) : 0; };
     if (!chrome || typeof ResizeObserver !== 'function') {
       update();
@@ -1446,7 +1449,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     // Capture before alphaTab's canvas handlers so a redraw or canvas focus
     // cannot swallow the selected target's editing keys.
     const onDocumentKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (!editingRef.current) return;
+      if (!editingRef.current || !activeRef.current) return;
       const target = event.target instanceof HTMLElement ? event.target : document.activeElement;
       if (target instanceof HTMLElement && (['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'SUMMARY', 'A'].includes(target.tagName)
         || target.closest('[role="button"], [role="menu"], [contenteditable="true"], dialog'))) return;
@@ -1507,7 +1510,10 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     setPlaybackMessage('');
     instance.play();
   }
-  if (controlsRef) controlsRef.current = { playFrom, playSelection, canPlay: Boolean(ready && !updatingScore && !error) };
+  if (controlsRef) controlsRef.current = {
+    playFrom, playSelection, canPlay: Boolean(ready && !updatingScore && !error),
+    openExport: () => { if (exportBlocked) setError(exportBlocked); else openExportDialog(); },
+  };
   function clearPlaybackRange() {
     const instance = api.current;
     if (instance) {
@@ -1553,39 +1559,21 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     mix={mix} onMixChange={setMix} onPartChange={onPartChange} editing={editing} note={partsNote}
     editable={partNames.map((_, index) => !preview?.readOnlyReason && editableTrack(preview?.score.tracks[index]))} onEditPart={onEditPart ? index => onEditPart(index) : undefined}
     onAddPart={onAddPart} onMovePart={onMovePart} onRemovePart={onRemovePart} />;
-  const notationControl = !editing && <label className="layout-checkbox"><input aria-label="Standard notation" type="checkbox" checked={notationPreference} onChange={e => { const value = e.target.checked; setNotationPreference(value); onPreferencesChange?.({ showNotation: value }); }} /> Standard notation</label>;
   const playSelectionDisabled = !selection || !ready || updatingScore || Boolean(error);
   const playingRange = playbackEndpoints && `M${playbackEndpoints.start.measure} B${playbackEndpoints.start.beat}–M${playbackEndpoints.end.measure} B${playbackEndpoints.end.beat}`;
-  const playbackPanel = <section className="playback-panel" aria-label="Playback settings">
-    <div className="sidebar-section playback-heading">PLAYBACK</div>
-    <PlaybackTransport {...transport} ariaLabel="Playback controls" />
-    {editing && <div className="audition-controls" aria-label="Selection playback">
-      <button type="button" disabled={playSelectionDisabled} onClick={playSelection}>Play selection</button>
-      <button type="button" disabled={!playbackEndpoints} onClick={clearPlaybackRange}>Clear playback range</button>
-      {passage && <span className="audition-range">Passage: M{passage.start.measure} B{passage.start.beat}–M{passage.end.measure} B{passage.end.beat}</span>}
-      {playingRange && <span className="audition-range">Playing range: {playingRange}</span>}
-      {updatingScore && <span role="status">Updating score</span>}
-      {playbackMessage && <span role="status">{playbackMessage}</span>}
-    </div>}
-    {retryAudio}
-    {speedControl}
-    {volumeControl}
-    <div className="player-toggles">
-      <button aria-pressed={loop} onClick={toggleLoop}><Icon name="loop" size={14} />Loop</button>
-      {clickButton}
-    </div>
-    {soundBankControl}
-    {partsPanel}
-  </section>;
-  const chrome = editing ? editChrome : undefined;
-  // In the edit workspace playback lives in the title bar: transport, loop,
-  // play selection and time, with speed, volume and sound in a popover.
+  // Playback lives in the bottom bar: transport, loop, time and the score's
+  // range, with speed, volume and sound in a popover.
   const editTransport = <div className="edit-transport" role="group" aria-label="Playback controls">
     <button type="button" className="edit-transport-button" aria-label="Restart" title="Restart" disabled={!transport.ready && !updatingScore} onClick={restartPlayback}><Icon name="restart" /></button>
     <button type="button" className="edit-play" aria-label={playing || updatingScore ? 'Pause' : 'Play'} title={playing || updatingScore ? 'Pause (Space)' : 'Play (Space)'}
       disabled={!transport.ready && !updatingScore} onClick={transport.onPlayPause}><Icon name={playing || updatingScore ? 'pause' : 'play'} size={16} /></button>
     <button type="button" className="edit-transport-button" aria-label="Loop" title="Loop" aria-pressed={loop} onClick={toggleLoop}><Icon name="loop" /></button>
-    <button type="button" className="edit-transport-text" disabled={playSelectionDisabled} onClick={playSelection} title="Play the selected beat or range">Play selection</button>
+    {volumeControl}
+    <button type="button" className="edit-notation" aria-pressed={notationPreference} disabled={editing}
+      title={editing ? 'Standard notation shows in practice mode' : 'Show standard notation above the tablature'}
+      onClick={() => { const value = !notationPreference; setNotationPreference(value); onPreferencesChange?.({ showNotation: value }); }}>
+      <Icon name="notation" size={14} />Notation</button>
+    {editing && <button type="button" className="edit-transport-text" disabled={playSelectionDisabled} onClick={playSelection} title="Play the selected beat or range">Play selection</button>}
     {playingRange && <span className="edit-playing-range">Playing range: {playingRange}
       <button type="button" aria-label="Clear playback range" title="Clear playback range" onClick={clearPlaybackRange}><Icon name="clear" size={12} /></button></span>}
     <span className="edit-time">{formatSeconds(position.currentTime)} / {formatSeconds(position.endTime)}</span>
@@ -1593,16 +1581,14 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
       <button type="button" className="edit-transport-text" aria-haspopup="dialog" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(open => !open)}
         aria-label="Playback settings">{Math.round(baseTempo * speed)} BPM · {Math.round(speed * 100)}%</button>
       {settingsOpen && <div className="edit-popover edit-playback-popover" role="dialog" aria-label="Playback settings">
-        {speedControl}{volumeControl}<div className="player-toggles">{clickButton}</div>{soundBankControl}{!partsColumn && partsPanel}
+        {speedControl}<div className="player-toggles">{clickButton}</div>{soundBankControl}{!partsColumn && partsPanel}
       </div>}
     </span>
     {retryAudio}
     {updatingScore && <span className="visually-hidden" role="status">Updating score</span>}
     {playbackMessage && <span className="edit-playback-message" role="status">{playbackMessage}</span>}
   </div>;
-  const playbackControls = chrome
-    ? chrome.transport && createPortal(editTransport, chrome.transport)
-    : playbackHost ? createPortal(playbackPanel, playbackHost) : <div className="playback-inline-fallback">{playbackPanel}</div>;
+  const playbackControls = editChrome?.transport && createPortal(editTransport, editChrome.transport);
   function printPreviewWithLyrics() {
     const paper = scorePaper.current!;
     const lyrics = lyricsSection.current!;
@@ -1735,37 +1721,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   return <>
     {playbackControls}
     {partsColumn && partsPanel && createPortal(partsPanel, partsColumn)}
-    {!chrome && <div className="score-toolbar">
-      <div className="segmented" role="tablist" aria-label="Score views">
-        <button id="tab-tablature" type="button" role="tab" aria-selected={activeView === 'tablature'} aria-controls="tab-score" className={activeView === 'tablature' ? 'selected' : ''} onClick={() => setActiveView('tablature')}>Tablature</button>
-        {preview?.lyricsSection && <button id="tab-lyrics" type="button" role="tab" aria-selected={activeView === 'lyrics'} aria-controls="tab-lyrics-content" className={activeView === 'lyrics' ? 'selected' : ''} onClick={() => setActiveView('lyrics')}>Lyrics &amp; chords</button>}
-      </div>
-      <div className="score-toolbar-actions">
-        <div className="layout-controls" aria-label="Layout settings">
-          {activeView === 'tablature' && <>
-            <label>View <select aria-label="Score view" value={scoreView} onChange={e => { const value = e.target.value as ScoreView; setScoreView(value); onPreferencesChange?.({ scoreView: value }); }}>
-              {Object.entries(scoreViews).map(([value, option]) => <option key={value} value={value}>{option.label}</option>)}
-            </select></label>
-            <label>Scroll <select aria-label="Scroll direction" value={scrollDirection} onChange={e => { const value = e.target.value as ScrollDirection; setScrollDirection(value); onPreferencesChange?.({ scrollDirection: value }); }}>
-              <option value="vertical">Vertical</option><option value="horizontal">Horizontal</option>
-            </select></label>
-            <label>Measures / line <select aria-label="Measures per line" value={barsPerRow} onChange={e => { const value = Number(e.target.value); setBarsPerRow(value); onPreferencesChange?.({ barsPerRow: value }); }}>
-              {[1, 2, 3, 4, 5, 6].map(value => <option key={value} value={value}>{value}</option>)}
-            </select></label>
-            {notationControl}
-            <label className="layout-checkbox"><input aria-label="Hide TAB labels" type="checkbox" checked={hideTabClef} onChange={e => { const value = e.target.checked; setHideTabClef(value); onPreferencesChange?.({ hideTabClef: value }); }} /> Hide TAB labels</label>
-            {(preview?.chordDiagrams?.length ?? 0) > 0 && <label className="layout-checkbox"><input aria-label="Show chord diagrams" type="checkbox" checked={showChordDiagrams} onChange={e => { const value = e.target.checked; setShowChordDiagrams(value); onPreferencesChange?.({ showChordDiagrams: value }); }} /> Chord diagrams</label>}
-          </>}
-          {activeView === 'lyrics' && preview?.lyricsSection && <label>Column <select aria-label="Lyrics columns" value={lyricsColumns} onChange={e => { const value = Number(e.target.value); setLyricsColumns(value); onPreferencesChange?.({ lyricsColumns: value }); }}>
-            {[1, 2, 3].map(value => <option key={value} value={value}>{value}</option>)}
-          </select></label>}
-        </div>
-        {exportBlocked && <span className="export-blocked" id="export-blocked-reason">{exportBlocked}</span>}
-        <button type="button" className="primary export-button" aria-haspopup="dialog" disabled={Boolean(exportBlocked)}
-          aria-describedby={exportBlocked ? 'export-blocked-reason' : undefined} onClick={openExportDialog}><Icon name="export" size={14} />Export</button>
-      </div>
-    </div>}
-    {chrome?.view && createPortal(<span className="edit-popover-anchor">
+    {editChrome?.view && createPortal(<span className="edit-popover-anchor">
       <button type="button" className="edit-view-button" aria-haspopup="dialog" aria-expanded={viewOpen} onClick={() => setViewOpen(open => !open)}>View <span aria-hidden="true">▾</span></button>
       {viewOpen && <div className="edit-popover edit-view-popover" role="dialog" aria-label="View options">
       <div className="segmented" role="tablist" aria-label="Score views">
@@ -1791,33 +1747,22 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
           </select></label>}
         </div>
       </div>}
-    </span>, chrome.view)}
-    {chrome?.export && createPortal(<>
-        {exportBlocked && <span className="export-blocked" id="export-blocked-reason">{exportBlocked}</span>}
-        <button type="button" className="primary export-button" aria-haspopup="dialog" disabled={Boolean(exportBlocked)}
-          aria-describedby={exportBlocked ? 'export-blocked-reason' : undefined} onClick={openExportDialog}><Icon name="export" size={14} />Export</button>
-    </>, chrome.export)}
+    </span>, editChrome.view)}
     {error && <p className="alert" role="alert">{error}</p>}
     {exportNotice && <p className="success export-notice" role="status">{exportNotice}</p>}
     <div ref={scoreViewport} className={`score-viewport score-viewport-${scrollDirection}`}>
     <section ref={scorePaper} id="tab-score" role="tabpanel" aria-labelledby="tab-tablature" className={`score-paper score-paper-${scoreView} score-paper-${scrollDirection}${scoreView !== 'continuous' ? ' score-paper-paginated' : ''}`} aria-label="Banjo tablature" hidden={activeView !== 'tablature'}>
-      {!editing && <div className="paper-topline"><span>PLAYTAB / {preview ? 'IMPORT PREVIEW' : 'PRACTICE SERIES'}</span><span>{preview ? preview.tuningLabel : 'OPEN G · 4/4'}</span></div>}
       {!rendered && <p className="loading">Setting out your music…</p>}
       <div ref={element} data-testid="notation" tabIndex={editing ? 0 : -1} />
-      {!editing && <div className="paper-footer">Take it slowly. Let every note ring.</div>}
     </section>
     </div>
     {preview?.lyricsSection && <section ref={lyricsSection} id="tab-lyrics-content" role="tabpanel" aria-labelledby="tab-lyrics" className="lyrics-section" aria-label="Lyrics and chords" hidden={activeView !== 'lyrics'}>
       <h2>Lyrics &amp; chords</h2>
       <pre style={{ columnCount: lyricsColumns }}>{preview.lyricsSection}</pre>
     </section>}
-    {showPlayerTips && !editing && <aside className="player-tips" role="note" aria-label="Playback tips">
-      <p className="player-hint">{editing ? 'Click a note or empty string position to select it. Use the arrow keys to move, numbers to enter a fret, and Backspace to remove a note.' : 'Click a note to seek. Drag across notes to select a practice range, then turn on Loop.'}</p>
-      {preview && <p className="player-hint">Audio preview: imported hammer-ons and pull-offs use held-note articulation; slides and bends retain their pitch movement.</p>}
-      <button type="button" className="tip-dismiss" aria-label="Dismiss playback tips" onClick={() => setShowPlayerTips(false)}>×</button>
-    </aside>}
+    {preview && !editing && <p className="player-hint">Audio preview: imported hammer-ons and pull-offs use held-note articulation; slides and bends retain their pitch movement.</p>}
     <dialog ref={exportDialog} className="export-dialog" aria-labelledby="export-dialog-title">
-      <div className="dialog-heading"><div><div className="eyebrow">SAVE OR SHARE YOUR TAB</div><h2 id="export-dialog-title">Export score</h2></div><button type="button" className="icon-button" aria-label="Close export" onClick={closeExportDialog}>×</button></div>
+      <div className="dialog-heading"><div><div className="eyebrow">SAVE OR SHARE YOUR TAB</div><h2 id="export-dialog-title">Export score</h2></div><button type="button" className="dialog-close" aria-label="Close export" onClick={closeExportDialog}><Icon name="clear" size={12} strokeWidth={1.6} /></button></div>
       <p>Choose an output format. The current view and layout settings will be used for PDF export.</p>
       <label className="export-format-label">Format<select aria-label="Export format" value={exportFormat} onChange={e => setExportFormat(e.target.value)}>
         <option value="pdf">Print / save PDF</option><option value="midi">MIDI (.mid)</option><option value="tef2">TEF2 (.tef)</option><option value="tef3">TablEdit TEF3 (.tef)</option>{preview ? <option value="musicxml">MusicXML (.musicxml)</option> : <><option value="txt">Plaintext (.txt)</option><option value="json">Playtab (.json)</option></>}

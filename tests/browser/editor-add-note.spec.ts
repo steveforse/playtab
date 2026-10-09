@@ -1,3 +1,5 @@
+import { openFile } from './support/file';
+import { openLibrary } from './support/library';
 import { expect, test } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 import fs from 'node:fs';
@@ -5,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 
 test('adds an imported chord tone and rest note on paired staves with an aligned empty caret', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/paired-staff.musicxml');
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg').first()).toBeVisible({ timeout: 45000 });
@@ -41,7 +43,7 @@ test('adds an imported chord tone and rest note on paired staves with an aligned
 
 test('clicking an empty string and entering a two-digit fret stays aligned at 200% zoom', async ({ page }, testInfo) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/paired-staff.musicxml');
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg').first()).toBeVisible({ timeout: 45000 });
@@ -111,7 +113,7 @@ test('saves an added note to a TEF imported library score and reopens it', async
     return route.fulfill({ json: { id: 42, title: saved.title, score: saved, source_text: null, revision } });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Paired staff exercise', exact: true }).click();
+  await openLibrary(page, 'Paired staff exercise');
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg').first()).toBeVisible({ timeout: 45000 });
   await enterEditMode(page);
@@ -125,7 +127,7 @@ test('saves an added note to a TEF imported library score and reopens it', async
   await expect(notation.locator('svg text').filter({ hasText: /^1$/ })).toHaveCount(1);
   await page.getByRole('button', { name: 'Save changes' }).click();
   await page.reload();
-  await page.getByRole('button', { name: 'Paired staff exercise', exact: true }).click();
+  await openLibrary(page, 'Paired staff exercise');
   await expect(notation.locator('svg text').filter({ hasText: /^1$/ })).toHaveCount(1);
   expect(saved.sourceFormat).toBe('tef');
 });
@@ -133,7 +135,7 @@ test('saves an added note to a TEF imported library score and reopens it', async
 test('new fret stays on its selected string in a private imported score', async ({ page }) => {
   test.skip(!process.env.PLAYTAB_EDITOR_XML, 'Optional private score; never checked in.');
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles(process.env.PLAYTAB_EDITOR_XML!);
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg').first()).toBeVisible({ timeout: 45000 });

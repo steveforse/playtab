@@ -41,10 +41,10 @@ const serifDefaults = () => ({
 });
 
 describe('score faces', () => {
-  it('offers three sans and four serif faces', () => {
+  it('offers eight sans and eight serif faces', () => {
     const groups = Object.values(scoreFaces).map(face => face.group);
-    expect(groups.filter(group => group === 'sans')).toHaveLength(3);
-    expect(groups.filter(group => group === 'serif')).toHaveLength(4);
+    expect(groups.filter(group => group === 'sans')).toHaveLength(8);
+    expect(groups.filter(group => group === 'serif')).toHaveLength(8);
   });
 
   it('names each face after the family it loads, not after Bravura', () => {
@@ -58,7 +58,7 @@ describe('score faces', () => {
   });
 
   it('recognises only the bundled faces', () => {
-    expect(isScoreFace('newsreader')).toBe(true);
+    expect(isScoreFace('newsreader')).toBe(false);
     expect(isScoreFace('Comic Sans')).toBe(false);
     expect(isScoreFace(7)).toBe(false);
   });
@@ -102,15 +102,15 @@ describe('stored appearance', () => {
   afterEach(() => window.localStorage.clear());
 
   it('stores the choice and reads it back', () => {
-    writeAppearance({ scoreFace: 'source-serif', scoreScale: 1.15, colorMode: 'dark' });
-    expect(readAppearance()).toEqual({ scoreFace: 'source-serif', scoreScale: 1.15, colorMode: 'dark' });
+    writeAppearance({ scoreFace: 'tinos', scoreScale: 1.15, colorMode: 'dark' });
+    expect(readAppearance()).toEqual({ scoreFace: 'tinos', scoreScale: 1.15, colorMode: 'dark' });
   });
 
-  it('maps the values AP-01 stored before the face list existed', () => {
+  it('falls back to the default for the values AP-01 stored before the face list existed', () => {
     window.localStorage.setItem('playtab:appearance', 'serif');
-    expect(readAppearance()).toEqual({ scoreFace: 'newsreader', scoreScale: 1, colorMode: defaultAppearance.colorMode });
+    expect(readAppearance()).toEqual(defaultAppearance);
     window.localStorage.setItem('playtab:appearance', 'sans');
-    expect(readAppearance()).toEqual({ scoreFace: 'plex-sans', scoreScale: 1, colorMode: defaultAppearance.colorMode });
+    expect(readAppearance()).toEqual(defaultAppearance);
   });
 
   it('falls back to the default for a missing, corrupt or unreadable value', () => {
@@ -142,7 +142,7 @@ describe('the account store', () => {
   });
 
   it('prefers the settings stored on the account over the local copy', () => {
-    window.localStorage.setItem('playtab:appearance', JSON.stringify({ scoreFace: 'plex-sans', scoreScale: 1, colorMode: 'light' }));
+    window.localStorage.setItem('playtab:appearance', JSON.stringify({ scoreFace: 'gentium', scoreScale: 1, colorMode: 'light' }));
     rootPreferences(JSON.stringify({ scoreFace: 'edwin', scoreScale: 1.35, colorMode: 'dark' }));
     expect(readAppearance()).toEqual({ scoreFace: 'edwin', scoreScale: 1.35, colorMode: 'dark' });
   });
@@ -167,9 +167,9 @@ describe('the account store', () => {
     }));
     vi.useFakeTimers();
 
-    writeAppearance({ scoreFace: 'source-sans', scoreScale: 1.2, colorMode: 'dark' });
-    writeAppearance({ scoreFace: 'source-sans', scoreScale: 1.25, colorMode: 'dark' });
-    expect(window.localStorage.getItem('playtab:appearance')).toBe(JSON.stringify({ scoreFace: 'source-sans', scoreScale: 1.25, colorMode: 'dark' }));
+    writeAppearance({ scoreFace: 'lato', scoreScale: 1.2, colorMode: 'dark' });
+    writeAppearance({ scoreFace: 'lato', scoreScale: 1.25, colorMode: 'dark' });
+    expect(window.localStorage.getItem('playtab:appearance')).toBe(JSON.stringify({ scoreFace: 'lato', scoreScale: 1.25, colorMode: 'dark' }));
     expect(calls).toEqual([]);
 
     await vi.advanceTimersByTimeAsync(500);
@@ -177,7 +177,7 @@ describe('the account store', () => {
     const [path, options] = calls[0];
     expect(path).toBe('/api/account');
     expect(options.method).toBe('PATCH');
-    expect(JSON.parse(String(options.body))).toEqual({ preferences: { scoreFace: 'source-sans', scoreScale: 1.25, colorMode: 'dark' } });
+    expect(JSON.parse(String(options.body))).toEqual({ preferences: { scoreFace: 'lato', scoreScale: 1.25, colorMode: 'dark' } });
     vi.unstubAllGlobals();
   });
 });
