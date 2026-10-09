@@ -464,4 +464,51 @@ class Tef2PdfRasterRecognizerTest < ActiveSupport::TestCase
     assert_equal [ "1", "2" ], score[:endings].sort_by { |ending| ending[:measure] }.map { |ending| ending[:number] }
     assert score[:warnings].any? { |warning| warning.start_with?("Raster PDF") }
   end
+
+  test "joins a barre printed over the top bar into one grid stack" do
+    recognizer = Tef2::PdfRasterRecognizer.new
+    # Four fret bars with the same ends, plus a barre drawn as a thin outline
+    # wider than the bars it covers, so the ends do not match exactly.
+    rows = []
+    [ 40, 60, 80, 100 ].each { |y| 3.times { |offset| rows << [ 100, 160, y + offset ] } }
+    rows << [ 96, 164, 34 ]
+
+    stacks = recognizer.send(:raster_diagram_stacks, rows, 0.24, 0.24)
+
+    assert_equal 1, stacks.length
+    assert_equal 5, stacks.first[:bars].length
+    assert_equal 96, stacks.first[:x0]
+    assert_equal 164, stacks.first[:x1]
+  end
+
+  test "finds the barre as the band ink as wide as the grid" do
+    recognizer = Tef2::PdfRasterRecognizer.new
+    row = "\xff".b * 200
+    (100..160).each { |x| row[x] = "\x00" }
+
+    assert_equal [ [ 100, 160 ] ], recognizer.send(:raster_diagram_barre_runs, row, 90, 170, 60)
+    assert_empty recognizer.send(:raster_diagram_barre_runs, row, 118, 132, 60)
+  end
+
+  test "repairs the diagram font's label to a chord name and drops the rest" do
+    recognizer = Tef2::PdfRasterRecognizer.new
+
+    assert_equal "G Maj", recognizer.send(:raster_diagram_label_name, "G Mai")
+    assert_equal "C Maj", recognizer.send(:raster_diagram_label_name, "C mai?")
+    assert_equal "Cmaj7", recognizer.send(:raster_diagram_label_name, "C maj7")
+    assert_equal "F7", recognizer.send(:raster_diagram_label_name, "F7")
+    assert_equal "", recognizer.send(:raster_diagram_label_name, "C7? add(9)")
+    assert_equal "", recognizer.send(:raster_diagram_label_name, "ANal")
+  end
+
+  test "reads the label as the longest run of words that spells a chord" do
+    recognizer = Tef2::PdfRasterRecognizer.new
+    names = lambda do |words|
+      (1..words.length).map { |count| recognizer.send(:raster_diagram_label_name, words.first(count).join(" ")) }.reject(&:empty?).last
+    end
+
+    assert_equal "G Maj", names.call([ "G", "Mai" ])
+    assert_equal "A", names.call([ "A", "noise" ])
+    assert_nil names.call([ "noise", "words" ])
+  end
 end

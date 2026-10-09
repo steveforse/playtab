@@ -43,6 +43,52 @@ module Tef2
     # Digits read with less confidence than this are flagged for review.
     CONFIDENT_OCR = 85
     MAX_FRET = 24
+    # Chord-diagram grids, in PDF points: fret bars 8-24 pt wide, string bars
+    # 18-30 pt tall, bars 3-8 pt apart, dots 1.5-6 pt across. The chord name is
+    # read from the band 2-16 pt above the grid.
+    DIAGRAM_BAR_PT = [ 8, 24 ]
+    DIAGRAM_RISE_PT = [ 18, 30 ]
+    DIAGRAM_SPACING_PT = [ 3, 8 ]
+    # A barre bar sits between two fret bars, so a stack may skip that gap.
+    DIAGRAM_CHAIN_PT = 20
+    DIAGRAM_DOT_PT = [ 1.5, 6 ]
+    DIAGRAM_DOT_TOP_PT = 6.5
+    # The open-string marker is a ring: its top and bottom arcs are separate
+    # rows of ink with the marker's own height between them.
+    DIAGRAM_MERGE_GAP = 14
+    DIAGRAM_DOT_CENTER_PT = 8
+    DIAGRAM_DOT_COLUMN_PT = 1.4
+    DIAGRAM_EDGE_PT = 2
+    DIAGRAM_EDGE_PIXELS = 2
+    DIAGRAM_BAR_ROW_GAP = 2
+    # A bar joins a stack when it covers this fraction of the stack's width.
+    DIAGRAM_BAR_OVERLAP_RATIO = 0.75
+    # The barre is drawn as a bar whose outline is one row thick at the top and
+    # bottom; the shared detector reads those two edges as the fret boundaries
+    # the vector's stroked barre rect gives it.
+    DIAGRAM_BAR_EDGE_ROWS = 2
+    DIAGRAM_BAR_EDGE_GAP_PT = 0.4
+    DIAGRAM_BAR_BORDER_ROWS = 3
+    DIAGRAM_LABEL_PT = [ 2, 16 ]
+    DIAGRAM_LABEL_SIDE_PT = 14
+    DIAGRAM_LABEL_TILE_PT = [ 60, 16 ]
+    DIAGRAM_LABEL_TARGET_ROWS = 28
+    DIAGRAM_LABEL_SCALE = 2
+    # Tesseract reads a stacked atlas as one text block; a blank gap between
+    # the tiles keeps each label its own line.
+    DIAGRAM_LABEL_TILE_GAP_ROWS = 14
+    # The label band is cropped to the diagram's own label, so words are kept
+    # whatever Tesseract scores them: the chord-name shape is what validates
+    # the joined text. TablEdit prints these labels around 6 pt, where the
+    # per-word score is unreliable (the C of "C Maj" reads at 0).
+    DIAGRAM_LABEL_WORD_CONFIDENCE = 0
+    # The chord-name endings TablEdit prints under a diagram, used only to
+    # repair a label that is one character from a valid name.
+    DIAGRAM_SUFFIXES = [ "Maj", "Min", "maj", "min", "major", "minor", "m", "M", "dim", "aug",
+                         "sus2", "sus4", "sus", "7", "maj7", "min7", "m7", "dim7", "aug7" ].freeze
+    MAX_DIAGRAM_GRIDS = 12
+    # Runs of pixels darker than DARK_PIXEL, for scanning a row in one pass.
+    RASTER_INK = /[\x00-\xB3]+/n
 
     def self.recognize(data, filename: "")
       new.recognize(data, filename: filename)
@@ -131,6 +177,9 @@ module Tef2
           ocr_threshold: staff_threshold == STAFF_PIXEL ? GRAY_OCR_PIXEL : OCR_PIXEL
         )
       end
+      chord_diagrams = raster_chord_diagrams(
+        pixels, gray.width, gray.height, page, scale_x, scale_y, texts, directory: directory
+      )
       raster_time_signature = detect_raster_time_signature(pixels, gray.width, systems.first, directory)
       align_first_raster_measure(systems.first) if raster_time_signature
 
@@ -138,6 +187,7 @@ module Tef2
         texts: texts,
         systems: systems,
         time_signature: detect_time_signature(systems) || raster_time_signature,
+        raster_chord_diagrams: chord_diagrams,
         segments: [],
         curve_boxes: []
       }
@@ -1734,7 +1784,8 @@ module Tef2
       score[:chords] = deduplicate_metadata(systems.flat_map do |system|
         chords_for_system(system, confident_texts(pages[system[:page]][:texts]) { |label| !normalize_chord(label).empty? })
       end)
-      score[:chord_diagrams] = []
+      score[:chord_diagrams] = pages.flat_map { |page| page[:raster_chord_diagrams].to_a }
+        .uniq { |diagram| diagram[:name] }
       score[:notes] = score[:notes].to_a.uniq do |note|
         note.values_at(:measure, :position, :string, :fret, :dead, :ghost)
       end
@@ -1768,11 +1819,438 @@ module Tef2
       score[:ties] = []
       score[:tempo] = nil
       score[:warnings].reject! { |warning| warning.match?(/PDF legato mark\(s\)/) }
+      score[:warnings].delete("PDF chord names are preserved without chord voicings or diagrams.") if score[:chord_diagrams].any?
       score[:warnings].delete("No chord names were confidently associated with tablature measures.") unless score[:chords].empty?
-      missing = [ ("lyrics" if score[:lyrics].to_s.empty?), "chord diagrams", ("techniques" if score[:techniques].empty?) ].compact
+      missing = [ ("lyrics" if score[:lyrics].to_s.empty?), ("chord diagrams" if score[:chord_diagrams].to_a.empty?), ("techniques" if score[:techniques].empty?) ].compact
       listed = missing.length == 1 ? missing.first : "#{missing[0..-2].join(", ")} and #{missing.last}"
       score[:warnings] << "Only clearly read chord names and section labels were imported from the scan; #{listed} are not imported yet. Verify them against the scan." if missing.any?
       score
+    end
+
+    # Recovers the chord diagrams printed above the tablature. A scan carries
+    # no paths, so the grid is measured from the pixels: the fret bars are rows
+    # of ink 8-24 pt wide stacked 3-8 pt apart, the string bars are columns of
+    # ink 18-30 pt tall 3-8 pt across, and the dots are small round blobs
+    # centred on a string. They reach the shared detector as the segments and
+    # curve boxes a vector page carries, so both paths read a diagram the same
+    # way. The chord name is read from a crop of the band above each grid: the
+    # page-wide read drops the small labels printed between diagrams.
+    def raster_chord_diagrams(pixels, width, height, page, scale_x, scale_y, texts, directory: nil)
+      segments = raster_diagram_segments(pixels, width, height, page, scale_x, scale_y)
+      return [] if segments.empty?
+
+      grids = chord_diagram_grids(segments).select { |grid| grid[:left].positive? }.first(MAX_DIAGRAM_GRIDS)
+      return [] if grids.empty?
+
+      dots = grids.map { |grid| raster_diagram_dots(grid, page, pixels, width, scale_x, scale_y) }
+      labels = raster_diagram_labels(grids, dots, page, pixels, width, scale_x, scale_y, directory)
+      markers = dots.flat_map { |list| list.flat_map { |dot| raster_diagram_marker_boxes(dot) } }
+      chord_diagrams_for_page(texts + labels, segments, markers)
+    end
+
+    # Rows of ink 8-24 pt wide, grouped into the fret bars of a grid, with the
+    # string bars that span them. A row whose ink covers the page is a staff
+    # line: staff lines are far longer than any diagram, so those rows are
+    # skipped whole.
+    def raster_diagram_segments(pixels, width, height, page, scale_x, scale_y)
+      min_run = (DIAGRAM_BAR_PT[0] / scale_x).floor
+      max_run = (DIAGRAM_BAR_PT[1] / scale_x).ceil
+      rows = []
+      (0...height).each do |y|
+        runs = raster_ink_runs(pixels.byteslice(y * width, width), min_run)
+        next if runs.any? { |first_x, last_x| last_x - first_x >= width * MIN_LINE_RUN_RATIO }
+
+        runs.each { |first_x, last_x| rows << [ first_x, last_x, y ] if last_x - first_x < max_run }
+      end
+      raster_diagram_stacks(rows, scale_x, scale_y).flat_map do |stack|
+        raster_diagram_bar_segments(page, stack, scale_x, scale_y) +
+          raster_diagram_string_segments(pixels, width, page, stack, scale_x, scale_y)
+      end
+    end
+
+    # Ink runs of at least min_length pixels in one row, as [ first_x, last_x ].
+    def raster_ink_runs(row, min_length)
+      runs = []
+      position = 0
+      while (match = RASTER_INK.match(row, position))
+        position = match.end(0) + 1
+        runs << [ match.begin(0), match.end(0) - 1 ] if match[0].length >= min_length
+      end
+      runs
+    end
+
+    # Rows of ink with the same ends are one bar; three or more bars stacked
+    # 3-8 pt apart with the same ends are the fret bars of one grid.
+    def raster_diagram_stacks(rows, scale_x, scale_y)
+      bars = []
+      rows.sort_by { |_first_x, _last_x, y| y }.each do |first_x, last_x, y|
+        bar = bars.reverse.find do |candidate|
+          y > candidate[:bottom] && y - candidate[:bottom] <= DIAGRAM_BAR_ROW_GAP &&
+            (first_x - candidate[:x0]).abs <= DIAGRAM_EDGE_PIXELS && (last_x - candidate[:x1]).abs <= DIAGRAM_EDGE_PIXELS
+        end
+        if bar
+          bar[:bottom] = y
+        else
+          bars << { x0: first_x, x1: last_x, top: y, bottom: y }
+        end
+      end
+      stacks = []
+      bars.each do |bar|
+        center = (bar[:top] + bar[:bottom]) / 2.0
+        thin = bar[:bottom] - bar[:top] < DIAGRAM_BAR_EDGE_ROWS
+        stack = stacks.reverse.find do |candidate|
+          last = candidate[:bars].last
+          gap = (bar[:top] - last[:bottom]) * scale_y
+          minimum = thin || last[:bottom] - last[:top] < DIAGRAM_BAR_EDGE_ROWS ? DIAGRAM_BAR_EDGE_GAP_PT : DIAGRAM_SPACING_PT[0]
+          # A barre printed over the top bar merges their ink, so the two bars
+          # do not share exact ends: a bar joins the stack when it covers most
+          # of its width.
+          overlap = [ bar[:x1], candidate[:x1] ].min - [ bar[:x0], candidate[:x0] ].max
+          narrowest = [ bar[:x1] - bar[:x0], candidate[:x1] - candidate[:x0] ].min
+          gap.between?(minimum, DIAGRAM_CHAIN_PT) && overlap >= DIAGRAM_BAR_OVERLAP_RATIO * narrowest
+        end
+        if stack
+          stack[:bars] << bar
+          stack[:bottom] = center
+          stack[:x0] = bar[:x0] if bar[:x0] < stack[:x0]
+          stack[:x1] = bar[:x1] if bar[:x1] > stack[:x1]
+        else
+          stacks << { x0: bar[:x0], x1: bar[:x1], top: center, bottom: center, bars: [ bar ] }
+        end
+      end
+      stacks.select { |stack| stack[:bars].length >= 3 && (stack[:bottom] - stack[:top]) * scale_y <= DIAGRAM_RISE_PT[1] }
+    end
+
+    # One segment per fret bar. The barre's outline is one row thick, and the
+    # shared detector needs both of its edges, exactly as the vector's stroked
+    # barre rect supplies them, so a thin bar is reported twice.
+    def raster_diagram_bar_segments(page, stack, scale_x, scale_y)
+      stack[:bars].flat_map do |bar|
+        thin = bar[:bottom] - bar[:top] < DIAGRAM_BAR_EDGE_ROWS
+        rows = thin ? [ (bar[:top] + bar[:bottom]) / 2.0, bar[:bottom] + DIAGRAM_BAR_BORDER_ROWS / 2.0 ] : [ (bar[:top] + bar[:bottom]) / 2.0 ]
+        rows.map do |row|
+          y = page.height - row * scale_y
+          [ bar[:x0] * scale_x, y, (bar[:x1] + 1) * scale_x, y ]
+        end
+      end
+    end
+
+    # The grid's string bars: columns of ink that span the whole stack of fret
+    # bars. A bar is 2-3 pixels wide, so neighbouring columns of one bar are
+    # clustered into a single line.
+    def raster_diagram_string_segments(pixels, width, page, stack, scale_x, scale_y)
+      pad_x = (DIAGRAM_EDGE_PT / scale_x).round
+      pad_y = (DIAGRAM_EDGE_PT / scale_y).round
+      first_x = [ stack[:x0] - pad_x, 0 ].max
+      last_x = [ stack[:x1] + pad_x, width - 1 ].min
+      top = stack[:top].round
+      bottom = stack[:bottom].round
+      minimum = (bottom - top) - (2 * DIAGRAM_EDGE_PT / scale_y).round
+      columns = (first_x..last_x).select do |x|
+        span = raster_vertical_span(pixels, width, x, top - pad_y, bottom + pad_y)
+        span && span[2] >= minimum
+      end
+      top_y = page.height - stack[:top] * scale_y
+      bottom_y = page.height - stack[:bottom] * scale_y
+      return [] unless (top_y - bottom_y).between?(DIAGRAM_RISE_PT[0], DIAGRAM_RISE_PT[1])
+
+      cluster_pixels(columns, 1).map do |cluster|
+        x = cluster.sum.fdiv(cluster.length) * scale_x
+        [ x, top_y, x, bottom_y ]
+      end
+    end
+
+    # The longest unbroken stretch of ink in one column, as [ first_y, last_y,
+    # length ]; nil when the column is blank.
+    def raster_vertical_span(pixels, width, x, first_y, last_y)
+      first_y = [ first_y, 0 ].max
+      last_y = [ last_y, pixels.length / width - 1 ].min
+      best = nil
+      start = nil
+      (first_y..last_y).each do |y|
+        if pixels.getbyte(y * width + x) < DARK_PIXEL
+          start ||= y
+        elsif start
+          best = [ start, y - 1, y - start ] if best.nil? || y - start > best[2]
+          start = nil
+        end
+      end
+      best = [ start, last_y, last_y + 1 - start ] if start && (best.nil? || last_y + 1 - start > best[2])
+      best
+    end
+
+    # The dots on the grid's strings. A dot is printed on its string, so its
+    # ink runs into the grid; it shows as the stretch of rows where the ink
+    # across the string is wider than the string bar. The open-string markers
+    # are rings, so they give the top and bottom of the same circle.
+    def raster_diagram_dots(grid, page, pixels, width, scale_x, scale_y)
+      first_y = [ ((page.height - (grid[:top] + DIAGRAM_DOT_TOP_PT)) / scale_y).ceil, 0 ].max
+      last_y = [ ((page.height - (grid[:bottom] - DIAGRAM_EDGE_PT)) / scale_y).ceil, pixels.length / width - 1 ].min
+      return [] if last_y <= first_y
+
+      min_width = (DIAGRAM_DOT_PT[0] / scale_x).ceil
+      blobs = {}
+      grid[:columns].each do |column|
+        x = (column / scale_x).round
+        runs = (first_y..last_y).map { |y| raster_row_run(pixels, width, y, x) }
+        raster_row_blobs(runs, first_y, min_width).each { |blob| blobs[[ blob[:first_y], blob[:first_x], blob[:width] ]] = blob }
+      end
+      blobs.values.flat_map { |blob| raster_diagram_blob_dots(blob, grid, page, scale_x, scale_y) }
+    end
+
+    # The ink run across one row that covers x, as [ first_x, last_x ]; nil
+    # when x is blank.
+    def raster_row_run(pixels, width, y, x)
+      return nil unless x.between?(0, width - 1) && pixels.getbyte(y * width + x) < DARK_PIXEL
+
+      base = y * width
+      first = x
+      first -= 1 while first.positive? && pixels.getbyte(base + first - 1) < DARK_PIXEL
+      last = x
+      last += 1 while last < width - 1 && pixels.getbyte(base + last + 1) < DARK_PIXEL
+      [ first, last ]
+    end
+
+    # Rows in order whose runs are at least min_width wide, grouped into blobs
+    # of touching rows that are at least min_width tall.
+    def raster_row_blobs(runs, first_y, min_width)
+      groups = []
+      runs.each_with_index do |run, index|
+        next unless run && run[1] - run[0] + 1 >= min_width
+
+        group = groups.last
+        if group && index - group[:last] == 1
+          group[:last] = index
+          group[:left] = [ group[:left], run[0] ].min
+          group[:right] = [ group[:right], run[1] ].max
+        else
+          groups << { first: index, last: index, left: run[0], right: run[1] }
+        end
+      end
+      merged = []
+      groups.each do |group|
+        last = merged.last
+        if last && group[:first] - last[:last] <= DIAGRAM_MERGE_GAP && (group[:left] - last[:left]).abs <= DIAGRAM_EDGE_PIXELS &&
+           (group[:right] - last[:right]).abs <= DIAGRAM_EDGE_PIXELS
+          last[:last] = group[:last]
+        else
+          merged << group
+        end
+      end
+      merged.filter_map do |group|
+        rows = group[:last] - group[:first] + 1
+        next if rows < min_width
+
+        { first_y: first_y + group[:first], rows: rows, first_x: group[:left], width: group[:right] - group[:left] + 1 }
+      end
+    end
+
+    # One blob is one dot when it is small and round. A blob as wide as the
+    # grid is the bar TablEdit draws when every string stops at the same fret,
+    # and that reads as one dot on each string.
+    def raster_diagram_blob_dots(blob, grid, page, scale_x, scale_y)
+      width = blob[:width] * scale_x
+      height = blob[:rows] * scale_y
+      return [] unless height.between?(DIAGRAM_DOT_PT[0], DIAGRAM_DOT_PT[1])
+
+      y = page.height - (blob[:first_y] + (blob[:rows] - 1) / 2.0) * scale_y
+      return [] unless y.between?(grid[:bottom] - 2, grid[:top] + DIAGRAM_DOT_CENTER_PT)
+
+      box = [ blob[:first_x] - DIAGRAM_EDGE_PIXELS, blob[:first_y] - DIAGRAM_EDGE_PIXELS,
+        blob[:width] + 2 * DIAGRAM_EDGE_PIXELS, blob[:rows] + 2 * DIAGRAM_EDGE_PIXELS ]
+      if width > DIAGRAM_DOT_PT[1]
+        return [] unless blob[:rows] > DIAGRAM_BAR_BORDER_ROWS + 2
+
+        barre_y = page.height - (blob[:first_y] + DIAGRAM_BAR_BORDER_ROWS + (blob[:rows] - DIAGRAM_BAR_BORDER_ROWS - 1) / 2.0) * scale_y
+        return [] unless barre_y.between?(grid[:bottom] + 1, grid[:top] - 1)
+
+        return grid[:columns].map { |column| { x: column, y: barre_y, width: DIAGRAM_DOT_PT[1], height: height, box: box } }
+      end
+
+      x = (blob[:first_x] + (blob[:width] - 1) / 2.0) * scale_x
+      return [] unless width.between?(DIAGRAM_DOT_PT[0], DIAGRAM_DOT_PT[1])
+      return [] unless grid[:columns].any? { |column| (x - column).abs <= DIAGRAM_DOT_COLUMN_PT }
+
+      [ { x: x, y: y, width: width, height: height, box: box } ]
+    end
+
+    # The vector diagram draws a dot as four curve segments, and the shared
+    # detector groups the boxes of one circle. A raster dot is one blob, so its
+    # four quadrants are reported the same way.
+    def raster_diagram_marker_boxes(dot)
+      half_width = dot[:width] / 2.0
+      half_height = dot[:height] / 2.0
+      [ -1.0, 1.0 ].flat_map do |vertical|
+        [ -1.0, 1.0 ].map do |horizontal|
+          {
+            x: dot[:x] + horizontal * half_width / 2.0,
+            y: dot[:y] + vertical * half_height / 2.0,
+            width: half_width,
+            height: half_height
+          }
+        end
+      end
+    end
+
+    # The chord name above each grid, read from a crop of the band over the grid
+    # with the grid's own dots blanked out: the open-string markers sit between
+    # the label and the grid, and Tesseract reads them as letters. One crop per
+    # grid, stacked into one image, keeps this a single Tesseract call.
+    def raster_diagram_labels(grids, dots, page, pixels, width, scale_x, scale_y, directory)
+      return [] unless directory && grids.any?
+
+      tile_width = (DIAGRAM_LABEL_TILE_PT[0] / scale_x).round
+      tile_height = DIAGRAM_LABEL_TARGET_ROWS
+      pitch = tile_height + DIAGRAM_LABEL_TILE_GAP_ROWS
+      bands = grids.each_with_index.map do |grid, index|
+        raster_diagram_label_band(grid, dots[index], page, pixels, width, scale_x, scale_y)
+      end
+      atlas = "\xff".b * (tile_width * pitch * grids.length)
+      bands.each_with_index do |band, index|
+        next unless band
+
+        # TablEdit prints labels at several sizes; sampling each band onto a
+        # fixed tile height gives Tesseract one text size to read.
+        rows = band[:rows]
+        columns = [ band[:columns], tile_width ].min
+        tile_height.times do |target_row|
+          source_row = band[:top] + (target_row * rows / tile_height.to_f).floor
+          target = (index * pitch + target_row) * tile_width
+          columns.times do |column|
+            x = band[:left] + column
+            value = band[:barres].any? { |x0, x1, by| by == source_row && x.between?(x0, x1) } ? 255 : pixels.getbyte(source_row * width + x)
+            atlas.setbyte(target + column, value < OCR_PIXEL ? 0 : 255)
+          end
+        end
+      end
+      image_path = File.join(directory, "chord-labels.png")
+      Vips::Image.new_from_memory(atlas, tile_width, pitch * grids.length, 1, :uchar)
+        .resize(DIAGRAM_LABEL_SCALE, kernel: :nearest)
+        .write_to_file(image_path)
+      output, _error, status = Open3.capture3("tesseract", image_path, "stdout", "--psm", "6", "tsv")
+      return [] unless status.success?
+
+      lines = Hash.new { |hash, key| hash[key] = [] }
+      output.lines.drop(1).each do |row|
+        fields = row.chomp.split("\t", -1)
+        next unless fields.length >= 12
+
+        text = fields[11].to_s.strip
+        next if text.empty? || fields[10].to_f < DIAGRAM_LABEL_WORD_CONFIDENCE
+
+        tile = ((fields[7].to_f + fields[9].to_f / 2) / DIAGRAM_LABEL_SCALE / pitch).floor
+        lines[tile] << [ fields[6].to_f, text ]
+      end
+      lines.filter_map do |tile, words|
+        band = bands[tile]
+        next unless band
+
+        # A band can carry a noise word beside the label, so the name is the
+        # longest run of words, left to right, that spells a chord name.
+        ordered = words.sort_by(&:first).map { |word| word[1] }
+        name = (1..ordered.length).map do |count|
+          raster_diagram_label_name(ordered.first(count).join(" "))
+        end.reject(&:empty?).last
+        next if name.nil? || name.empty?
+
+        {
+          x: (band[:left] + band[:width] / 2.0) * scale_x,
+          y: page.height - band[:bottom] * scale_y,
+          text: name
+        }
+      end
+    end
+
+    # The diagram font's j reads as an i, so a label one character away from a
+    # chord name is repaired to it. A label further away is dropped, never
+    # guessed.
+    def raster_diagram_label_name(text)
+      cleaned = text.gsub(/[^A-Za-z0-9#b ]/, " ").squeeze(" ").strip
+      name = normalize_chord(cleaned)
+      return name unless name.empty?
+
+      root, suffix = cleaned.split(" ", 2)
+      return "" unless root&.match?(/\A[A-Ga-g][#b]?\z/) && suffix
+
+      # "Maj" and "maj" are one candidate, not an ambiguous pair.
+      candidates = DIAGRAM_SUFFIXES.select { |candidate| chord_label_close?(suffix, candidate) }.uniq(&:downcase)
+      return "" unless candidates.length == 1
+
+      normalize_chord("#{root} #{candidates.first}")
+    end
+
+    # True when word and candidate differ by one substitution, one insertion,
+    # or one deletion.
+    def chord_label_close?(word, candidate)
+      word = word.downcase
+      candidate = candidate.downcase
+      shorter, longer = word.length <= candidate.length ? [ word, candidate ] : [ candidate, word ]
+      index = 0
+      index += 1 while index < shorter.length && shorter[index] == longer[index]
+      return true if index == shorter.length && longer.length - shorter.length <= 1
+      return true if shorter.length == longer.length && shorter[(index + 1)..] == longer[(index + 1)..]
+
+      shorter.length + 1 == longer.length && shorter[index..] == longer[(index + 1)..]
+    end
+
+    # The band above the grid that holds the chord name: the ink rows between
+    # the top of the band and the first blank row, which is where the grid's
+    # markers begin.
+    def raster_diagram_label_band(grid, grid_dots, page, pixels, width, scale_x, scale_y)
+      height = pixels.length / width
+      left = [ ((grid[:left] - DIAGRAM_LABEL_SIDE_PT) / scale_x).floor, 0 ].max
+      right = [ ((grid[:right] + DIAGRAM_LABEL_SIDE_PT) / scale_x).ceil, width - 1 ].min
+      top = [ ((page.height - (grid[:top] + DIAGRAM_LABEL_PT[1])) / scale_y).floor, 0 ].max
+      bottom = [ ((page.height - (grid[:top] + DIAGRAM_LABEL_PT[0])) / scale_y).ceil, height - 1 ].min
+      return unless bottom > top && right > left
+
+      first = (top..bottom).find { |y| raster_diagram_band_ink?(pixels, width, y, left, right, grid_dots) }
+      return unless first
+
+      gap = (first..bottom).find { |y| !raster_diagram_band_ink?(pixels, width, y, left, right, grid_dots) }
+      last = gap ? gap - 1 : bottom
+      # A barre printed above the nut occupies the same band as the name, and
+      # its outline merges with the letters. It is the ink as wide as the grid;
+      # the letters are narrower.
+      grid_width = ((grid[:right] - grid[:left]) / scale_x).floor
+      barres = []
+      (first..last).each do |y|
+        raster_diagram_barre_runs(pixels.byteslice(y * width, width), left, right, grid_width).each { |x0, x1| barres << [ x0, x1, y ] }
+      end
+      columns = (left..right).select do |x|
+        (first..last).any? { |y| raster_diagram_pixel_ink?(pixels, width, x, y, grid_dots) && barres.none? { |x0, x1, by| by == y && x.between?(x0, x1) } }
+      end
+      return if columns.empty?
+
+      { top: first, bottom: last, left: columns.min, width: columns.max - columns.min + 1,
+        rows: last - first + 1, columns: columns.max - columns.min + 1, barres: barres }
+    end
+
+    # Ink runs in the band at least as wide as the grid: the barre's outline.
+    def raster_diagram_barre_runs(row, left, right, grid_width)
+      runs = []
+      position = left
+      while (match = RASTER_INK.match(row, position))
+        break if match.begin(0) > right
+        position = match.end(0) + 1
+        runs << [ match.begin(0), match.end(0) - 1 ] if match.end(0) - match.begin(0) >= grid_width
+      end
+      runs
+    end
+
+    def raster_diagram_band_ink?(pixels, width, y, left, right, dots)
+      (left..right).any? { |x| raster_diagram_pixel_ink?(pixels, width, x, y, dots) }
+    end
+
+    # Ink outside the grid's own dots: the markers printed above the nut sit in
+    # the same band as the chord name.
+    def raster_diagram_pixel_ink?(pixels, width, x, y, dots)
+      return false if pixels.getbyte(y * width + x) >= OCR_PIXEL
+
+      dots.none? do |dot|
+        box = dot[:box]
+        x.between?(box[0], box[0] + box[2] - 1) && y.between?(box[1], box[1] + box[3] - 1)
+      end
     end
 
     # Scanned lyric text: whole lines Tesseract read on the printed lyric page
