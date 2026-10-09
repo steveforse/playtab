@@ -1,3 +1,4 @@
+import { openFile } from './support/file';
 import { openLibrary } from './support/library';
 import { expect, test } from '@playwright/test';
 import { enterEditMode } from './support/edit';
@@ -69,7 +70,7 @@ test('ED-02 edits and deletes the selected fret with keyboard input', async ({ p
 test('editing a fret keeps the rendered score and page position in place', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1050 });
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   // Long enough to scroll with the edit workspace's wider score.
   const bars = Array.from({ length: 60 }, () => '0-0-0-0-0-0-0-0').join('|');
   const text = ['D', 'B', 'G', 'D', 'g'].map(label => `${label}|${bars}|`).join('\n');
@@ -132,7 +133,7 @@ test('ED-02 selects an unoccupied staff string in the same beat', async ({ page 
 
 test('ED-02 edits and deletes an existing imported note', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   const source = fs.readFileSync('tests/fixtures/techniques.musicxml', 'utf8')
     .replace('<hammer-on type="start">', '<fingering>3</fingering><hammer-on type="start">');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'stacked.musicxml', mimeType: 'application/xml', buffer: Buffer.from(source) });
@@ -162,7 +163,7 @@ test('ED-02 edits and deletes an existing imported note', async ({ page }) => {
 test('edits a private multi-row import through direct pointer and keyboard input', async ({ page }) => {
   test.skip(!process.env.PLAYTAB_EDITOR_XML, 'Optional private score; never checked in.');
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles(process.env.PLAYTAB_EDITOR_XML!);
   const frets = page.getByTestId('notation').locator('svg text').filter({ hasText: /^[0-9]+$/ });
   await expect(frets.first()).toBeVisible({ timeout: 45000 });

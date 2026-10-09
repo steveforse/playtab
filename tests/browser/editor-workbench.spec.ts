@@ -1,9 +1,10 @@
+import { openFile } from './support/file';
 import { expect, test, type Page } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 
 async function openRich(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-rich.musicxml');
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg text').first()).toBeVisible({ timeout: 45000 });
@@ -14,11 +15,8 @@ async function openRich(page: Page) {
 test('the workbench: mode switch, context line, title menu and bottom-bar playback', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const notation = await openRich(page);
-  // One title bar: the title opens the score's own actions.
-  await page.getByLabel(/: score actions$/).click();
-  await expect(page.getByRole('button', { name: 'Save a copy…' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Discard unsaved changes…' })).toBeVisible();
-  await page.getByLabel(/: score actions$/).click();
+  // One title bar: the title is a heading only; saving and discarding sit beside it.
+  await expect(page.getByRole('heading', { name: 'Rich editor exercise', level: 1 })).toHaveCount(1);
   const mode = page.getByRole('group', { name: 'Mode' });
   await expect(mode.getByRole('button', { name: 'Edit', exact: true })).toHaveAttribute('aria-pressed', 'true');
   // The score drops its title block and tuning legend; the context line
@@ -58,7 +56,7 @@ test('the workbench: string buttons, hand buttons and a Properties panel that ca
   await expect(panel).toHaveCount(0);
   await expect.poll(async () => (await notation.boundingBox())!.width).toBeGreaterThan(width + 200);
   await page.reload();
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-rich.musicxml');
   await expect(notation.locator('svg text').first()).toBeVisible({ timeout: 45000 });
   await enterEditMode(page);

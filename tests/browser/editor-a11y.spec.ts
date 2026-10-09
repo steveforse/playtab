@@ -1,3 +1,4 @@
+import { openFile } from './support/file';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { enterEditMode } from './support/edit';
@@ -41,7 +42,7 @@ test('edit mode has no automatically detectable accessibility violations', async
 test('the phone layout and its Properties sheet have no automatically detectable violations', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-tie.musicxml');
   const firstFret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(firstFret).toBeVisible({ timeout: 45000 });

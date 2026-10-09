@@ -1,10 +1,11 @@
+import { openFile } from './support/file';
 import { test, expect } from '@playwright/test';
 
 // BW-08: a new score for a band, editing its first instrument.
 test('starts a new score with a guitar to edit and a bass beside it', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto('/');
-  await page.getByRole('button', { name: /New score/ }).click();
+  await openFile(page, 'New score…');
   const dialog = page.getByRole('dialog', { name: 'New score' });
   await dialog.getByLabel('New score title').fill('Band practice');
   await dialog.getByLabel('New score instrument').selectOption('guitar');

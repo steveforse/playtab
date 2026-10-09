@@ -1,10 +1,11 @@
+import { openFile } from './support/file';
 import { expect, test } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 
 test('editing leaves the page where it is, and playback keeps the playing line below the edit toolbar', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   const bars = Array.from({ length: 24 }, () => '0-0-0-0-0-0-0-0').join('|');
   await page.getByLabel('Plaintext tablature').fill(['D', 'B', 'G', 'D', 'g'].map(label => `${label}|${bars}|`).join('\n'));
   await page.getByRole('button', { name: 'Open in player' }).click();

@@ -1,10 +1,11 @@
+import { openFile } from './support/file';
 import { expect, test, type Page } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
 
 async function openTieExercise(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-tie.musicxml');
   const first = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(first).toBeVisible({ timeout: 45000 });
@@ -111,7 +112,7 @@ test('ED-23 completes correction, audition, a technique and save with the keyboa
   const source = (await import('node:fs')).readFileSync('tests/fixtures/editor-tie.musicxml', 'utf8')
     .replace(/(<measure number="2">[\s\S]*?<step>)D(<\/step>[\s\S]*?<fret>)0(<\/fret>)/, '$1E$2' + '2$3');
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'keyboard.musicxml', mimeType: 'application/xml', buffer: Buffer.from(source) });
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg text').filter({ hasText: /^0$/ })).toHaveCount(1, { timeout: 45000 });

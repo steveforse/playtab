@@ -32,25 +32,22 @@ describe('appearance panel', () => {
 
   it('lists every bundled face under its own group', () => {
     openPanel(defaultAppearance);
-    const sans = screen.getAllByLabelText(/IBM Plex Sans|Source Sans 3|Atkinson Hyperlegible/);
-    const serif = screen.getAllByLabelText(/Newsreader|Source Serif 4|Gentium Plus|Edwin/);
-    expect(sans).toHaveLength(3);
-    expect(serif).toHaveLength(4);
-    expect(screen.getByText('Sans serif')).toBeTruthy();
-    expect(screen.getByText('Serif')).toBeTruthy();
+    const select = screen.getByLabelText('Score typeface') as HTMLSelectElement;
+    const sans = select.querySelector('optgroup[label="Sans serif"]')!;
+    const serif = select.querySelector('optgroup[label="Serif"]')!;
+    expect(sans.querySelectorAll('option')).toHaveLength(3);
+    expect(serif.querySelectorAll('option')).toHaveLength(4);
   });
 
-  it('marks the stored face and reports the stack it sets', () => {
+  it('marks the stored face', () => {
     openPanel({ scoreFace: 'gentium', scoreScale: 1, colorMode: 'light' });
-    expect((screen.getByLabelText(/Gentium Plus/) as HTMLInputElement).checked).toBe(true);
-    expect((screen.getByLabelText(/IBM Plex Sans/) as HTMLInputElement).checked).toBe(false);
-    expect(screen.getByText(/"Gentium Plus", Georgia, serif/)).toBeTruthy();
+    expect((screen.getByLabelText('Score typeface') as HTMLSelectElement).value).toBe('gentium');
   });
 
   it('reports the chosen face on change', () => {
     const onChange = vi.fn();
     openPanel(defaultAppearance, onChange);
-    fireEvent.click(screen.getByLabelText(/Source Serif 4/));
+    fireEvent.change(screen.getByLabelText('Score typeface'), { target: { value: 'source-serif' } });
     expect(onChange).toHaveBeenLastCalledWith({ scoreFace: 'source-serif', scoreScale: 1, colorMode: 'system' });
   });
 
@@ -90,12 +87,10 @@ describe('appearance panel', () => {
     expect(screen.getByText(/Following the system/)).toBeTruthy();
   });
 
-  it('writes each option in the face it names', () => {
+  it('offers every face by name', () => {
     openPanel(defaultAppearance);
     for (const face of Object.values(scoreFaces)) {
-      const input = screen.getByLabelText(new RegExp(face.label)) as HTMLInputElement;
-      const row = input.closest('label');
-      expect(row?.style.fontFamily).toContain(face.label);
+      expect(screen.getByRole('option', { name: new RegExp(face.label) })).toBeTruthy();
     }
   });
 });

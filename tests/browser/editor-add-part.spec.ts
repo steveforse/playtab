@@ -1,3 +1,4 @@
+import { openFile } from './support/file';
 import { test, expect } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
@@ -6,7 +7,7 @@ import { runCommand } from './support/ribbon';
 test('adds a mandolin part to a banjo score, enters a note in it, and undoes both', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/paired-staff.musicxml');
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg').first()).toBeVisible({ timeout: 45000 });

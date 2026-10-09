@@ -1,3 +1,4 @@
+import { openFile } from './support/file';
 import { expect, test } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
@@ -123,7 +124,7 @@ test('ED-06 auditions a repeated measure once in written order without audio err
     .replace('</attributes>', '</attributes><barline location="left"><repeat direction="forward"/></barline>')
     .replace('</measure>', '<barline location="right"><repeat direction="backward"/></barline></measure>');
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'repeat.musicxml', mimeType: 'application/xml', buffer: Buffer.from(source) });
   const notation = page.getByTestId('notation');
   const first = notation.locator('svg text').filter({ hasText: /^0$/ }).first();

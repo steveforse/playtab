@@ -1,3 +1,4 @@
+import { openFile } from './support/file';
 import { expect, test } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
@@ -12,7 +13,7 @@ test('ED-15 adds and saves a two-bar repeat, then undoes it', async ({ page }) =
     return route.fulfill({ status: 201, json: { id: 81, title: 'Tie exercise', revision: 0 } });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-tie.musicxml');
   const firstFret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(firstFret).toBeVisible({ timeout: 45000 });
@@ -55,7 +56,7 @@ test('ED-15 adds two endings and confirms dependent removal', async ({ page }, t
     return route.fulfill({ status: 201, json: { id: 82, title: 'Repeat exercise', revision: 0 } });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'repeat.musicxml', mimeType: 'application/vnd.recordare.musicxml+xml',
     buffer: Buffer.from(new XMLSerializer().serializeToString(document)) });
   const firstFret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();

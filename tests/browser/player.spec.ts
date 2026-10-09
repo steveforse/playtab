@@ -1,8 +1,9 @@
+import { openFile } from './support/file';
 import { expect, test } from '@playwright/test';
 
 async function exportAs(page: import('@playwright/test').Page, format: string) {
   const dialog = page.locator('.export-dialog');
-  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await openFile(page, 'Export…');
   await expect(dialog).toBeVisible();
   await dialog.getByLabel('Export format').selectOption(format);
   await dialog.getByRole('button', { name: 'Export file', exact: true }).click();
@@ -31,7 +32,7 @@ test('renders and plays a banjo score, imports text and exports', async ({ page 
   const viewportLeft = await page.locator('.score-viewport').evaluate(element => element.getBoundingClientRect().left);
   expect(Math.abs(horizontalPageLeft - viewportLeft)).toBeLessThan(1);
   await page.getByLabel('Score view', { exact: true }).selectOption('a4-portrait');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Title', { exact: true }).fill('Browser verification tab');
   await page.getByRole('button', { name: 'Open in player' }).click();
   await expect(page.getByRole('heading', { name: 'Browser verification tab' })).toBeVisible();
@@ -48,7 +49,6 @@ test('renders and plays a banjo score, imports text and exports', async ({ page 
   await expect(page.getByText(/Rhythm assumed/)).toBeVisible();
   await page.getByRole('button', { name: 'Dismiss import warnings' }).click();
   await expect(page.getByRole('note', { name: 'Import warnings' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
   const download = page.waitForEvent('download');
   await exportAs(page, 'json');
   expect((await download).suggestedFilename()).toBe('Browser verification tab.playtab.json');
@@ -62,7 +62,7 @@ test('renders and plays a banjo score, imports text and exports', async ({ page 
 test('unsupported uploads give an honest message and mobile layout fits', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'test.pdf', mimeType: 'application/pdf', buffer: Buffer.from('PDF') });
   await expect(page.getByRole('alert')).toContainText('This file is not a PDF.');
   await page.getByRole('button', { name: 'Close import' }).click();
@@ -75,7 +75,7 @@ test('unsupported uploads give an honest message and mobile layout fits', async 
 
 test('keeps paginated rows and selection coordinates aligned', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   const bar = '0-0-0-0-0-0-0-0';
   const bars = Array.from({ length: 40 }, () => bar).join('|');
   const text = ['D', 'B', 'G', 'D', 'g'].map(label => `${label}|${bars}|`).join('\n');
@@ -116,7 +116,7 @@ test('keeps paginated rows and selection coordinates aligned', async ({ page }) 
 
 test('continuous horizontal playback scrolls its viewport', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   const bar = '0-0-0-0-0-0-0-0';
   const bars = Array.from({ length: 40 }, () => bar).join('|');
   const text = ['D', 'B', 'G', 'D', 'g'].map(label => `${label}|${bars}|`).join('\n');

@@ -14,10 +14,8 @@ test('ED-01 enters a focused edit workspace and returns to practice mode', async
   await expect(page.getByRole('button', { name: 'Practice', exact: true })).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'An open-G kind of morning', level: 1 })).toBeVisible();
-  // Playback is in the bottom bar; Export stays in the title bar.
   const titlebar = page.locator('.edit-titlebar');
   await expect(page.locator('.wb-bottombar').getByRole('group', { name: 'Playback controls' }).getByRole('button', { name: 'Play', exact: true })).toBeVisible();
-  await expect(titlebar.getByRole('button', { name: 'Export' })).toBeVisible();
   await expect(page.getByRole('toolbar', { name: 'Editing toolbar' })).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Properties' })).toBeVisible();
   await expect(page.getByText('Select a note or empty string position to begin editing.')).toBeVisible();

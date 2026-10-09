@@ -1,3 +1,4 @@
+import { openFile } from './support/file';
 import { expect, test, type Page } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
@@ -22,7 +23,7 @@ test('ED-18 anchors a chord, section and annotation at the selected beat and kee
     return route.fulfill({ status: 201, json: { id: 88, title: 'Rich editor exercise', revision: 0 } });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-rich.musicxml');
   await selectBeat(page, '2', '2', '3');
   await runCommand(page, 'Chord name…');
@@ -57,7 +58,7 @@ test('ED-18 anchors a chord, section and annotation at the selected beat and kee
   expect(savedSource).toContain('<words>Section A</words>');
 
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'reopened.musicxml', mimeType: 'application/xml', buffer: Buffer.from(savedSource) });
   await selectBeat(page, '2', '2', '3');
   await runCommand(page, 'Chord name…');
@@ -78,7 +79,7 @@ test('ED-18 edits a timed lyric verse and the separate Lyrics & chords text', as
     return route.fulfill({ status: 201, json: { id: 89, title: 'Rich editor exercise', revision: 0 } });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-rich.musicxml');
   await selectBeat(page, '1', '2', '2');
   await runCommand(page, 'Lyric syllable…');
@@ -110,7 +111,7 @@ test('ED-18 edits a timed lyric verse and the separate Lyrics & chords text', as
   expect(savedSource).toContain('LYRICS &amp; CHORDS\n\nVERSE 1\n  C       G\nLow and high\n\nCHORUS\nSing it again');
 
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'reopened.musicxml', mimeType: 'application/xml', buffer: Buffer.from(savedSource) });
   await expect(page.getByTestId('notation').locator('svg text').filter({ hasText: /^High/ })).toHaveCount(1, { timeout: 45000 });
   await page.getByRole('button', { name: 'View', exact: true }).click();

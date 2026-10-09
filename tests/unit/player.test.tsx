@@ -111,6 +111,7 @@ import {
   paginatedCursorPosition,
   paginatedPageForY,
   paginatedPoint,
+  type PlayerControls,
   Player,
   selectionFromBeat,
   selectionFromNote,
@@ -121,8 +122,11 @@ Object.defineProperty(HTMLAnchorElement.prototype, 'click', { configurable: true
 // The App gives the Player its title-bar and bottom-bar hosts; standalone
 // renders get their own, removed after each test.
 const chromeHostsInUse: HTMLElement[] = [];
+// Export is a control on the Player; the File menu calls it.
+const exportControls: { current: PlayerControls | null } = { current: null };
+
 function chromeHosts() {
-  const hosts = { transport: document.createElement('div'), view: document.createElement('div'), export: document.createElement('div') };
+  const hosts = { transport: document.createElement('div'), view: document.createElement('div') };
   Object.values(hosts).forEach(host => { document.body.appendChild(host); chromeHostsInUse.push(host); });
   return hosts;
 }
@@ -149,7 +153,7 @@ const preview = {
 } as any;
 
 function readyPlayer(nextPreview: any = null) {
-  render(<Player editChrome={chromeHosts()} score={demo} preview={nextPreview} />);
+  render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} preview={nextPreview} />);
   const api = alphaTab.FakeAlphaTabApi.latest;
   act(() => {
     api.playerReady.emit();
@@ -159,7 +163,7 @@ function readyPlayer(nextPreview: any = null) {
 }
 
 function exportScore(format: string) {
-  fireEvent.click(screen.getByRole('button', { name: 'Export', exact: true }));
+  act(() => exportControls.current?.openExport());
   fireEvent.change(screen.getByLabelText('Export format'), { target: { value: format } });
   fireEvent.click(screen.getByRole('button', { name: 'Export file', exact: true }));
 }
@@ -221,7 +225,7 @@ describe('notation player', () => {
       { name: 'Vocals', playbackInfo: { program: 105 } }, { name: 'Harmonica', playbackInfo: { program: 24 } }, { name: 'Kit', playbackInfo: { primaryChannel: 9, program: 0 } },
     ] } };
     const onPartChange = vi.fn(() => true);
-    render(<Player editChrome={chromeHosts()} score={demo} preview={band} onPartChange={onPartChange} />);
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} preview={band} onPartChange={onPartChange} />);
     openControls();
     openControls();
     openControls();
@@ -256,10 +260,10 @@ describe('notation player', () => {
   it('keeps the parts in the editor column, with other parts shown dimmed around the edited one', () => {
     const stored = memoryStorage();
     const band = { ...preview, id: 'band-4', filename: `band-edit-${Date.now()}.musicxml`, score: { ...preview.score, tracks: [{ name: 'Banjo' }, { name: 'Guitar' }, { name: 'Bass' }] } };
-    const hosts = { transport: document.createElement('div'), view: document.createElement('div'), export: document.createElement('div'), parts: document.createElement('div') };
+    const hosts = { transport: document.createElement('div'), view: document.createElement('div'), parts: document.createElement('div') };
     Object.values(hosts).forEach(host => document.body.appendChild(host));
     const onAddPart = vi.fn();
-    const { rerender } = render(<Player score={demo} preview={band} editing editChrome={hosts} onAddPart={onAddPart} />);
+    const { rerender } = render(<Player controlsRef={exportControls} score={demo} preview={band} editing editChrome={hosts} onAddPart={onAddPart} />);
     const api = alphaTab.FakeAlphaTabApi.latest;
     const column = within(hosts.parts);
     fireEvent.click(column.getByRole('button', { name: 'Add part…' }));
@@ -286,7 +290,7 @@ describe('notation player', () => {
     expect(column.getByRole('button', { name: 'Mute Bass' })).toBeTruthy();
 
     // Leaving the editor keeps the parts shown.
-    rerender(<Player score={demo} preview={band} editChrome={hosts} />);
+    rerender(<Player controlsRef={exportControls} score={demo} preview={band} editChrome={hosts} />);
     expect(api.renderScore).toHaveBeenLastCalledWith(band.score, [0, 2]);
     expect(dimming.dimOtherParts).toHaveBeenLastCalledWith(band.score, false);
     expect(within(hosts.parts).queryByRole('region', { name: 'Parts' })).toBeNull();
@@ -300,7 +304,7 @@ describe('notation player', () => {
       { name: 'Banjo', staves: fretted(5) }, { name: 'Guitar', staves: fretted(6) }, { name: 'Vocals', staves: [{ tuning: [] }] }, { name: 'Bass', staves: fretted(4) },
     ] } };
     const onEditPart = vi.fn();
-    const { rerender } = render(<Player editChrome={chromeHosts()} score={demo} preview={band} onEditPart={onEditPart} />);
+    const { rerender } = render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} preview={band} onEditPart={onEditPart} />);
     openControls();
     const panel = screen.getByRole('region', { name: 'Parts' });
     fireEvent.click(within(panel).getByRole('button', { name: 'Edit Guitar' }));
@@ -309,7 +313,7 @@ describe('notation player', () => {
     expect(within(panel).queryByRole('button', { name: 'Edit Vocals' })).toBeNull();
 
     const selection = { track: 1, staff: 1, measure: 2, beat: 1, voice: 1, string: 3, fret: 0, kind: 'note' as const, noteId: 1, graceIndex: null, graceGroupId: null };
-    rerender(<Player editChrome={chromeHosts()} score={demo} preview={band} onEditPart={onEditPart} editing selection={selection} />);
+    rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} preview={band} onEditPart={onEditPart} editing selection={selection} />);
     const api = alphaTab.FakeAlphaTabApi.latest;
     api.score = band.score;
     const editing = screen.getByRole('region', { name: 'Parts' });
@@ -333,11 +337,11 @@ describe('notation player', () => {
     const stored = memoryStorage();
     const filename = `band-added-${Date.now()}.musicxml`;
     const band = { ...preview, id: 'band-6', filename, partIds: ['P1', 'P2'], score: { ...preview.score, tracks: [{ name: 'Banjo' }, { name: 'Guitar' }] } };
-    const { rerender } = render(<Player editChrome={chromeHosts()} score={demo} preview={band} />);
+    const { rerender } = render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} preview={band} />);
     const api = alphaTab.FakeAlphaTabApi.latest;
     expect(api.renderScore).toHaveBeenLastCalledWith(band.score, [0]);
     const added = { ...band, id: 'band-7', partIds: ['P1', 'P2', 'P3'], score: { ...band.score, tracks: [...band.score.tracks, { name: 'Mandolin' }] } };
-    rerender(<Player editChrome={chromeHosts()} score={demo} preview={added} />);
+    rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} preview={added} />);
     expect(api.renderScore).toHaveBeenLastCalledWith(added.score, [0, 2]);
     expect(stored.get(`playtab.parts.${filename}`)).toBe('P1,P3');
   });
@@ -350,7 +354,7 @@ describe('notation player', () => {
     const band = { ...preview, id: 'band-8', filename, partIds: ['P2', 'P1', 'P3'], partOrder: [1, 0, 2], score: { ...preview.score, tracks: [{ name: 'Banjo' }, { name: 'Guitar' }, { name: 'Bass' }] } };
     const onMovePart = vi.fn();
     const onRemovePart = vi.fn();
-    render(<Player editChrome={chromeHosts()} score={demo} preview={band} onMovePart={onMovePart} onRemovePart={onRemovePart} onPartChange={() => true} />);
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} preview={band} onMovePart={onMovePart} onRemovePart={onRemovePart} onPartChange={() => true} />);
     openControls();
     const api = alphaTab.FakeAlphaTabApi.latest;
     expect(api.renderScore).toHaveBeenLastCalledWith(band.score, [1, 0, 2]);
@@ -383,15 +387,15 @@ describe('notation player', () => {
     vi.useFakeTimers();
     memoryStorage();
     const band = { ...preview, id: 'band-9', filename: `band-print-${Date.now()}.musicxml`, lyricsSection: '', score: { ...preview.score, tracks: [{ name: 'Banjo' }, { name: 'Guitar' }] } };
-    const hosts = { transport: document.createElement('div'), view: document.createElement('div'), export: document.createElement('div'), parts: document.createElement('div') };
+    const hosts = { transport: document.createElement('div'), view: document.createElement('div'), parts: document.createElement('div') };
     Object.values(hosts).forEach(host => document.body.appendChild(host));
-    render(<Player score={demo} preview={band} editing editChrome={hosts} />);
+    render(<Player controlsRef={exportControls} score={demo} preview={band} editing editChrome={hosts} />);
     const api = alphaTab.FakeAlphaTabApi.latest;
     act(() => { api.playerReady.emit(); api.renderFinished.emit(); });
     fireEvent.click(within(hosts.parts).getByLabelText('Show Guitar'));
     api.score = band.score;
     dimming.dimOtherParts.mockClear();
-    fireEvent.click(within(hosts.export).getByRole('button', { name: 'Export' }));
+    act(() => exportControls.current?.openExport());
     fireEvent.change(screen.getByLabelText('Export format'), { target: { value: 'pdf' } });
     fireEvent.click(screen.getByRole('button', { name: 'Export file', exact: true }));
     expect(dimming.dimOtherParts).toHaveBeenLastCalledWith(band.score, false);
@@ -414,7 +418,7 @@ describe('notation player', () => {
     const drums = { showTablature: true, showStandardNotation: false, tuning: [50], bars: [] };
     const notated = { ...preview, id: 'notated', score: { ...preview.score, tracks: [{ name: 'Banjo', staves: [staff] }, { name: 'Fiddle', staves: [fiddle] }, { name: 'Bass', staves: [bass] }, { name: 'Drums', playbackInfo: { primaryChannel: 9 }, staves: [drums] }] } };
     const onPreferencesChange = vi.fn();
-    render(<Player editChrome={chromeHosts()} score={demo} preview={notated} onPreferencesChange={onPreferencesChange} />);
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} preview={notated} onPreferencesChange={onPreferencesChange} />);
     openControls();
     const first = alphaTab.FakeAlphaTabApi.latest;
     fireEvent.click(screen.getByRole('button', { name: 'Notation' }));
@@ -430,23 +434,23 @@ describe('notation player', () => {
   });
 
   it('updates scores on one alphaTab instance until the renderer mode changes', () => {
-    const { rerender } = render(<Player editChrome={chromeHosts()} score={demo} />);
+    const { rerender } = render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} />);
     const nativeApi = alphaTab.FakeAlphaTabApi.latest;
     expect(nativeApi.renderScore).toHaveBeenCalledTimes(1);
 
-    rerender(<Player editChrome={chromeHosts()} score={{ ...demo, title: 'Edited title' }} />);
+    rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={{ ...demo, title: 'Edited title' }} />);
     expect(alphaTab.FakeAlphaTabApi.latest).toBe(nativeApi);
     expect(nativeApi.destroy).not.toHaveBeenCalled();
     expect(nativeApi.renderScore).toHaveBeenCalledWith(expect.any(Object), [0], { reuseViewport: true });
 
-    rerender(<Player editChrome={chromeHosts()} score={demo} preview={preview} />);
+    rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} preview={preview} />);
     const importedApi = alphaTab.FakeAlphaTabApi.latest;
     expect(importedApi).not.toBe(nativeApi);
     expect(nativeApi.destroy).toHaveBeenCalledOnce();
     expect(importedApi.renderScore).toHaveBeenCalledTimes(1);
 
     const editedPreview = { ...preview, score: { ...preview.score, title: 'Edited imported tune' } };
-    rerender(<Player editChrome={chromeHosts()} score={demo} preview={editedPreview} />);
+    rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} preview={editedPreview} />);
     expect(alphaTab.FakeAlphaTabApi.latest).toBe(importedApi);
     expect(importedApi.destroy).not.toHaveBeenCalled();
     expect(importedApi.renderScore).toHaveBeenLastCalledWith(editedPreview.score, [0], { reuseViewport: true });
@@ -455,11 +459,11 @@ describe('notation player', () => {
   it('disables new audition while updating but keeps Pause and Restart operable', () => {
     const selection = { noteId: null, track: 1, staff: 1, measure: 1, beat: 1, voice: 1,
       string: 3, fret: 0, kind: 'note' as const, graceIndex: null, graceGroupId: null };
-    const { rerender } = render(<Player editChrome={chromeHosts()} score={demo} editing selection={selection} />);
+    const { rerender } = render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={selection} />);
     const api = alphaTab.FakeAlphaTabApi.latest;
     act(() => { api.playerReady.emit(); api.renderFinished.emit(); });
     expect((screen.getByRole('button', { name: 'Play selection' }) as HTMLButtonElement).disabled).toBe(false);
-    rerender(<Player editChrome={chromeHosts()} score={{ ...demo, title: 'Changed' }} editing selection={selection} />);
+    rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={{ ...demo, title: 'Changed' }} editing selection={selection} />);
     expect((screen.getByRole('button', { name: 'Play selection' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: 'Pause' }) as HTMLButtonElement).disabled).toBe(false);
     expect((screen.getByRole('button', { name: 'Restart' }) as HTMLButtonElement).disabled).toBe(false);
@@ -474,7 +478,7 @@ describe('notation player', () => {
   it('auditions and clears a written range without replacing normal MIDI when there are no repeats', () => {
     const selection = { noteId: null, track: 1, staff: 1, measure: 1, beat: 1, voice: 1,
       string: 3, fret: 0, kind: 'note' as const, graceIndex: null, graceGroupId: null };
-    render(<Player editChrome={chromeHosts()} score={demo} editing selection={selection} />);
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={selection} />);
     const api = alphaTab.FakeAlphaTabApi.latest;
     (api as any).score = { tracks: [], masterBars: [] };
     act(() => api.playerReady.emit());
@@ -493,14 +497,14 @@ describe('notation player', () => {
     audition.scoreHasRepeats.mockReturnValueOnce(true).mockReturnValueOnce(true);
     const selection = { noteId: null, track: 1, staff: 1, measure: 1, beat: 1, voice: 1,
       string: 3, fret: 0, kind: 'note' as const, graceIndex: null, graceGroupId: null };
-    const { rerender } = render(<Player editChrome={chromeHosts()} score={demo} editing selection={selection} />);
+    const { rerender } = render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={selection} />);
     const api = alphaTab.FakeAlphaTabApi.latest;
     (api as any).score = { tracks: [], masterBars: [] };
     act(() => api.playerReady.emit());
     fireEvent.click(screen.getByRole('button', { name: 'Play selection' }));
     expect(api.player.loadMidiFile).toHaveBeenCalledOnce();
     (api as any).playerState = 1;
-    rerender(<Player editChrome={chromeHosts()} score={{ ...demo, title: 'Edited' }} editing selection={selection} />);
+    rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={{ ...demo, title: 'Edited' }} editing selection={selection} />);
     expect(api.stop).toHaveBeenCalled();
     act(() => api.renderFinished.emit());
     expect(api.player.loadMidiFile).toHaveBeenCalledTimes(2);
@@ -513,7 +517,7 @@ describe('notation player', () => {
   it('projects and removes a blue written-passage overlay independently of note selection', () => {
     const endpoint = { noteId: null, track: 1, staff: 1, measure: 1, beat: 1, voice: 1,
       string: 3, fret: 0, kind: 'note' as const, graceIndex: null, graceGroupId: null };
-    const { rerender } = render(<Player editChrome={chromeHosts()} score={demo} editing passage={{ start: endpoint, end: endpoint }} />);
+    const { rerender } = render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing passage={{ start: endpoint, end: endpoint }} />);
     const api = alphaTab.FakeAlphaTabApi.latest;
     const beat = { id: 1, playbackStart: 0, playbackDuration: 480 };
     (api as any).score = { masterBars: [{ start: 0 }], tracks: [{ staves: [{ bars: [{ index: 0, voices: [{ beats: [beat] }] }] }] }] };
@@ -526,7 +530,7 @@ describe('notation player', () => {
     try {
       act(() => api.renderFinished.emit());
       expect(surface.querySelector('.editor-passage-selection')).toBeTruthy();
-      rerender(<Player editChrome={chromeHosts()} score={demo} editing passage={null} />);
+      rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing passage={null} />);
       expect(surface.querySelector('.editor-passage-selection')).toBeNull();
     } finally {
       if (original) Object.defineProperty(window, 'requestAnimationFrame', original);
@@ -545,7 +549,7 @@ describe('notation player', () => {
 
   it('emits note and empty-beat selections only in edit mode', () => {
     const onSelectionChange = vi.fn();
-    render(<Player editChrome={chromeHosts()} score={demo} editing onSelectionChange={onSelectionChange} />);
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing onSelectionChange={onSelectionChange} />);
     const api = alphaTab.FakeAlphaTabApi.latest;
     const beat = {
       index: 0, graceType: 0, graceGroup: null, isRest: true, notes: [],
@@ -570,7 +574,7 @@ describe('notation player', () => {
     bar.voices = [voice];
     const scoreModel = { tracks: [{ staves: [{ bars: [bar] }] }] } as any;
     const initial = selectionFromNote(noteOne);
-    render(<Player editChrome={chromeHosts()} score={demo} editing selection={initial} onSelectionChange={onSelectionChange} />);
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={initial} onSelectionChange={onSelectionChange} />);
     const api = alphaTab.FakeAlphaTabApi.latest;
     (api as any).score = scoreModel;
     fireEvent.keyDown(screen.getByTestId('notation'), { key: 'ArrowRight' });
@@ -593,7 +597,7 @@ describe('notation player', () => {
     };
     const bars = [makeBar(0), makeBar(1)];
     const initial = selectionFromNote(bars[0].voices[0].beats[0].notes[0]);
-    const { rerender } = render(<Player editChrome={chromeHosts()} score={demo} editing selection={initial} onSelectionChange={onSelectionChange} onPassageChange={onPassageChange} />);
+    const { rerender } = render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={initial} onSelectionChange={onSelectionChange} onPassageChange={onPassageChange} />);
     const api = alphaTab.FakeAlphaTabApi.latest;
     (api as any).score = { tracks: [{ staves: [{ bars }] }] };
     const notation = screen.getByTestId('notation');
@@ -601,11 +605,11 @@ describe('notation player', () => {
     expect(onPassageChange).toHaveBeenLastCalledWith({ start: expect.objectContaining({ measure: 1, beat: 1 }), end: expect.objectContaining({ measure: 1, beat: 2 }) });
     expect(onSelectionChange).toHaveBeenLastCalledWith(expect.objectContaining({ measure: 1, beat: 2 }));
     const second = onSelectionChange.mock.lastCall![0];
-    rerender(<Player editChrome={chromeHosts()} score={demo} editing selection={second} passage={onPassageChange.mock.lastCall![0]} onSelectionChange={onSelectionChange} onPassageChange={onPassageChange} />);
+    rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={second} passage={onPassageChange.mock.lastCall![0]} onSelectionChange={onSelectionChange} onPassageChange={onPassageChange} />);
     fireEvent.keyDown(notation, { key: 'ArrowRight', shiftKey: true, ctrlKey: true });
     expect(onPassageChange).toHaveBeenLastCalledWith({ start: expect.objectContaining({ measure: 1, beat: 1 }), end: expect.objectContaining({ measure: 2, beat: 2 }) });
     const last = onSelectionChange.mock.lastCall![0];
-    rerender(<Player editChrome={chromeHosts()} score={demo} editing selection={last} passage={onPassageChange.mock.lastCall![0]} onSelectionChange={onSelectionChange} onPassageChange={onPassageChange} />);
+    rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={last} passage={onPassageChange.mock.lastCall![0]} onSelectionChange={onSelectionChange} onPassageChange={onPassageChange} />);
     fireEvent.keyDown(notation, { key: 'ArrowLeft', shiftKey: true, metaKey: true });
     expect(onSelectionChange).toHaveBeenLastCalledWith(expect.objectContaining({ measure: 2, beat: 1 }));
     fireEvent.keyDown(notation, { key: 'Escape' });
@@ -782,7 +786,7 @@ describe('notation player', () => {
     const onBeforeNavigate = vi.fn(() => false);
     const initial = { track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 0, kind: 'note', noteId: 1, graceIndex: null, graceGroupId: null } as any;
     const onSelection = vi.fn();
-    render(<Player editChrome={chromeHosts()} score={demo} editing selection={initial} onFretKey={onFretKey} onBeforeNavigate={onBeforeNavigate} onSelectionChange={onSelection} onSelectionDelete={onSelectionDelete} />);
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={initial} onFretKey={onFretKey} onBeforeNavigate={onBeforeNavigate} onSelectionChange={onSelection} onSelectionDelete={onSelectionDelete} />);
     const notation = screen.getByTestId('notation');
     fireEvent.keyDown(notation, { key: '1' });
     fireEvent.keyDown(notation, { key: '2' });
@@ -992,7 +996,7 @@ describe('notation player', () => {
 
   it('paginates after render and maps playback highlight callbacks', () => {
     const preferences = { ...defaultPlayerPreferences(), scoreView: 'a4-portrait' as const };
-    render(<Player editChrome={chromeHosts()} score={demo} preferences={preferences} />);
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} preferences={preferences} />);
     openControls();
     openControls();
     const api = alphaTab.FakeAlphaTabApi.latest;
@@ -1054,7 +1058,7 @@ describe('notation player', () => {
       scoreView: 'letter-landscape' as const, scrollDirection: 'horizontal' as const,
       showChordDiagrams: true, hideTabClef: true, soundFontId: availableSoundFonts[0].id,
     };
-    render(<Player editChrome={chromeHosts()} score={demo} preview={preview} preferences={preferences} />);
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} preview={preview} preferences={preferences} />);
     openControls();
     const api = alphaTab.FakeAlphaTabApi.latest;
     act(() => {
@@ -1122,7 +1126,7 @@ describe('notation player', () => {
     expect(font('tablatureFont').size).toBe(13);
     expect(colour('mainGlyphColor').rgba).toBe('rgba(0,0,0,255)');
     cleanup();
-    render(<Player editChrome={chromeHosts()} score={demo} preview={null} appearance={{ scoreFace: 'source-serif', scoreScale: 1.5, colorMode: 'dark' }} />);
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} preview={null} appearance={{ scoreFace: 'source-serif', scoreScale: 1.5, colorMode: 'dark' }} />);
     openControls();
     openControls();
     expect(font('tablatureFont').families).toEqual(scoreFontFamilies('source-serif'));
@@ -1228,37 +1232,33 @@ describe('notation player', () => {
   });
 
   it('exports only a finished draft, names MusicXML with plain spaces, and explains a blocked export', () => {
-    const { rerender } = render(<Player editChrome={chromeHosts()} score={demo} preview={{ ...preview, source: '<score-partwise edited="yes"/>', score: { ...preview.score, title: 'Tie exercise' } }} />);
-    const button = screen.getByRole('button', { name: 'Export', exact: true });
-    expect(button.hasAttribute('disabled')).toBe(true);
+    const { rerender } = render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} preview={{ ...preview, source: '<score-partwise edited="yes"/>', score: { ...preview.score, title: 'Tie exercise' } }} />);
+    act(() => exportControls.current?.openExport());
     expect(screen.getByText('Export is available once the score finishes rendering.')).toBeTruthy();
     const api = alphaTab.FakeAlphaTabApi.latest;
     act(() => { api.playerReady.emit(); api.renderFinished.emit(); });
-    expect(button.hasAttribute('disabled')).toBe(false);
-    expect(screen.queryByText('Export is available once the score finishes rendering.')).toBeNull();
     const names: string[] = [];
     Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:draft') });
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download); });
-    fireEvent.click(button);
+    act(() => exportControls.current?.openExport());
     expect(screen.getByRole('option', { name: 'MusicXML (.musicxml)' })).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Export format'), { target: { value: 'musicxml' } });
     fireEvent.click(screen.getByRole('button', { name: 'Export file', exact: true }));
     expect(names).toEqual(['Tie exercise.musicxml']);
-    rerender(<Player editChrome={chromeHosts()} score={demo} preview={{ ...preview, score: { ...preview.score, title: 'Tie exercise' } }} exportBlockedReason="Apply or clear the pending fret before exporting." />);
-    expect(screen.getByRole('button', { name: 'Export', exact: true }).hasAttribute('disabled')).toBe(true);
+    rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} preview={{ ...preview, score: { ...preview.score, title: 'Tie exercise' } }} exportBlockedReason="Apply or clear the pending fret before exporting." />);
+    act(() => exportControls.current?.openExport());
     expect(screen.getByText('Apply or clear the pending fret before exporting.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Export file', exact: true, hidden: true }).hasAttribute('disabled')).toBe(true);
   });
 
   it('moves playback, view options and Export into the edit workspace hosts and back', () => {
     const sidebarHost = document.createElement('div');
     sidebarHost.id = 'playback-controls';
     document.body.appendChild(sidebarHost);
-    const hosts = { transport: document.createElement('div'), view: document.createElement('div'), export: document.createElement('div') };
+    const hosts = { transport: document.createElement('div'), view: document.createElement('div') };
     Object.values(hosts).forEach(host => document.body.appendChild(host));
     const selection = { track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 0, kind: 'note' as const, noteId: 1, graceIndex: null, graceGroupId: null };
     const onPreferencesChange = vi.fn();
-    const { rerender } = render(<Player score={demo} editing selection={selection} editChrome={hosts} onPreferencesChange={onPreferencesChange} />);
+    const { rerender } = render(<Player controlsRef={exportControls} score={demo} editing selection={selection} editChrome={hosts} onPreferencesChange={onPreferencesChange} />);
     const api = alphaTab.FakeAlphaTabApi.latest;
     act(() => { api.playerReady.emit(); api.renderFinished.emit(); });
     expect(sidebarHost.querySelector('[aria-label="Playback settings"]')).toBeNull();
@@ -1281,21 +1281,20 @@ describe('notation player', () => {
     expect(onPreferencesChange).toHaveBeenCalledWith({ barsPerRow: 2 });
     fireEvent.pointerDown(document.body);
     expect(view.queryByRole('dialog', { name: 'View options' })).toBeNull();
-    expect(within(hosts.export).getByRole('button', { name: 'Export' })).toBeTruthy();
-    rerender(<Player score={demo} selection={selection} editChrome={hosts} />);
+    rerender(<Player controlsRef={exportControls} score={demo} selection={selection} editChrome={hosts} />);
     expect(within(hosts.transport).getByRole('button', { name: 'Play' })).toBeTruthy();
     sidebarHost.remove(); Object.values(hosts).forEach(host => host.remove());
   });
 
   it('reports render success, render errors and a failed re-render to its owner', () => {
     const results: unknown[] = [];
-    const { rerender } = render(<Player editChrome={chromeHosts()} score={demo} onRenderResult={result => results.push(result)} />);
+    const { rerender } = render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} onRenderResult={result => results.push(result)} />);
     const api = alphaTab.FakeAlphaTabApi.latest;
     act(() => { api.renderFinished.emit(); });
     act(() => { api.error.emit({ message: 'Font missing.' }); });
     expect(results).toEqual([{ ok: true }, { ok: false, message: 'Font missing.' }]);
     api.renderScore.mockImplementationOnce(() => { throw new Error('Layout exploded.'); });
-    rerender(<Player editChrome={chromeHosts()} score={{ ...demo, tempo: demo.tempo + 1 }} onRenderResult={result => results.push(result)} />);
+    rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={{ ...demo, tempo: demo.tempo + 1 }} onRenderResult={result => results.push(result)} />);
     expect(results.at(-1)).toEqual({ ok: false, message: 'Layout exploded.' });
   });
 

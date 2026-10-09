@@ -947,7 +947,7 @@ describe('workspace application', () => {
     expect(firstSave.score.measures[0].beats[0].notes[0].fret).toBe(4);
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '5' } });
     fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
-    expect(screen.getAllByText('Saving…')).toHaveLength(2);
+    expect(screen.getAllByText('Saving…')).toHaveLength(1);
     expect(fetchMock.mock.calls.filter(call => call[1]?.method === 'PATCH')).toHaveLength(1);
     finishSave(response({ id: 7, title: score.title, revision: 3 }));
     await waitFor(() => expect(screen.getByText('Unsaved changes')).toBeTruthy());
@@ -969,7 +969,6 @@ describe('workspace application', () => {
     await screen.findByRole('button', { name: score.title });
     fireEvent.click(screen.getByRole('button', { name: score.title }));
     await screen.findByText('Saved');
-    fireEvent.click(screen.getByLabelText(/score actions$/));
     fireEvent.click(screen.getByRole('button', { name: 'Save a copy…' }));
     expect((screen.getByLabelText('Copy title') as HTMLInputElement).value).toContain('— copy');
     fireEvent.change(screen.getByLabelText('Copy title'), { target: { value: 'Second tune' } });
@@ -1000,7 +999,6 @@ describe('workspace application', () => {
     await screen.findByRole('button', { name: score.title });
     fireEvent.click(screen.getByRole('button', { name: score.title }));
     await screen.findByText('Saved');
-    fireEvent.click(screen.getByLabelText(/score actions$/));
     fireEvent.click(screen.getByRole('button', { name: 'Save a copy…' }));
     fireEvent.change(screen.getByLabelText('Copy title'), { target: { value: 'Copy after retry' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save copy' }));
@@ -1071,7 +1069,7 @@ describe('workspace application', () => {
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
     createBlankMusicXml.mockReturnValue('<score-partwise blank="yes"/>');
     readMusicXml.mockReturnValue({ ...preview, source: '<score-partwise blank="yes"/>', score: { title: 'Untitled', masterBars: [{}], tracks: [{ staves: [{ bars: [{ voices: [{ beats: [] }] }] }] }] } });
-    fireEvent.click(screen.getByRole('button', { name: '＋ New score' }));
+    fireEvent.click(screen.getByRole('button', { name: 'New score…' }));
     fireEvent.click(screen.getByRole('button', { name: 'Create score' }));
     fireEvent.click(screen.getByRole('button', { name: `Close ${score.title}` }));
     await screen.findByRole('dialog', { name: 'Unsaved changes' });
@@ -1105,7 +1103,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
     createBlankMusicXml.mockReturnValue('<score-partwise blank="yes"/>');
     readMusicXml.mockReturnValue({ ...preview, source: '<score-partwise blank="yes"/>', score: { title: 'Untitled', masterBars: [{}], tracks: [{ staves: [{ bars: [{ voices: [{ beats: [] }] }] }] }] } });
-    fireEvent.click(screen.getByRole('button', { name: '＋ New score' }));
+    fireEvent.click(screen.getByRole('button', { name: 'New score…' }));
     fireEvent.click(screen.getByRole('button', { name: 'Create score' }));
     fireEvent.click(screen.getByRole('button', { name: `Close ${score.title}` }));
     await screen.findByRole('dialog', { name: 'Unsaved changes' });
@@ -1148,7 +1146,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Resolve conflict…' }));
     await screen.findByRole('dialog', { name: 'Score changed in another tab' });
     fireEvent.click(screen.getByRole('button', { name: 'Reload saved version…' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Discard unsaved changes' })).getByRole('button', { name: 'Discard changes' }));
     await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy());
     expect(fetchMock).toHaveBeenLastCalledWith('/api/songs/1', expect.anything());
   });
@@ -1169,13 +1167,12 @@ describe('workspace application', () => {
     expect(screen.getByText('Unsaved changes')).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Unsaved changes' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Close import' }));
-    fireEvent.click(screen.getByLabelText(/score actions$/));
-    fireEvent.click(screen.getByRole('button', { name: 'Discard unsaved changes…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     await screen.findByRole('dialog', { name: 'Discard unsaved changes' });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.getByText('Unsaved changes')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Discard unsaved changes…' }));
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Discard unsaved changes' })).getByRole('button', { name: 'Discard changes' }));
     await waitFor(() => expect(screen.getByText('Not saved to library')).toBeTruthy());
     expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy();
   });

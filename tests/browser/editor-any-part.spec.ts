@@ -1,10 +1,11 @@
+import { openFile } from './support/file';
 import { test, expect } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 
 // BW-02: a score with no banjo edits its guitar part on six strings.
 test('edits a guitar part on its six strings', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-guitar-mandolin.musicxml');
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg').first()).toBeVisible({ timeout: 45000 });

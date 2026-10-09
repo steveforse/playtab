@@ -33,61 +33,6 @@
   background: var(--wb-surface);
   border-bottom: 1px solid var(--wb-rule);
 }
-.wb-title-menu {
-  position: relative;
-  min-width: 0;
-}
-.wb-title-menu > summary {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  padding: 4px 8px;
-  border-radius: 6px;
-  list-style: none;
-  cursor: pointer;
-  color: var(--wb-ink);
-}
-.wb-title-menu > summary::-webkit-details-marker {
-  display: none;
-}
-.wb-title-menu > summary:hover,
-.wb-title-menu[open] > summary {
-  background: var(--wb-accent-soft);
-}
-.shell.workbench .edit-titlebar h1 {
-  min-width: 0;
-  max-width: 34vw;
-  font-family: var(--font-title);
-  font-size: 19px;
-  font-weight: 600;
-  letter-spacing: -.01em;
-}
-.wb-title-menu-items {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  z-index: 40;
-  display: grid;
-  min-width: 220px;
-  padding: 4px;
-  background: var(--wb-surface);
-  border: 1px solid var(--wb-rule);
-  border-radius: 8px;
-  box-shadow: 0 12px 28px var(--shadow-6);
-}
-.wb-title-menu-items button {
-  justify-content: flex-start;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  text-align: left;
-  font-size: 13px;
-}
-.wb-title-menu-items button:hover:not(:disabled) {
-  background: var(--wb-accent-soft);
-}
 .shell.workbench .edit-save-pill {
   padding: 2px 8px;
   background: transparent;
@@ -152,7 +97,7 @@
 }
 
 /* Command bar. */
-.shell.edit-mode .edit-ribbon {
+.shell.workbench .edit-ribbon {
   height: var(--edit-ribbon);
   padding: 0 12px 0 16px;
   background: var(--wb-surface);
@@ -316,7 +261,7 @@ html:has(.shell.workbench) {
   border-left: 1px solid var(--wb-rule);
 }
 .shell.edit-mode .edit-parts {
-  top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--edit-ribbon));
+  top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--doc-tabs-h, 0px) + var(--edit-ribbon));
   background: var(--wb-surface);
   border-right: 1px solid var(--wb-rule);
 }
@@ -494,9 +439,6 @@ html:has(.shell.workbench) {
   .wb-bottombar {
     margin-inline: -8px;
   }
-  .wb-title-menu > summary {
-    padding: 2px 4px;
-  }
   /* The title stays visible, shortened. */
   .shell.workbench .edit-titlebar h1 {
     position: static;
@@ -507,24 +449,24 @@ html:has(.shell.workbench) {
     max-width: 38vw;
     font-size: 16px;
   }
-  .shell.edit-mode .edit-ribbon {
+  .shell.workbench .edit-ribbon {
     height: auto;
     padding: 4px 8px;
   }
-  .shell.edit-mode .edit-ribbon {
+  .shell.workbench .edit-ribbon {
     flex-wrap: wrap;
   }
-  .shell.edit-mode .edit-ribbon .editor-toolbar {
+  .shell.workbench .edit-ribbon .editor-toolbar {
     flex-wrap: wrap;
     overflow: visible;
   }
   /* Copy, cut and paste are in the Selection menu and keyboard help in the
      Score menu; phones keep the bar to two rows. */
   /* View sits at the end of the title bar's second row. */
-  .shell.edit-mode .edit-ribbon {
+  .shell.workbench .edit-ribbon {
     position: static;
   }
-  .shell.edit-mode .edit-ribbon-view {
+  .shell.workbench .edit-ribbon-view {
     position: absolute;
     top: 56px;
     right: 8px;
@@ -537,8 +479,8 @@ html:has(.shell.workbench) {
   .shell.edit-mode .editor-toolbar-menu svg {
     display: none;
   }
-  .shell.edit-mode .edit-ribbon .editor-toolbar-group[aria-label="Clipboard"],
-  .shell.edit-mode .edit-ribbon .editor-toolbar-group:has(> [aria-label="Keyboard shortcuts"]) {
+  .shell.workbench .edit-ribbon .editor-toolbar-group[aria-label="Clipboard"],
+  .shell.workbench .edit-ribbon .editor-toolbar-group:has(> [aria-label="Keyboard shortcuts"]) {
     display: none;
   }
   .wb-bottombar {
@@ -698,63 +640,6 @@ html:has(.shell.workbench) {
   }
 }
 
-/* Open scores: a tab bar that appears only while more than one is open. */
-.doc-tabs {
-  display: flex;
-  align-items: flex-end;
-  gap: 2px;
-  padding: 6px 12px 0;
-  overflow-x: auto;
-  background: var(--wb-canvas);
-  border-bottom: 1px solid var(--wb-rule);
-}
-.doc-tab {
-  display: flex;
-  align-items: center;
-  flex: 0 1 220px;
-  height: 32px;
-  min-width: 0;
-}
-.doc-tab-title {
-  flex: 1;
-  min-width: 0;
-  height: 32px;
-  padding: 0 8px 0 12px;
-  border: 1px solid transparent;
-  border-bottom: 0;
-  border-radius: 6px 6px 0 0;
-  background: transparent;
-  color: var(--wb-muted);
-  font-size: 13px;
-  text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.doc-tab-title[aria-pressed="true"] {
-  background: var(--wb-surface);
-  border-color: var(--wb-rule);
-  color: var(--wb-ink);
-}
-.doc-tab-unsaved {
-  color: var(--wb-amber);
-}
-.doc-tab-close {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--wb-muted);
-  font-size: 15px;
-  line-height: 1;
-}
-.doc-tab-close:hover {
-  background: var(--wb-accent-soft);
-  color: var(--wb-ink);
-}
-
 /* Title bar entry points: the brand, New score, Import and the Open list. */
 .edit-titlebar .brand {
   display: flex;
@@ -780,8 +665,7 @@ html:has(.shell.workbench) {
 .edit-titlebar .brand-dot {
   color: var(--wb-accent);
 }
-.wb-new,
-.wb-open-menu > summary {
+.wb-file-menu > summary {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -795,13 +679,13 @@ html:has(.shell.workbench) {
   white-space: nowrap;
   list-style: none;
 }
-.wb-open-menu > summary::-webkit-details-marker {
+.wb-file-menu > summary::-webkit-details-marker {
   display: none;
 }
-.wb-open-menu {
+.wb-file-menu {
   position: relative;
 }
-.wb-open-items {
+.wb-file-items {
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
@@ -816,7 +700,10 @@ html:has(.shell.workbench) {
   border-radius: 8px;
   box-shadow: 0 12px 28px var(--shadow-6);
 }
-.wb-open-items button {
+.wb-file-items button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   padding: 8px 10px;
   border: 0;
   border-radius: 6px;
@@ -826,10 +713,10 @@ html:has(.shell.workbench) {
   text-align: left;
   overflow-wrap: anywhere;
 }
-.wb-open-items button:hover:not(:disabled) {
+.wb-file-items button:hover:not(:disabled) {
   background: var(--wb-accent-soft);
 }
-.wb-open-items button[aria-current="true"] {
+.wb-file-items button[aria-current="true"] {
   background: var(--wb-accent-soft);
   font-weight: 600;
 }
@@ -841,9 +728,6 @@ html:has(.shell.workbench) {
 }
 .shell.workbench .edit-titlebar h1 {
   max-width: none;
-}
-.shell.workbench .wb-title-menu {
-  min-width: 120px;
 }
 .shell.workbench .edit-titlebar h1 {
   overflow: hidden;
@@ -868,4 +752,115 @@ html:has(.shell.workbench) {
     flex-wrap: wrap;
     row-gap: 6px;
   }
+}
+.wb-file-items .wb-file-heading {
+  padding: 8px 10px 4px;
+  color: var(--wb-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Open scores: a tab bar under the title bar, shown only while more than one is open. */
+.shell:has(.doc-tabs) {
+  --doc-tabs-h: 40px;
+}
+.doc-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: var(--doc-tabs-h);
+  padding: 6px 12px 0;
+  overflow-x: auto;
+  background: var(--wb-canvas);
+  border-bottom: 1px solid var(--wb-rule);
+}
+.doc-tab {
+  display: flex;
+  align-items: center;
+  flex: 0 1 200px;
+  min-width: 120px;
+  max-width: 240px;
+  height: 34px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+}
+.doc-tab:hover {
+  background: var(--wb-accent-soft);
+}
+.doc-tab:has([aria-pressed="true"]) {
+  background: var(--wb-surface);
+  border-color: var(--wb-rule);
+}
+.doc-tab-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--wb-muted);
+  font-size: 13px;
+  text-align: left;
+}
+.doc-tab-title[aria-pressed="true"] {
+  color: var(--wb-ink);
+  font-weight: 500;
+}
+.doc-tab-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doc-tab-unsaved {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--wb-amber);
+}
+.doc-tab-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 6px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--wb-muted);
+}
+.doc-tab-close:hover {
+  background: var(--wb-rule);
+  color: var(--wb-ink);
+}
+.edit-titlebar .discard-button {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--wb-rule);
+  border-radius: 6px;
+  background: var(--wb-surface);
+  color: var(--wb-ink);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.wb-appearance {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--wb-rule);
+  border-radius: 6px;
+  background: var(--wb-surface);
+  color: var(--wb-ink);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.shell.workbench .edit-ribbon-spacer {
+  flex: 1;
 }

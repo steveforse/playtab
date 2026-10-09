@@ -1,3 +1,5 @@
+import { expectSaved } from './support/save';
+import { openFile } from './support/file';
 import { test, expect } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 
@@ -12,7 +14,7 @@ test('switches the edited part by clicking its note, with undo, Alt+Down and sav
   });
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-band.musicxml');
   await page.getByRole('button', { name: 'Playback settings' }).click();
   await expect(page.getByRole('dialog', { name: 'Playback settings' }).getByRole('region', { name: 'Parts' })).toBeVisible({ timeout: 30000 });
@@ -41,7 +43,7 @@ test('switches the edited part by clicking its note, with undo, Alt+Down and sav
   await expect(column.locator('[aria-current="true"]')).toContainText('Guitar');
   await page.getByRole('button', { name: 'Practice', exact: true }).click();
   await page.getByRole('button', { name: '＋ Save to library' }).click();
-  await expect(page.getByRole('button', { name: '✓ Saved' })).toBeDisabled();
+  await expectSaved(page);
   expect(String((saved as Record<string, unknown> | null)?.source)).toContain('<miscellaneous-field name="playtab-edited-part">P2</miscellaneous-field>');
 
   // From viewing, a part's Edit button opens the editor on it.

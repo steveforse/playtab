@@ -1,3 +1,4 @@
+import { openFile } from './support/file';
 import { expect, test } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 import { commandDisabled, runCommand } from './support/ribbon';
@@ -11,7 +12,7 @@ test('ED-14 connects a cross-bar tie by pointer, blocks pitch edits, removes it,
     return route.fulfill({ status: 201, json: { id: 73, title: 'Tie exercise', revision: 0 } });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-tie.musicxml');
   const frets = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ });
   await expect(frets).toHaveCount(2, { timeout: 45000 });
@@ -39,7 +40,7 @@ test('ED-14 connects a cross-bar tie by pointer, blocks pitch edits, removes it,
 
 test('ED-14 connects the same tie through inspector navigation and can cancel pending mode', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-tie.musicxml');
   const fret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(fret).toBeVisible({ timeout: 45000 });

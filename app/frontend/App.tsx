@@ -232,9 +232,10 @@ export function App() {
   const tabBar = tabs.length > 1 ? <nav className="doc-tabs" aria-label="Open scores">
     {tabs.map(tab => <div key={tab.id} className="doc-tab">
       <button type="button" className="doc-tab-title" aria-pressed={tab.id === activeId} onClick={() => activate(tab.id)}>
-        {tab.info.title}{tab.info.unsaved && <span className="doc-tab-unsaved" role="img" aria-label="unsaved changes"> •</span>}
+        <span className="doc-tab-name">{tab.info.title}</span>
+        {tab.info.unsaved && <span className="doc-tab-unsaved" role="img" aria-label="unsaved changes" />}
       </button>
-      <button type="button" className="doc-tab-close" aria-label={`Close ${tab.info.title}`} onClick={() => closeTab(tab.id)}>×</button>
+      <button type="button" className="doc-tab-close" aria-label={`Close ${tab.info.title}`} onClick={() => closeTab(tab.id)}><Icon name="clear" size={10} strokeWidth={1.6} /></button>
     </div>)}
   </nav> : null;
   return <>
@@ -302,7 +303,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const playerControls = useRef<PlayerControls | null>(null);
   const [transportHost, setTransportHost] = useState<HTMLElement | null>(null);
   const [viewHost, setViewHost] = useState<HTMLElement | null>(null);
-  const [exportHost, setExportHost] = useState<HTMLElement | null>(null);
   const [partsHost, setPartsHost] = useState<HTMLElement | null>(null);
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return;
@@ -1858,36 +1858,29 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
         </div>
       </section>;
   const showProperties = narrow ? toolsOpen : !propertiesHidden;
-  const accountActions = <div className="account-actions">
-    <button type="button" onClick={() => appearancePanel.current?.open()}>Appearance</button>
-    <button type="button" onClick={event => guardAll(() => signOut().catch(e => setError(e.message)))}>Sign out</button>
+  const accountActions = <div className="account-actions">    <button type="button" onClick={event => guardAll(() => signOut().catch(e => setError(e.message)))}>Sign out</button>
     {userEmail() && <span className="account-email">{userEmail()}</span>}
   </div>;
   return <div className={`shell workbench${editMode ? ' edit-mode' : ''}${editMode && !narrow && propertiesHidden ? ' properties-hidden' : ''}`}>
     <main>
-      {tabBar}
       {narrow && !editMode && <div className="phone-account">{accountActions}</div>}
       <div className="edit-chrome"><div className="edit-titlebar">
         <a className="brand" href="/" aria-label="Playtab home" onClick={event => { event.preventDefault(); guardAll(() => window.location.assign('/')); }}><span className="brand-mark">♮</span>playtab<span className="brand-dot">.</span></a>
-        <button type="button" className="wb-new" onClick={event => openNewScoreDialog(event.currentTarget)}>＋ New score</button>
-        <button type="button" className="wb-new" onClick={() => { setImportError(''); dialog.current?.showModal(); }}>＋ Import a tab</button>
-        <details className="wb-open-menu">
-          <summary>Open<Icon name="chevron" size={12} /></summary>
-          <div className="wb-open-items">
+        <details className="wb-file-menu">
+          <summary>File<Icon name="chevron" size={12} /></summary>
+          <div className="wb-file-items" onClick={event => { (event.currentTarget.parentElement as HTMLDetailsElement).open = false; }}>
+            <button type="button" onClick={event => openNewScoreDialog(event.currentTarget)}><Icon name="plus" size={16} />New score…</button>
+            <button type="button" onClick={() => { setImportError(''); dialog.current?.showModal(); }}><Icon name="file-in" size={16} />Import a tab…</button>
+            <button type="button" disabled={saving} onClick={openCopyDialog}><Icon name="copy" size={16} />Save a copy…</button>
+            <button type="button" onClick={() => playerControls.current?.openExport()}><Icon name="export" size={16} />Export…</button>
+            <span className="wb-file-heading">Open</span>
             {library.length === 0
-              ? <button type="button" onClick={() => openTab({ kind: 'score', score: demo })}>♩ Practice demo</button>
+              ? <button type="button" onClick={() => openTab({ kind: 'score', score: demo })}><Icon name="file" size={16} />Practice demo</button>
               : library.map(item => <button key={item.id} type="button" aria-current={savedId === item.id ? 'true' : undefined}
-                onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); void openSong(item.id); }}>{item.title}</button>)}
+                onClick={() => void openSong(item.id)}>{item.title}</button>)}
           </div>
         </details>
-        {/* The title opens the score's own actions. */}
-        <details className="wb-title-menu">
-          <summary aria-label={`${scoreTitle}: score actions`}><h1>{scoreTitle}</h1><Icon name="chevron" size={14} /></summary>
-          <div className="wb-title-menu-items" onClick={event => { (event.currentTarget.parentElement as HTMLDetailsElement).open = false; }}>
-            <button type="button" disabled={saving} onClick={openCopyDialog}>Save a copy…</button>
-            <button type="button" disabled={!hasDocumentEdits && !pendingFret} onClick={() => askDiscard(() => restoreSnapshot(savedSnapshot.current ?? initialSnapshot.current))}>Discard unsaved changes…</button>
-          </div>
-        </details>
+        <h1 className="visually-hidden">{scoreTitle}</h1>
         <p className="save-status edit-save-pill" role="status">{saving ? 'Saving…' : conflicted ? 'Changed in another tab' : saveError ? 'Could not save' : savedId === null ? hasDocumentEdits || pendingFret ? 'Unsaved changes' : 'Not saved to library' : dirty || pendingFret ? 'Unsaved changes' : 'Saved'}</p>
         <span className="edit-titlebar-spacer" />
         <div className="wb-mode" role="group" aria-label="Mode">
@@ -1899,19 +1892,21 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
         </div>
         <span className="edit-titlebar-spacer" />
         {editMode && <span className="edit-titlebar-history"><CommandButton id="undo" command={{ ...commands.undo, iconOnly: true }} /><CommandButton id="redo" command={{ ...commands.redo, iconOnly: true }} /></span>}
-        {!editMode && <span ref={setViewHost} className="edit-titlebar-view" />}
-        <span ref={setExportHost} className="edit-titlebar-export" />
-        <button className="save-button" disabled={saving || (!dirty && !pendingFret)} onClick={() => void saveCurrent()}>{saving ? 'Saving…' : savedId && !dirty && !pendingFret ? '✓ Saved' : savedId ? 'Save changes' : '＋ Save to library'}</button>
+        {(dirty || pendingFret || hasDocumentEdits) && <>
+          <button type="button" className="discard-button" disabled={saving} onClick={() => askDiscard(() => restoreSnapshot(savedSnapshot.current ?? initialSnapshot.current))}>Discard changes</button>
+          <button className="save-button" disabled={saving} onClick={() => void saveCurrent()}>{savedId ? 'Save changes' : '＋ Save to library'}</button>
+        </>}
         {!narrow && <div className="account-corner">
           {userEmail() && <span className="account-email">{userEmail()}</span>}
-          <button type="button" onClick={() => appearancePanel.current?.open()}>Appearance</button>
           <button type="button" onClick={event => guardAll(() => signOut().catch(e => setError(e.message)))}>Sign out</button>
         </div>}
         {narrow && editMode && <button type="button" className="edit-tools-toggle" aria-expanded={toolsOpen} aria-controls="edit-properties" onClick={() => setToolsOpen(open => !open)}>Properties</button>}
       </div>
+      {tabBar}
       {editMode && <div className="edit-ribbon"><EditorToolbar commands={commands} onHelp={() => setHelpOpen(true)} /><span ref={setViewHost} className="edit-ribbon-view" />
+        <button type="button" className="wb-appearance" onClick={() => appearancePanel.current?.open()}>Appearance</button>
         {!narrow && <button type="button" className="wb-panel-toggle" aria-pressed={!propertiesHidden} aria-controls="edit-properties"
-          title={propertiesHidden ? 'Show the Properties panel' : 'Hide the Properties panel'} onClick={toggleProperties}><Icon name="properties" size={16} /><span className="visually-hidden">Properties panel</span></button>}</div>}</div>
+          title={propertiesHidden ? 'Show the Properties panel' : 'Hide the Properties panel'} onClick={toggleProperties}><Icon name="properties" size={16} /><span className="visually-hidden">Properties panel</span></button>}</div>}{!editMode && <div className="edit-ribbon"><span className="edit-ribbon-spacer" /><span ref={setViewHost} className="edit-ribbon-view" /><button type="button" className="wb-appearance" onClick={() => appearancePanel.current?.open()}>Appearance</button></div>}</div>
       <div className="workspace">
         {preview?.readOnlyReason && <p id="read-only-reason" className="read-only-reason">{preview.readOnlyReason}</p>}
         {saveError && <p className="alert" role="alert">{saveError} {conflicted ? <button type="button" onClick={() => setConflictOpen(true)}>Resolve conflict…</button> : <button type="button" disabled={saving} onClick={() => void (failedCopyName ? save(failedCopyName) : saveCurrent())}>Retry save</button>}</p>}
@@ -1957,7 +1952,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
           onSelectionDelete={current => { if (passage) openClearRange(document.activeElement instanceof HTMLElement ? document.activeElement : null); else requestRemoval(current); }}
           exportBlockedReason={pendingFret ? 'Apply or clear the pending fret before exporting.' : null}
           historyRevision={historyRevision}
-          editChrome={{ transport: transportHost, view: viewHost, export: exportHost, parts: bandColumn ? partsHost : null }}
+          editChrome={{ transport: transportHost, view: viewHost, parts: bandColumn ? partsHost : null }}
           onRenderResult={handleRenderResult}
           sessionKey={session.current}
         />

@@ -272,7 +272,7 @@
 }
 .edit-properties {
   position: fixed;
-  top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--edit-ribbon));
+  top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--doc-tabs-h, 0px) + var(--edit-ribbon));
   right: 0;
   bottom: 0;
   z-index: 20;
@@ -297,7 +297,7 @@
 }
 .edit-parts {
   position: fixed;
-  top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--edit-ribbon));
+  top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--doc-tabs-h, 0px) + var(--edit-ribbon));
   left: 0;
   bottom: 0;
   z-index: 20;
@@ -416,7 +416,7 @@
 }
 @media (max-width: 800px) and (max-height: 600px) {
   .edit-properties-sheet {
-    top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--edit-ribbon));
+    top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--doc-tabs-h, 0px) + var(--edit-ribbon));
     left: auto;
     width: min(300px, 85vw);
     max-height: none;
@@ -444,7 +444,7 @@
   z-index: 0;
 }
 html:has(.shell.edit-mode) {
-  scroll-padding-top: calc(var(--edit-titlebar) + var(--edit-ribbon) + 12px);
+  scroll-padding-top: calc(var(--edit-titlebar) + var(--doc-tabs-h, 0px) + var(--edit-ribbon) + 12px);
 }
 @media (max-width: 800px) {
   html:has(.edit-properties-sheet) {

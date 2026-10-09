@@ -1,3 +1,4 @@
+import { openFile } from './support/file';
 import { openLibrary } from './support/library';
 import { expect, test } from '@playwright/test';
 import { DOMParser } from '@xmldom/xmldom';
@@ -14,7 +15,7 @@ test('ED-21 creates a blank score, edits it, saves it, and reopens it from the l
     return route.fulfill({ status: 201, json: { id: 94, title: saved!.title, revision: 0 } });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: /New score/ }).click();
+  await openFile(page, 'New score…');
   const dialog = page.getByRole('dialog', { name: 'New score' });
   await expect(dialog.getByLabel('New score title')).toHaveValue('Untitled');
   await dialog.getByLabel('New score title').fill('Blank waltz');

@@ -1,3 +1,5 @@
+import { expectSaved } from './support/save';
+import { openFile } from './support/file';
 import { expect, test } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 import { shownScore } from './support/shown';
@@ -20,7 +22,7 @@ test('ED-08 guards leaving an edited score and saves the final draft before cont
   });
   await page.goto('/');
   await page.getByRole('button', { name: '＋ Save to library' }).click();
-  await expect(page.getByRole('button', { name: '✓ Saved' })).toBeDisabled();
+  await expectSaved(page);
   await enterEditMode(page);
   const first = shownScore(page).getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   const box = (await first.boundingBox())!;
@@ -28,7 +30,7 @@ test('ED-08 guards leaving an edited score and saves the final draft before cont
   await page.keyboard.press('4');
   await page.keyboard.press('Enter');
   await page.getByRole('button', { name: 'Practice', exact: true }).click();
-  await page.getByRole('button', { name: '＋ New score' }).click();
+  await openFile(page, 'New score…');
   await page.getByRole('dialog', { name: 'New score' }).getByRole('button', { name: 'Create score' }).click();
   const tabs = page.getByRole('navigation', { name: 'Open scores' });
   await tabs.getByRole('button', { name: /^Close / }).first().click();
@@ -76,8 +78,8 @@ test('ED-08 rejects a stale save and reloads only after discard confirmation', a
   await expect(shownScore(page).getByTestId('notation').locator('svg text').filter({ hasText: /^4$/ })).toHaveCount(1);
   await page.getByRole('button', { name: 'Resolve conflict…' }).click();
   await page.getByRole('button', { name: 'Reload saved version…' }).click();
-  await page.getByRole('button', { name: 'Discard changes' }).click();
-  await expect(page.getByRole('button', { name: '✓ Saved' })).toBeDisabled();
+  await page.getByRole('dialog', { name: 'Discard unsaved changes' }).getByRole('button', { name: 'Discard changes' }).click();
+  await expectSaved(page);
   await expect(shownScore(page).getByTestId('notation').locator('svg text').filter({ hasText: /^4$/ })).toHaveCount(0);
   expect(saves).toBe(1);
 });

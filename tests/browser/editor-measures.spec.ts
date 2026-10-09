@@ -1,3 +1,4 @@
+import { openFile } from './support/file';
 import { expect, test } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
@@ -6,7 +7,7 @@ import fs from 'node:fs';
 
 test('ED-12 inserts an inherited-meter rest measure and undoes it', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-rich.musicxml');
   const firstFret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(firstFret).toBeVisible({ timeout: 45000 });
@@ -25,7 +26,7 @@ test('ED-12 inserts an inherited-meter rest measure and undoes it', async ({ pag
 
 test('ED-12 previews excluded dependencies and duplicates a musical measure', async ({ page }, testInfo) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-rich.musicxml');
   const firstFret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(firstFret).toBeVisible({ timeout: 45000 });
@@ -56,7 +57,7 @@ test('ED-12 keeps original and copied note targets distinct after duplication', 
     return route.fulfill({ status: 201, json: { id: 71, title: 'Rich exercise', revision: 0 } });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-rich.musicxml');
   const firstFret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(firstFret).toBeVisible({ timeout: 45000 });
@@ -95,7 +96,7 @@ test('ED-12 confirms a safe deletion, clears the target, and restores it with Un
   const source = fs.readFileSync('tests/fixtures/editor-rich.musicxml', 'utf8')
     .replace(/<(?:tie|tied|repeat|ending)[^>]*\/>/g, '');
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'delete-test.musicxml',
     mimeType: 'application/vnd.recordare.musicxml+xml', buffer: Buffer.from(source) });
   const firstFret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
@@ -120,7 +121,7 @@ test('ED-12 confirms a safe deletion, clears the target, and restores it with Un
 
 test('ED-13 expands a three-quarter measure after previewing the affected range', async ({ page }, testInfo) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-rich.musicxml');
   const firstFret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(firstFret).toBeVisible({ timeout: 45000 });
@@ -149,7 +150,7 @@ test('ED-13 sets a first-bar eighth-note pickup without adding leading silence',
     return route.fulfill({ status: 201, json: { id: 72, title: 'Pickup exercise', revision: 0 } });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-pickup.musicxml');
   const fret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(fret).toBeVisible({ timeout: 45000 });

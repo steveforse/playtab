@@ -1,3 +1,5 @@
+import { openFile } from './support/file';
+import { expectSaved } from './support/save';
 import { openLibrary } from './support/library';
 import { expect, test } from '@playwright/test';
 import { enterEditMode } from './support/edit';
@@ -26,7 +28,7 @@ test('ED-07 saves changes to the same song and switches to a separately titled c
 
   await page.goto('/');
   await page.getByRole('button', { name: '＋ Save to library' }).click();
-  await expect(page.getByRole('button', { name: '✓ Saved' })).toBeDisabled();
+  await expectSaved(page);
   await enterEditMode(page);
   const note = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   const box = (await note.boundingBox())!;
@@ -35,11 +37,10 @@ test('ED-07 saves changes to the same song and switches to a separately titled c
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Save changes' })).toBeEnabled();
   await page.getByRole('button', { name: 'Save changes' }).click();
-  await expect(page.getByRole('button', { name: '✓ Saved' })).toBeDisabled();
+  await expectSaved(page);
   expect(songs.size).toBe(1);
   expect(songs.get(1)?.revision).toBe(1);
-  await page.getByLabel(/: score actions$/).click();
-  await page.getByRole('button', { name: 'Save a copy…' }).click();
+  await openFile(page, 'Save a copy…');
   await expect(page.getByLabel('Copy title')).toHaveValue(/— copy$/);
   await page.getByLabel('Copy title').fill('Separate arrangement');
   await page.getByRole('button', { name: 'Save copy' }).click();

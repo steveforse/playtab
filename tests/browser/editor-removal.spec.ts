@@ -1,3 +1,4 @@
+import { openFile } from './support/file';
 import { expect, test } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
@@ -5,7 +6,7 @@ import fs from 'node:fs';
 
 test('Remove note keeps the other chord tone; Make rest and Undo restore the beat', async ({ page }, testInfo) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/paired-staff.musicxml');
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg text').filter({ hasText: /^0$/ }).first()).toBeVisible({ timeout: 45000 });
@@ -35,7 +36,7 @@ test('Remove note keeps the other chord tone; Make rest and Undo restore the bea
 
 test('dependent deletion lists the technique, Cancel changes nothing, and confirmation is one undo step', async ({ page }, testInfo) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/techniques.musicxml');
   const notation = page.getByTestId('notation');
   const zero = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
@@ -68,7 +69,7 @@ test('unknown note attachment blocks Make rest without changing history', async 
     .replace('<hammer-on type="start">H</hammer-on>', '<tap/>')
     .replace('<hammer-on type="stop"/>', '');
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'protected.musicxml', mimeType: 'application/xml', buffer: Buffer.from(source) });
   const notation = page.getByTestId('notation');
   const zero = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
@@ -87,7 +88,7 @@ test('Make rest confirms a grace group and Undo restores its original beat', asy
   const grace = '<note><grace slash="yes"/><pitch><step>C</step><octave>3</octave></pitch><type>16th</type><notations><technical><string>4</string><fret>0</fret></technical></notations></note>';
   const withGrace = source.replace('    <note><pitch><step>C</step><octave>3</octave></pitch>', `    ${grace}\n    <note><pitch><step>C</step><octave>3</octave></pitch>`);
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'grace.musicxml', mimeType: 'application/xml', buffer: Buffer.from(withGrace) });
   const notation = page.getByTestId('notation');
   const zeros = notation.locator('svg text').filter({ hasText: /^0$/ });
@@ -113,7 +114,7 @@ test('an overfull imported voice blocks structural removal but permits a fret co
     .replace('<note><pitch><step>C</step><octave>3</octave></pitch><duration>1</duration><type>quarter</type><notations><technical><string>4</string><fret>0</fret><pull-off type="stop"/>',
       '<note><pitch><step>C</step><octave>3</octave></pitch><duration>2</duration><type>half</type><notations><technical><string>4</string><fret>0</fret><pull-off type="stop"/>');
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'overfull.musicxml', mimeType: 'application/xml', buffer: Buffer.from(source) });
   const notation = page.getByTestId('notation');
   const zero = notation.locator('svg text').filter({ hasText: /^0$/ }).first();

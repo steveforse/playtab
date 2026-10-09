@@ -1,10 +1,11 @@
+import { openFile } from './support/file';
 import { expect, test } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 import { hasCommand, runCommand } from './support/ribbon';
 
 test('an end-of-measure after-grace is drawn just before the barline with its slides', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-after-grace.musicxml');
   const notation = page.getByTestId('notation');
   const graceTop = notation.locator('svg text').filter({ hasText: /^3$/ });
@@ -21,7 +22,7 @@ test('an end-of-measure after-grace is drawn just before the barline with its sl
 
 test('edits, removes and adds a grace group after the last chord of a measure', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-after-grace.musicxml');
   const notation = page.getByTestId('notation');
   const text = (value: RegExp) => notation.locator('svg text').filter({ hasText: value });
@@ -74,7 +75,7 @@ test('edits, removes and adds a grace group after the last chord of a measure', 
 
 test('hammers on from an earlier note into a grace before the next beat', async ({ page }, testInfo) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-after-grace.musicxml');
   const notation = page.getByTestId('notation');
   const text = (value: RegExp) => notation.locator('svg text').filter({ hasText: value });

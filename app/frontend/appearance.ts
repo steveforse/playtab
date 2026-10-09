@@ -23,17 +23,17 @@ import { apiRequest } from './api';
 
 export type ScoreFaceId = 'plex-sans' | 'source-sans' | 'atkinson' | 'newsreader' | 'source-serif' | 'gentium' | 'edwin';
 
-export type ScoreFace = { label: string; group: 'sans' | 'serif'; families: string[] };
+export type ScoreFace = { label: string; group: 'sans' | 'serif'; families: string[]; note: string };
 
 /** The bundled faces, in the order the page lists them. */
 export const scoreFaces: Record<ScoreFaceId, ScoreFace> = {
-  'plex-sans': { label: 'IBM Plex Sans', group: 'sans', families: ['"IBM Plex Sans"', 'system-ui', 'sans-serif'] },
-  'source-sans': { label: 'Source Sans 3', group: 'sans', families: ['"Source Sans 3"', 'system-ui', 'sans-serif'] },
-  atkinson: { label: 'Atkinson Hyperlegible', group: 'sans', families: ['"Atkinson Hyperlegible"', 'system-ui', 'sans-serif'] },
-  newsreader: { label: 'Newsreader', group: 'serif', families: ['"Newsreader"', 'Georgia', 'serif'] },
-  'source-serif': { label: 'Source Serif 4', group: 'serif', families: ['"Source Serif 4"', 'Georgia', 'serif'] },
-  gentium: { label: 'Gentium Plus', group: 'serif', families: ['"Gentium Plus"', 'Georgia', 'serif'] },
-  edwin: { label: 'Edwin', group: 'serif', families: ['"Edwin"', 'Georgia', 'serif'] },
+  'plex-sans': { label: 'IBM Plex Sans', group: 'sans', families: ['"IBM Plex Sans"', 'system-ui', 'sans-serif'], note: 'the app’s interface sans; close to TablEdit’s digits' },
+  'source-sans': { label: 'Source Sans 3', group: 'sans', families: ['"Source Sans 3"', 'system-ui', 'sans-serif'], note: 'sans alternative; no measured target' },
+  atkinson: { label: 'Atkinson Hyperlegible', group: 'sans', families: ['"Atkinson Hyperlegible"', 'system-ui', 'sans-serif'], note: 'sans built for legibility; no measured target' },
+  newsreader: { label: 'Newsreader', group: 'serif', families: ['"Newsreader"', 'Georgia', 'serif'], note: 'the app’s title serif; closest serif to TablEdit’s digits' },
+  'source-serif': { label: 'Source Serif 4', group: 'serif', families: ['"Source Serif 4"', 'Georgia', 'serif'], note: 'Times-like serif; no measured target' },
+  gentium: { label: 'Gentium Plus', group: 'serif', families: ['"Gentium Plus"', 'Georgia', 'serif'], note: 'Times-like serif; no measured target' },
+  edwin: { label: 'Edwin', group: 'serif', families: ['"Edwin"', 'Georgia', 'serif'], note: 'MuseScore’s text face; matches TablEdit’s digits' },
 };
 
 export type AppearanceSettings = { scoreFace: ScoreFaceId; scoreScale: number; colorMode: ColorMode };

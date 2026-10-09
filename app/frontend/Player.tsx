@@ -407,7 +407,7 @@ function editingStringAtY(lookup: NonNullable<AlphaTabApi['boundsLookup']>, beat
 export type SelectionScope = 'beat' | 'measure';
 // The parts host is the editor's parts column; without one (a narrow window)
 // the parts list stays in the playback settings.
-export type EditChromeHosts = { transport: HTMLElement | null; view: HTMLElement | null; export: HTMLElement | null; parts?: HTMLElement | null };
+export type EditChromeHosts = { transport: HTMLElement | null; view: HTMLElement | null; parts?: HTMLElement | null };
 // While editing, the title bar and context line name the score, its tuning
 // and meter, so the score drops its own title block and tuning legend.
 const SCORE_INFO = [NotationElement.ScoreTitle, NotationElement.ScoreSubTitle, NotationElement.ScoreArtist, NotationElement.ScoreAlbum,
@@ -426,7 +426,7 @@ function showTuningLegend(score: model.Score, show: boolean) {
 }
 
 export type ContextMenuRequest = { x: number; y: number; scope: SelectionScope | 'range' };
-export type PlayerControls = { playFrom: () => void; playSelection: () => void; canPlay: boolean };
+export type PlayerControls = { playFrom: () => void; playSelection: () => void; canPlay: boolean; openExport: () => void };
 
 // The edited part is the score's first track; the others shown while
 // editing are dimmed references.
@@ -1510,7 +1510,10 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     setPlaybackMessage('');
     instance.play();
   }
-  if (controlsRef) controlsRef.current = { playFrom, playSelection, canPlay: Boolean(ready && !updatingScore && !error) };
+  if (controlsRef) controlsRef.current = {
+    playFrom, playSelection, canPlay: Boolean(ready && !updatingScore && !error),
+    openExport: () => { if (exportBlocked) setError(exportBlocked); else openExportDialog(); },
+  };
   function clearPlaybackRange() {
     const instance = api.current;
     if (instance) {
@@ -1745,11 +1748,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
         </div>
       </div>}
     </span>, editChrome.view)}
-    {editChrome?.export && createPortal(<>
-        {exportBlocked && <span className="export-blocked" id="export-blocked-reason">{exportBlocked}</span>}
-        <button type="button" className="primary export-button" aria-haspopup="dialog" disabled={Boolean(exportBlocked)}
-          aria-describedby={exportBlocked ? 'export-blocked-reason' : undefined} onClick={openExportDialog}><Icon name="export" size={14} />Export</button>
-    </>, editChrome.export)}
     {error && <p className="alert" role="alert">{error}</p>}
     {exportNotice && <p className="success export-notice" role="status">{exportNotice}</p>}
     <div ref={scoreViewport} className={`score-viewport score-viewport-${scrollDirection}`}>

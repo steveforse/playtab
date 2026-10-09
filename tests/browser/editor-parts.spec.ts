@@ -1,3 +1,4 @@
+import { openFile } from './support/file';
 import { test, expect } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 
@@ -5,7 +6,7 @@ import { enterEditMode } from './support/edit';
 test('shows the parts beside the score while editing, with other parts dimmed around the edited part', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-band.musicxml');
   await page.getByRole('button', { name: 'Playback settings' }).click();
   await expect(page.getByRole('dialog', { name: 'Playback settings' }).getByRole('region', { name: 'Parts' })).toBeVisible({ timeout: 30000 });
@@ -46,7 +47,7 @@ test('shows the parts beside the score while editing, with other parts dimmed ar
 test('keeps the parts in the playback settings on a narrow screen', async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 900 });
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-band.musicxml');
   await enterEditMode(page);
   await expect(page.locator('.edit-parts')).toHaveCount(0);

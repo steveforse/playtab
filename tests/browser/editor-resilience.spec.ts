@@ -1,3 +1,4 @@
+import { openFile } from './support/file';
 import { expect, test } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 import { shownScore } from './support/shown';
@@ -14,7 +15,7 @@ test('ED-24 keeps only the newest revision and one player through rapid edits, v
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await shownScore(page).getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-tie.musicxml');
   const notation = shownScore(page).getByTestId('notation');
   const first = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
@@ -36,7 +37,7 @@ test('ED-24 keeps only the newest revision and one player through rapid edits, v
   await page.getByRole('button', { name: 'Redo', exact: true }).click();
   await expect(notation.locator('svg text').filter({ hasText: /^15$/ })).toHaveCount(1);
   await page.getByRole('button', { name: 'Practice', exact: true }).click();
-  await page.getByRole('button', { name: '＋ Import a tab' }).click();
+  await openFile(page, 'Import a tab…');
   await shownScore(page).getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-rich.musicxml');
   await page.getByRole('navigation', { name: 'Open scores' }).getByRole('button', { name: /^Close / }).first().click();
   const guard = page.getByRole('dialog', { name: 'Unsaved changes' });
