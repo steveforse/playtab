@@ -6,16 +6,16 @@
   --edit-ribbon: 44px;
   --edit-bottombar: 44px;
 }
-.shell.edit-mode {
+.shell.workbench {
   background: var(--wb-canvas);
   color: var(--wb-ink);
 }
-.shell.edit-mode main {
+.shell.workbench main {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
 }
-.shell.edit-mode .workspace {
+.shell.workbench .workspace {
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -26,7 +26,7 @@
 }
 
 /* Title bar. */
-.shell.edit-mode .edit-titlebar {
+.shell.workbench .edit-titlebar {
   gap: 8px;
   min-height: var(--edit-titlebar);
   padding: 0 12px 0 16px;
@@ -55,7 +55,7 @@
 .wb-title-menu[open] > summary {
   background: var(--wb-accent-soft);
 }
-.shell.edit-mode .edit-titlebar h1 {
+.shell.workbench .edit-titlebar h1 {
   min-width: 0;
   max-width: 34vw;
   font-family: var(--font-title);
@@ -88,7 +88,7 @@
 .wb-title-menu-items button:hover:not(:disabled) {
   background: var(--wb-accent-soft);
 }
-.shell.edit-mode .edit-save-pill {
+.shell.workbench .edit-save-pill {
   padding: 2px 8px;
   background: transparent;
   border: 1px solid var(--wb-rule);
@@ -112,7 +112,7 @@
   font-size: 13px;
   font-weight: 500;
 }
-.shell.edit-mode .edit-titlebar .wb-mode .edit-mode-toggle {
+.shell.workbench .edit-titlebar .wb-mode .edit-mode-toggle {
   height: 30px;
   background: transparent;
   color: var(--wb-muted);
@@ -129,23 +129,23 @@
   background: var(--wb-accent-soft);
   color: var(--wb-ink);
 }
-.shell.edit-mode .edit-titlebar-history {
+.shell.workbench .edit-titlebar-history {
   border-right: 0;
   padding-right: 4px;
 }
-.shell.edit-mode .edit-titlebar .save-button {
+.shell.workbench .edit-titlebar .save-button {
   background: var(--wb-accent);
   border-color: var(--wb-accent);
   color: var(--ink-on-accent);
   font-weight: 600;
 }
-.shell.edit-mode .edit-titlebar .save-button:disabled {
+.shell.workbench .edit-titlebar .save-button:disabled {
   background: var(--wb-surface);
   border-color: var(--wb-rule);
   color: var(--wb-muted);
   opacity: 1;
 }
-.shell.edit-mode .edit-titlebar-export .export-button {
+.shell.workbench .edit-titlebar-export .export-button {
   background: var(--wb-surface);
   border: 1px solid var(--wb-rule);
   color: var(--wb-ink);
@@ -245,12 +245,12 @@
   background: transparent;
   color: inherit;
 }
-.shell.edit-mode .workspace > .alert {
+.shell.workbench .workspace > .alert {
   margin: 0 0 8px;
 }
 
 /* Scrolling to a note keeps it clear of the bottom bar. */
-html:has(.shell.edit-mode) {
+html:has(.shell.workbench) {
   scroll-padding-bottom: calc(var(--edit-bottombar) + 12px);
 }
 /* Bottom bar: playback on the left, status on the right. It sits at the
@@ -274,20 +274,20 @@ html:has(.shell.edit-mode) {
   padding-right: 12px;
   border-right: 1px solid var(--wb-rule);
 }
-.shell.edit-mode .wb-transport.edit-titlebar-transport {
+.shell.workbench .wb-transport.edit-titlebar-transport {
   border-right: 1px solid var(--wb-rule);
 }
-.shell.edit-mode .edit-play {
+.shell.workbench .edit-play {
   background: var(--wb-accent);
 }
-.shell.edit-mode .edit-play:hover:not(:disabled) {
+.shell.workbench .edit-play:hover:not(:disabled) {
   background: var(--wb-accent-strong);
 }
-.shell.edit-mode .edit-time {
+.shell.workbench .edit-time {
   font-family: var(--font-mono);
   font-size: 12px;
 }
-.shell.edit-mode .edit-transport-text {
+.shell.workbench .edit-transport-text {
   font-size: 12.5px;
 }
 .wb-bottombar .editor-status-bar {
@@ -473,7 +473,7 @@ html:has(.shell.edit-mode) {
   :root {
     --edit-properties: 264px;
   }
-  .shell.edit-mode .edit-titlebar h1 {
+  .shell.workbench .edit-titlebar h1 {
     max-width: 24vw;
   }
   .edit-properties .properties-stepper .command-button .command-label {
@@ -498,7 +498,7 @@ html:has(.shell.edit-mode) {
     padding: 2px 4px;
   }
   /* The title stays visible, shortened. */
-  .shell.edit-mode .edit-titlebar h1 {
+  .shell.workbench .edit-titlebar h1 {
     position: static;
     width: auto;
     height: auto;
@@ -554,5 +554,318 @@ html:has(.shell.edit-mode) {
   .wb-segmented button,
   .wb-mode button {
     height: 44px;
+  }
+}
+
+/* Account actions on phones, where the title bar has no room for them. */
+.account-actions {
+  display: grid;
+  gap: 6px;
+}
+.phone-account {
+  display: none;
+}
+@media (max-width: 800px) {
+  .phone-account {
+    display: flex;
+    padding: 8px 12px;
+    background: var(--wb-surface);
+    border-bottom: 1px solid var(--wb-rule);
+  }
+  .phone-account .account-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .phone-account .account-email {
+    flex-basis: 100%;
+  }
+}
+.account-corner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--wb-muted);
+  font-size: 12px;
+}
+.account-corner .account-email {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-corner button {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--wb-rule);
+  border-radius: 6px;
+  background: var(--wb-surface);
+  color: var(--wb-ink);
+  font-size: 12px;
+}
+.account-actions button {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--wb-rule);
+  border-radius: 6px;
+  background: var(--wb-surface);
+  color: var(--wb-ink);
+  font-size: 13px;
+  text-align: left;
+}
+.account-actions button.primary {
+  background: var(--wb-accent);
+  border-color: var(--wb-accent);
+  color: var(--ink-on-accent);
+  font-weight: 600;
+}
+.account-actions .account-email {
+  overflow-wrap: anywhere;
+  color: var(--wb-muted);
+  font-size: 11px;
+}
+.wb-hint {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--wb-muted);
+  font-size: 12px;
+  text-align: right;
+}
+
+/* Playback bar: volume and notation sit beside loop, in both modes. */
+.shell.workbench .volume-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--wb-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.shell.workbench .volume-control input {
+  width: 84px;
+  accent-color: var(--wb-accent);
+}
+.shell.workbench .volume-value small {
+  font-family: var(--font-mono);
+}
+.shell.workbench .edit-notation {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--wb-ink);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.shell.workbench .edit-notation:hover:not(:disabled) {
+  background: var(--wb-accent-soft);
+}
+.shell.workbench .edit-notation[aria-pressed="true"] {
+  background: var(--wb-accent-soft);
+  border-color: var(--wb-rule);
+  color: var(--wb-accent-strong);
+}
+.shell.workbench .edit-notation:disabled {
+  color: var(--wb-muted);
+  opacity: 0.6;
+  cursor: default;
+}
+@media (max-width: 800px) {
+  .shell.workbench .wb-bottombar {
+    flex-wrap: wrap;
+    padding-block: 4px;
+  }
+  .shell.workbench .wb-transport {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .shell.workbench .volume-control input {
+    width: 60px;
+  }
+}
+@media (max-width: 800px) {
+  .shell.workbench .edit-transport {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+}
+
+/* Open scores: a tab bar that appears only while more than one is open. */
+.doc-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 6px 12px 0;
+  overflow-x: auto;
+  background: var(--wb-canvas);
+  border-bottom: 1px solid var(--wb-rule);
+}
+.doc-tab {
+  display: flex;
+  align-items: center;
+  flex: 0 1 220px;
+  height: 32px;
+  min-width: 0;
+}
+.doc-tab-title {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px 0 12px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  color: var(--wb-muted);
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.doc-tab-title[aria-pressed="true"] {
+  background: var(--wb-surface);
+  border-color: var(--wb-rule);
+  color: var(--wb-ink);
+}
+.doc-tab-unsaved {
+  color: var(--wb-amber);
+}
+.doc-tab-close {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--wb-muted);
+  font-size: 15px;
+  line-height: 1;
+}
+.doc-tab-close:hover {
+  background: var(--wb-accent-soft);
+  color: var(--wb-ink);
+}
+
+/* Title bar entry points: the brand, New score, Import and the Open list. */
+.edit-titlebar .brand {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--wb-ink);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+.edit-titlebar .brand-mark {
+  width: 24px;
+  height: 24px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--wb-accent);
+  color: var(--ink-on-accent);
+  font-size: 15px;
+  line-height: 24px;
+  text-align: center;
+}
+.edit-titlebar .brand-dot {
+  color: var(--wb-accent);
+}
+.wb-new,
+.wb-open-menu > summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--wb-rule);
+  border-radius: 6px;
+  background: var(--wb-surface);
+  color: var(--wb-ink);
+  font-size: 13px;
+  white-space: nowrap;
+  list-style: none;
+}
+.wb-open-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.wb-open-menu {
+  position: relative;
+}
+.wb-open-items {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 40;
+  display: grid;
+  min-width: 240px;
+  max-height: 60vh;
+  overflow: auto;
+  padding: 4px;
+  background: var(--wb-surface);
+  border: 1px solid var(--wb-rule);
+  border-radius: 8px;
+  box-shadow: 0 12px 28px var(--shadow-6);
+}
+.wb-open-items button {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--wb-ink);
+  font-size: 13px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.wb-open-items button:hover:not(:disabled) {
+  background: var(--wb-accent-soft);
+}
+.wb-open-items button[aria-current="true"] {
+  background: var(--wb-accent-soft);
+  font-weight: 600;
+}
+.shell.workbench .edit-titlebar .edit-view-button,
+.shell.workbench .edit-titlebar .export-button,
+.shell.workbench .edit-titlebar .save-button,
+.shell.workbench .edit-titlebar .account-corner button {
+  white-space: nowrap;
+}
+.shell.workbench .edit-titlebar h1 {
+  max-width: none;
+}
+.shell.workbench .wb-title-menu {
+  min-width: 120px;
+}
+.shell.workbench .edit-titlebar h1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 1500px) {
+  .account-corner .account-email {
+    display: none;
+  }
+}
+@media (max-width: 1280px) {
+  .edit-titlebar .brand {
+    font-size: 0;
+  }
+  .edit-titlebar .brand-mark {
+    font-size: 15px;
+  }
+}
+@media (max-width: 1280px) {
+  .shell.workbench .edit-titlebar {
+    flex-wrap: wrap;
+    row-gap: 6px;
   }
 }

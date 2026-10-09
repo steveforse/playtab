@@ -89,130 +89,6 @@ a {
   display: flex;
   min-height: 100vh;
 }
-.sidebar {
-  width: 235px;
-  flex-shrink: 0;
-  border-right: 1px solid var(--line);
-  padding: 33px 22px;
-  background: var(--surface-3);
-  display: flex;
-  flex-direction: column;
-}
-.brand {
-  font-size: 31px;
-  font-weight: 700;
-  letter-spacing: -1.7px;
-  display: flex;
-  align-items: center;
-  margin: 0 8px 56px;
-}
-.brand-mark {
-  font-size: 34px;
-  background: var(--green);
-  color: var(--ink-2);
-  width: 33px;
-  height: 37px;
-  border-radius: 18px;
-  margin-right: 10px;
-  text-align: center;
-  line-height: 35px;
-}
-.brand-dot {
-  color: var(--ink-3);
-}
-.sidebar-section,
-.library-heading {
-  font-size: 10px;
-  letter-spacing: 1.5px;
-  color: var(--faint);
-  font-weight: 700;
-  margin: 0 13px 14px;
-}
-.nav-item {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  background: none;
-  border: 0;
-  margin-bottom: 5px;
-  text-align: left;
-  padding: 13px;
-  font-size: 16px;
-}
-.nav-item span {
-  font-size: 13px;
-}
-.nav-item.active {
-  background: var(--surface-4);
-  font-weight: 600;
-}
-.nav-item .count {
-  margin-left: auto;
-  background: var(--surface-5);
-  border-radius: 4px;
-  padding: 1px 6px;
-  font-size: 11px;
-}
-.library-heading {
-  margin-top: 37px;
-}
-.empty-library {
-  font-size: 12px;
-  line-height: 1.8;
-  color: var(--muted);
-  margin: 0 13px;
-}
-.library-list {
-  display: grid;
-  gap: 5px;
-  max-height: 300px;
-  overflow: auto;
-}
-.library-list button {
-  text-align: left;
-  background: transparent;
-  border: 0;
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-.library-list .current {
-  background: var(--surface-4);
-}
-/* A band arrangement lists its instruments under the title. */
-.library-instruments {
-  display: block;
-  margin-top: 2px;
-  font-size: 10px;
-  color: var(--faint);
-}
-.sidebar-bottom {
-  margin-top: auto;
-  padding: 70px 13px 0;
-}
-.sidebar-bottom p {
-  font-family: var(--font-title);
-  line-height: 1.7;
-  font-size: 17px;
-}
-.sidebar-bottom em {
-  color: var(--faint);
-}
-.sidebar-bottom>span {
-  font-size: 8px;
-  letter-spacing: 1.2px;
-  color: var(--ink-4);
-}
-.small-banjo {
-  border: 1px solid var(--rule-1);
-  border-radius: 50%;
-  width: 40px;
-  height: 40px;
-  display: grid;
-  place-items: center;
-  font-size: 22px;
-  color: var(--faint);
-}
 main {
   min-width: 0;
   flex: 1;
@@ -644,16 +520,8 @@ textarea {
   .score-paper {
     min-height: 440px;
   }
-  .sidebar {
-    width: 255px;
-  }
 }
 @media (max-width:1100px) {
-  .sidebar {
-    width: 190px;
-    padding-left: 13px;
-    padding-right: 13px;
-  }
   .workspace {
     padding: 30px 24px;
   }
@@ -678,9 +546,6 @@ textarea {
   }
 }
 @media (max-width:800px) {
-  .sidebar {
-    display: none;
-  }
   .topbar {
     height: 72px;
     padding: 0 20px;

@@ -14,7 +14,8 @@ test('switches the edited part by clicking its note, with undo, Alt+Down and sav
   await page.goto('/');
   await page.getByRole('button', { name: '＋ Import a tab' }).click();
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-band.musicxml');
-  await expect(page.getByRole('region', { name: 'Parts' })).toBeVisible({ timeout: 30000 });
+  await page.getByRole('button', { name: 'Playback settings' }).click();
+  await expect(page.getByRole('dialog', { name: 'Playback settings' }).getByRole('region', { name: 'Parts' })).toBeVisible({ timeout: 30000 });
   await enterEditMode(page);
   const column = page.locator('.edit-parts');
   const status = page.getByRole('status', { name: 'Editor status' });
@@ -44,7 +45,8 @@ test('switches the edited part by clicking its note, with undo, Alt+Down and sav
   expect(String((saved as Record<string, unknown> | null)?.source)).toContain('<miscellaneous-field name="playtab-edited-part">P2</miscellaneous-field>');
 
   // From viewing, a part's Edit button opens the editor on it.
-  await page.getByRole('region', { name: 'Parts' }).getByRole('button', { name: 'Edit Banjo' }).click();
+  await page.getByRole('button', { name: 'Playback settings' }).click();
+  await page.getByRole('dialog', { name: 'Playback settings' }).getByRole('region', { name: 'Parts' }).getByRole('button', { name: 'Edit Banjo' }).click();
   await expect(page.getByRole('button', { name: 'Practice', exact: true })).toBeVisible();
   await expect(page.locator('.edit-parts [aria-current="true"]')).toContainText('Banjo');
 });

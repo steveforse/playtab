@@ -7,7 +7,8 @@ test('shows the parts beside the score while editing, with other parts dimmed ar
   await page.goto('/');
   await page.getByRole('button', { name: '＋ Import a tab' }).click();
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-band.musicxml');
-  await expect(page.getByRole('region', { name: 'Parts' })).toBeVisible({ timeout: 30000 });
+  await page.getByRole('button', { name: 'Playback settings' }).click();
+  await expect(page.getByRole('dialog', { name: 'Playback settings' }).getByRole('region', { name: 'Parts' })).toBeVisible({ timeout: 30000 });
   await enterEditMode(page);
 
   const column = page.locator('.edit-parts');
@@ -36,7 +37,8 @@ test('shows the parts beside the score while editing, with other parts dimmed ar
 
   // The parts shown and the mix carry over to viewing.
   await page.getByRole('button', { name: 'Practice', exact: true }).click();
-  const viewParts = page.getByRole('region', { name: 'Parts' });
+  await page.getByRole('button', { name: 'Playback settings' }).click();
+  const viewParts = page.getByRole('dialog', { name: 'Playback settings' }).getByRole('region', { name: 'Parts' });
   await expect(viewParts.getByLabel('Show Guitar')).toBeChecked();
   await expect(viewParts.getByRole('button', { name: 'Mute Guitar' })).toHaveAttribute('aria-pressed', 'true');
 });

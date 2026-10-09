@@ -6,7 +6,7 @@ import { DOMParser } from '@xmldom/xmldom';
 async function selectBeat(page: Page, measure: string, voice: string, event: string) {
   const firstFret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(firstFret).toBeVisible({ timeout: 45000 });
-  if (!(await page.getByRole('button', { name: 'Practice', exact: true }).count())) await enterEditMode(page);
+  if (!(await page.locator('.shell.edit-mode').count())) await enterEditMode(page);
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption(measure);
@@ -113,6 +113,7 @@ test('ED-18 edits a timed lyric verse and the separate Lyrics & chords text', as
   await page.getByRole('button', { name: '＋ Import a tab' }).click();
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'reopened.musicxml', mimeType: 'application/xml', buffer: Buffer.from(savedSource) });
   await expect(page.getByTestId('notation').locator('svg text').filter({ hasText: /^High/ })).toHaveCount(1, { timeout: 45000 });
+  await page.getByRole('button', { name: 'View', exact: true }).click();
   await page.getByRole('tab', { name: 'Lyrics & chords' }).click();
   await expect(page.locator('#tab-lyrics-content pre')).toHaveText('VERSE 1\n  C       G\nLow and high\n\nCHORUS\nSing it again');
 });

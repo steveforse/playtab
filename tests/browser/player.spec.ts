@@ -13,12 +13,9 @@ test('renders and plays a banjo score, imports text and exports', async ({ page 
   page.on('pageerror', e => errors.push(e.message));
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'An open-G kind of morning' })).toBeVisible();
-  await page.getByRole('button', { name: 'Dismiss practice tip' }).click();
-  await expect(page.getByRole('note', { name: 'Practice tip' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Dismiss playback tips' }).click();
-  await expect(page.getByRole('note', { name: 'Playback tips' })).toHaveCount(0);
   await expect(page.getByTestId('notation').locator('svg').first()).toBeVisible({ timeout: 45000 });
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled({ timeout: 45000 });
+  await page.getByRole('button', { name: 'View', exact: true }).click();
   await page.getByLabel('Score view', { exact: true }).selectOption('a4-portrait');
   await expect(page.locator('.score-paper')).toHaveClass(/score-paper-a4-portrait/);
   await expect(page.locator('.score-paper')).toHaveClass(/score-paper-paginated/);
@@ -38,12 +35,13 @@ test('renders and plays a banjo score, imports text and exports', async ({ page 
   await page.getByLabel('Title', { exact: true }).fill('Browser verification tab');
   await page.getByRole('button', { name: 'Open in player' }).click();
   await expect(page.getByRole('heading', { name: 'Browser verification tab' })).toBeVisible();
+  await page.getByRole('button', { name: 'View', exact: true }).click();
   await expect(page.getByLabel('Score view', { exact: true })).toHaveValue('a4-portrait');
   await expect(page.getByLabel('Scroll direction', { exact: true })).toHaveValue('horizontal');
   await page.getByLabel('Score view', { exact: true }).selectOption('continuous');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
-  await expect(page.locator('.player-status span')).toContainText('0:01 /', { timeout: 10000 });
+  await expect(page.locator('.edit-time')).toContainText('0:01 /', { timeout: 10000 });
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await page.getByRole('button', { name: 'Loop', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Loop', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -84,6 +82,7 @@ test('keeps paginated rows and selection coordinates aligned', async ({ page }) 
   await page.getByLabel('Title', { exact: true }).fill('Paginated interaction regression');
   await page.getByLabel('Plaintext tablature').fill(text);
   await page.getByRole('button', { name: 'Open in player' }).click();
+  await page.getByRole('button', { name: 'View', exact: true }).click();
   await page.getByLabel('Score view', { exact: true }).selectOption('a4-portrait');
   await page.locator('.score-page').nth(1).waitFor({ state: 'visible', timeout: 45000 });
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled({ timeout: 45000 });
@@ -124,6 +123,7 @@ test('continuous horizontal playback scrolls its viewport', async ({ page }) => 
   await page.getByLabel('Title', { exact: true }).fill('Continuous scroll regression');
   await page.getByLabel('Plaintext tablature').fill(text);
   await page.getByRole('button', { name: 'Open in player' }).click();
+  await page.getByRole('button', { name: 'View', exact: true }).click();
   await page.getByLabel('Score view', { exact: true }).selectOption('continuous');
   await page.getByLabel('Scroll direction', { exact: true }).selectOption('horizontal');
   await page.getByTestId('notation').locator('svg').first().waitFor({ state: 'visible', timeout: 45000 });

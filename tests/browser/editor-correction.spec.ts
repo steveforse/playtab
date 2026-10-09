@@ -1,3 +1,4 @@
+import { openLibrary } from './support/library';
 import { expect, test } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 import { exportAscii } from '../../app/frontend/music/ascii';
@@ -128,7 +129,7 @@ test('ED-09 promotes a native high-fret edit as one undoable change and saves Mu
   expect(persisted.score.kind).toBe('musicxml');
   expect(persisted.source_text).toBe(originalText);
   await page.reload();
-  await page.getByRole('button', { name: 'Promoted provenance' }).click();
+  await openLibrary(page, 'Promoted provenance');
   await expect(page.getByRole('heading', { name: 'Promoted provenance' })).toBeVisible();
   await expect(notation.locator('svg text').filter({ hasText: /^28$/ })).toHaveCount(1);
 });
@@ -170,7 +171,7 @@ test('selects and fills any string of a rest by pointer', async ({ page }) => {
   await page.getByRole('dialog', { name: 'New score' }).getByRole('button', { name: 'Create score' }).click();
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg').first()).toBeVisible({ timeout: 45000 });
-  if (!(await page.getByRole('button', { name: 'Practice', exact: true }).count())) await enterEditMode(page);
+  if (!(await page.locator('.shell.edit-mode').count())) await enterEditMode(page);
   const status = page.getByRole('status', { name: 'Editor status' }).locator('.editor-status-selection');
   const box = (await notation.boundingBox())!;
   const strings = new Set<string>();

@@ -1,3 +1,4 @@
+import { openLibrary } from './support/library';
 import { expect, test } from '@playwright/test';
 import { DOMParser } from '@xmldom/xmldom';
 
@@ -46,7 +47,7 @@ test('ED-21 creates a blank score, edits it, saves it, and reopens it from the l
   expect(measures[0].getElementsByTagName('fret')[0].textContent).toBe('2');
 
   await page.goto('/');
-  await page.getByRole('button', { name: 'Blank waltz' }).click();
+  await openLibrary(page, 'Blank waltz');
   await expect(page.getByRole('heading', { name: 'Blank waltz', level: 1 })).toBeVisible({ timeout: 45000 });
   await expect(page.getByTestId('notation').locator('svg text').filter({ hasText: /^2$/ })).toHaveCount(1);
 });

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { enterEditMode } from './support/edit';
+import { shownScore } from './support/shown';
 
 test('ED-08 guards leaving an edited score and saves the final draft before continuing', async ({ page }, testInfo) => {
   let saved: Record<string, any> | null = null;
@@ -21,7 +22,7 @@ test('ED-08 guards leaving an edited score and saves the final draft before cont
   await page.getByRole('button', { name: '＋ Save to library' }).click();
   await expect(page.getByRole('button', { name: '✓ Saved' })).toBeDisabled();
   await enterEditMode(page);
-  const first = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
+  const first = shownScore(page).getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   const box = (await first.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.keyboard.press('4');
@@ -29,16 +30,16 @@ test('ED-08 guards leaving an edited score and saves the final draft before cont
   await page.getByRole('button', { name: 'Practice', exact: true }).click();
   await page.getByRole('button', { name: '＋ New score' }).click();
   await page.getByRole('dialog', { name: 'New score' }).getByRole('button', { name: 'Create score' }).click();
+  const tabs = page.getByRole('navigation', { name: 'Open scores' });
+  await tabs.getByRole('button', { name: /^Close / }).first().click();
   await expect(page.getByRole('dialog', { name: 'Unsaved changes' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('unsaved-navigation.png') });
   await page.getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.getByRole('button', { name: '＋ New score' })).toBeFocused();
-  await expect(page.getByTestId('notation').locator('svg text').filter({ hasText: /^4$/ })).toHaveCount(1);
-  await page.getByRole('button', { name: '＋ New score' }).click();
-  await page.getByRole('dialog', { name: 'New score' }).getByRole('button', { name: 'Create score' }).click();
+  await expect(shownScore(page).getByTestId('notation').locator('svg text').filter({ hasText: /^4$/ })).toHaveCount(1);
+  await tabs.getByRole('button', { name: /^Close / }).first().click();
   await page.getByRole('button', { name: 'Save and continue' }).click();
   await expect(page.getByRole('dialog', { name: 'Unsaved changes' })).toHaveCount(0);
-  await expect(page.getByText('Not saved to library')).toBeVisible();
+  await expect(shownScore(page).getByText('Not saved to library')).toBeVisible();
   expect((saved as Record<string, any> | null)?.measures[0].beats[0].notes[0].fret).toBe(4);
   expect(revision).toBe(1);
 });
@@ -61,7 +62,7 @@ test('ED-08 rejects a stale save and reloads only after discard confirmation', a
   await page.goto('/');
   await page.getByRole('button', { name: '＋ Save to library' }).click();
   await enterEditMode(page);
-  const first = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
+  const first = shownScore(page).getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   const box = (await first.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.keyboard.press('4');
@@ -72,12 +73,12 @@ test('ED-08 rejects a stale save and reloads only after discard confirmation', a
   await page.getByRole('button', { name: 'Reload saved version…' }).click();
   await expect(page.getByRole('dialog', { name: 'Discard unsaved changes' })).toBeVisible();
   await page.getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.getByTestId('notation').locator('svg text').filter({ hasText: /^4$/ })).toHaveCount(1);
+  await expect(shownScore(page).getByTestId('notation').locator('svg text').filter({ hasText: /^4$/ })).toHaveCount(1);
   await page.getByRole('button', { name: 'Resolve conflict…' }).click();
   await page.getByRole('button', { name: 'Reload saved version…' }).click();
   await page.getByRole('button', { name: 'Discard changes' }).click();
   await expect(page.getByRole('button', { name: '✓ Saved' })).toBeDisabled();
-  await expect(page.getByTestId('notation').locator('svg text').filter({ hasText: /^4$/ })).toHaveCount(0);
+  await expect(shownScore(page).getByTestId('notation').locator('svg text').filter({ hasText: /^4$/ })).toHaveCount(0);
   expect(saves).toBe(1);
 });
 
@@ -97,7 +98,7 @@ test('ED-08 can keep a conflicted draft as a new copy without overwriting the or
   await page.goto('/');
   await page.getByRole('button', { name: '＋ Save to library' }).click();
   await enterEditMode(page);
-  const first = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
+  const first = shownScore(page).getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
   const box = (await first.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.keyboard.press('4');
@@ -106,7 +107,7 @@ test('ED-08 can keep a conflicted draft as a new copy without overwriting the or
   await expect(page.getByRole('dialog', { name: 'Score changed in another tab' })).toBeVisible();
   await page.getByRole('button', { name: 'Save as copy…' }).click();
   await expect(page.getByRole('dialog', { name: 'Save a copy' })).toBeVisible();
-  await page.getByLabel('Copy title').fill('Conflict copy');
+  await shownScore(page).getByLabel('Copy title').fill('Conflict copy');
   await page.getByRole('button', { name: 'Save copy' }).click();
   await expect(page.getByRole('heading', { name: 'Conflict copy' })).toBeVisible();
   expect((original as Record<string, any> | null)?.measures[0].beats[0].notes[0].fret).toBe(0);

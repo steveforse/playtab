@@ -1,3 +1,4 @@
+import { openLibrary } from './support/library';
 import { expect, test } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 import fs from 'node:fs';
@@ -31,7 +32,7 @@ test('saves and reopens an imported MusicXML document', async ({ page }) => {
   expect(persisted).toMatchObject({ version: 2, kind: 'musicxml', sourceFormat: 'musicxml' });
   expect(persisted.source).toBe(originalSource);
 
-  await page.getByRole('button', { name: 'Rich editor exercise' }).click();
+  await openLibrary(page, 'Rich editor exercise');
   await expect(page.getByRole('heading', { name: 'Rich editor exercise' })).toBeVisible();
   await expect(page.getByTestId('notation').locator('svg').first()).toBeVisible();
   await expect(page.getByRole('button', { name: '✓ Saved' })).toBeDisabled();

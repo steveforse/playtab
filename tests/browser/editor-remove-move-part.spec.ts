@@ -7,7 +7,8 @@ test('moves the guitar above the banjo, keeps editing working, and removes and r
   await page.goto('/');
   await page.getByRole('button', { name: '＋ Import a tab' }).click();
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-band.musicxml');
-  await expect(page.getByRole('region', { name: 'Parts' })).toBeVisible({ timeout: 30000 });
+  await page.getByRole('button', { name: 'Playback settings' }).click();
+  await expect(page.getByRole('dialog', { name: 'Playback settings' }).getByRole('region', { name: 'Parts' })).toBeVisible({ timeout: 30000 });
   await enterEditMode(page);
   const column = page.locator('.edit-parts');
   await column.getByLabel('Show Guitar').check({ force: true });

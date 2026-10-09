@@ -1,3 +1,4 @@
+import { openLibrary } from './support/library';
 import { expect, test } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 
@@ -47,6 +48,6 @@ test('ED-07 saves changes to the same song and switches to a separately titled c
   expect(songs.get(1)?.score.title).not.toBe('Separate arrangement');
   expect(songs.get(2)?.score.title).toBe('Separate arrangement');
   await page.getByRole('button', { name: 'Practice', exact: true }).click();
-  await page.getByRole('button', { name: 'An open-G kind of morning' }).click();
+  await openLibrary(page, 'An open-G kind of morning');
   await expect(page.getByRole('heading', { name: 'An open-G kind of morning' })).toBeVisible();
 });

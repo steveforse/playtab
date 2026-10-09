@@ -38,7 +38,7 @@ test('private Wellerman conversion renders and plays with its imported tuning', 
   await expect(page.getByRole('button', { name: 'Preview only' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled({ timeout: 45000 });
   await page.getByRole('button', { name: 'Play', exact: true }).click();
-  await expect(page.locator('.player-status span')).toContainText('0:01 /', { timeout: 10000 });
+  await expect(page.locator('.edit-time')).toContainText('0:01 /', { timeout: 10000 });
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   const selectable = page.getByTestId('notation').locator('svg').nth(2);
   await selectable.scrollIntoViewIfNeeded();

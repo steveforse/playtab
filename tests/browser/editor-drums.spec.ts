@@ -8,7 +8,8 @@ test('adds drums, enters a snare hit from the Drum list, and changes a lane', as
   await page.goto('/');
   await page.getByRole('button', { name: '＋ Import a tab' }).click();
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-band.musicxml');
-  await expect(page.getByRole('region', { name: 'Parts' })).toBeVisible({ timeout: 30000 });
+  await page.getByRole('button', { name: 'Playback settings' }).click();
+  await expect(page.getByRole('dialog', { name: 'Playback settings' }).getByRole('region', { name: 'Parts' })).toBeVisible({ timeout: 30000 });
   await enterEditMode(page);
   await runCommand(page, 'Add part…');
   const add = page.getByRole('dialog', { name: 'Add part' });

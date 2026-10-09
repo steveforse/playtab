@@ -1,3 +1,4 @@
+import { openLibrary } from './support/library';
 import { expect, test } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 import fs from 'node:fs';
@@ -200,7 +201,7 @@ test('edits paired notation in a saved TEF library document and reopens the corr
     return route.fulfill({ json: { id: 42, title: saved.title, score: saved, source_text: null, revision } });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Paired staff exercise', exact: true }).click();
+  await openLibrary(page, 'Paired staff exercise');
   await expect(page.getByTestId('notation').locator('svg').first()).toBeVisible();
   await enterEditMode(page);
   const note = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
@@ -212,7 +213,7 @@ test('edits paired notation in a saved TEF library document and reopens the corr
   await expect(page.getByTestId('notation').locator('svg text').filter({ hasText: /^7$/ })).toHaveCount(1);
   await page.getByRole('button', { name: 'Save changes' }).click();
   await page.reload();
-  await page.getByRole('button', { name: 'Paired staff exercise', exact: true }).click();
+  await openLibrary(page, 'Paired staff exercise');
   await expect(page.getByTestId('notation').locator('svg text').filter({ hasText: /^7$/ })).toHaveCount(1);
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(saved.sourceFormat).toBe('tef');

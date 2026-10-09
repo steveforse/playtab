@@ -95,7 +95,7 @@ test('ED-23 keeps selection, draft, range and history when crossing the 800 px b
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
   await expect(page.locator('.editor-range-summary').first()).toContainText('Measure 1');
   await page.setViewportSize({ width: 1280, height: 720 });
-  await expect(page.getByRole('button', { name: 'Properties' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Properties', exact: true })).toHaveCount(0);
   await expect(page.getByLabel('Selection inspector')).toHaveCount(1);
   await expect(page.getByLabel('Fret', { exact: true })).toHaveValue('9');
   await expect(page.getByRole('group', { name: 'Playback controls' })).toHaveCount(1);
@@ -115,7 +115,7 @@ test('ED-23 completes correction, audition, a technique and save with the keyboa
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'keyboard.musicxml', mimeType: 'application/xml', buffer: Buffer.from(source) });
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg text').filter({ hasText: /^0$/ })).toHaveCount(1, { timeout: 45000 });
-  await page.getByRole('button', { name: 'Edit score', exact: true }).focus();
+  await page.getByRole('button', { name: 'Edit', exact: true }).focus();
   await page.keyboard.press('Enter');
   for (let index = 0; index < 120 && !(await notation.evaluate(node => node === document.activeElement)); index++) await page.keyboard.press('Tab');
   await expect(notation).toBeFocused();

@@ -4,9 +4,6 @@
   --edit-ribbon: 48px;
   --edit-properties: 300px;
 }
-.shell.edit-mode .sidebar {
-  display: none;
-}
 .shell.edit-mode main {
   margin-left: 0;
   padding-right: var(--edit-properties);
@@ -21,6 +18,8 @@
   position: sticky;
   top: env(safe-area-inset-top, 0px);
   z-index: 26;
+}
+.shell.edit-mode .edit-chrome {
   margin-right: calc(-1 * var(--edit-properties));
 }
 .edit-titlebar {
@@ -349,7 +348,7 @@
   :root {
     --edit-titlebar: 100px;
   }
-  .edit-chrome {
+  .shell.edit-mode .edit-chrome {
     margin-right: 0;
   }
   .shell.edit-mode .workspace {

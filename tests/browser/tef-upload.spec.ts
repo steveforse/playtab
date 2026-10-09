@@ -37,7 +37,7 @@ test('uploads the private TEF directly, converts, renders and plays', async ({ p
   await expect(page.locator('.subtitle')).toContainText('34 measures');
   await expect(page.getByRole('button', { name: 'Play (top)', exact: true })).toBeEnabled({ timeout: 45000 });
   await page.getByRole('button', { name: 'Play (top)', exact: true }).click();
-  await expect(page.locator('.player-status span')).toContainText('0:01 /');
+  await expect(page.locator('.edit-time')).toContainText('0:01 /');
   await page.getByRole('button', { name: 'Pause (top)', exact: true }).click();
   await page.screenshot({ path: 'tmp/tef-spike/direct-upload.png' });
 });

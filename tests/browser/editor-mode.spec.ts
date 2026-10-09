@@ -3,9 +3,8 @@ import { expect, test } from '@playwright/test';
 test('ED-01 enters a focused edit workspace and returns to practice mode', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'An open-G kind of morning' })).toBeVisible();
-  await expect(page.locator('.sidebar')).toHaveCSS('width', '300px');
 
-  const editButton = page.getByRole('button', { name: 'Edit score' });
+  const editButton = page.getByRole('button', { name: 'Edit', exact: true });
   await expect(editButton).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByRole('complementary', { name: 'Properties' })).toHaveCount(0);
   await expect(page.getByTestId('notation').locator('svg').first()).toBeVisible({ timeout: 45000 });
@@ -13,8 +12,7 @@ test('ED-01 enters a focused edit workspace and returns to practice mode', async
   await editButton.click();
   await expect(page.getByRole('group', { name: 'Mode' }).getByRole('button', { name: 'Edit', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'Practice', exact: true })).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.locator('.sidebar')).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'An open-G kind of morning', level: 1 })).toBeVisible();
   // Playback is in the bottom bar; Export stays in the title bar.
   const titlebar = page.locator('.edit-titlebar');
@@ -32,9 +30,8 @@ test('ED-01 enters a focused edit workspace and returns to practice mode', async
   await expect(page.getByRole('dialog', { name: 'View options' })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Practice', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Edit score' })).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.locator('.sidebar')).toHaveCSS('width', '300px');
-  await expect(page.locator('#playback-controls').getByRole('region', { name: 'Playback settings' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('.wb-bottombar').getByRole('group', { name: 'Playback controls' })).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Properties' })).toHaveCount(0);
   await expect(page.getByTestId('notation').locator('svg').first()).toBeVisible();
 });
