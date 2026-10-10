@@ -8,6 +8,8 @@ import { DYNAMICS, type DynamicId, type DynamicsInfo, type HairpinKind } from '.
 import { OTTAVA_KINDS, type OttavaKind, type SpannerInfo } from '../music/editor/spanners';
 import { SPELLINGS, type Spelling, type SpellingInfo } from '../music/editor/pitchSpelling';
 import { NOTEHEADS, STEMS, type NoteStyleInfo, type Notehead, type StemDirection } from '../music/editor/noteStyle';
+import { CLEFS, type ClefId } from '../music/clefChanges';
+import type { ClefInfo, KeyInfo } from '../music/editor/clefs';
 import { MARK_IDS, MARKS, type MarkId, type MarkState } from '../music/editor/notation';
 import { type NoteTechniqueInfo, type TransitionKind } from '../music/editor/techniques';
 import { type AnchorKind } from '../music/editor/text';
@@ -15,7 +17,7 @@ import { type PlaybackEndpoints } from './audition';
 import { type EditorCommand, type EditorCommands } from './commands';
 import { type History } from './history';
 import { ANCHOR_NAMES, TRANSITION_NAMES, capitalized } from './labels';
-import { dynamicCommandId, DYNAMIC_NAMES, markCommandId, OTTAVA_NAMES, PITCH_MOVES, SPELLING_NAMES, STEM_NAMES, NOTEHEAD_NAMES, notehead } from './notationEntries';
+import { dynamicCommandId, DYNAMIC_NAMES, markCommandId, OTTAVA_NAMES, PITCH_MOVES, SPELLING_NAMES, STEM_NAMES, NOTEHEAD_NAMES, notehead, CLEF_NAMES, KEY_FIFTHS, keyCommandId, keyName } from './notationEntries';
 import { DURATION_DENOMINATORS, type DurationDenominator } from './rhythm';
 import { TRANSITION_COMMANDS } from './sidebar/TechniqueTools';
 import { type Dispatch, type RefObject, type SetStateAction } from 'react';
@@ -76,6 +78,12 @@ export type EditorCommandContext = {
   selectedMarks: MarkState | null;
   selectedDynamics: DynamicsInfo | null;
   selectedSpanners: SpannerInfo | null;
+  selectedClef: ClefInfo | null;
+  selectedKey: KeyInfo | null;
+  // A clef from the selected measure on ('auto': the instrument's again).
+  changeClef: (clef: ClefId | 'auto') => void;
+  // A key signature from the selected measure on (null takes the change out).
+  changeKey: (fifths: number | null) => void;
   selectedNoteStyle: NoteStyleInfo | null;
   // The stem direction and the notehead shape of the selected notes (or the range's).
   changeStem: (stem: StemDirection) => void;
@@ -114,7 +122,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
-    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNoteStyle, changeStem, changeNotehead, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleMark, toggleSecondVoice, tupletReason, updateSelectionFret } = context;
   return {
     undo: { label: 'Undo', shortcut: 'Ctrl+Z', disabled: !history.undo.length,
@@ -208,6 +216,18 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
       return [`notehead-${notehead(shape)}`, { label: NOTEHEAD_NAMES[shape], pressed: selectedNoteStyle?.notehead === shape, disabled: Boolean(unavailable), reason: unavailable,
         run: () => changeNotehead(shape) } satisfies EditorCommand];
     })),
+    ...Object.fromEntries([...CLEFS, 'auto' as const].map(clef => {
+      const unavailable = !selection ? 'Select a beat or measure first' : !selectedClef ? 'This measure cannot take a clef here' : undefined;
+      return [`clef-${clef}`, { label: CLEF_NAMES[clef], pressed: selectedClef ? (clef === 'auto' ? selectedClef.effective === null : selectedClef.effective === clef) : undefined,
+        disabled: Boolean(unavailable), reason: unavailable, title: `${CLEF_NAMES[clef]} from the selected measure on`, run: () => changeClef(clef) } satisfies EditorCommand];
+    })),
+    ...Object.fromEntries(KEY_FIFTHS.map(fifths => {
+      const unavailable = !selection ? 'Select a beat or measure first' : !selectedKey ? 'This measure cannot take a key change here'
+        : selection.measure === 1 ? 'The opening key is set in Score settings' : undefined;
+      return [keyCommandId(fifths), { label: keyName(fifths), pressed: selectedKey ? selectedKey.effective === fifths : undefined, disabled: Boolean(unavailable), reason: unavailable,
+        title: `Change to ${keyName(fifths)} from the selected measure on`, run: () => changeKey(fifths) } satisfies EditorCommand];
+    })),
+    'key-remove': { label: 'Remove key change', hidden: !selection || selection.measure === 1 || selectedKey?.here == null, run: () => changeKey(null) },
     'remove-hairpin': { label: 'Remove hairpin', hidden: !selectedDynamics?.hairpin, run: () => changeHairpin(selectedDynamics!.hairpin!, false) },
     ...Object.fromEntries(MARK_IDS.map(mark => {
       const spec: { label: string; onRest?: boolean } = MARKS[mark];

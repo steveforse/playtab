@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } f
 import { createPortal } from 'react-dom';
 import { AlphaTabApi, NotationElement, PlayerOutputMode, model } from '@coderline/alphatab';
 import { toAlphaTab } from './music/alphatab';
+import type { ClefId, ClefStaff } from './music/clefChanges';
 import { applyColorMode, applyScoreColours, applyScoreFace, applyScoreScale, defaultAppearance, isolateScoreFonts, type AppearanceSettings } from './appearance';
 import { exportAscii } from './music/ascii';
 import type { Score } from './music/score';
@@ -28,6 +29,13 @@ const PLAYBACK_SPEED_STEP = 0.01;
 export type ScoreView = 'continuous' | 'a4-portrait' | 'a4-landscape' | 'letter-portrait' | 'letter-landscape';
 export type ScrollDirection = 'vertical' | 'horizontal';
 
+// How alphaTab draws each clef a score can set (see music/editor/clefs.ts).
+const CLEF_DRAWING = {
+  treble: { clef: model.Clef.G2, ottava: model.Ottavia.Regular }, 'treble-8vb': { clef: model.Clef.G2, ottava: model.Ottavia._8vb },
+  'treble-8va': { clef: model.Clef.G2, ottava: model.Ottavia._8va }, bass: { clef: model.Clef.F4, ottava: model.Ottavia.Regular },
+  alto: { clef: model.Clef.C3, ottava: model.Ottavia.Regular }, tenor: { clef: model.Clef.C4, ottava: model.Ottavia.Regular },
+} as const;
+
 // Standard notation above each part's tablature, written from its frets.
 // A drum part's tablature lines are drums, not pitches, so it keeps its tab.
 export function showNotation(score: model.Score, show: boolean) {
@@ -41,9 +49,15 @@ export function showNotation(score: model.Score, show: boolean) {
       // fiddle and mandolin (nothing below G3) at pitch, banjo and guitar an
       // octave above where they sound, and bass (below E2) on the bass clef.
       const lowest = Math.min(...staff.tuning);
+      // A clef the editor set holds from its measure until the next one.
+      const changes = (staff as ClefStaff).playtabClefChanges ?? [];
+      let set: (typeof CLEF_DRAWING)[ClefId] | null = null;
+      let next = 0;
       for (const bar of staff.bars) {
         bar.clef = lowest < 40 ? model.Clef.F4 : model.Clef.G2;
         bar.clefOttava = lowest >= 55 ? model.Ottavia.Regular : model.Ottavia._8vb;
+        while (next < changes.length && changes[next].measure - 1 <= bar.index) set = CLEF_DRAWING[changes[next++].clef];
+        if (set) { bar.clef = set.clef; bar.clefOttava = set.ottava; }
       }
     }
   }
