@@ -1552,7 +1552,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
       return;
     }
     if (/^[0-9]$/.test(event.key) || key === 'enter' || key === 'escape') {
-      const consumed = current.string !== null && Boolean(fretKeyCallbackRef.current?.(current, event.key));
+      const consumed = (current.string !== null || /^[0-9]$/.test(event.key)) && Boolean(fretKeyCallbackRef.current?.(current, event.key));
       if (consumed) event.preventDefault();
       else if (key === 'escape' && passageRef.current) {
         // Escape clears the range once no typed fret is left to cancel.
@@ -1565,7 +1565,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     // Alt+letter runs a notation command on the selected beat or range.
     if (event.altKey && !event.ctrlKey && !event.metaKey && /^Key[A-Z]$/.test(event.code ?? "") && notationKeyCallbackRef.current?.(event.code!)) { event.preventDefault(); return; }
     // A plain letter is offered to the editor (note input mode names notes with them).
-    if (/^[a-z+\-',]$/.test(key) && !event.altKey && !event.ctrlKey && !event.metaKey && fretKeyCallbackRef.current?.(current, key)) { event.preventDefault(); return; }
+    if (/^[a-z+\-',.]$/.test(key) && !event.altKey && !event.ctrlKey && !event.metaKey && fretKeyCallbackRef.current?.(current, key)) { event.preventDefault(); return; }
     // Tab leaves the surface normally after committing a buffered fret.
     if (key === 'tab') fretKeyCallbackRef.current?.(current, 'Tab');
   }

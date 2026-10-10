@@ -53,7 +53,7 @@ vi.mock('../../app/frontend/Player', () => ({
     <button type="button" data-testid="choose-range" onClick={() => onPassageChange?.({
       start: { track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 0, kind: 'note', noteId: 1, graceIndex: null, graceGroupId: null },
       end: { track: 1, staff: 1, measure: 1, beat: 2, voice: 1, string: 3, fret: 0, kind: 'note', noteId: 2, graceIndex: null, graceGroupId: null } })}>Choose range</button>
-    {['1', '2', '3', '4', '5', '9', '0', 'Enter', 'Escape', 'Backspace', 'Tab', 'c', 'r', 'h', '+', "'"].map(key => <button key={key} type="button" data-testid={`key-${key}`} onClick={() => { if (!onFretKey?.(selection, key) && key === 'Backspace') onSelectionDelete?.(selection); }}>{`Key ${key}`}</button>)}
+    {['1', '2', '3', '4', '5', '9', '0', 'Enter', 'Escape', 'Backspace', 'Tab', 'c', 'r', 'h', '+', "'", '.'].map(key => <button key={key} type="button" data-testid={`key-${key}`} onClick={() => { if (!onFretKey?.(selection, key) && key === 'Backspace') onSelectionDelete?.(selection); }}>{`Key ${key}`}</button>)}
     <button type="button" data-testid="navigate" onClick={() => onBeforeNavigate?.()}>Navigate</button>
     <button type="button" data-testid="render-ok" onClick={() => onRenderResult?.({ ok: true })}>Rendered</button>
     <button type="button" data-testid="render-fail" onClick={() => onRenderResult?.({ ok: false, message: 'Layout failed.' })}>Render failed</button>
@@ -300,6 +300,24 @@ describe('workspace application', () => {
     await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy());
     const sent = JSON.parse(fetchMock.mock.calls[1][1].body);
     expect(sent.score).toMatchObject({ version: 2, kind: 'musicxml', source: '<score-partwise><edited/></score-partwise>' });
+  });
+
+  it('sets the beat duration from the digits and the dot in note input mode', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    promoteNativeScore.mockReturnValue('<score-partwise/>');
+    changeMusicXmlDuration.mockReturnValue('<score-partwise><rhythm/></score-partwise>');
+    readMusicXml.mockImplementation((source: string, filename: string) => ({ ...preview, source, filename,
+      score: { title: score.title, masterBars: [{}] } }));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    // The digit types a fret; in note input it is the beat's duration.
+    runCommand('Note input');
+    fireEvent.click(screen.getByTestId('key-3'));
+    expect(changeMusicXmlDuration).toHaveBeenCalledWith('<score-partwise/>', expect.anything(), { measure: 0, beat: 0, voice: 0 }, 16, false);
+    fireEvent.click(screen.getByTestId('key-.'));
+    expect(changeMusicXmlDuration).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), { measure: 0, beat: 0, voice: 0 }, 4, true);
   });
 
   it('promotes a native rhythm edit as one undoable MusicXML change', async () => {

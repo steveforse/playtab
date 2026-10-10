@@ -179,7 +179,7 @@ Decisions made without asking, in order. Each is easy to reverse.
 
 ## Not done, and where to pick it up
 
-- Note input has no durations from the keyboard (the beat's rhythm is as it is); + - ' , shift the next note by a semitone or octave.
+- Note input does not yet carry a duration forward to the beats it enters (each beat keeps its own rhythm); the digits 1–7 and . set the selected beat's.
 - Dragging a note to a new beat (dragging up or down already moves its pitch).
 - Cue notes and courtesy accidentals (alphaTab draws neither from MusicXML).
 - Marks on grace notes (the commands are disabled there).

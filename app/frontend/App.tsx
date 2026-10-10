@@ -10,7 +10,7 @@ import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, i
   type Feel, type MeasureClipboard, type MeasureCut, type NoteTransition, type TransitionKind, type LocalTempoInfo, type ScoreSettingsInfo, type BeatLyric, type LyricSyllabic, type AnchorItem, type AnchorKind, type ChordSpelling, type FrettingHand, type NoteBend, type PickingHand, type GraceBeatSpec, type GracePlacement, type RepeatEndings, type RepeatRegion, type TiePosition } from './music/musicxml-editor';
 import { documentKey, emptyHistory, record, travel, type Snapshot } from './editor/history';
 import { passagePositions, withinPassage } from './editor/passage';
-import { INPUT_SHIFTS, nearestPitch } from './editor/noteInput';
+import { INPUT_DURATIONS, INPUT_SHIFTS, nearestPitch } from './editor/noteInput';
 import type { DurationDenominator } from './editor/rhythm';
 import { addMusicXmlPart, moveMusicXmlPart, partNoteCount, removeMusicXmlPart, setEditedPart, setPartInstrument, type NewPart } from './music/editor/parts';
 import { AddPartDialog, RemovePartDialog, unusedPartName } from './editor/dialogs/AddPartDialog';
@@ -516,7 +516,17 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     navigateInspector({ beat: target.beat + 1 });
     return true;
   }
+  // Note input: the digits 1–7 pick the selected beat's duration (64th to whole, as in
+  // MuseScore) and . toggles the dot, before the note is typed.
+  function setInputDuration(key: string): boolean {
+    if (selectedTupletLocked) { setError(tupletReason ?? 'This beat is in a tuplet.'); return true; }
+    if (!selectedRhythm || selectedRhythm.denominator === null) return true;
+    if (key === '.') changeSelectedDuration(selectedRhythm.denominator, selectedRhythm.dots !== 1);
+    else changeSelectedDuration(INPUT_DURATIONS[key], false);
+    return true;
+  }
   function handleFretKey(target: ScoreSelection, key: string): boolean {
+    if (noteInput && (INPUT_DURATIONS[key] || key === '.')) return setInputDuration(key);
     if (/^[a-z+\-',]$/.test(key)) return noteInput && /^([a-gr]|[+\-',])$/.test(key) ? enterLetter(target, key) : false;
     if (/^[0-9]$/.test(key)) {
       if (target.string === null) return false;
