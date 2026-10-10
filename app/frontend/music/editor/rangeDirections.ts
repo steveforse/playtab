@@ -5,6 +5,7 @@ import type { model } from '@coderline/alphatab';
 import { child, children, descendants, directMeasures, parseDocument, readDocument, serializeDocument, setText, text } from './xml';
 import { measureTimeline, sameTime, timeGreater, type Rational, type RhythmPosition } from './time';
 import { beatLaneGroups } from './notation';
+import { derived } from '../xml-cache';
 
 export type Moment = readonly [number, Rational];
 
@@ -26,8 +27,17 @@ export type RangeClassifier<K extends string> = (marking: Element) => { role: 's
 
 export type RangeSpan<K extends string> = { kind: K; staff: number; start: Element; stop: Element | null; startAt: Moment; stopAt: Moment | null };
 
-// Every span of the part: a start paired with the next stop in its staff.
+const spanCache = new WeakMap<Document, Map<string, RangeSpan<string>[]>>();
+
+// Every span of the part: a start paired with the next stop in its staff. A
+// shared read-only document keeps its spans, which every selection asks for.
 export function rangeSpans<K extends string>(part: Element, element: string, classify: RangeClassifier<K>): RangeSpan<K>[] {
+  const known = derived(spanCache, part.ownerDocument!, () => new Map<string, RangeSpan<string>[]>());
+  if (!known.has(element)) known.set(element, scanSpans(part, element, classify));
+  return known.get(element) as RangeSpan<K>[];
+}
+
+function scanSpans<K extends string>(part: Element, element: string, classify: RangeClassifier<K>): RangeSpan<K>[] {
   const spans: RangeSpan<K>[] = [];
   const open = new Map<string, RangeSpan<K>>();
   directMeasures(part).forEach((measure, measureIndex) => {
