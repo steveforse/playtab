@@ -177,15 +177,9 @@ Decisions made without asking, in order. Each is easy to reverse.
 
 ## Not done, and where to pick it up
 
-<<<<<<< HEAD
-- A note-input mode for the notation staff (letter names, Up/Down for pitch), like MuseScore's N.
-- Dragging a note to a new pitch or beat; entering rests from the staff.
-- Cue notes and courtesy accidentals (alphaTab draws neither from MusicXML).
-=======
 - Note input is letters only (A–G, R); accidentals other than the key's, octave jumps and durations from the keyboard are not there yet.
 - Dragging a note to a new pitch or beat.
-- Beam grouping (join/break beams), cue notes, courtesy accidentals.
->>>>>>> 494eaad (Add note input mode: A–G enter notes and R rests from the keyboard)
+- Cue notes and courtesy accidentals (alphaTab draws neither from MusicXML).
 - Marks on grace notes (the commands are disabled there).
 - Mixed-voice ranges: a range applies to the selection's voice only.
 - Percussion clef and drum notation (a drum part keeps its tab).
