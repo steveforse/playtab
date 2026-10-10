@@ -1,6 +1,6 @@
 import type { ScoreSelection } from '../Player';
 import { FIFTH_STRING_NUT, pitch as nativePitch, type Score } from '../music/score';
-import { fifthStringNeck } from '../music/editor/tuning';
+import { fifthStringNeck, fifthStringNut } from '../music/editor/tuning';
 import { playerString } from '../music/editor/strings';
 import type { MusicXmlPreview } from '../music/musicxml';
 import { graceBeatPlacement, inspectMusicXmlDuration, inspectMusicXmlNoteTechniques, inspectMusicXmlTie, inspectMusicXmlTransitions, inspectMusicXmlTriplet,
@@ -64,14 +64,16 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     // A fretted 5th-string note is written at its neck fret (7 for 2 frets
     // above that string's nut); native scores always number it that way.
     const neck = destination === 5 && selectedDetails.tuning.length === 5 && (preview ? fifthStringNeck(preview.score) : true);
-    const sounding = (written: number) => neck && written > FIFTH_STRING_NUT ? written - FIFTH_STRING_NUT : written;
+    // On a long-neck banjo the 5th string's nut is its 8th fret.
+    const nut = preview ? fifthStringNut(preview.score) : FIFTH_STRING_NUT;
+    const sounding = (written: number) => neck && written > nut ? written - nut : written;
     const aboveOpen = selectedDetails.pitchValue - selectedDetails.tuning[destination - 1];
-    const fret = moveMode === 'fret' ? selection.fret : neck && aboveOpen > 0 ? aboveOpen + FIFTH_STRING_NUT : aboveOpen;
+    const fret = moveMode === 'fret' ? selection.fret : neck && aboveOpen > 0 ? aboveOpen + nut : aboveOpen;
     const occupied = preview ? selectedBeats?.[selection.beat - 1]?.notes.some(note => playerString(note) === destination)
       : score.measures[selection.measure - 1]?.beats[selection.beat - 1]?.notes.some(note => note.string === destination);
     const reason = occupied ? `String ${destination} already has a note in this beat.`
       : !Number.isInteger(fret) || fret < 0 || fret > 36 ? `Keeping the pitch would need fret ${fret} on string ${destination}, outside 0–36.`
-      : neck && fret >= 1 && fret <= FIFTH_STRING_NUT ? `The 5th string starts at the 5th fret, so fret ${fret} is not on it.` : null;
+      : neck && fret >= 1 && fret <= nut ? `The 5th string starts at the ${nut}th fret, so fret ${fret} is not on it.` : null;
     return { destination, fret, pitch: noteName(selectedDetails.tuning[destination - 1] + sounding(fret)), reason };
   })();
   const selectedBeatCount = selection ? (preview

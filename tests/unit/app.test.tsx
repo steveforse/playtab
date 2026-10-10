@@ -1722,7 +1722,7 @@ describe('workspace application', () => {
     readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, title: 'Imported tune',
       tracks: [{ staves: [{ bars: [{ voices: [{ beats: [{ notes: [{ string: 3, fret: 0, id: 1 }], playbackStart: 0, graceType: 0, isRest: false }] }] }] }] }] } }));
     inspectMusicXmlScoreSettings.mockReturnValue({ title: 'Imported tune', tempo: 96, tuning: [62, 59, 55, 50, 67], tuningRange: { first: 1, last: 2 },
-      capo: 0, fifthCapo: null, subtitle: '', composer: '', arranger: '', keyFifths: 0, feel: 'straight' });
+      capo: 0, fifthCapo: null, fifthNut: 5, subtitle: '', composer: '', arranger: '', keyFifths: 0, feel: 'straight' });
     applyMusicXmlScoreSettings.mockImplementation((_source: string, _score: unknown, settings: { tempo: number }) => {
       if (settings.tempo < 30) throw new Error('Opening tempo must be a whole number from 30 to 240 BPM.');
       return { source: `<score-partwise tempo="${settings.tempo}"/>`, tuningRange: { first: 1, last: 2 } };
@@ -1766,7 +1766,7 @@ describe('workspace application', () => {
     fireEvent.click(within(dialog).getByLabelText('Keep pitches (frets change)'));
     expect(dialog.textContent).toContain('Tuning applies to measures 1–2.');
     expect(applyMusicXmlScoreSettings).toHaveBeenLastCalledWith(source, expect.anything(), { title: '  New name ', tempo: 120, tuning: [62, 59, 55, 48, 67], mode: 'pitches',
-      subtitle: '', composer: 'Traditional', arranger: '', feel: 'swing', keyFifths: 1, capo: 2, fifthCapo: null });
+      subtitle: '', composer: 'Traditional', arranger: '', feel: 'swing', keyFifths: 1, capo: 2, fifthCapo: null, fifthNut: 5 });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Apply settings' }));
     expect(screen.getByText('Score settings applied. Tuning changed for measures 1–2. Capo at fret 2.')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'New name' })).toBeTruthy();
@@ -2098,7 +2098,7 @@ describe('workspace application', () => {
     fireEvent.change(within(dialog).getByLabelText('New score string 4 note'), { target: { value: '48' } });
     expect(within(dialog).getByLabelText<HTMLSelectElement>('New score string 4 note').selectedOptions[0].textContent).toBe('C3');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create score' }));
-    expect(createBlankMusicXml).toHaveBeenLastCalledWith({ title: 'Cluck Old Hen', tempo: 96, numerator: 3, denominator: 4, measures: 4, tuning: [62, 59, 55, 48, 67] });
+    expect(createBlankMusicXml).toHaveBeenLastCalledWith({ title: 'Cluck Old Hen', tempo: 96, numerator: 3, denominator: 4, measures: 4, tuning: [62, 59, 55, 48, 67], fifthNut: 5 });
     expect(readMusicXml).toHaveBeenLastCalledWith('<score-partwise blank="Cluck Old Hen" tuning="62,59,55,48,67"/>', 'Cluck Old Hen.musicxml', 'musicxml');
     expect(screen.getByRole('heading', { name: 'Cluck Old Hen' })).toBeTruthy();
     expect(screen.getByText('New score “Cluck Old Hen” created. It is not saved until you choose Save to library.')).toBeTruthy();

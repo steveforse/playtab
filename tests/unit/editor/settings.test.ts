@@ -26,9 +26,13 @@ describe('ED-19 score settings and local tempo', () => {
     .getElementsByTagName('note')).filter(note => note.getElementsByTagName('staff')[0]?.textContent === staff && note.getElementsByTagName('pitch').length)
     .map(note => `${note.getElementsByTagName('step')[0].textContent}${note.getElementsByTagName('alter')[0]?.textContent === '1' ? '#' : ''}${note.getElementsByTagName('octave')[0].textContent}`);
 
+  it('refuses a start other than fret 5 or 8', () => {
+    expect(() => applyMusicXmlScoreSettings(rich, score(), { ...base, fifthNut: 7 })).toThrow(/fret 5, or at fret 8/);
+  });
+
   it('reads the current settings and changes only the title and opening tempo when asked', () => {
     expect(inspectMusicXmlScoreSettings(rich, score())).toEqual({ ...base, mode: undefined, tuningRange: { first: 1, last: 1 },
-      capo: 0, fifthCapo: null, subtitle: '', composer: '', arranger: '', keyFifths: expect.any(Number), feel: 'straight' });
+      capo: 0, fifthCapo: null, fifthNut: 5, subtitle: '', composer: '', arranger: '', keyFifths: expect.any(Number), feel: 'straight' });
     expect(applyMusicXmlScoreSettings(rich, score(), base).source).toBe(new XMLSerializer().serializeToString(new DOMParser().parseFromString(rich, 'application/xml')));
     const titled = applyMusicXmlScoreSettings(rich, score(), { ...base, title: '  Wellerman practice ' }).source;
     expect(readMusicXml(titled, 'rich.musicxml').score.title.replaceAll('\u00a0', ' ')).toBe('Wellerman practice');

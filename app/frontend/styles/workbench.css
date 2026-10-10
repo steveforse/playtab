@@ -452,15 +452,8 @@ html:has(.shell.workbench) {
   }
   /* Copy, cut and paste are in the Selection menu and keyboard help in the
      Score menu; phones keep the bar to two rows. */
-  /* View sits at the end of the title bar's second row. */
   .shell.workbench .edit-ribbon {
     position: static;
-  }
-  .shell.workbench .edit-ribbon-view {
-    position: absolute;
-    top: 56px;
-    right: 8px;
-    z-index: 3;
   }
   .shell.edit-mode .editor-toolbar-menu {
     padding: 0 5px;
@@ -477,7 +470,6 @@ html:has(.shell.workbench) {
     gap: 8px;
     padding: 0 8px;
   }
-  .wb-bottombar .editor-status-keys,
   .wb-bottombar .editor-status-message {
     display: none;
   }
@@ -675,11 +667,18 @@ html:has(.shell.workbench) {
 .wb-file-menu {
   position: relative;
 }
+.wb-file-menu > summary {
+  cursor: pointer;
+}
+.wb-file-menu > summary:hover,
+.wb-file-menu[open] > summary {
+  background: var(--surface-32);
+}
 .wb-file-items {
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
-  z-index: 40;
+  z-index: 50;
   display: grid;
   min-width: 240px;
   max-height: 60vh;
@@ -762,12 +761,15 @@ html:has(.shell.workbench) {
   font-size: 13px;
   white-space: nowrap;
 }
+.wb-appearance:hover:not(:disabled) {
+  background: var(--surface-32);
+}
 .wb-appearance {
   height: 32px;
   padding: 0 10px;
-  border: 1px solid var(--wb-rule);
+  border: 0;
   border-radius: 6px;
-  background: var(--wb-surface);
+  background: transparent;
   color: var(--wb-ink);
   font-size: 13px;
   white-space: nowrap;
@@ -874,4 +876,158 @@ html:has(.shell.workbench) {
 }
 .doc-tab-close[data-unsaved]:hover .doc-tab-dot {
   display: none;
+}
+
+/* Fingerboard column (Score menu): a fixed column between the score and the
+   Properties panel, with the same top edge. The score keeps its padding clear
+   of it. The piano keyboard is a row in the bottom bar instead. */
+.entry-column {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--doc-tabs-h, 0px) + var(--edit-ribbon));
+  right: var(--edit-properties);
+  bottom: var(--edit-bottombar);
+  z-index: 20;
+  width: var(--entry-column);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 8px 12px;
+  background: var(--surface-34);
+  border-left: 1px solid var(--rule);
+}
+.shell.edit-mode:has(.entry-column) main {
+  padding-right: calc(var(--edit-properties) + var(--entry-column));
+}
+@media (max-width: 800px) {
+  .entry-column {
+    display: none;
+  }
+}
+
+/* Piano keyboard: a row at the foot of the viewport, above the playback bar,
+   centred when it fits and scrolling sideways when it does not. */
+.wb-bottombar:has(.entry-dock) {
+  flex-wrap: wrap;
+}
+.entry-dock {
+  flex: 0 0 100%;
+  order: -1;
+}
+.piano-keyboard {
+  overflow-x: auto;
+  max-width: 100%;
+  height: 76px;
+  margin: 8px 0 0;
+}
+.piano-keys {
+  position: relative;
+  display: flex;
+  height: 100%;
+  margin: 0 auto;
+}
+.piano-key {
+  padding: 0;
+  border: 1px solid var(--wb-rule);
+  background: var(--wb-surface);
+  color: var(--wb-muted);
+  font-size: 10px;
+}
+.piano-key-white {
+  flex: none;
+  height: 100%;
+  border-radius: 0 0 4px 4px;
+}
+.piano-key-black {
+  position: absolute;
+  top: 0;
+  z-index: 1;
+  height: 56%;
+  border-radius: 0 0 3px 3px;
+  background: var(--wb-ink);
+  border-color: var(--wb-ink);
+}
+.piano-key:hover:not(:disabled) {
+  background: var(--wb-accent-soft);
+}
+.piano-key-black:hover:not(:disabled) {
+  background: var(--wb-accent);
+}
+/* Keys the instrument cannot sound get a grey fill, not a faded one: a faded
+   white key looks like a playable white key next to it. */
+.piano-key:disabled {
+  background: var(--wb-rule);
+  border-color: var(--wb-rule);
+  cursor: default;
+}
+.piano-key-black:disabled {
+  background: var(--wb-muted);
+  border-color: var(--wb-muted);
+}
+
+/* Fingerboard: frets run down, strings across (string 5 on the left, string 1 on the right). */
+.fingerboard {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px 0;
+}
+.fingerboard-row {
+  display: flex;
+  align-items: stretch;
+}
+.fingerboard-fret-number {
+  flex: none;
+  width: 22px;
+  padding-right: 4px;
+  color: var(--wb-muted);
+  font-size: 10px;
+  line-height: 22px;
+  text-align: right;
+}
+.fingerboard-head .fingerboard-label {
+  flex: 1;
+  color: var(--wb-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+}
+.fingerboard-head .fingerboard-label.is-selected {
+  color: var(--wb-accent);
+}
+.fingerboard-cell {
+  position: relative;
+  flex: 1;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--wb-rule);
+  border-radius: 0;
+  background: transparent;
+}
+/* The string runs down each cell. */
+.fingerboard-cell::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: var(--wb-muted);
+  pointer-events: none;
+}
+/* The nut: fret 0 has a heavier edge. */
+.fingerboard-cell.is-open {
+  border-bottom: 3px solid var(--wb-ink);
+}
+.fingerboard-cell:hover:not(:disabled) {
+  background: var(--wb-accent-soft);
+}
+.fingerboard-cell:disabled {
+  background: var(--wb-rule);
+  cursor: default;
+}
+/* The 5th string's nut is at fret 5: frets 1–5 on its column are empty, so the string starts there. */
+.fingerboard-gap {
+  flex: 1;
+  height: 22px;
 }

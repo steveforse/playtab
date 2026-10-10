@@ -10,6 +10,7 @@ import { demo, isImportedScoreDocument, normalizeScore, validateStoredScore, typ
 import type { MusicXmlPreview } from '../music/musicxml';
 import { documentKey } from './history';
 import { queryShown } from '../ui/shown';
+import { scoreDisplayOf, type ScoreDisplay } from '../appearance';
 
 export type SessionSnapshot = { document: StoredScore; original: string | null; diagnostics: string[]; id: number | null; revision: number | null };
 
@@ -27,6 +28,7 @@ type SessionInputs = {
   setHistoryRevision: Dispatch<SetStateAction<number>>;
   commitPendingFret: () => boolean;
   load: (next: Score, original: string | null, diagnostics?: string[], id?: number | null, revision?: number | null) => void;
+  applyDisplay: (display: ScoreDisplay) => void;
   loadPreview: (next: MusicXmlPreview, diagnostics?: string[], id?: number | null, revision?: number | null, original?: string | null) => void;
   restoreSnapshot: (snapshot: SessionSnapshot) => void;
   onSignOut: () => void;
@@ -151,6 +153,7 @@ export function useScoreSession(inputs: SessionInputs) {
       song.score = normalizeScore(song.score);
       const candidate = isImportedScoreDocument(song.score) ? readImportedDocument(song.score) : null;
       requestLeave(() => {
+        latest.current.applyDisplay(scoreDisplayOf(song.score));
         if (candidate) latest.current.loadPreview(candidate, song.score.warnings, id, song.revision, song.source_text);
         else latest.current.load(song.score, song.source_text, song.source_text ? ['Imported from plaintext using equal-note rhythm. Original text is preserved with this score.'] : [], id, song.revision);
       });

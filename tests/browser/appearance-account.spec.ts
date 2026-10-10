@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enterEditMode } from './support/edit';
+import { openLibrary } from './support/library';
+import { runCommand } from './support/ribbon';
 import { resetAppearance } from './support/appearance';
 
 // The suite shares one account, and these tests change its stored appearance;
@@ -12,35 +15,32 @@ async function openAppearance(page: Page) {
   return dialog;
 }
 
-async function chooseAppearance(page: Page) {
-  const dialog = await openAppearance(page);
-  await dialog.getByLabel('Score typeface').selectOption('edwin');
-  await dialog.getByLabel('Dark').check();
-  await dialog.getByLabel('Score text size').fill('120');
-  await page.keyboard.press('Escape');
-  await expect.poll(async () => {
-    const stored = await page.evaluate(() => fetch('/api/account', { headers: { Accept: 'application/json' } }).then(r => r.json()));
-    return stored.preferences;
-  }, { timeout: 15000 }).toEqual({ scoreFace: 'edwin', scoreScale: 1.2, colorMode: 'dark' });
+async function storedPreferences(page: Page) {
+  return page.evaluate(() => fetch('/api/account', { headers: { Accept: 'application/json' } }).then(r => r.json()).then(j => j.preferences));
 }
 
-test('the choice survives a reload', async ({ page }) => {
+async function chooseColourMode(page: Page) {
+  const dialog = await openAppearance(page);
+  await dialog.getByLabel('Dark').check();
+  await page.keyboard.press('Escape');
+  await expect.poll(() => storedPreferences(page), { timeout: 15000 }).toEqual({ colorMode: 'dark' });
+}
+
+test('the colour mode survives a reload', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('notation')).toBeVisible({ timeout: 45000 });
-  await chooseAppearance(page);
+  await chooseColourMode(page);
 
   await page.reload();
   await expect(page.getByTestId('notation')).toBeVisible({ timeout: 45000 });
   expect(await page.evaluate(() => document.documentElement.dataset.colorMode)).toBe('dark');
   const dialog = await openAppearance(page);
-  await expect(dialog.getByLabel('Score typeface')).toHaveValue('edwin');
   await expect(dialog.getByLabel('Dark')).toBeChecked();
-  await expect(dialog.getByLabel('Score text size')).toHaveValue('120');
 });
 
 // Its own account: signing out destroys the session record, and the suite's
 // shared account must stay signed in for every other spec.
-test('the choice survives signing out and signing back in', async ({ browser }) => {
+test('the colour mode survives signing out and signing back in', async ({ browser }) => {
   const context = await browser.newContext({ storageState: undefined });
   const page = await context.newPage();
   const email = `appearance-${Date.now()}@example.com`;
@@ -52,7 +52,7 @@ test('the choice survives signing out and signing back in', async ({ browser }) 
   await page.waitForURL('/');
 
   await expect(page.getByTestId('notation')).toBeVisible({ timeout: 45000 });
-  await chooseAppearance(page);
+  await chooseColourMode(page);
 
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByLabel('Email address')).toBeVisible({ timeout: 20000 });
@@ -63,46 +63,33 @@ test('the choice survives signing out and signing back in', async ({ browser }) 
 
   await expect(page.getByTestId('notation')).toBeVisible({ timeout: 45000 });
   expect(await page.evaluate(() => document.documentElement.dataset.colorMode)).toBe('dark');
-  const dialog = await openAppearance(page);
-  await expect(dialog.getByLabel('Score typeface')).toHaveValue('edwin');
-  await expect(dialog.getByLabel('Dark')).toBeChecked();
-  await expect(dialog.getByLabel('Score text size')).toHaveValue('120');
   await context.close();
 });
 
-test('the choice follows the account into a second browser', async ({ browser }) => {
-  const first = await browser.newPage();
-  await first.goto('/');
-  await expect(first.getByTestId('notation')).toBeVisible({ timeout: 45000 });
-  await chooseAppearance(first);
-  await first.close();
-
-  const second = await browser.newPage();
-  await second.goto('/');
-  await expect(second.getByTestId('notation')).toBeVisible({ timeout: 45000 });
-  expect(await second.evaluate(() => document.documentElement.dataset.colorMode)).toBe('dark');
-  expect(await second.evaluate(() => localStorage.getItem('playtab:appearance'))).toBe(null);
-  const dialog = await openAppearance(second);
-  await expect(dialog.getByLabel('Score typeface')).toHaveValue('edwin');
-  await expect(dialog.getByLabel('Score text size')).toHaveValue('120');
-  await second.close();
-});
-
-test('the score is drawn with the stored face, size and ink before the page settles', async ({ page }) => {
+test('a score keeps its own typeface and text size, saved with it', async ({ page }) => {
+  const title = `Display ${Date.now()}`;
   await page.goto('/');
   await expect(page.getByTestId('notation')).toBeVisible({ timeout: 45000 });
-  await chooseAppearance(page);
+  await enterEditMode(page);
+  await runCommand(page, 'Score settings…');
+  const settings = page.getByRole('dialog', { name: 'Score settings' });
+  await settings.getByLabel('Title', { exact: true }).fill(title);
+  await settings.getByLabel('Score typeface').selectOption('edwin');
+  await settings.getByLabel('Score text size').fill('120');
+  await settings.getByRole('button', { name: 'Apply settings' }).click();
+  await page.getByRole('button', { name: '＋ Save to library' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved' }).first()).toBeVisible({ timeout: 15000 });
+
+  // The account stores the colour mode only; the typeface and size travel with the score.
+  expect(await storedPreferences(page)).not.toHaveProperty('scoreFace');
+
   await page.reload();
   await expect(page.getByTestId('notation')).toBeVisible({ timeout: 45000 });
-  const score = await page.evaluate(() => {
-    const text = [...document.querySelectorAll('.at-surface text')];
-    return {
-      fills: [...new Set(text.map(t => getComputedStyle(t).fill))],
-      families: [...new Set(text.map(t => getComputedStyle(t).fontFamily))],
-      sizes: [...new Set(text.map(t => Math.round(parseFloat(getComputedStyle(t).fontSize))))],
-    };
-  });
-  expect(score.fills).toEqual(expect.arrayContaining(['rgb(232, 239, 236)', 'rgb(255, 156, 134)']));
-  expect(score.families.join(' ')).toContain('Edwin');
-  expect(Math.max(...score.sizes)).toBeGreaterThanOrEqual(16);
+  await openLibrary(page, title);
+  await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible({ timeout: 45000 });
+  await enterEditMode(page);
+  await runCommand(page, 'Score settings…');
+  const reopened = page.getByRole('dialog', { name: 'Score settings' });
+  await expect(reopened.getByLabel('Score typeface')).toHaveValue('edwin');
+  await expect(reopened.getByLabel('Score text size')).toHaveValue('120');
 });

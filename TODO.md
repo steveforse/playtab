@@ -179,6 +179,11 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
   - Deferred (2026-10-09): for now, notation glyphs come from alphaTab's default music font (Bravura). Score text can be changed on the Appearance page; music glyphs cannot.
   - Options surveyed in `docs/design/appearance-settings.md` (section G): Finale's Maestro, Dorico's Bravura and Petaluma, LilyPond's Emmentaler. Each would need SMuFL coverage checked against alphaTab before offering it.
 
+- [x] **36. Long-neck banjo** — `feature/long-neck-banjo`
+  - Done (2026-10-10): a long-neck banjo (three frets longer, tuned a minor third lower) starts its 5th string at fret 8, not 5. The start is a score setting, `playtab-fifth-string-nut` in the MusicXML identification (absent means 5), read by `documentFifthStringNut` and carried to alphaTab's model as `playtabFifthStringNut`; `writtenFret`, `writtenFretPitch`, `neckFretError`, the 5th-string playback override and the move-to-string maths all take it as a final argument that defaults to 5.
+  - Score settings has "5th string starts at" (Fret 5 standard, Fret 8 long neck) and the tuning presets gain "Long neck (E)" (eBEG#B, start 8). Moving the start rewrites every fretted 5th-string note so its pitch is unchanged (fret 7 becomes 10), and the 5th-string capo (spike) pairs at capo + 8. New score takes the same preset and control. The fingerboard leaves frets 1–8 empty on the 5th string, and the piano keyboard places 5th-string pitches from fret 9.
+  - Limits: TEF numbers the 5th string from fret 5, so TEF export refuses a long-neck score (client message and `ScoreDocument.long_neck?` in the export endpoint); TEF and PDF import still read every file as a standard neck. Native v1 scores stay open G on a standard neck.
+
 ## Already completed
 
 - Native Ruby TEF2 and TablEdit TEF3 import with bounded validation and explicit unsupported-feature warnings.

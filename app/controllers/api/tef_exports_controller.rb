@@ -13,6 +13,10 @@ module Api
 
       document = score.to_unsafe_h
       ScoreDocument.validate!(document)
+      # TEF numbers the 5th string from fret 5; a long neck's starts at fret 8.
+      if ScoreDocument.long_neck?(document)
+        return render json: { error: "TEF export does not support a long-neck banjo yet: its 5th string starts at fret 8, and TEF numbers it from fret 5." }, status: :unprocessable_entity
+      end
       result = Tef2::Exporter.export(document, version: params[:version].to_s)
       render json: {
         filename: "#{safe_title(document["title"])}.tef",

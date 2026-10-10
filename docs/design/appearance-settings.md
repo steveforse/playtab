@@ -209,3 +209,14 @@ Both are `@fontsource` packages under SIL OFL 1.1, with no app-match note. Open 
 ## P. Creative faces and an OCR-style face (2026-10-10)
 
 Added from `@fontsource` (SIL OFL 1.1), without app-match notes: Alegreya and Lora (serif), Josefin Sans and Space Grotesk (sans). Share Tech Mono (sans group, monospace) is the OCR-style option. It is a technical monospace, not a true OCR-A or OCR-B, which are not on npm under OFL. Space Grotesk has regular and bold weights only; it has no italic.
+
+## Q. Typeface and text size belong to each score (2026-10-10)
+
+The colour mode stays an app setting, in the browser and on the account. The score typeface and text size are a score's own display settings. They are set in Score settings (Display) and saved with the score as `display: { scoreFace, scoreScale }`, which is validated by `ScoreDocument.validate_display!`. A score without `display` opens with the defaults (Arimo, 100
+## Q. Typeface and text size belong to each score (2026-10-10)
+
+The colour mode stays an app setting, in the browser and on the account. The score typeface and text size are a score's own display settings. They are set in Score settings (Display) and saved with the score as `display: { scoreFace, scoreScale }`, which `ScoreDocument.validate_display!` checks. A score without `display` opens with the defaults (Arimo, 100%), and a score at the defaults is saved without the key.
+
+The Appearance button moved to the title bar. The user's preferences no longer hold the typeface or size; migration 20261010000100 removes them from existing accounts. The same change also repaired the APPEARANCE_FACES list, which had lost the space between Open Sans and Gentium.
+
+Limit: the Score settings Apply is one undo entry for the score's source; the typeface and size are not part of undo.

@@ -11,7 +11,8 @@ import { Icon } from './ui/icons';
 import { dimOtherParts } from './music/dimParts';
 import { playerString, staffStrings } from './music/editor/strings';
 import { PartsPanel, type PartChange, type PartMix } from './PartsPanel';
-import { linearAuditionMidi, scoreHasRepeats, writtenPlaybackRange, type PlaybackEndpoints } from './editor/audition';
+import { linearAuditionMidi, pitchNoteMidi, scoreHasRepeats, writtenPlaybackRange, type PlaybackEndpoints } from './editor/audition';
+import { FIFTH_STRING_NUT, fifthStringNut } from './music/editor/tuning';
 import soundFontBanks from 'playtab:soundfonts';
 import { queryShown } from './ui/shown';
 
@@ -426,7 +427,7 @@ function showTuningLegend(score: model.Score, show: boolean) {
 }
 
 export type ContextMenuRequest = { x: number; y: number; scope: SelectionScope | 'range' };
-export type PlayerControls = { playFrom: () => void; playSelection: () => void; canPlay: boolean; openExport: () => void };
+export type PlayerControls = { playFrom: () => void; playSelection: () => void; playPitch: (pitch: number) => void; canPlay: boolean; openExport: () => void };
 
 // The edited part is the score's first track; the others shown while
 // editing are dimmed references.
@@ -1510,8 +1511,14 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     setPlaybackMessage('');
     instance.play();
   }
+  // A piano key sounds its pitch on the edited part's channel, so it sounds like the banjo.
+  function playPitch(pitch: number) {
+    const instance = api.current;
+    if (!instance?.player || !ready) return;
+    instance.player.playOneTimeMidiFile(pitchNoteMidi(pitch, instance.score?.tracks[0]?.playbackInfo.primaryChannel ?? 0));
+  }
   if (controlsRef) controlsRef.current = {
-    playFrom, playSelection, canPlay: Boolean(ready && !updatingScore && !error),
+    playFrom, playSelection, playPitch, canPlay: Boolean(ready && !updatingScore && !error),
     openExport: () => { if (exportBlocked) setError(exportBlocked); else openExportDialog(); },
   };
   function clearPlaybackRange() {
@@ -1655,6 +1662,10 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     setTimeout(print, 1000);
   }
   async function exportTef(version: 'tef2' | 'tef3') {
+    // TEF numbers the 5th string from fret 5; a long neck's starts at fret 8.
+    if (preview && fifthStringNut(preview.score) !== FIFTH_STRING_NUT) {
+      throw new Error('TEF export does not support a long-neck banjo yet: its 5th string starts at fret 8, and TEF numbers it from fret 5.');
+    }
     const payload = preview ? toImportedScoreDocument(preview, []) : score;
     const response = await fetch('/api/tef_exports', {
       method: 'POST',
@@ -1722,7 +1733,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     {playbackControls}
     {partsColumn && partsPanel && createPortal(partsPanel, partsColumn)}
     {editChrome?.view && createPortal(<span className="edit-popover-anchor">
-      <button type="button" className="edit-view-button" aria-haspopup="dialog" aria-expanded={viewOpen} onClick={() => setViewOpen(open => !open)}>View <span aria-hidden="true">▾</span></button>
+      <button type="button" className="edit-view-button" aria-haspopup="dialog" aria-expanded={viewOpen} onClick={() => setViewOpen(open => !open)}>View<Icon name="chevron" size={12} /></button>
       {viewOpen && <div className="edit-popover edit-view-popover" role="dialog" aria-label="View options">
       <div className="segmented" role="tablist" aria-label="Score views">
         <button id="tab-tablature" type="button" role="tab" aria-selected={activeView === 'tablature'} aria-controls="tab-score" className={activeView === 'tablature' ? 'selected' : ''} onClick={() => setActiveView('tablature')}>Tablature</button>

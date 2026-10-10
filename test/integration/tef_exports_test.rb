@@ -50,6 +50,17 @@ class TefExportsTest < ActionDispatch::IntegrationTest
     assert_equal "Score is too large (10 MB maximum).", response.parsed_body["error"]
   end
 
+  test "refuses a long-neck banjo, whose 5th string TEF would number from the wrong fret" do
+    field = '<identification><miscellaneous><miscellaneous-field name="playtab-fifth-string-nut">8</miscellaneous-field></miscellaneous></identification>'
+    long_neck = imported_document(1).merge(source: imported_document(1)[:source].sub("<part-list>", "#{field}<part-list>"))
+    assert ScoreDocument.long_neck?(long_neck.deep_stringify_keys)
+
+    post api_tef_exports_url, params: { score: long_neck, version: "tef3" }, as: :json
+
+    assert_response :unprocessable_entity
+    assert_includes response.parsed_body["error"], "long-neck banjo"
+  end
+
   private
 
   def native_score(title)

@@ -19,6 +19,22 @@ const part = (source: string, id: string) => new RegExp(`<part id="${id}">[\\s\\
 const listed = (source: string, id: string) => new RegExp(`<score-part id="${id}">[\\s\\S]*?</score-part>`).exec(source)![0];
 
 describe('part settings', () => {
+  it('sets the score\'s own typeface and text size, which Apply passes on with the other settings', () => {
+    const base = readMusicXml(band, 'guitar-mandolin.musicxml');
+    const onApply = vi.fn((_candidate: unknown, _draft: unknown) => null);
+    render(<SettingsDialog target={{ base, info: inspectMusicXmlScoreSettings(band, base.score) }} display={{ scoreFace: 'lora', scoreScale: 1.2 }}
+      onApply={onApply} onClose={() => undefined} />);
+    const dialog = screen.getByRole('dialog', { name: 'Score settings' });
+    expect(within(dialog).getByLabelText<HTMLSelectElement>('Score typeface').value).toBe('lora');
+    expect(within(dialog).getByLabelText<HTMLInputElement>('Score text size').value).toBe('120');
+
+    fireEvent.change(within(dialog).getByLabelText('Score typeface'), { target: { value: 'alegreya' } });
+    fireEvent.change(within(dialog).getByLabelText('Score text size'), { target: { value: '90' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply settings' }));
+    const [, draft] = onApply.mock.calls[0] as unknown as [unknown, { scoreFace: string; scoreScale: number }];
+    expect(draft).toMatchObject({ scoreFace: 'alegreya', scoreScale: 0.9 });
+  });
+
   it('changes the edited guitar part\'s name, sound and tuning from its own presets', () => {
     const base = readMusicXml(band, 'guitar-mandolin.musicxml');
     const onApply = vi.fn(() => null);

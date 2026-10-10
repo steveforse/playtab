@@ -6,7 +6,7 @@ import { linkedStaffNotes } from './records';
 import { rhythmLanes, type RhythmPosition } from './time';
 import { attachedDependencies, protectedNoteAttachment, repairAndDeleteNotes, type RemovalPosition } from './notes';
 import { TRANSITION_LABELS, addTransitionMarker, transitionMarkersOf, type GraceTransition } from './techniques';
-import { documentFifthStringNeck, neckFretError, openTabTuning, writtenFretPitch } from './tuning';
+import { documentFifthStringNeck, documentFifthStringNut, neckFretError, openTabTuning, writtenFretPitch } from './tuning';
 
 export type GraceRemoval = { source: string; dependencies: string[]; groupRemoved: boolean };
 
@@ -291,6 +291,7 @@ export function applyMusicXmlGraceGroup(source: string, score: model.Score, posi
   if (current.readOnly.length) throw new Error(`This grace group is read-only: ${current.readOnly[0]}`);
   const tuning = openTabTuning(score);
   const neck = documentFifthStringNeck(document);
+  const nut = documentFifthStringNut(document);
   const linked = linkedStaffNotes(document);
   const destinationTab = lanes[0].groups[destination];
   const pairedTechnical = lanes.map(lane => lane.staff !== tabStaff
@@ -308,9 +309,9 @@ export function applyMusicXmlGraceGroup(source: string, score: model.Score, posi
     const destinationGroup = lane.groups[destination];
     let cursor: Element = destinationGroup[destinationGroup.length - 1];
     return graceBeats.map(graceBeat => graceBeat.notes.map((member, index) => {
-      const fretError = neckFretError(member.string, member.fret, neck);
+      const fretError = neckFretError(member.string, member.fret, neck, nut);
       if (fretError) throw new Error(fretError);
-      const midi = writtenFretPitch(tuning, member.string, member.fret, neck);
+      const midi = writtenFretPitch(tuning, member.string, member.fret, neck, nut);
       if (!Number.isInteger(midi)) throw new Error('The selected grace string has no valid tuning.');
       const note = document.createElement('note');
       const grace = document.createElement('grace'); grace.setAttribute('slash', 'yes');

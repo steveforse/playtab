@@ -1,8 +1,12 @@
+import type { ScoreDisplay } from '../appearance';
+
 export type TabNote = { string: number; fret: number };
 export type Beat = { duration: 4 | 8 | 16; notes: TabNote[] };
 export type Score = {
   version: 1;
   title: string;
+  // The score's own typeface and text size; absent means the defaults.
+  display?: ScoreDisplay;
   tempo: number;
   tuning: number[];
   // 'fifth-string-neck': a fretted 5th-string note is written at its neck
@@ -25,6 +29,7 @@ export type ImportedScoreDocument = {
   version: 2;
   kind: 'musicxml';
   title: string;
+  display?: ScoreDisplay;
   sourceName: string;
   sourceFormat: 'musicxml' | 'tef' | 'pdf';
   source: string;

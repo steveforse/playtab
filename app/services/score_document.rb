@@ -15,6 +15,7 @@ class ScoreDocument
 
   def self.validate!(score)
     fail_with("must be an object") unless score.is_a?(Hash)
+    validate_display!(score["display"]) unless score["display"].nil?
     return validate_imported!(score) if score["version"] == 2
     fail_with("unsupported version") unless score["version"] == 1
     fail_with("invalid title") unless score["title"].is_a?(String) && score["title"].strip.length.between?(1, 160)
@@ -60,6 +61,26 @@ class ScoreDocument
     end
     warnings = document["warnings"]
     fail_with("invalid import warnings") unless warnings.is_a?(Array) && warnings.length <= 20 && warnings.all? { |warning| warning.is_a?(String) && warning.length <= 500 }
+    true
+  end
+
+  # A long-neck banjo's 5th string starts at fret 8 (a standard banjo's at 5).
+  # An imported document records it in its MusicXML; keep in sync with
+  # FIFTH_NUT_FIELD in app/frontend/music/editor/tuning.ts.
+  LONG_NECK_FIELD = "playtab-fifth-string-nut"
+
+  def self.long_neck?(document)
+    document.is_a?(Hash) && document["version"] == 2 &&
+      document["source"].to_s.match?(/<miscellaneous-field\s+name="#{LONG_NECK_FIELD}"\s*>\s*8\s*</)
+  end
+
+  # The score's own display settings (Score settings): its typeface and text
+  # size. Keep in sync with ScoreDisplay in app/frontend/appearance.ts.
+  def self.validate_display!(display)
+    fail_with("invalid display settings") unless display.is_a?(Hash) && display.keys.sort == %w[scoreFace scoreScale]
+    fail_with("unknown score typeface") unless User::APPEARANCE_FACES.include?(display["scoreFace"])
+    scale = display["scoreScale"]
+    fail_with("text size must be 70% to 150%") unless scale.is_a?(Numeric) && scale.between?(0.7, 1.5)
     true
   end
 
