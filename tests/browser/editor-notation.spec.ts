@@ -165,6 +165,16 @@ test('adds a note by clicking a pitch on the staff', async ({ page }) => {
   await expect(async () => expect(await heads.count()).toBe(before)).toPass();
 });
 
+test('marks a note from the keyboard with Alt+letter shortcuts', async ({ page }) => {
+  await showNotation(page);
+  await clickNotehead(page, 2);
+  await expect(page.getByRole('status', { name: 'Editor status' })).toContainText('M1 B3');
+  await page.keyboard.press('Alt+KeyS');
+  await expect(page.getByText('Staccato added.')).toBeVisible();
+  await page.keyboard.press('Alt+KeyS');
+  await expect(page.getByText('Staccato removed.')).toBeVisible();
+});
+
 test('marks a note with an articulation from the Notation menu and takes it off again', async ({ page }) => {
   await showNotation(page);
   const notation = page.getByTestId('notation');

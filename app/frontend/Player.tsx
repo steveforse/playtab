@@ -834,7 +834,7 @@ function applyMix(instance: AlphaTabApi, mix: PartMix[]) {
   });
 }
 
-export function Player({ score, preview, preferences, appearance = defaultAppearance, colorModeRevision = 0, onPreferencesChange, onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, editing = false, active = true, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, onSelectionDelete, historyRevision = 0, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, controlsRef }: {
+export function Player({ score, preview, preferences, appearance = defaultAppearance, colorModeRevision = 0, onPreferencesChange, onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, editing = false, active = true, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onNotationKey, onBeforeNavigate, onSelectionDelete, historyRevision = 0, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, controlsRef }: {
   score: Score;
   preview?: MusicXmlPreview | null;
   preferences?: PlayerPreferences;
@@ -857,6 +857,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   // The App owns the visible fret buffer; the surface forwards editing keys.
   // Returns true when the key was consumed (for example Backspace in a buffer).
   onFretKey?: (selection: ScoreSelection, key: string) => boolean;
+  // An Alt+letter notation shortcut (the key's code, e.g. KeyS); whether it was used.
+  onNotationKey?: (code: string) => boolean;
   onBeforeNavigate?: () => boolean;
   exportBlockedReason?: string | null;
   // Edit mode moves playback, view options and Export into the edit
@@ -893,6 +895,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   const selectionCallbackRef = useRef(onSelectionChange);
   const passageCallbackRef = useRef(onPassageChange);
   const fretKeyCallbackRef = useRef(onFretKey);
+  const notationKeyCallbackRef = useRef(onNotationKey);
   const beforeNavigateRef = useRef(onBeforeNavigate);
   const selectionDeleteCallbackRef = useRef(onSelectionDelete);
   const previousHistoryRevision = useRef(historyRevision);
@@ -930,6 +933,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   selectionCallbackRef.current = onSelectionChange;
   passageCallbackRef.current = onPassageChange;
   fretKeyCallbackRef.current = onFretKey;
+  notationKeyCallbackRef.current = onNotationKey;
   beforeNavigateRef.current = onBeforeNavigate;
   selectionDeleteCallbackRef.current = onSelectionDelete;
   const [ready, setReady] = useState(false);
@@ -1473,7 +1477,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     selectionCallbackRef.current?.((sameString ?? nextLocation).selection);
   }
 
-  function handleEditorKeyDown(event: { key: string; preventDefault: () => void; target?: EventTarget | null; shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean }) {
+  function handleEditorKeyDown(event: { key: string; preventDefault: () => void; target?: EventTarget | null; shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; code?: string }) {
     if (!editingRef.current) return;
     const key = event.key.toLowerCase();
     const command = Boolean(event.ctrlKey || event.metaKey);
@@ -1536,6 +1540,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
       }
       return;
     }
+    // Alt+letter runs a notation command on the selected beat or range.
+    if (event.altKey && !event.ctrlKey && !event.metaKey && /^Key[A-Z]$/.test(event.code ?? "") && notationKeyCallbackRef.current?.(event.code!)) { event.preventDefault(); return; }
     // Tab leaves the surface normally after committing a buffered fret.
     if (key === 'tab') fretKeyCallbackRef.current?.(current, 'Tab');
   }

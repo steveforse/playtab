@@ -91,6 +91,7 @@ import { Fingerboard } from './editor/Fingerboard';
 import { TechniqueTools } from './editor/sidebar/TechniqueTools';
 import { NotationTools } from './editor/sidebar/NotationTools';
 import { MARKS } from './music/editor/notation';
+import { NOTATION_SHORTCUTS } from './editor/notationEntries';
 import { CLEF_NAMES, keyName, NAVIGATION_NAMES, NOTEHEAD_NAMES, PITCH_MOVES, SPELLING_NAMES, STEM_NAMES } from './editor/notationEntries';
 import { InsertBeatDialog, type InsertBeatDraft } from './editor/dialogs/InsertBeatDialog';
 import { ConflictDialog, DiscardDialog, LeaveDialog, RemovalDialog, SaveCopyDialog } from './editor/dialogs/SessionDialogs';
@@ -2180,6 +2181,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
           }}
           onPassageChange={setPassage}
           onFretKey={handleFretKey}
+          onNotationKey={code => { const command = commands[NOTATION_SHORTCUTS[code]]; if (!command || command.disabled || command.hidden) return false; command.run(document.body); return true; }}
           onBeforeNavigate={commitPendingFret}
           onContextMenu={request => setContextMenu(request)} controlsRef={playerControls}
           onSelectionDelete={current => { if (passage) openClearRange(document.activeElement instanceof HTMLElement ? document.activeElement : null); else requestRemoval(current); }}
