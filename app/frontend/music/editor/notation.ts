@@ -118,7 +118,7 @@ function addMark(note: Element, mark: MarkSpec) {
 
 // The beat's notes on every staff lane. A notation staff that cannot be
 // matched safely is left alone: the TAB staff alone is what is drawn.
-function beatLanes(document: Document, score: model.Score, position: RhythmPosition) {
+export function beatLaneGroups(document: Document, score: model.Score, position: RhythmPosition) {
   const part = scorePart(document);
   const measure = part && directMeasures(part)[position.measure];
   const rendered = score.tracks?.[0]?.staves?.[0]?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
@@ -128,10 +128,13 @@ function beatLanes(document: Document, score: model.Score, position: RhythmPosit
   let lanes: { staff: number; groups: Element[][] }[];
   try { lanes = rhythmLanes(document, measure, tabStaff, voice, position.beat); }
   catch { lanes = [{ staff: tabStaff, groups: sourceBeatGroups(measure, tabStaff, voice) }]; }
-  const groups = lanes.map(lane => lane.groups[position.beat]).filter((group): group is Element[] => Boolean(group));
-  if (!groups.length) throw new Error('The selected beat cannot be marked safely.');
-  return groups;
+  const found = lanes.flatMap(lane => lane.groups[position.beat] ? [{ staff: lane.staff, group: lane.groups[position.beat] }] : []);
+  if (!found.length) throw new Error('The selected beat cannot be marked safely.');
+  return { part, measure, tabStaff, lanes: found };
 }
+
+const beatLanes = (document: Document, score: model.Score, position: RhythmPosition) =>
+  beatLaneGroups(document, score, position).lanes.map(lane => lane.group);
 
 const isRest = (group: Element[]) => group.every(note => Boolean(child(note, 'rest')));
 

@@ -23,6 +23,8 @@ export { ANCHOR_TEXT_LIMIT, chordSpellingName, inspectMusicXmlAnchor, changeMusi
 export type { ChordQuality, ChordRoot, ChordSpelling, AnchorKind, AnchorItem, AnchorInfo, LyricSyllabic, BeatLyric } from './editor/text';
 export { TEMPO_LIMITS, TEMPO_DURATION_LIMIT, TUNING_LIMITS, CAPO_LIMIT, defaultFifthCapo, fifthStringOffset, FIFTH_NUT_CHOICES, FIFTH_STRING_NUT, LONG_NECK_NUT, inspectMusicXmlScoreSettings, applyMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo } from './editor/settings';
 export type { TuningMode, ScoreSettings, ScoreSettingsInfo, LocalTempoInfo, Feel } from './editor/settings';
+export { DYNAMICS, inspectMusicXmlDynamics, setMusicXmlDynamic, addMusicXmlHairpin, removeMusicXmlHairpin } from './editor/dynamics';
+export type { DynamicId, DynamicsInfo, HairpinKind } from './editor/dynamics';
 export { MARKS, MARK_IDS, inspectMusicXmlMarks, setMusicXmlMark, setMusicXmlMarks } from './editor/notation';
 export type { MarkId, MarkGroup, MarkState } from './editor/notation';
 export { copyMusicXmlMeasures, pasteMusicXmlMeasures, cutMusicXmlMeasures } from './editor/clipboard';

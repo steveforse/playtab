@@ -6,7 +6,7 @@ import { parseAscii } from './music/ascii';
 import { createBlankMusicXml, promoteNativeScore, readMusicXml, toImportedScoreDocument, type MusicXmlPreview } from './music/musicxml';
 import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, inspectMusicXmlTransitions, removeMusicXmlTransition, inspectMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo, inspectMusicXmlLyrics, setMusicXmlLyric, setMusicXmlStandaloneLyrics, changeMusicXmlAnchor, chordSpellingName, inspectMusicXmlAnchor, setMusicXmlBend, setMusicXmlHand, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, graceBeatPlacement, addMusicXmlNote, applyMusicXmlEdits, removeMusicXmlGrace, changeMusicXmlDuration, createMusicXmlTriplet, insertMusicXmlBeat,
   addMusicXmlVoice, removeMusicXmlVoice, measureTabVoices, confirmMusicXmlFret, inspectMusicXmlFeel, setMusicXmlFeel, deleteMusicXmlMeasure, duplicateMusicXmlMeasure, inspectMusicXmlRepeatEndings, inspectMusicXmlTie, inspectMusicXmlTriplet, insertMusicXmlMeasure, musicXmlEditorState,
-  removeMusicXmlNotes, removeMusicXmlRepeat, removeMusicXmlTie, removeMusicXmlTriplet, sourceTabNoteRecords, MARKS, setMusicXmlMarks, type MarkId,
+  removeMusicXmlNotes, removeMusicXmlRepeat, removeMusicXmlTie, removeMusicXmlTriplet, sourceTabNoteRecords, MARKS, setMusicXmlMarks, setMusicXmlDynamic, addMusicXmlHairpin, removeMusicXmlHairpin, type MarkId, type DynamicId, type HairpinKind,
   type Feel, type MeasureClipboard, type MeasureCut, type NoteTransition, type TransitionKind, type LocalTempoInfo, type ScoreSettingsInfo, type BeatLyric, type LyricSyllabic, type AnchorItem, type AnchorKind, type ChordSpelling, type FrettingHand, type NoteBend, type PickingHand, type GraceBeatSpec, type GracePlacement, type RepeatEndings, type RepeatRegion, type TiePosition } from './music/musicxml-editor';
 import { documentKey, emptyHistory, record, travel, type Snapshot } from './editor/history';
 import { passagePositions, withinPassage } from './editor/passage';
@@ -1151,6 +1151,27 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     }, `${on ? 'Add' : 'Remove'} ${name.toLowerCase()} at measure ${selection.measure}`,
     `${name} ${on ? 'added' : 'removed'}${range ? ' on the range' : ''}.`);
   }
+  // The dynamic written at the selected beat (null takes it out).
+  function changeDynamic(dynamic: DynamicId | null) {
+    if (!selection) return;
+    if (selection.graceIndex !== null) { setError('Select an ordinary beat to give it a dynamic.'); return; }
+    changeNotation(selection, base => setMusicXmlDynamic(base.source, base.score, anchorPosition(selection), dynamic),
+      dynamic ? `Dynamic ${dynamic} at measure ${selection.measure}` : `Remove dynamic at measure ${selection.measure}`,
+      dynamic ? `Dynamic ${dynamic} set.` : 'Dynamic removed.');
+  }
+  // A hairpin over the selected beat, or the range it is in; or the one the
+  // beat is under taken out.
+  function changeHairpin(kind: HairpinKind, on: boolean) {
+    if (!selection) return;
+    if (selection.graceIndex !== null) { setError('Select an ordinary beat to put a hairpin on it.'); return; }
+    const range = withinPassage(passage, selection) ? passage : null;
+    changeNotation(selection, base => {
+      if (!on) return removeMusicXmlHairpin(base.source, base.score, anchorPosition(selection));
+      const positions = range ? passagePositions(base.score, range, selection.voice - 1) : [anchorPosition(selection)];
+      if (!positions.length) throw new Error('Select the notes the hairpin covers.');
+      return addMusicXmlHairpin(base.source, base.score, positions[0], positions[positions.length - 1], kind);
+    }, `${on ? 'Add' : 'Remove'} ${kind} at measure ${selection.measure}`, `${capitalized(kind)} ${on ? 'added' : 'removed'}.`);
+  }
   function changeHand(hand: 'picking' | 'fretting', value: PickingHand | FrettingHand) {
     if (!selection) return;
     const label = hand === 'picking' ? 'Picking hand' : 'Fretting hand';
@@ -1878,7 +1899,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // Read-only facts about the selected location: exact offset from the bar
   // start, sounding pitch, grace-group navigation, and string-move outcome.
   const { selectedDetails, moveOutcome, selectedBeatCount, selectedRhythm, selectedTriplet, selectedTupletLocked,
-    selectedTransitions, selectedTie, selectedTechniques, selectedMarks, selectedHasGrace, selectedHasAfterGrace } = inspectSelection(selection, preview, score, moveString, moveMode);
+    selectedTransitions, selectedTie, selectedTechniques, selectedMarks, selectedDynamics, selectedHasGrace, selectedHasAfterGrace } = inspectSelection(selection, preview, score, moveString, moveMode);
   const measureCount = preview?.score.masterBars.length ?? score.measures.length;
   const onSelection = (run: (current: ScoreSelection) => void) => (_opener: HTMLElement) => { if (selection) run(selection); };
   const noteSelected = selection?.kind === 'note';
@@ -1911,7 +1932,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
-    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleMark, toggleSecondVoice, toggleEntryPanel, entryPanel, tupletReason, updateSelectionFret
   });
   const contextEntries = CONTEXT_ENTRIES[contextTarget(contextMenu?.scope, selection)];

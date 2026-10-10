@@ -2,20 +2,28 @@
 // and the right-click menu, and as a palette in the Properties panel.
 import type { MenuEntry } from './ContextMenu';
 import { MARKS, type MarkGroup, type MarkId } from '../music/editor/notation';
+import { DYNAMICS, type DynamicId } from '../music/editor/dynamics';
 
 export const markCommandId = (mark: MarkId) => `mark-${mark}`;
+export const dynamicCommandId = (dynamic: DynamicId) => `dynamic-${dynamic}`;
 
-export const MARK_GROUPS: [MarkGroup, string][] = [['articulation', 'Articulation'], ['ornament', 'Ornament'], ['tremolo', 'Tremolo'],
+const MARK_GROUPS: [MarkGroup, string][] = [['articulation', 'Articulation'], ['ornament', 'Ornament'], ['tremolo', 'Tremolo'],
   ['fermata', 'Fermata'], ['arpeggio', 'Arpeggio'], ['bowing', 'Bowing']];
 
-export const marksOf = (group: MarkGroup) => (Object.keys(MARKS) as MarkId[]).filter(id => MARKS[id].group === group);
+const marksOf = (group: MarkGroup) => (Object.keys(MARKS) as MarkId[]).filter(id => MARKS[id].group === group);
 
-export const MARK_MENUS: readonly MenuEntry[] = MARK_GROUPS.map(([group, label]) => ({
-  label, items: marksOf(group).map(markCommandId),
-}));
+export const DYNAMIC_NAMES: Record<DynamicId, string> = {
+  ppp: 'Pianississimo (ppp)', pp: 'Pianissimo (pp)', p: 'Piano (p)', mp: 'Mezzo piano (mp)', mf: 'Mezzo forte (mf)', f: 'Forte (f)',
+  ff: 'Fortissimo (ff)', fff: 'Fortississimo (fff)', fp: 'Forte-piano (fp)', sf: 'Sforzando (sf)', sfz: 'Sforzando (sfz)',
+  sffz: 'Sforzatissimo (sffz)', rfz: 'Rinforzando (rfz)',
+};
 
-// SMuFL code points (Bravura) the palette draws each mark with.
-export const MARK_GLYPHS: Record<MarkId, string> = {
+// SMuFL code points (Bravura) the palette draws each command with. A dynamic is
+// spelled with the letter glyphs: p, m, f, r (rinforzando), s (subito), z.
+const LETTERS: Record<string, string> = { p: '', m: '', f: '', r: '', s: '', z: '' };
+const dynamicGlyph = (dynamic: DynamicId) => [...dynamic].map(letter => LETTERS[letter]).join('');
+
+const MARK_GLYPHS: Record<MarkId, string> = {
   staccato: '', accent: '', marcato: '', tenuto: '',
   trill: '', turn: '', 'inverted-turn': '', mordent: '', 'inverted-mordent': '',
   'tremolo-1': '', 'tremolo-2': '', 'tremolo-3': '',
@@ -23,3 +31,18 @@ export const MARK_GLYPHS: Record<MarkId, string> = {
   'arpeggio-up': '', 'arpeggio-down': '',
   'up-bow': '', 'down-bow': '',
 };
+
+export type PaletteGroup = { label: string; commands: { id: string; glyph: string }[] };
+
+export const NOTATION_GROUPS: PaletteGroup[] = [
+  ...MARK_GROUPS.slice(0, 1).map(([group, label]) => ({ label, commands: marksOf(group).map(mark => ({ id: markCommandId(mark), glyph: MARK_GLYPHS[mark] })) })),
+  { label: 'Dynamics', commands: DYNAMICS.map(dynamic => ({ id: dynamicCommandId(dynamic), glyph: dynamicGlyph(dynamic) })) },
+  { label: 'Hairpin', commands: [{ id: 'hairpin-crescendo', glyph: '' }, { id: 'hairpin-diminuendo', glyph: '' }] },
+  ...MARK_GROUPS.slice(1).map(([group, label]) => ({ label, commands: marksOf(group).map(mark => ({ id: markCommandId(mark), glyph: MARK_GLYPHS[mark] })) })),
+];
+
+export const NOTATION_MENUS: readonly MenuEntry[] = NOTATION_GROUPS.map(group => ({
+  label: group.label,
+  // The hairpin menu also offers taking one out.
+  items: [...group.commands.map(command => command.id), ...(group.label === 'Hairpin' ? ['remove-hairpin'] : [])],
+}));

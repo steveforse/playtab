@@ -2,7 +2,7 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { Icon } from '../ui/icons';
 import { commandIcon, commandTitle, type EditorCommands } from './commands';
 import { ContextMenu, type MenuEntry } from './ContextMenu';
-import { MARK_MENUS } from './notationEntries';
+import { NOTATION_MENUS } from './notationEntries';
 import { DURATION_COMMANDS } from './sidebar/RhythmTools';
 
 // Commands that belong to another control: fret entry's stepper and Apply,
@@ -23,7 +23,7 @@ export const RIBBON_GROUPS: ReadonlyArray<{ label: string; items: readonly Ribbo
   { label: 'Menus', items: [
     { menu: 'Note', entries: ['edit-fret', 'confirm-fret', 'insert-beat', 'make-rest', 'remove-note', '-', 'split-rest', 'remove-triplet', 'set-tempo'] },
     { menu: 'Techniques', entries: ['tie', 'hammer-on', 'pull-off', 'slide', '-', 'bend', 'grace', '-', 'remove-tie', 'remove-grace'] },
-    { menu: 'Notation', entries: MARK_MENUS },
+    { menu: 'Notation', entries: NOTATION_MENUS },
     { menu: 'Measure', entries: ['select-measure', 'insert-measure-before', 'insert-measure-after', 'duplicate-measure', 'delete-measure', '-', 'time-signature', 'feel', 'repeat', 'pickup', 'second-voice'] },
     { menu: 'Text', entries: ['chord', 'section', 'words', 'lyric', '-', 'lyrics-chords'] },
     { menu: 'Selection', entries: ['select-measure', 'range-start', 'range-end', 'clear-passage', '-', 'copy-passage', 'cut-passage', 'paste-passage', 'clear-range', '-', 'play-from-here', 'play-selection'] },

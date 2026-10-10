@@ -1047,9 +1047,9 @@ html:has(.shell.workbench) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
+  min-width: 34px;
   height: 34px;
-  padding: 0;
+  padding: 0 6px;
   border: 1px solid var(--wb-rule);
   border-radius: 6px;
   background: var(--wb-surface);
@@ -1070,4 +1070,6 @@ html:has(.shell.workbench) {
   font-family: 'Bravura Palette', serif;
   font-size: 22px;
   line-height: 1;
+  /* Bravura's tall font box would reach over the buttons around it and take their clicks. */
+  pointer-events: none;
 }
