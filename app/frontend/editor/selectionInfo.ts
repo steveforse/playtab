@@ -4,8 +4,8 @@ import { fifthStringNeck, fifthStringNut } from '../music/editor/tuning';
 import { playerString } from '../music/editor/strings';
 import { SPELLINGS, spellPitch } from '../music/editor/pitchSpelling';
 import type { MusicXmlPreview } from '../music/musicxml';
-import { graceBeatPlacement, inspectMusicXmlDuration, inspectMusicXmlDynamics, inspectMusicXmlMarks, inspectMusicXmlSpanners, inspectMusicXmlSpelling, inspectMusicXmlNoteTechniques, inspectMusicXmlTie, inspectMusicXmlTransitions, inspectMusicXmlTriplet,
-  type DynamicsInfo, type MarkState, type SpannerInfo, type SpellingInfo, type NoteTechniqueInfo, type NoteTransition, type TiePosition } from '../music/musicxml-editor';
+import { graceBeatPlacement, inspectMusicXmlDuration, inspectMusicXmlDynamics, inspectMusicXmlMarks, inspectMusicXmlNoteStyle, inspectMusicXmlSpanners, inspectMusicXmlSpelling, inspectMusicXmlNoteTechniques, inspectMusicXmlTie, inspectMusicXmlTransitions, inspectMusicXmlTriplet,
+  type DynamicsInfo, type MarkState, type NoteStyleInfo, type SpannerInfo, type SpellingInfo, type NoteTechniqueInfo, type NoteTransition, type TiePosition } from '../music/musicxml-editor';
 import { midiName } from './labels';
 import { drumName } from '../music/drums';
 
@@ -127,6 +127,13 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     try { return inspectMusicXmlSpanners(preview.source, preview.score, { measure: selection.measure - 1, beat: selection.beat - 1, voice: selection.voice - 1 }); }
     catch { return null; }
   })();
+  // The stem and notehead of the selected beat's notes.
+  const selectedNoteStyle: NoteStyleInfo | null = (() => {
+    if (!selection || selection.graceIndex !== null) return null;
+    if (!preview) return { stem: 'auto', notehead: 'normal', rest: selection.kind !== 'note' };
+    try { return inspectMusicXmlNoteStyle(preview.source, preview.score, { measure: selection.measure - 1, beat: selection.beat - 1, voice: selection.voice - 1 }); }
+    catch { return null; }
+  })();
   // How the selected beat's notes are spelled, and how they could be.
   const selectedSpelling: SpellingInfo | null = (() => {
     if (!selection || selection.graceIndex !== null) return null;
@@ -150,7 +157,7 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     && (!preview || placementAt(selection.beat - 2) === 'before'))));
   const selectedHasAfterGrace = Boolean(selection && selection.graceIndex === null && placementAt(selection.beat) === 'after');
   return { selectedBeats, selectedDetails, moveOutcome, selectedBeatCount, selectedRhythm, selectedTriplet, selectedTupletLocked, selectedTransitions, selectedTie, selectedTechniques,
-    selectedMarks, selectedDynamics, selectedSpanners, selectedSpelling, selectedHasGrace, selectedHasAfterGrace, selectedGracePlacement };
+    selectedMarks, selectedDynamics, selectedSpanners, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace, selectedGracePlacement };
 }
 
 export type SelectionInfo = ReturnType<typeof inspectSelection>;

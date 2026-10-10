@@ -1073,3 +1073,8 @@ html:has(.shell.workbench) {
   /* Bravura's tall font box would reach over the buttons around it and take their clicks. */
   pointer-events: none;
 }
+/* A command with no symbol of its own is named in the interface type. */
+.notation-glyph-text {
+  font-family: var(--font-ui, system-ui, sans-serif);
+  font-size: 13px;
+}

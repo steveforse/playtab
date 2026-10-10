@@ -14,7 +14,7 @@ export function NotationTools({ commands }: { commands: EditorCommands }) {
         return <button key={id} type="button" className="notation-palette-button" aria-label={command.label} aria-pressed={command.pressed}
           disabled={command.disabled} title={command.disabled && command.reason ? `${command.label} — ${command.reason}` : command.label}
           onClick={event => command.run(event.currentTarget)}>
-          <span aria-hidden="true" className="notation-glyph">{glyph}</span>
+          <span aria-hidden="true" className={/[-]/.test(glyph) || glyph.length === 1 ? 'notation-glyph' : 'notation-glyph notation-glyph-text'}>{glyph}</span>
         </button>;
       })}
     </div>)}

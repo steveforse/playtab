@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+import { DOMParser } from '@xmldom/xmldom';
+import { model } from '@coderline/alphatab';
+import { readMusicXml } from '../../../app/frontend/music/musicxml';
+import { inspectMusicXmlNoteStyle, setMusicXmlNoteheads, setMusicXmlStems } from '../../../app/frontend/music/musicxml-editor';
+import './support';
+import { rich } from './support';
+
+const score = (source = rich) => readMusicXml(source, 'rich.musicxml').score;
+const d3 = { measure: 0, beat: 1, voice: 1 };
+const e3 = { measure: 0, beat: 2, voice: 1 };
+const lastRest = { measure: 1, beat: 2, voice: 1 };
+
+const tabBeats = (source: string) => score(source).tracks[0].staves[0].bars.flatMap(bar => bar.voices.flatMap(voice => voice.beats)).filter(beat => beat.notes.length && !beat.graceType);
+const noteChildren = (source: string, name: string) => Array.from(new DOMParser().parseFromString(source, 'application/xml').getElementsByTagName(name))
+  .map(item => `${(item.parentNode as unknown as Element).getElementsByTagName('staff')[0]?.textContent}:${item.textContent}`);
+
+describe('stem direction', () => {
+  it('sets a stem on the beat in both staves, and alphaTab draws it that way', () => {
+    expect(inspectMusicXmlNoteStyle(rich, score(), d3)).toEqual({ stem: 'auto', notehead: 'normal', rest: false });
+    const down = setMusicXmlStems(rich, score(), [d3], 'down');
+    expect(noteChildren(down, 'stem')).toEqual(['1:down', '2:down']);
+    expect(inspectMusicXmlNoteStyle(down, score(down), d3).stem).toBe('down');
+    expect(tabBeats(down)[0].preferredBeamDirection).toBe(1 /* BeamDirection.Down */);
+    const up = setMusicXmlStems(down, score(down), [d3], 'up');
+    expect(noteChildren(up, 'stem')).toEqual(['1:up', '2:up']);
+    expect(tabBeats(up)[0].preferredBeamDirection).toBe(0 /* BeamDirection.Up */);
+    const auto = setMusicXmlStems(up, score(up), [d3], 'auto');
+    expect(noteChildren(auto, 'stem')).toEqual([]);
+    expect(inspectMusicXmlNoteStyle(auto, score(auto), d3).stem).toBe('auto');
+  });
+
+  it('puts the stem where MusicXML expects it among a note\'s children', () => {
+    const down = setMusicXmlStems(rich, score(), [d3], 'down');
+    expect(down).toMatch(/<type>quarter<\/type><stem>down<\/stem>(<staff>|<lyric>)/);
+  });
+
+  it('covers every beat of a range, and refuses a rest', () => {
+    const marked = setMusicXmlStems(rich, score(), [d3, e3], 'up');
+    expect(noteChildren(marked, 'stem')).toHaveLength(4);
+    expect(() => setMusicXmlStems(rich, score(), [lastRest], 'up')).toThrow('Select a note');
+    expect(() => setMusicXmlStems(rich, score(), [d3], 'sideways' as 'up')).toThrow('Choose automatic');
+    expect(inspectMusicXmlNoteStyle(rich, score(), lastRest)).toEqual({ stem: null, notehead: null, rest: true });
+  });
+});
+
+describe('notehead shape', () => {
+  it('sets a shape on the beat in both staves, and alphaTab draws it', () => {
+    const x = setMusicXmlNoteheads(rich, score(), [d3], 'x');
+    expect(noteChildren(x, 'notehead')).toEqual(['1:x', '2:x']);
+    expect(inspectMusicXmlNoteStyle(x, score(x), d3).notehead).toBe('x');
+    expect(tabBeats(x)[0].notes[0].style?.noteHead).toBe(model.MusicFontSymbol.NoteheadXBlack);
+    const diamond = setMusicXmlNoteheads(x, score(x), [d3], 'diamond');
+    expect(tabBeats(diamond)[0].notes[0].style?.noteHead).toBe(model.MusicFontSymbol.NoteheadDiamondBlack);
+    const normal = setMusicXmlNoteheads(diamond, score(diamond), [d3], 'normal');
+    expect(noteChildren(normal, 'notehead')).toEqual([]);
+    expect(() => setMusicXmlNoteheads(rich, score(), [d3], 'star' as 'x')).toThrow('Choose a notehead');
+    expect(() => setMusicXmlNoteheads(rich, score(), [lastRest], 'x')).toThrow('Select a note');
+  });
+
+  it('keeps a stem and a notehead in order', () => {
+    const both = setMusicXmlNoteheads(setMusicXmlStems(rich, score(), [d3], 'up'), score(setMusicXmlStems(rich, score(), [d3], 'up')), [d3], 'square');
+    expect(both).toMatch(/<stem>up<\/stem><notehead>square<\/notehead><staff>/);
+  });
+});
