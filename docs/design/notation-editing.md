@@ -177,7 +177,7 @@ Decisions made without asking, in order. Each is easy to reverse.
 
 ## Not done, and where to pick it up
 
-- Note input is letters only (A–G, R); accidentals other than the key's, octave jumps and durations from the keyboard are not there yet.
+- Note input has no durations from the keyboard (the beat's rhythm is as it is); + - ' , shift the next note by a semitone or octave.
 - Dragging a note to a new pitch or beat.
 - Cue notes and courtesy accidentals (alphaTab draws neither from MusicXML).
 - Marks on grace notes (the commands are disabled there).

@@ -53,7 +53,7 @@ vi.mock('../../app/frontend/Player', () => ({
     <button type="button" data-testid="choose-range" onClick={() => onPassageChange?.({
       start: { track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 0, kind: 'note', noteId: 1, graceIndex: null, graceGroupId: null },
       end: { track: 1, staff: 1, measure: 1, beat: 2, voice: 1, string: 3, fret: 0, kind: 'note', noteId: 2, graceIndex: null, graceGroupId: null } })}>Choose range</button>
-    {['1', '2', '3', '4', '5', '9', '0', 'Enter', 'Escape', 'Backspace', 'Tab', 'c', 'r', 'h'].map(key => <button key={key} type="button" data-testid={`key-${key}`} onClick={() => { if (!onFretKey?.(selection, key) && key === 'Backspace') onSelectionDelete?.(selection); }}>{`Key ${key}`}</button>)}
+    {['1', '2', '3', '4', '5', '9', '0', 'Enter', 'Escape', 'Backspace', 'Tab', 'c', 'r', 'h', '+', "'"].map(key => <button key={key} type="button" data-testid={`key-${key}`} onClick={() => { if (!onFretKey?.(selection, key) && key === 'Backspace') onSelectionDelete?.(selection); }}>{`Key ${key}`}</button>)}
     <button type="button" data-testid="navigate" onClick={() => onBeforeNavigate?.()}>Navigate</button>
     <button type="button" data-testid="render-ok" onClick={() => onRenderResult?.({ ok: true })}>Rendered</button>
     <button type="button" data-testid="render-fail" onClick={() => onRenderResult?.({ ok: false, message: 'Layout failed.' })}>Render failed</button>
@@ -1426,6 +1426,13 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.click(screen.getByTestId('key-c'));
     expect(screen.getAllByRole('alert').some(alert => alert.textContent?.includes('already has a note'))).toBe(true);
+    // + and ' shift the next note by a semitone and an octave, and say so.
+    fireEvent.click(screen.getByTestId('choose-empty'));
+    fireEvent.click(screen.getByTestId('key-+'));
+    expect(screen.getByText('Next note up 1 semitone.')).toBeTruthy();
+    fireEvent.click(screen.getByTestId("key-'"));
+    expect(screen.getByText('Next note up 13 semitones.')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('key-c'));
     // R on an empty beat moves on.
     fireEvent.click(screen.getByTestId('choose-empty'));
     fireEvent.click(screen.getByTestId('key-r'));

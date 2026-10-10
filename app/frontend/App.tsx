@@ -10,7 +10,7 @@ import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, i
   type Feel, type MeasureClipboard, type MeasureCut, type NoteTransition, type TransitionKind, type LocalTempoInfo, type ScoreSettingsInfo, type BeatLyric, type LyricSyllabic, type AnchorItem, type AnchorKind, type ChordSpelling, type FrettingHand, type NoteBend, type PickingHand, type GraceBeatSpec, type GracePlacement, type RepeatEndings, type RepeatRegion, type TiePosition } from './music/musicxml-editor';
 import { documentKey, emptyHistory, record, travel, type Snapshot } from './editor/history';
 import { passagePositions, withinPassage } from './editor/passage';
-import { nearestPitch } from './editor/noteInput';
+import { INPUT_SHIFTS, nearestPitch } from './editor/noteInput';
 import type { DurationDenominator } from './editor/rhythm';
 import { addMusicXmlPart, moveMusicXmlPart, partNoteCount, removeMusicXmlPart, setEditedPart, setPartInstrument, type NewPart } from './music/editor/parts';
 import { AddPartDialog, RemovePartDialog, unusedPartName } from './editor/dialogs/AddPartDialog';
@@ -320,6 +320,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // Note input mode: the letters A–G enter notes at the selected beat, R a rest.
   const [noteInput, setNoteInput] = useState(false);
   const lastInputPitch = useRef<number | null>(null);
+  // A semitone or octave shift typed before the next letter: + - raise and lower, ' and , move an octave.
+  const pendingShift = useRef(0);
   const [pendingRemoval, setPendingRemoval] = useState<PendingRemoval | null>(null);
   const [pendingDuplication, setPendingDuplication] = useState<PendingDuplication | null>(null);
   const [pendingMeasureDeletion, setPendingMeasureDeletion] = useState<PendingMeasureDeletion | null>(null);
@@ -496,6 +498,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // Note input: enters the letter's note at the beat, nearest the last one, and moves on.
   function enterLetter(target: ScoreSelection, key: string): boolean {
     if (target.graceIndex !== null) { setError('Select an ordinary beat to enter a note.'); return true; }
+    if (key in INPUT_SHIFTS) { pendingShift.current += INPUT_SHIFTS[key]; setMessage(`Next note ${pendingShift.current > 0 ? 'up' : 'down'} ${Math.abs(pendingShift.current)} semitone${Math.abs(pendingShift.current) === 1 ? '' : 's'}.`); return true; }
     if (key === 'r') {
       if (target.kind === 'note') requestRemoval(target, 'rest');
       else navigateInspector({ beat: target.beat + 1 });
@@ -503,7 +506,9 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     }
     if (target.kind === 'note') { setError('This beat already has a note. Select an empty beat to enter one, or turn off Note input to edit it.'); return true; }
     const fifths = preview ? inspectMusicXmlKey(preview.source, target.measure - 1).effective : 0;
-    const pitch = nearestPitch(key, fifths, lastInputPitch.current ?? selectedDetails?.pitchValue ?? 67);
+    const natural = nearestPitch(key, fifths, lastInputPitch.current ?? selectedDetails?.pitchValue ?? 67);
+    const pitch = natural + pendingShift.current;
+    pendingShift.current = 0;
     const found = staffSuggestion(pitch, preview, score);
     if (!found) { setError(`No string plays ${midiName(pitch)}.`); return true; }
     lastInputPitch.current = pitch;
@@ -512,7 +517,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     return true;
   }
   function handleFretKey(target: ScoreSelection, key: string): boolean {
-    if (/^[a-z]$/.test(key)) return noteInput && /^[a-gr]$/.test(key) ? enterLetter(target, key) : false;
+    if (/^[a-z+\-',]$/.test(key)) return noteInput && /^([a-gr]|[+\-',])$/.test(key) ? enterLetter(target, key) : false;
     if (/^[0-9]$/.test(key)) {
       if (target.string === null) return false;
       const now = Date.now();

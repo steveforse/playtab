@@ -4,6 +4,9 @@ import { pitchOfStep } from './staffPitch';
 // octave nearest the one before it, with the key signature's accidental.
 const LETTERS = 'CDEFGAB';
 
+// Typed before a letter: semitones the next note moves.
+export const INPUT_SHIFTS: Record<string, number> = { '+': 1, '-': -1, "'": 12, ',': -12 };
+
 export const isNoteLetter = (key: string) => /^[a-gA-G]$/.test(key);
 
 // The pitch of a letter nearest a reference pitch (the lower when two tie).
