@@ -525,11 +525,13 @@ export function editableTrack(track: Partial<model.Track> | undefined) {
 
 export function createEditingStaffInteractionHandler(root: HTMLElement, api: AlphaTabApi, view: ScoreView, onSelection: (selection: ScoreSelection, extend: boolean, scope?: SelectionScope) => void,
   onContext?: (selection: ScoreSelection, scope: SelectionScope, x: number, y: number) => boolean, suppressKeyboardMenu: () => boolean = () => false,
-  onOtherPart?: (trackIndex: number, selection: ScoreSelection) => void) {
+  onOtherPart?: (trackIndex: number, selection: ScoreSelection) => void, onPitchDrag?: (selection: ScoreSelection, pitch: number) => void) {
   let dragStart: { x: number; y: number } | null = null;
+  // A notehead pressed on the notation staff: letting go higher or lower moves its pitch.
+  let dragPitch: { selection: ScoreSelection; pitchAt: (y: number) => number | null } | null = null;
   // A point on another part drawn around the edited one: its note or string
   // position there, found in that part's own bar.
-  const hitAt = (event: MouseEvent): { selection: ScoreSelection; scope: SelectionScope; otherPart?: number } | null => {
+  const hitAt = (event: MouseEvent): { selection: ScoreSelection; scope: SelectionScope; otherPart?: number; pitchAt?: (y: number) => number | null } | null => {
     const point = scorePoint(root, event, view);
     const lookup = api.boundsLookup;
     if (!point || !lookup) return null;
@@ -564,7 +566,8 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
         : selectionFromBeat(beat, beat.isRest ? 'rest' : 'empty', editingStringAtY(lookup, beat, point.y));
     // A point on another part shown with the edited part picks that part.
     if (!onEditedPart(beat)) return { selection, scope: 'beat', otherPart: beat.voice.bar.staff.track.index };
-    return { selection, scope: 'beat' };
+    // A notehead on the notation staff can be dragged to another pitch.
+    return { selection, scope: 'beat', pitchAt: onNote && clicked ? y => notationPitchAt(lookup, beat, y)?.pitch ?? null : undefined };
   };
   const onMouseDown = (event: MouseEvent) => {
     if (event.button !== 0) return;
@@ -577,6 +580,7 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
     // DOM, so relying only on alphaTab's noteMouseDown event leaves real mouse
     // clicks unable to select an otherwise valid note.
     dragStart = { x: event.clientX, y: event.clientY };
+    dragPitch = hit.pitchAt ? { selection: hit.selection, pitchAt: hit.pitchAt } : null;
     // A double-click on an empty spot inside the staff selects the whole
     // measure; a single click there still picks a string position.
     const scope = event.detail >= 2 && hit.selection.kind !== 'note' ? 'measure' : hit.scope;
@@ -584,12 +588,23 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
   };
   const onMouseMove = (event: MouseEvent) => {
     if (!dragStart || (event.buttons & 1) === 0 || Math.hypot(event.clientX - dragStart.x, event.clientY - dragStart.y) < 6) return;
+    // Mostly up or down from a notehead is a pitch drag, not a range.
+    if (dragPitch && Math.abs(event.clientY - dragStart.y) > Math.abs(event.clientX - dragStart.x)) return;
     const hit = hitAt(event);
     if (!hit || hit.otherPart !== undefined) return;
     event.preventDefault();
     onSelection(hit.selection, true, hit.scope);
   };
-  const onMouseUp = () => { dragStart = null; };
+  const onMouseUp = (event: MouseEvent) => {
+    const start = dragStart;
+    const pressed = dragPitch;
+    dragStart = null;
+    dragPitch = null;
+    if (!start || !pressed || !onPitchDrag || Math.abs(event.clientY - start.y) < 6 || Math.abs(event.clientY - start.y) <= Math.abs(event.clientX - start.x)) return;
+    const point = scorePoint(root, event, view);
+    const pitch = point ? pressed.pitchAt(point.y) : null;
+    if (pitch !== null) onPitchDrag(pressed.selection, pitch);
+  };
   // Right-click (and a touch long-press) opens the editor menu for a score
   // target; elsewhere the browser's own menu still opens.
   let pressTimer: number | undefined;
@@ -835,7 +850,7 @@ function applyMix(instance: AlphaTabApi, mix: PartMix[]) {
   });
 }
 
-export function Player({ score, preview, preferences, appearance = defaultAppearance, colorModeRevision = 0, onPreferencesChange, onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, editing = false, active = true, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onNotationKey, onBeforeNavigate, onSelectionDelete, historyRevision = 0, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, controlsRef }: {
+export function Player({ score, preview, preferences, appearance = defaultAppearance, colorModeRevision = 0, onPreferencesChange, onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, editing = false, active = true, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onNotationKey, onPitchDrag, onBeforeNavigate, onSelectionDelete, historyRevision = 0, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, controlsRef }: {
   score: Score;
   preview?: MusicXmlPreview | null;
   preferences?: PlayerPreferences;
@@ -860,6 +875,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   onFretKey?: (selection: ScoreSelection, key: string) => boolean;
   // An Alt+letter notation shortcut (the key's code, e.g. KeyS); whether it was used.
   onNotationKey?: (code: string) => boolean;
+  // A notehead dragged on the notation staff to this pitch.
+  onPitchDrag?: (selection: ScoreSelection, pitch: number) => void;
   onBeforeNavigate?: () => boolean;
   exportBlockedReason?: string | null;
   // Edit mode moves playback, view options and Export into the edit
@@ -888,6 +905,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   const editingRef = useRef(editing);
   const activeRef = useRef(active);
   activeRef.current = active;
+  const pitchDragRef = useRef(onPitchDrag);
+  pitchDragRef.current = onPitchDrag;
   const editPartRef = useRef(onEditPart);
   editPartRef.current = onEditPart;
   const selectionRef = useRef<ScoreSelection | null>(selection);
@@ -1111,6 +1130,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     }, () => Date.now() - keyboardMenuAt.current < 1000, (trackIndex, selection) => {
       staffHandledAt = Date.now();
       if (editingRef.current) editPartRef.current?.(trackIndex, selection);
+    }, (selection, pitch) => {
+      if (editingRef.current) pitchDragRef.current?.(selection, pitch);
     });
     let detachPaginatedInteraction: (() => void) | undefined;
     let detachPaginatedSelection: (() => void) | undefined;

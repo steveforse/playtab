@@ -175,10 +175,12 @@ Decisions made without asking, in order. Each is easy to reverse.
 
 20. **Note input mode** (Score menu): letters A–G enter a note at the selected empty beat, nearest the last note and in the key, on the string and fret `suggestFret` picks; R makes a rest; both advance. It never overwrites a note. Letters are only taken while the mode is on.
 
+21. **Dragging a notehead up or down changes its pitch.** Press a notehead on the notation staff, move mostly vertically and release: the note moves to the pitch under the pointer, by the same transposition as the semitone commands (one undo step). A mostly-sideways drag still selects a range.
+
 ## Not done, and where to pick it up
 
 - Note input has no durations from the keyboard (the beat's rhythm is as it is); + - ' , shift the next note by a semitone or octave.
-- Dragging a note to a new pitch or beat.
+- Dragging a note to a new beat (dragging up or down already moves its pitch).
 - Cue notes and courtesy accidentals (alphaTab draws neither from MusicXML).
 - Marks on grace notes (the commands are disabled there).
 - Mixed-voice ranges: a range applies to the selection's voice only.
