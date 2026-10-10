@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { DOMParser } from '@xmldom/xmldom';
 import { model } from '@coderline/alphatab';
 import { readMusicXml } from '../../../app/frontend/music/musicxml';
-import { inspectMusicXmlMarks, setMusicXmlMark, setMusicXmlMarks, MARK_IDS, MARKS } from '../../../app/frontend/music/musicxml-editor';
+import { addMusicXmlGraceGroup, inspectMusicXmlMarks, setMusicXmlMark, setMusicXmlMarks, MARK_IDS, MARKS } from '../../../app/frontend/music/musicxml-editor';
+import fs from 'node:fs';
+import { setMusicXmlStems } from '../../../app/frontend/music/musicxml-editor';
 import './support';
 import { rich } from './support';
 
@@ -83,7 +85,10 @@ describe('standard-notation marks', () => {
     const marked = setMusicXmlMark(rich, score(), rest, 'fermata', true);
     expect(inspectMusicXmlMarks(marked, score(marked), rest)).toEqual({ rest: true, marks: ['fermata'] });
     expect(() => setMusicXmlMark(rich, score(), rest, 'staccato', true)).toThrow('needs a note');
-    expect(() => setMusicXmlMark(rich, score(), { measure: 0, beat: 0, voice: 1 }, 'accent', true)).toThrow('Select an ordinary beat');
+    // A grace note takes the mark on its own.
+    const grace = { measure: 0, beat: 0, voice: 1 };
+    const accented = setMusicXmlMark(rich, score(), grace, 'accent', true);
+    expect(inspectMusicXmlMarks(accented, score(accented), grace).marks).toEqual(['accent']);
   });
 
   it('marks several beats in one command, skipping rests for note marks', () => {
@@ -96,5 +101,21 @@ describe('standard-notation marks', () => {
 
   it('describes every mark', () => {
     for (const id of MARK_IDS) expect(MARKS[id].label).toBeTruthy();
+  });
+
+  it('marks a grace note on its own, and an ordinary beat still refuses nothing', () => {
+    const tie = fs.readFileSync('tests/fixtures/editor-tie.musicxml', 'utf8');
+    const original = readMusicXml(tie, 'grace.musicxml');
+    const withGrace = addMusicXmlGraceGroup(tie, original.score, { measure: 0, beat: 0, voice: 0 }, [{ string: 3, fret: 0 }], 16);
+    const loaded = readMusicXml(withGrace, 'grace.musicxml');
+    const grace = { measure: 0, beat: 0, voice: 0 };
+    expect(loaded.score.tracks[0].staves[0].bars[0].voices[0].beats[0].graceType).toBeTruthy();
+    expect(inspectMusicXmlMarks(withGrace, loaded.score, grace).marks).toEqual([]);
+    const marked = setMusicXmlMark(withGrace, loaded.score, grace, 'accent', true);
+    expect(inspectMusicXmlMarks(marked, readMusicXml(marked, 'grace.musicxml').score, grace).marks).toEqual(['accent']);
+    // The ordinary beat after it is untouched.
+    expect(inspectMusicXmlMarks(marked, readMusicXml(marked, 'grace.musicxml').score, { ...grace, beat: 1 }).marks).toEqual([]);
+    // The edits that need an ordinary beat still say so.
+    expect(() => setMusicXmlStems(withGrace, loaded.score, [grace], 'up')).toThrow('ordinary beat');
   });
 });

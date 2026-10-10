@@ -252,7 +252,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     ...Object.fromEntries(MARK_IDS.map(mark => {
       const spec: { label: string; onRest?: boolean } = MARKS[mark];
       const on = Boolean(selectedMarks?.marks.includes(mark));
-      const unavailable = !selection ? 'Select a note first' : selection.graceIndex !== null ? 'Not available on a grace note'
+      const unavailable = !selection ? 'Select a note first'
         : selectedMarks?.rest && !spec.onRest ? 'Select a note, not a rest' : undefined;
       return [markCommandId(mark), { label: spec.label, pressed: on, disabled: Boolean(unavailable), reason: unavailable,
         run: () => toggleMark(mark, !on) } satisfies EditorCommand];
