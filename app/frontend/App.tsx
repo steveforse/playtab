@@ -1288,6 +1288,11 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     changeNotation(selection, base => transposeMusicXmlBeats(base.source, base.score, pitchPositions(base), semitones),
       `${name} at measure ${selection.measure}`, `${name}: done.`);
   }
+  // A notehead dragged on the staff: the selected note moves to that pitch.
+  function dragNoteToPitch(target: ScoreSelection, pitch: number) {
+    if (target.kind !== 'note' || !selectedDetails || selectedDetails.pitchValue === null || pitch === selectedDetails.pitchValue) return;
+    movePitch(pitch - selectedDetails.pitchValue);
+  }
   function changeHand(hand: 'picking' | 'fretting', value: PickingHand | FrettingHand) {
     if (!selection) return;
     const label = hand === 'picking' ? 'Picking hand' : 'Fretting hand';
@@ -2215,6 +2220,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
           }}
           onPassageChange={setPassage}
           onFretKey={handleFretKey}
+          onPitchDrag={dragNoteToPitch}
           onNotationKey={code => { const command = commands[NOTATION_SHORTCUTS[code]]; if (!command || command.disabled || command.hidden) return false; command.run(document.body); return true; }}
           onBeforeNavigate={commitPendingFret}
           onContextMenu={request => setContextMenu(request)} controlsRef={playerControls}
