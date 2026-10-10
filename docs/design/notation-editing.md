@@ -165,6 +165,15 @@ Decisions made without asking, in order. Each is easy to reverse.
 16. **The 90% coverage gate** drove an App-level palette test (`app.test.tsx`) that
     drives every command through the real command table with the engine mocked.
 
+17. **Phone ribbon wraps its menu group.** The Notation menu made seven menus, which no
+    longer fit a 390 px row; found by running the whole browser suite after the
+    last merge (three phone-layout specs), fixed in a follow-up.
+18. **Selection inspection is cached per document.** Hairpin, octave-line, slur and
+    glissando scans walked every measure on each selection (a click took 460 ms on a
+    173-measure, five-part score); a read-only document now keeps them (65 ms).
+19. **TEF export warns** that dynamics, hairpins, slurs, glissandi, octave lines, stem
+    directions and clef changes are left out; TablEdit has no place for them.
+
 ## Not done, and where to pick it up
 
 - Keyboard shortcuts and a note-input mode for the notation staff (letter names,
