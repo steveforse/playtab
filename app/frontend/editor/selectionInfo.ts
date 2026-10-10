@@ -3,8 +3,8 @@ import { FIFTH_STRING_NUT, pitch as nativePitch, type Score } from '../music/sco
 import { fifthStringNeck, fifthStringNut } from '../music/editor/tuning';
 import { playerString } from '../music/editor/strings';
 import type { MusicXmlPreview } from '../music/musicxml';
-import { graceBeatPlacement, inspectMusicXmlDuration, inspectMusicXmlNoteTechniques, inspectMusicXmlTie, inspectMusicXmlTransitions, inspectMusicXmlTriplet,
-  type NoteTechniqueInfo, type NoteTransition, type TiePosition } from '../music/musicxml-editor';
+import { graceBeatPlacement, inspectMusicXmlDuration, inspectMusicXmlMarks, inspectMusicXmlNoteTechniques, inspectMusicXmlTie, inspectMusicXmlTransitions, inspectMusicXmlTriplet,
+  type MarkState, type NoteTechniqueInfo, type NoteTransition, type TiePosition } from '../music/musicxml-editor';
 import { midiName } from './labels';
 import { drumName } from '../music/drums';
 
@@ -106,6 +106,14 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
       return { picking: null, pickingReason: reason, fretting: null, frettingReason: reason, bend: null, bendReason: reason };
     }
   })();
+  // The notation marks on the selected beat (nothing selected: none to offer).
+  const selectedMarks: MarkState | null = (() => {
+    if (!selection) return null;
+    const rest = selection.kind !== 'note';
+    if (!preview || selection.graceIndex !== null) return { marks: [], rest };
+    try { return inspectMusicXmlMarks(preview.source, preview.score, { measure: selection.measure - 1, beat: selection.beat - 1, voice: selection.voice - 1 }); }
+    catch { return { marks: [], rest }; }
+  })();
   // Grace groups before and after the selected beat (a selected grace note
   // reports the group it belongs to).
   const placementAt = (beat: number) => {
@@ -118,7 +126,7 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     && (!preview || placementAt(selection.beat - 2) === 'before'))));
   const selectedHasAfterGrace = Boolean(selection && selection.graceIndex === null && placementAt(selection.beat) === 'after');
   return { selectedBeats, selectedDetails, moveOutcome, selectedBeatCount, selectedRhythm, selectedTriplet, selectedTupletLocked, selectedTransitions, selectedTie, selectedTechniques,
-    selectedHasGrace, selectedHasAfterGrace, selectedGracePlacement };
+    selectedMarks, selectedHasGrace, selectedHasAfterGrace, selectedGracePlacement };
 }
 
 export type SelectionInfo = ReturnType<typeof inspectSelection>;

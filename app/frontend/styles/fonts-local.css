@@ -25,6 +25,16 @@
   font-display: swap;
 }
 
+/* Bravura (SMuFL, SIL OFL 1.1) for the symbols on the notation palette. alphaTab
+   loads its own copy for the score; this one lets the page draw the same glyphs. */
+@font-face {
+  font-family: 'Bravura Palette';
+  src: url('/notation/font/Bravura.woff2') format('woff2'), url('/notation/font/Bravura.otf') format('opentype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* Academico (Steinberg, SIL OFL 1.1, Reserved Font Name "Academico"), served
    from `/notation/font/` and loaded only when chosen. */
 @font-face {
