@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } f
 import { createPortal } from 'react-dom';
 import { AlphaTabApi, NotationElement, PlayerOutputMode, model } from '@coderline/alphatab';
 import { toAlphaTab } from './music/alphatab';
-import { applyColorMode, applyScoreColours, applyScoreFace, applyScoreScale, defaultAppearance, type AppearanceSettings } from './appearance';
+import { applyColorMode, applyScoreColours, applyScoreFace, applyScoreScale, defaultAppearance, isolateScoreFonts, type AppearanceSettings } from './appearance';
 import { exportAscii } from './music/ascii';
 import type { Score } from './music/score';
 import { configureChordDiagrams, toImportedScoreDocument, type MusicXmlPreview } from './music/musicxml';
@@ -963,6 +963,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     // alphaTab draws score text from its own render resources (Georgia and
     // Arial by default) and its ink from the colour entries beside them, so the
     // stored appearance is applied before the render.
+    isolateScoreFonts(instance.settings.display.resources);
     applyScoreFace(instance.settings.display.resources, appearance.scoreFace);
     applyScoreScale(instance.settings.display.resources, appearance.scoreScale);
     applyScoreColours(instance.settings.display.resources, applyColorMode(appearance.colorMode));

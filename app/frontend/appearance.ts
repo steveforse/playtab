@@ -113,7 +113,7 @@ export const scoreColours: Record<ResolvedColorMode, Record<(typeof scoreColourK
 const scoreFontKeys = ['fingeringFont', 'inlineFingeringFont', 'effectFont', 'numberedNotationFont', 'numberedNotationGraceFont', 'tablatureFont', 'graceFont'] as const;
 
 type ScoreFont = { families: string[]; size: number };
-export type ScoreRenderResources = Partial<Record<(typeof scoreFontKeys)[number], ScoreFont>>;
+export type ScoreRenderResources = Partial<Record<(typeof scoreFontKeys)[number], ScoreFont>> & { elementFonts?: Map<unknown, ScoreFont> };
 
 export function isScoreFace(value: unknown): value is ScoreFaceId {
   return typeof value === 'string' && value in scoreFaces;
@@ -151,9 +151,35 @@ export function applyScoreFace(resources: ScoreRenderResources, face: ScoreFaceI
  * which is why the Player rebuilds the instance when the scale changes.
  */
 export function applyScoreScale(resources: ScoreRenderResources, scale: number): void {
+  // Fonts can be held by several keys (the legacy effect and fingering fonts
+  // are one object): each is scaled once. Sizes stay fractional, so 95% is 95%.
+  const fonts = new Set<ScoreFont>();
   for (const key of scoreFontKeys) {
     const font = resources[key];
-    if (font) font.size = Math.round(font.size * clampScoreScale(scale));
+    if (font) fonts.add(font);
+  }
+  // The lyrics, chord names, titles and other words are drawn from the
+  // element fonts, which a renderer owns.
+  for (const font of resources.elementFonts?.values() ?? []) fonts.add(font);
+  for (const font of fonts) font.size *= clampScoreScale(scale);
+}
+
+type CopyableFont = ScoreFont & { withSize(size: number): ScoreFont };
+type FontKey = (typeof scoreFontKeys)[number];
+
+/**
+ * alphaTab's legacy effect and fingering fonts are one object shared by every
+ * renderer on the page. Changing a size on it would carry into the next
+ * renderer (each rebuild shrank the text further), so a renderer takes its own
+ * copy first.
+ */
+export function isolateScoreFonts(resources: ScoreRenderResources): void {
+  const copies = new Map<ScoreFont, ScoreFont>();
+  for (const key of scoreFontKeys) {
+    const font = resources[key] as Partial<CopyableFont> | undefined;
+    if (typeof font?.withSize !== 'function') continue;
+    if (!copies.has(font as ScoreFont)) copies.set(font as ScoreFont, font.withSize(font.size!));
+    (resources as Record<FontKey, ScoreFont>)[key] = copies.get(font as ScoreFont)!;
   }
 }
 
