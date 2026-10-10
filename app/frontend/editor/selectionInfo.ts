@@ -4,8 +4,8 @@ import { fifthStringNeck, fifthStringNut } from '../music/editor/tuning';
 import { playerString } from '../music/editor/strings';
 import { SPELLINGS, spellPitch } from '../music/editor/pitchSpelling';
 import type { MusicXmlPreview } from '../music/musicxml';
-import { graceBeatPlacement, inspectMusicXmlDuration, inspectMusicXmlDynamics, inspectMusicXmlClef, inspectMusicXmlKey, inspectMusicXmlMarks, inspectMusicXmlNoteStyle, inspectMusicXmlSpanners, inspectMusicXmlSpelling, inspectMusicXmlNoteTechniques, inspectMusicXmlTie, inspectMusicXmlTransitions, inspectMusicXmlTriplet,
-  type DynamicsInfo, type ClefInfo, type KeyInfo, type MarkState, type NoteStyleInfo, type SpannerInfo, type SpellingInfo, type NoteTechniqueInfo, type NoteTransition, type TiePosition } from '../music/musicxml-editor';
+import { graceBeatPlacement, inspectMusicXmlDuration, inspectMusicXmlDynamics, inspectMusicXmlClef, inspectMusicXmlKey, inspectMusicXmlMarks, inspectMusicXmlNavigation, inspectMusicXmlNoteStyle, inspectMusicXmlSpanners, inspectMusicXmlSpelling, inspectMusicXmlNoteTechniques, inspectMusicXmlTie, inspectMusicXmlTransitions, inspectMusicXmlTriplet,
+  type DynamicsInfo, type ClefInfo, type KeyInfo, type NavigationMark, type MarkState, type NoteStyleInfo, type SpannerInfo, type SpellingInfo, type NoteTechniqueInfo, type NoteTransition, type TiePosition } from '../music/musicxml-editor';
 import { midiName } from './labels';
 import { drumName } from '../music/drums';
 
@@ -127,6 +127,12 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     try { return inspectMusicXmlSpanners(preview.source, preview.score, { measure: selection.measure - 1, beat: selection.beat - 1, voice: selection.voice - 1 }); }
     catch { return null; }
   })();
+  // The navigation marks on the selected measure.
+  const selectedNavigation: NavigationMark[] | null = (() => {
+    if (!selection) return null;
+    if (!preview) return [];
+    try { return inspectMusicXmlNavigation(preview.source, selection.measure - 1); } catch { return null; }
+  })();
   // The clef and key signature in force at the selected measure.
   const selectedClef: ClefInfo | null = (() => {
     if (!selection || !preview) return selection ? { here: null, effective: null } : null;
@@ -166,7 +172,7 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     && (!preview || placementAt(selection.beat - 2) === 'before'))));
   const selectedHasAfterGrace = Boolean(selection && selection.graceIndex === null && placementAt(selection.beat) === 'after');
   return { selectedBeats, selectedDetails, moveOutcome, selectedBeatCount, selectedRhythm, selectedTriplet, selectedTupletLocked, selectedTransitions, selectedTie, selectedTechniques,
-    selectedMarks, selectedDynamics, selectedSpanners, selectedClef, selectedKey, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace, selectedGracePlacement };
+    selectedMarks, selectedDynamics, selectedSpanners, selectedNavigation, selectedClef, selectedKey, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace, selectedGracePlacement };
 }
 
 export type SelectionInfo = ReturnType<typeof inspectSelection>;

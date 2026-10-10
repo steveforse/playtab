@@ -36,6 +36,7 @@ const notationMocks = vi.hoisted(() => {
     inspectMusicXmlNoteStyle: vi.fn(() => ({ stem: 'auto', notehead: 'normal', rest: false })), setMusicXmlStems: edit('stems'), setMusicXmlNoteheads: edit('noteheads'),
     inspectMusicXmlClef: vi.fn(() => ({ here: null as string | null, effective: null as string | null })), setMusicXmlClef: edit('clef'),
     inspectMusicXmlKey: vi.fn(() => ({ here: null as number | null, effective: 0 })), setMusicXmlKey: edit('key'),
+    inspectMusicXmlNavigation: vi.fn(() => [] as string[]), setMusicXmlNavigation: edit('navigation'),
   };
 });
 vi.mock('../../app/frontend/Player', () => ({
@@ -1670,7 +1671,22 @@ describe('workspace application', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
       fireEvent.click(button('Automatic clef (the instrument\'s)'));
       expect(mocks.setMusicXmlClef).toHaveBeenLastCalledWith(source, 1, 'auto');
+
+      // Navigation marks go on the selected measure and come off again.
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      fireEvent.click(screen.getByTestId('choose-next-note'));
+      fireEvent.click(button('Segno sign'));
+      expect(mocks.setMusicXmlNavigation).toHaveBeenLastCalledWith(source, 1, 'segno', true);
+      expect(screen.getByText('Segno sign added to measure 2.')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      mocks.inspectMusicXmlNavigation.mockReturnValue(['fine']);
+      fireEvent.click(screen.getByTestId('choose-next-note'));
+      expect(button('Fine').getAttribute('aria-pressed')).toBe('true');
+      fireEvent.click(button('Fine'));
+      expect(mocks.setMusicXmlNavigation).toHaveBeenLastCalledWith(source, 1, 'fine', false);
+      expect(screen.getByText('Fine removed from measure 2.')).toBeTruthy();
     } finally {
+      mocks.inspectMusicXmlNavigation.mockReturnValue([]);
       for (const mock of Object.values(mocks)) mock.mockClear();
       mocks.inspectMusicXmlKey.mockReturnValue({ here: null, effective: 0 });
       mocks.inspectMusicXmlClef.mockReturnValue({ here: null, effective: null });

@@ -10,6 +10,7 @@ import { SPELLINGS, type Spelling, type SpellingInfo } from '../music/editor/pit
 import { NOTEHEADS, STEMS, type NoteStyleInfo, type Notehead, type StemDirection } from '../music/editor/noteStyle';
 import { CLEFS, type ClefId } from '../music/clefChanges';
 import type { ClefInfo, KeyInfo } from '../music/editor/clefs';
+import { NAVIGATION, type NavigationMark } from '../music/editor/navigation';
 import { MARK_IDS, MARKS, type MarkId, type MarkState } from '../music/editor/notation';
 import { type NoteTechniqueInfo, type TransitionKind } from '../music/editor/techniques';
 import { type AnchorKind } from '../music/editor/text';
@@ -17,7 +18,7 @@ import { type PlaybackEndpoints } from './audition';
 import { type EditorCommand, type EditorCommands } from './commands';
 import { type History } from './history';
 import { ANCHOR_NAMES, TRANSITION_NAMES, capitalized } from './labels';
-import { dynamicCommandId, DYNAMIC_NAMES, markCommandId, OTTAVA_NAMES, PITCH_MOVES, SPELLING_NAMES, STEM_NAMES, NOTEHEAD_NAMES, notehead, CLEF_NAMES, KEY_FIFTHS, keyCommandId, keyName } from './notationEntries';
+import { dynamicCommandId, DYNAMIC_NAMES, markCommandId, OTTAVA_NAMES, PITCH_MOVES, SPELLING_NAMES, STEM_NAMES, NOTEHEAD_NAMES, notehead, CLEF_NAMES, KEY_FIFTHS, keyCommandId, keyName, NAVIGATION_NAMES } from './notationEntries';
 import { DURATION_DENOMINATORS, type DurationDenominator } from './rhythm';
 import { TRANSITION_COMMANDS } from './sidebar/TechniqueTools';
 import { type Dispatch, type RefObject, type SetStateAction } from 'react';
@@ -78,6 +79,9 @@ export type EditorCommandContext = {
   selectedMarks: MarkState | null;
   selectedDynamics: DynamicsInfo | null;
   selectedSpanners: SpannerInfo | null;
+  selectedNavigation: NavigationMark[] | null;
+  // Puts a segno, coda, To Coda, Fine, D.C. or D.S. on the selected measure, or takes it off.
+  changeNavigation: (mark: NavigationMark, on: boolean) => void;
   selectedClef: ClefInfo | null;
   selectedKey: KeyInfo | null;
   // A clef from the selected measure on ('auto': the instrument's again).
@@ -122,7 +126,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
-    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleMark, toggleSecondVoice, tupletReason, updateSelectionFret } = context;
   return {
     undo: { label: 'Undo', shortcut: 'Ctrl+Z', disabled: !history.undo.length,
@@ -226,6 +230,12 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
         : selection.measure === 1 ? 'The opening key is set in Score settings' : undefined;
       return [keyCommandId(fifths), { label: keyName(fifths), pressed: selectedKey ? selectedKey.effective === fifths : undefined, disabled: Boolean(unavailable), reason: unavailable,
         title: `Change to ${keyName(fifths)} from the selected measure on`, run: () => changeKey(fifths) } satisfies EditorCommand];
+    })),
+    ...Object.fromEntries(NAVIGATION.map(mark => {
+      const on = Boolean(selectedNavigation?.includes(mark));
+      const unavailable = !selection ? 'Select a beat or measure first' : !selectedNavigation ? 'This measure cannot take it' : undefined;
+      return [`nav-${mark}`, { label: NAVIGATION_NAMES[mark], pressed: on, disabled: Boolean(unavailable), reason: unavailable,
+        title: `${NAVIGATION_NAMES[mark]} on the selected measure`, run: () => changeNavigation(mark, !on) } satisfies EditorCommand];
     })),
     'key-remove': { label: 'Remove key change', hidden: !selection || selection.measure === 1 || selectedKey?.here == null, run: () => changeKey(null) },
     'remove-hairpin': { label: 'Remove hairpin', hidden: !selectedDynamics?.hairpin, run: () => changeHairpin(selectedDynamics!.hairpin!, false) },
