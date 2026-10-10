@@ -6,7 +6,7 @@ import { noteMember, staffStrings } from './strings';
 import { sourceBeatGroups } from './records';
 import { addTime, beatTime, makeRest, rescaleDivisions, rhythmLanes, simpleRest, sourceDivisions, subtractTime, timingBoundary, type RhythmPosition, writeDuration } from './time';
 import { protectedNoteAttachment, replaceRestWithNote } from './notes';
-import { documentFifthStringNeck, neckFretError, openTabTuning, writtenFretPitch } from './tuning';
+import { documentFifthStringNeck, documentFifthStringNut, neckFretError, openTabTuning, writtenFretPitch } from './tuning';
 
 export type MusicXmlDurationInfo = { denominator: DurationDenominator | null; dots: number; rest: boolean; reason?: string };
 
@@ -192,9 +192,10 @@ export function insertMusicXmlBeat(source: string, score: model.Score, options: 
     }
   }
   const neck = documentFifthStringNeck(document);
-  const fretError = kind === 'note' ? neckFretError(options.string!, options.fret!, neck) : null;
+  const nut = documentFifthStringNut(document);
+  const fretError = kind === 'note' ? neckFretError(options.string!, options.fret!, neck, nut) : null;
   if (fretError) throw new Error(fretError);
-  const midi = kind === 'note' ? writtenFretPitch(openTabTuning(score), options.string!, options.fret!, neck) : null;
+  const midi = kind === 'note' ? writtenFretPitch(openTabTuning(score), options.string!, options.fret!, neck, nut) : null;
   if (kind === 'note' && !Number.isInteger(midi)) throw new Error('The selected string has no valid source tuning.');
   const gcd = (a: bigint, b: bigint): bigint => b ? gcd(b, a % b) : a;
   const lcm = (a: bigint, b: bigint) => a / gcd(a, b) * b;

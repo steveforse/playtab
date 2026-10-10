@@ -8,6 +8,7 @@ import {
   clampScoreScale,
   colorModeLabels,
   defaultAppearance,
+  isScoreDisplay,
   isScoreFace,
   maximumScoreScale,
   minimumScoreScale,
@@ -15,7 +16,7 @@ import {
   resolveColorMode,
   scoreFaces,
   scoreFontFamilies,
-  writeAppearance,
+  writeColourMode,
   type ScoreColour,
   type ScoreRenderResources,
 } from '../../app/frontend/appearance';
@@ -101,29 +102,33 @@ describe('score text size', () => {
 describe('stored appearance', () => {
   afterEach(() => window.localStorage.clear());
 
-  it('stores the choice and reads it back', () => {
-    writeAppearance({ scoreFace: 'tinos', scoreScale: 1.15, colorMode: 'dark' });
-    expect(readAppearance()).toEqual({ scoreFace: 'tinos', scoreScale: 1.15, colorMode: 'dark' });
-  });
-
-  it('falls back to the default for the values AP-01 stored before the face list existed', () => {
-    window.localStorage.setItem('playtab:appearance', 'serif');
-    expect(readAppearance()).toEqual(defaultAppearance);
-    window.localStorage.setItem('playtab:appearance', 'sans');
-    expect(readAppearance()).toEqual(defaultAppearance);
+  it('stores the colour mode and reads it back', () => {
+    writeColourMode('dark');
+    expect(readAppearance()).toEqual({ ...defaultAppearance, colorMode: 'dark' });
   });
 
   it('falls back to the default for a missing, corrupt or unreadable value', () => {
     expect(readAppearance()).toEqual(defaultAppearance);
     window.localStorage.setItem('playtab:appearance', 'not json');
     expect(readAppearance()).toEqual(defaultAppearance);
-    window.localStorage.setItem('playtab:appearance', JSON.stringify({ scoreFace: 'comic-sans', scoreScale: 'big' }));
+    window.localStorage.setItem('playtab:appearance', 'serif');
     expect(readAppearance()).toEqual(defaultAppearance);
   });
 
-  it('clamps a stored scale outside the range', () => {
-    window.localStorage.setItem('playtab:appearance', JSON.stringify({ scoreFace: 'atkinson', scoreScale: 9 }));
-    expect(readAppearance()).toEqual({ scoreFace: 'atkinson', scoreScale: maximumScoreScale, colorMode: defaultAppearance.colorMode });
+  it('ignores a typeface or text size stored by an earlier version; a score carries its own', () => {
+    window.localStorage.setItem('playtab:appearance', JSON.stringify({ scoreFace: 'edwin', scoreScale: 1.3, colorMode: 'light' }));
+    expect(readAppearance()).toEqual({ ...defaultAppearance, colorMode: 'light' });
+  });
+});
+
+describe('score display', () => {
+  it('accepts a typeface Playtab offers and a size inside the range', () => {
+    expect(isScoreDisplay({ scoreFace: 'lora', scoreScale: 1.25 })).toBe(true);
+    expect(isScoreDisplay({ scoreFace: 'comic-sans', scoreScale: 1 })).toBe(false);
+    expect(isScoreDisplay({ scoreFace: 'lora', scoreScale: 3 })).toBe(false);
+    expect(isScoreDisplay({ scoreFace: 'lora' })).toBe(false);
+    expect(isScoreDisplay({ scoreFace: 'lora', scoreScale: 1, extra: true })).toBe(false);
+    expect(isScoreDisplay('lora')).toBe(false);
   });
 });
 
@@ -141,22 +146,22 @@ describe('the account store', () => {
     vi.useRealTimers();
   });
 
-  it('prefers the settings stored on the account over the local copy', () => {
-    window.localStorage.setItem('playtab:appearance', JSON.stringify({ scoreFace: 'gentium', scoreScale: 1, colorMode: 'light' }));
-    rootPreferences(JSON.stringify({ scoreFace: 'edwin', scoreScale: 1.35, colorMode: 'dark' }));
-    expect(readAppearance()).toEqual({ scoreFace: 'edwin', scoreScale: 1.35, colorMode: 'dark' });
+  it('prefers the colour mode stored on the account over the local copy', () => {
+    window.localStorage.setItem('playtab:appearance', JSON.stringify({ colorMode: 'light' }));
+    rootPreferences(JSON.stringify({ colorMode: 'dark' }));
+    expect(readAppearance()).toEqual({ ...defaultAppearance, colorMode: 'dark' });
   });
 
   it('uses the local copy while the account has stored nothing', () => {
     rootPreferences('{}');
-    window.localStorage.setItem('playtab:appearance', JSON.stringify({ scoreFace: 'gentium', scoreScale: 0.9, colorMode: 'system' }));
-    expect(readAppearance()).toEqual({ scoreFace: 'gentium', scoreScale: 0.9, colorMode: 'system' });
+    window.localStorage.setItem('playtab:appearance', JSON.stringify({ colorMode: 'system' }));
+    expect(readAppearance()).toEqual({ ...defaultAppearance, colorMode: 'system' });
   });
 
   it('falls back to the local copy when the account payload is unreadable', () => {
     rootPreferences('not json');
-    window.localStorage.setItem('playtab:appearance', JSON.stringify({ scoreFace: 'atkinson', scoreScale: 1.05, colorMode: 'light' }));
-    expect(readAppearance()).toEqual({ scoreFace: 'atkinson', scoreScale: 1.05, colorMode: 'light' });
+    window.localStorage.setItem('playtab:appearance', JSON.stringify({ colorMode: 'light' }));
+    expect(readAppearance()).toEqual({ ...defaultAppearance, colorMode: 'light' });
   });
 
   it('writes the setting to the account endpoint once the movement settles', async () => {
@@ -167,9 +172,9 @@ describe('the account store', () => {
     }));
     vi.useFakeTimers();
 
-    writeAppearance({ scoreFace: 'lato', scoreScale: 1.2, colorMode: 'dark' });
-    writeAppearance({ scoreFace: 'lato', scoreScale: 1.25, colorMode: 'dark' });
-    expect(window.localStorage.getItem('playtab:appearance')).toBe(JSON.stringify({ scoreFace: 'lato', scoreScale: 1.25, colorMode: 'dark' }));
+    writeColourMode('light');
+    writeColourMode('dark');
+    expect(window.localStorage.getItem('playtab:appearance')).toBe(JSON.stringify({ colorMode: 'dark' }));
     expect(calls).toEqual([]);
 
     await vi.advanceTimersByTimeAsync(500);
@@ -177,7 +182,7 @@ describe('the account store', () => {
     const [path, options] = calls[0];
     expect(path).toBe('/api/account');
     expect(options.method).toBe('PATCH');
-    expect(JSON.parse(String(options.body))).toEqual({ preferences: { scoreFace: 'lato', scoreScale: 1.25, colorMode: 'dark' } });
+    expect(JSON.parse(String(options.body))).toEqual({ preferences: { colorMode: 'dark' } });
     vi.unstubAllGlobals();
   });
 });
@@ -203,9 +208,9 @@ describe('colour mode', () => {
   });
 
   it('stores the mode and falls back to the default for a bad one', () => {
-    writeAppearance({ scoreFace: 'gentium', scoreScale: 1, colorMode: 'dark' });
+    writeColourMode('dark');
     expect(readAppearance().colorMode).toBe('dark');
-    window.localStorage.setItem('playtab:appearance', JSON.stringify({ scoreFace: 'gentium', scoreScale: 1, colorMode: 'neon' }));
+    window.localStorage.setItem('playtab:appearance', JSON.stringify({ colorMode: 'neon' }));
     expect(readAppearance().colorMode).toBe(defaultAppearance.colorMode);
   });
 

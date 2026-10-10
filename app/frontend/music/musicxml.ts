@@ -5,7 +5,7 @@ import { createSourceIdentityMap, reconcileSourceIdentityMap, sourceBeatIdsByAdd
 import { musicXmlEditorState } from './musicxml-editor';
 import { durationTime, fillRestTime, rationalTime } from '../editor/rhythm';
 import { readSourceDocument } from './xml-cache';
-import { applyFifthStringCapo, markFifthStringNeck, type NeckStaff } from './editor/tuning';
+import { applyFifthStringCapo, FIFTH_NUT_CHOICES, FIFTH_NUT_FIELD, FIFTH_STRING_NUT, fifthStringNut, markFifthStringNeck, type NeckStaff } from './editor/tuning';
 import { scorePart } from './editor/xml';
 import './fifthStringPlayback';
 import './silentPlayback';
@@ -257,7 +257,10 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
     const staffIndex = otherTab.index;
     // A second banjo writes fretted 5th-string notes at their neck fret
     // when it has no capo, as the banjo part does.
-    if (otherTab.tuning.length === 5 && !otherTab.capo && !drums(other)) (otherTab as NeckStaff).playtabFifthStringNeck = true;
+    if (otherTab.tuning.length === 5 && !otherTab.capo && !drums(other)) {
+      (otherTab as NeckStaff).playtabFifthStringNeck = true;
+      (otherTab as NeckStaff).playtabFifthStringNut = fifthStringNut(score);
+    }
     tabOnly(otherTab);
     try {
       applyTechniques(score, otherTab, staffIndex, partMarkers(other));
@@ -338,8 +341,9 @@ export function promoteNativeScore(original: Score): string {
 
 // The part is a banjo unless another instrument (its name and zero-based
 // General MIDI sound) is given.
+// fifthNut: where a banjo's 5th string starts (5, or a long neck's 8).
 export type BlankScoreOptions = { title: string; tempo: number; numerator: number; denominator: number; measures: number; tuning: number[];
-  part?: { name: string; program: number } };
+  part?: { name: string; program: number }; fifthNut?: number };
 export const OPEN_G_TUNING = [62, 59, 55, 50, 67];
 
 // A new score is an ordinary MusicXML document: one TAB staff (five strings
@@ -357,6 +361,10 @@ export function createBlankMusicXml(options: BlankScoreOptions): string {
     throw new Error('A part needs one to twelve open strings, each a MIDI pitch from 23 to 96.');
   }
   if (options.part && (!Number.isInteger(options.part.program) || options.part.program < 0 || options.part.program > 127)) throw new Error('Choose a sound from the list.');
+  if (options.fifthNut !== undefined && !(FIFTH_NUT_CHOICES as readonly number[]).includes(options.fifthNut)) throw new Error('The 5th string starts at fret 5, or at fret 8 on a long-neck banjo.');
+  // Only a five-string banjo part has a 5th string to move; a standard 5 is not written.
+  const nutField = options.fifthNut !== undefined && options.fifthNut !== FIFTH_STRING_NUT && options.tuning.length === 5 && !options.part
+    ? `<identification><miscellaneous><miscellaneous-field name="${FIFTH_NUT_FIELD}">${options.fifthNut}</miscellaneous-field></miscellaneous></identification>` : '';
   const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
   const names: [string, number][] = [['C', 0], ['C', 1], ['D', 0], ['D', 1], ['E', 0], ['F', 0], ['F', 1], ['G', 0], ['G', 1], ['A', 0], ['A', 1], ['B', 0]];
   const tuningPitch = (midi: number) => {
@@ -380,5 +388,5 @@ export function createBlankMusicXml(options: BlankScoreOptions): string {
   // Only work-title: alphaTab would also print a matching movement-title as a subtitle.
   const name = escape(options.part?.name.trim() || 'Banjo');
   const sound = options.part ? `<score-instrument id="P1-I1"><instrument-name>${name}</instrument-name></score-instrument><midi-instrument id="P1-I1"><midi-channel>1</midi-channel><midi-bank>1</midi-bank><midi-program>${options.part.program + 1}</midi-program></midi-instrument>` : '';
-  return `<?xml version="1.0" encoding="utf-8"?><score-partwise version="4.0"><work><work-title>${escape(title)}</work-title></work><part-list><score-part id="P1"><part-name>${name}</part-name>${sound}</score-part></part-list><part id="P1">${measures}</part></score-partwise>`;
+  return `<?xml version="1.0" encoding="utf-8"?><score-partwise version="4.0"><work><work-title>${escape(title)}</work-title></work>${nutField}<part-list><score-part id="P1"><part-name>${name}</part-name>${sound}</score-part></part-list><part id="P1">${measures}</part></score-partwise>`;
 }

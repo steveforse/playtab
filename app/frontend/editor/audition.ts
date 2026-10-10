@@ -47,3 +47,11 @@ export function linearAuditionMidi(score: model.Score): midi.MidiFile {
   new midi.MidiFileGenerator(copy, new Settings(), new midi.AlphaSynthMidiFileHandler(file)).generate();
   return file;
 }
+
+/** One quarter note of a single pitch on a channel, for sounding a piano key. */
+export function pitchNoteMidi(pitch: number, channel: number): midi.MidiFile {
+  const file = new midi.MidiFile();
+  file.addEvent(new midi.NoteOnEvent(0, 0, channel, pitch, 100));
+  file.addEvent(new midi.NoteOffEvent(0, file.division, channel, pitch, 0));
+  return file;
+}

@@ -52,6 +52,23 @@ export const maximumScoreScale = 1.5;
 
 export const defaultAppearance: AppearanceSettings = { scoreFace: 'arimo', scoreScale: 1, colorMode: 'system' };
 
+// A score's own typeface and text size, saved with the score. Keep in sync with
+// ScoreDocument.validate_display! in app/services/score_document.rb.
+export type ScoreDisplay = Pick<AppearanceSettings, 'scoreFace' | 'scoreScale'>;
+export const defaultScoreDisplay: ScoreDisplay = { scoreFace: defaultAppearance.scoreFace, scoreScale: defaultAppearance.scoreScale };
+
+/** A saved score's display settings; a score without its own opens with the defaults. */
+export function scoreDisplayOf(document: { display?: unknown }): ScoreDisplay {
+  return isScoreDisplay(document.display) ? document.display : defaultScoreDisplay;
+}
+
+export function isScoreDisplay(value: unknown): value is ScoreDisplay {
+  if (!value || typeof value !== 'object') return false;
+  const { scoreFace, scoreScale } = value as Record<string, unknown>;
+  return Object.keys(value).length === 2 && isScoreFace(scoreFace)
+    && typeof scoreScale === 'number' && scoreScale >= minimumScoreScale && scoreScale <= maximumScoreScale;
+}
+
 const storageKey = 'playtab:appearance';
 
 /** The colour mode the user asks for; `system` follows the OS setting. */
@@ -188,15 +205,11 @@ export function applyScoreColours(resources: ScoreColourResources, mode: Resolve
 }
 
 
+// The app's settings are the colour mode alone; a score's typeface and text
+// size come from the score itself (see ScoreDisplay).
 const appearanceOf = (fields: Map<string, unknown>): AppearanceSettings => {
-  const face = fields.get('scoreFace');
-  const scale = fields.get('scoreScale');
   const mode = fields.get('colorMode');
-  return {
-    scoreFace: isScoreFace(face) ? face : defaultAppearance.scoreFace,
-    scoreScale: typeof scale === 'number' && Number.isFinite(scale) ? clampScoreScale(scale) : defaultAppearance.scoreScale,
-    colorMode: isColorMode(mode) ? mode : defaultAppearance.colorMode,
-  };
+  return { ...defaultAppearance, colorMode: isColorMode(mode) ? mode : defaultAppearance.colorMode };
 };
 
 const fieldsOf = (raw: string): Map<string, unknown> | null => {
@@ -235,7 +248,9 @@ export function readAppearance(): AppearanceSettings {
 const writeDelayMs = 400;
 let pendingWrite: NodeJS.Timeout | undefined;
 
-export function writeAppearance(settings: AppearanceSettings): void {
+// Only the colour mode is the account's; a score carries its own typeface and text size.
+export function writeColourMode(colorMode: ColorMode): void {
+  const settings = { colorMode };
   try { window.localStorage.setItem(storageKey, JSON.stringify(settings)); } catch { /* storage unavailable */ }
   clearTimeout(pendingWrite);
   pendingWrite = setTimeout(() => {

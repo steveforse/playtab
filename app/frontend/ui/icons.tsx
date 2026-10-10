@@ -77,6 +77,10 @@ const ICONS = {
   file: <><path d="M6 3h8l4 4v14H6z" /><path d="M14 3v4h4" /></>,
   settings: <><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1" /><circle cx={15} cy={6} r={2} /><circle cx={9} cy={12} r={2} /><circle cx={17} cy={18} r={2} /></>,
   keyboard: <><path d="M3 6h18v12H3z" /><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10" /></>,
+  // A fingerboard: strings across, frets down.
+  fretboard: <><path d="M3 5h18v14H3z" /><path d="M3 9h18M3 13h18M3 17h18M8 5v14M13 5v14M18 5v14" /></>,
+  // A piano keyboard: an outlined run of white keys with three black keys over them.
+  piano: <><path d="M3 5h18v14H3z" /><path d="M6 12v7M9 12v7M12 12v7M15 12v7M18 12v7" /><path d="M6.5 5h2v7h-2zM9.5 5h2v7h-2zM15.5 5h2v7h-2z" fill="currentColor" /></>,
   'edit-tools': <><path d="M16 3l5 5L8 21H3v-5z" /><path d="m13 6 5 5" /></>,
   chevron: <path d="m6 9 6 6 6-6" />,
   minus: <path d="M5 12h14" />,

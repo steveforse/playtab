@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import { createBlankMusicXml, OPEN_G_TUNING, promoteNativeScore, readMusicXml } from '../../../app/frontend/music/musicxml';
-import { addMusicXmlNote } from '../../../app/frontend/music/musicxml-editor';
+import { addMusicXmlNote, applyMusicXmlScoreSettings, inspectMusicXmlScoreSettings } from '../../../app/frontend/music/musicxml-editor';
 import { normalizeScore, pitch, demo, type Score } from '../../../app/frontend/music/score';
 import { parseAscii } from '../../../app/frontend/music/ascii';
 import { toAlphaTab } from '../../../app/frontend/music/alphatab';
@@ -57,6 +57,47 @@ describe('5th-string neck frets', () => {
     expect(marked).toContain('TEF below fifth capo 2');
     expect(fifthNote(marked).fret).toBe(7);
     expect(fifthNote(marked).realValue).toBe(fifthNote(plain).realValue - 5);
+  });
+
+  // A long-neck banjo is three frets longer: its 5th string starts at fret 8,
+  // so the note 2 frets above the open string (A4) is written at fret 10.
+  describe('a long-neck banjo, whose 5th string starts at fret 8', () => {
+    const settings = { title: 'Fifth', tempo: 96, tuning: [62, 59, 55, 50, 67], mode: 'frets' as const };
+    const scoreOf = (source: string) => readMusicXml(source, 'fifth.musicxml').score;
+    const setNut = (source: string, fifthNut: number) => applyMusicXmlScoreSettings(source, scoreOf(source), { ...settings, fifthNut }).source;
+    const standardNote = addMusicXmlNote(blank, scoreOf(blank), { measure: 0, beat: 0, voice: 0, string: 5, fret: 7 });
+    const longNeckBlank = setNut(blank, 8);
+
+    it('is a score setting, written only when it is not the standard 5', () => {
+      expect(inspectMusicXmlScoreSettings(blank, scoreOf(blank)).fifthNut).toBe(5);
+      expect(longNeckBlank).toContain('name="playtab-fifth-string-nut">8<');
+      expect(inspectMusicXmlScoreSettings(longNeckBlank, scoreOf(longNeckBlank)).fifthNut).toBe(8);
+      expect(setNut(longNeckBlank, 5)).not.toContain('playtab-fifth-string-nut');
+      expect(() => setNut(blank, 7)).toThrow('fret 5, or at fret 8');
+    });
+
+    it('moves the 5th string\'s frets when the start moves, so every pitch stays', () => {
+      const longNeck = setNut(standardNote, 8);
+      expect([fifthNote(longNeck).fret, fifthNote(longNeck).realValue]).toEqual([10, 69]);
+      const back = setNut(longNeck, 5);
+      expect([fifthNote(back).fret, fifthNote(back).realValue]).toEqual([7, 69]);
+      expect(back).not.toContain('playtab-fifth-string-nut');
+    });
+
+    it('writes and plays frets from the 8th, and refuses the ones below it', () => {
+      const added = addMusicXmlNote(longNeckBlank, scoreOf(longNeckBlank), { measure: 0, beat: 0, voice: 0, string: 5, fret: 10 });
+      expect(added).toMatch(/<step>A<\/step><octave>4<\/octave>/);
+      expect([fifthNote(added).fret, fifthNote(added).realValue]).toEqual([10, 69]);
+      expect(() => addMusicXmlNote(longNeckBlank, scoreOf(longNeckBlank), { measure: 0, beat: 0, voice: 0, string: 5, fret: 7 }))
+        .toThrow('The 5th string starts at the 8th fret');
+      const open = addMusicXmlNote(longNeckBlank, scoreOf(longNeckBlank), { measure: 0, beat: 0, voice: 0, string: 5, fret: 0 });
+      expect(fifthNote(open).realValue).toBe(67);
+    });
+
+    it('pairs a capo with a 5th-string spike eight frets above it', () => {
+      const capoed = applyMusicXmlScoreSettings(longNeckBlank, scoreOf(longNeckBlank), { ...settings, fifthNut: 8, capo: 2 }).source;
+      expect(inspectMusicXmlScoreSettings(capoed, scoreOf(capoed))).toMatchObject({ capo: 2, fifthCapo: 10, fifthNut: 8 });
+    });
   });
 
   it('converts older native scores and text tabs to neck frets', () => {

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { flushSync } from 'react-dom';
 import { defaultPlayerPreferences, Player, type ContextMenuRequest, type PlayerControls, type PlayerPreferences, type ScoreSelection } from './Player';
-import { demo, isImportedScoreDocument, MAX_MUSICXML_BYTES, normalizeScore, validateScore, type Score } from './music/score';
+import { demo, isImportedScoreDocument, MAX_MUSICXML_BYTES, normalizeScore, validateScore, type Score, type StoredScore } from './music/score';
 import { exportAscii, parseAscii } from './music/ascii';
 import { createBlankMusicXml, promoteNativeScore, readMusicXml, toImportedScoreDocument, type MusicXmlPreview } from './music/musicxml';
 import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, inspectMusicXmlTransitions, removeMusicXmlTransition, inspectMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo, inspectMusicXmlLyrics, setMusicXmlLyric, setMusicXmlStandaloneLyrics, changeMusicXmlAnchor, chordSpellingName, inspectMusicXmlAnchor, setMusicXmlBend, setMusicXmlHand, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, graceBeatPlacement, addMusicXmlNote, applyMusicXmlEdits, removeMusicXmlGrace, changeMusicXmlDuration, createMusicXmlTriplet, insertMusicXmlBeat,
@@ -82,12 +82,15 @@ import { useEditorShortcuts } from './editor/useEditorShortcuts';
 import { ContextMenu } from './editor/ContextMenu';
 import { EditorToolbar } from './editor/EditorToolbar';
 import { DurationSummary } from './editor/sidebar/RhythmTools';
-import { openTabTuning } from './music/editor/tuning';
+import { fifthStringNeck, fifthStringNut, openTabTuning, writtenFretPitch } from './music/editor/tuning';
+import { keyboardPitches, pitchName, placementFor } from './music/editor/pitchEntry';
+import { PianoKeyboard } from './editor/PianoKeyboard';
+import { Fingerboard } from './editor/Fingerboard';
 import { TechniqueTools } from './editor/sidebar/TechniqueTools';
 import { InsertBeatDialog, type InsertBeatDraft } from './editor/dialogs/InsertBeatDialog';
 import { ConflictDialog, DiscardDialog, LeaveDialog, RemovalDialog, SaveCopyDialog } from './editor/dialogs/SessionDialogs';
 import { ANCHOR_NAMES, BEND_LABELS, capitalized, midiName, TRANSITION_NAMES } from './editor/labels';
-import { applyColorMode, readAppearance, writeAppearance, type AppearanceSettings } from './appearance';
+import { applyColorMode, defaultScoreDisplay, readAppearance, scoreDisplayOf, writeColourMode, type AppearanceSettings, type ScoreDisplay } from './appearance';
 import { AppearancePanel, type AppearancePanelHandle } from './AppearancePanel';
 const initialText = exportAscii(demo);
 const userEmail = () => document.getElementById('playtab-root')?.dataset.userEmail ?? '';
@@ -170,6 +173,15 @@ type DocumentProps = {
 
 // Each open score is its own mounted document; the shell shows the tab bar
 // only while more than one is open.
+// A score carries its display settings only when they differ from the
+// defaults, so an unchanged score is saved exactly as it was before.
+function withScoreDisplay(document: StoredScore, display: ScoreDisplay): StoredScore {
+  const rest = { ...document } as StoredScore & { display?: ScoreDisplay };
+  delete rest.display;
+  if (display.scoreFace === defaultScoreDisplay.scoreFace && display.scoreScale === defaultScoreDisplay.scoreScale) return rest;
+  return { ...rest, display: { scoreFace: display.scoreFace, scoreScale: display.scoreScale } };
+}
+
 export function App() {
   const [tabs, setTabs] = useState<{ id: number; initial: OpenRequest | null; info: TabInfo }[]>(() => [
     { id: 1, initial: null, info: { title: 'Practice demo', unsaved: false, untouched: true, savedId: null } },
@@ -351,7 +363,17 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const removalOpener = useRef<HTMLElement | null>(null);
   const [history, setHistory] = useState(emptyHistory);
   const [historyRevision, setHistoryRevision] = useState(0);
-  const currentDocument = preview ? toImportedScoreDocument(preview, warnings) : score;
+  const [entryPanel, setEntryPanel] = useState<'piano' | 'fingerboard' | null>(null);
+  // The written open tuning and 5th-string numbering that pitch entry uses.
+  const entryTuning = preview ? openTabTuning(preview.score) : score.tuning;
+  const entryNeck = preview ? fifthStringNeck(preview.score) : score.fretConvention === 'fifth-string-neck';
+  // Where the 5th string starts: fret 5, or 8 on a long-neck banjo.
+  const entryNut = preview ? fifthStringNut(preview.score) : 5;
+  // This score's own typeface and text size, saved with it.
+  const [appearance, setAppearance] = useState<AppearanceSettings>(readAppearance);
+  const appearancePanel = useRef<AppearancePanelHandle>(null);
+  const currentDocument = withScoreDisplay(preview ? toImportedScoreDocument(preview, warnings) : score,
+    { scoreFace: appearance.scoreFace, scoreScale: appearance.scoreScale });
   const pendingFret = editMode && selection?.string !== null && selection?.string !== undefined && fretDraft !== (selection.fret === null ? '' : String(selection.fret));
   const pendingFretRef = useRef<{ selection: ScoreSelection; value: string } | null>(null);
   pendingFretRef.current = pendingFret && selection ? { selection, value: fretDraft } : null;
@@ -361,7 +383,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     session, beginSession, requestLeave, cancelLeave, discardAndLeave, askDiscard, confirmDiscard, saveCurrent, saveAndContinue, openSong, loadSong, hasUnsavedWork,
     reloadSavedVersion, save, openCopyDialog, signOut,
   } = useScoreSession({ currentDocument, pendingFretRef, source, warnings, preview, score, setPreview, setScore, setMessage, setError, setHistoryRevision,
-    commitPendingFret, load, loadPreview, restoreSnapshot, onSignOut: () => setClipboard(null), openTab });
+    commitPendingFret, load, loadPreview, restoreSnapshot, applyDisplay, onSignOut: () => setClipboard(null), openTab });
   const appliedInitial = useRef(false);
   function applyRequest(request: OpenRequest) {
     if (request.kind === 'score') load(request.score, request.original ?? null, request.diagnostics ?? []);
@@ -393,8 +415,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const [importError, setImportError] = useState('');
   const [reading, setReading] = useState(false);
   const [playerPreferences, setPlayerPreferences] = useState<PlayerPreferences>(defaultPlayerPreferences);
-  const [appearance, setAppearance] = useState<AppearanceSettings>(readAppearance);
-  const appearancePanel = useRef<AppearancePanelHandle>(null);
   const [colorModeRevision, setColorModeRevision] = useState(0);
   // The dark palette hangs on one attribute on the root element. The layout's
   // inline script sets it before the first paint; this keeps it current, and a
@@ -619,6 +639,24 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     setError('');
     return true;
   }
+  // A piano key enters its pitch at the selected beat, on the selected string
+  // when that can sound it, otherwise on the string needing the lowest fret.
+  function enterPitch(pitch: number) {
+    const placement = placementFor(pitch, entryTuning, entryNeck, selection?.string ?? null, entryNut);
+    if (!placement) { setError(`${pitchName(pitch)} is outside this instrument's range.`); return; }
+    enterPosition(placement.string, placement.fret);
+  }
+  // A string and fret, from the fingerboard or a piano key's placement: sounds
+  // the note, then enters it at the selected beat.
+  function enterPosition(string: number, fret: number) {
+    playerControls.current?.playPitch(writtenFretPitch(entryTuning, string, fret, entryNeck, entryNut));
+    if (!selection) { setError('Select a beat to enter a note.'); return; }
+    const sameString = selection.string === string;
+    updateSelectionFret({ ...selection, string, kind: sameString && selection.kind === 'note' ? 'note' : 'empty',
+      noteId: sameString ? selection.noteId : null, fret: sameString ? selection.fret : null }, fret);
+  }
+  // One entry panel at a time: choosing the open one closes it.
+  function toggleEntryPanel(panel: 'piano' | 'fingerboard') { setEntryPanel(current => current === panel ? null : panel); }
   function updateSelectionFret(selectionToEdit: ScoreSelection, fret: number, group?: string) {
     if (!Number.isInteger(fret) || fret < 0 || fret > 36) {
       setError('Frets must be whole numbers from 0 to 36.');
@@ -1272,6 +1310,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       const after = selection ? selectionAtPosition(selection, score, nextPreview, {}) : null;
       remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: after, sourceIdentity: nextPreview.sourceIdentity }, 'Change score settings');
       setPreview(nextPreview); setSelection(after); setSettingsTarget(null); setError('');
+      setAppearance(current => ({ ...current, scoreFace: settingsDraft.scoreFace, scoreScale: settingsDraft.scoreScale }));
       const capo = settingsDraft.capo !== info.capo ? (settingsDraft.capo ? ` Capo at fret ${settingsDraft.capo}.` : ' Capo removed.') : '';
       setMessage(`${tuningChanged ? `Score settings applied. Tuning changed for measures ${candidate.tuningRange.first}–${candidate.tuningRange.last}.` : 'Score settings applied.'}${capo}`);
       return null;
@@ -1462,7 +1501,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       const main = INSTRUMENT_PRESETS.find(item => item.id === newScoreDraft.instrument && !item.drums) ?? INSTRUMENT_PRESETS[0];
       source = createBlankMusicXml({ title, tempo: Number(newScoreDraft.tempo), numerator: Number(newScoreDraft.numerator),
         denominator: Number(newScoreDraft.denominator), measures: Number(newScoreDraft.measures),
-        tuning: newScoreDraft.tuning, part: main.id === 'banjo' ? undefined : { name: main.name, program: main.program } });
+        tuning: newScoreDraft.tuning, part: main.id === 'banjo' ? undefined : { name: main.name, program: main.program },
+        fifthNut: main.id === 'banjo' ? newScoreDraft.fifthNut : undefined });
       // The other instruments chosen become parts after the first, which is
       // the part edited.
       const names = [main.name];
@@ -1698,7 +1738,12 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     }
     commitImportedRemoval(pending.afterSource, pending.selection, pending.mode);
   }
+  // The score's own typeface and text size take effect with the score.
+  function applyDisplay(display: ScoreDisplay) {
+    setAppearance(current => ({ ...current, scoreFace: display.scoreFace, scoreScale: display.scoreScale }));
+  }
   function restoreSnapshot(snapshot: SessionSnapshot) {
+    applyDisplay(scoreDisplayOf(snapshot.document));
     if (isImportedScoreDocument(snapshot.document)) loadPreview(readImportedDocument(snapshot.document), snapshot.diagnostics, snapshot.id, snapshot.revision, snapshot.original);
     else load(snapshot.document, snapshot.original, snapshot.diagnostics, snapshot.id, snapshot.revision);
   }
@@ -1793,10 +1838,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const editedName = (preview?.score.tracks?.length ?? 0) > 1 ? preview!.score.tracks[0].name.replaceAll('\u00a0', ' ').trim() : '';
   const statusSelection = editedName ? `${editedName}: ${selectionStatus}` : selectionStatus;
   const typingHere = typedFret !== null && selection !== null && typedFret.key === positionKey(selection);
-  const statusKeys = passage ? 'Shift+←/→ extend · Ctrl+C copy · Del clear · Esc deselect'
-    : typingHere ? 'Type another digit for a two-digit fret'
-      : selection?.string != null ? '0–9 fret · ←/→ move · ↑/↓ string · Del remove · right-click for more'
-        : selection ? '←/→ move · ↑/↓ string · right-click for more' : 'Click a note to select · right-click for actions · ? shortcuts';
   const commands = buildEditorCommands({
     beginTransition, changeSelectedDuration, changeSelectedTriplet, checkFret, clipboard, confirmSelectedFret, copyPassage, focusFretEntry, fretDraft, graceReason, history,
     insertSelectedMeasure, measureCount, moveHistory, moveOutcome, moveSelectedString, noteSelected, onSelection, openAnchorDialog, openBendDialog,
@@ -1804,7 +1845,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     openPickupDialog, openRepeatDialog, openSettingsDialog, openAddPartDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
     selectedHasAfterGrace, selectedHasGrace, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
-    setHelpOpen, setPassage, toggleSecondVoice, tupletReason, updateSelectionFret
+    setHelpOpen, setPassage, toggleSecondVoice, toggleEntryPanel, entryPanel, tupletReason, updateSelectionFret
   });
   const contextEntries = CONTEXT_ENTRIES[contextTarget(contextMenu?.scope, selection)];
   // A band score's parts stay in a column beside the score while editing
@@ -1898,6 +1939,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
                 onClick={() => void openSong(item.id)}>{item.title}</button>)}
           </div>
         </details>
+        <span ref={setViewHost} className="edit-titlebar-view" />
+        <button type="button" className="wb-appearance" onClick={() => appearancePanel.current?.open()}>Appearance</button>
         <h1 className="visually-hidden">{scoreTitle}</h1>
         <p className="save-status edit-save-pill" role="status">{saving ? 'Saving…' : conflicted ? 'Changed in another tab' : saveError ? 'Could not save' : savedId === null ? hasDocumentEdits || pendingFret ? 'Unsaved changes' : 'Not saved to library' : dirty || pendingFret ? 'Unsaved changes' : 'Saved'}</p>
         <span className="edit-titlebar-spacer" />
@@ -1920,10 +1963,9 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
         {narrow && editMode && <button type="button" className="edit-tools-toggle" aria-expanded={toolsOpen} aria-controls="edit-properties" onClick={() => setToolsOpen(open => !open)}>Properties</button>}
       </div>
       {tabBar}
-      {editMode && <div className="edit-ribbon"><EditorToolbar commands={commands} onHelp={() => setHelpOpen(true)} /><span ref={setViewHost} className="edit-ribbon-view" />
-        <button type="button" className="wb-appearance" onClick={() => appearancePanel.current?.open()}>Appearance</button>
+      {editMode && <div className="edit-ribbon"><EditorToolbar commands={commands} onHelp={() => setHelpOpen(true)} />
         {!narrow && <button type="button" className="wb-panel-toggle" aria-pressed={!propertiesHidden} aria-controls="edit-properties"
-          title={propertiesHidden ? 'Show the Properties panel' : 'Hide the Properties panel'} onClick={toggleProperties}><Icon name="properties" size={16} /><span className="visually-hidden">Properties panel</span></button>}</div>}{!editMode && <div className="edit-ribbon"><span className="edit-ribbon-spacer" /><span ref={setViewHost} className="edit-ribbon-view" /><button type="button" className="wb-appearance" onClick={() => appearancePanel.current?.open()}>Appearance</button></div>}</div>
+          title={propertiesHidden ? 'Show the Properties panel' : 'Hide the Properties panel'} onClick={toggleProperties}><Icon name="properties" size={16} /><span className="visually-hidden">Properties panel</span></button>}</div>}</div>
       <div className="workspace">
         {preview?.readOnlyReason && <p id="read-only-reason" className="read-only-reason">{preview.readOnlyReason}</p>}
         {saveError && <p className="alert" role="alert">{saveError} {conflicted ? <button type="button" onClick={() => setConflictOpen(true)}>Resolve conflict…</button> : <button type="button" disabled={saving} onClick={() => void (failedCopyName ? save(failedCopyName) : saveCurrent())}>Retry save</button>}</p>}
@@ -1973,13 +2015,16 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
           sessionKey={session.current}
         />
         <div className="wb-bottombar">
+          {editMode && entryPanel === 'piano' && <div className="entry-dock">
+            <PianoKeyboard pitches={keyboardPitches()}
+              playable={pitch => placementFor(pitch, entryTuning, entryNeck, selection?.string ?? null, entryNut) !== null} onPress={enterPitch} />
+          </div>}
           <span ref={setTransportHost} className="edit-titlebar-transport wb-transport" />
           {!editMode && <p className="wb-hint">Click a note to play from it · drag across notes to loop them</p>}
           {editMode && <div className="editor-status-bar" role="status" aria-label="Editor status">
             <span className="editor-status-selection">{statusSelection}</span>
             {typingHere && <span className="editor-status-buffer">Fret {typedFret!.text} — type another digit for a two-digit fret</span>}
             {message && <span className="editor-status-message">{message}</span>}
-            <span className="editor-status-keys">{statusKeys}</span>
           </div>}
         </div>
       </div>
@@ -1987,6 +2032,9 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
         onClose={() => { setContextMenu(null); documentRefocus(); }} />
     </main>
     {bandColumn && <div className="edit-parts" ref={setPartsHost} />}
+    {editMode && entryPanel === 'fingerboard' && <aside className="entry-column" aria-label="Fingerboard">
+      <Fingerboard tuning={entryTuning} neck={entryNeck} nut={entryNut} selectedString={selection?.string ?? null} onPress={enterPosition} />
+    </aside>}
     {editMode && showProperties && <aside id="edit-properties" className={narrow ? 'edit-properties edit-properties-sheet' : 'edit-properties'} aria-label="Properties">
       {narrow && <div className="edit-sheet-header"><strong>Properties</strong>
         <button type="button" onClick={() => { setToolsOpen(false); queryShown<HTMLElement>('.edit-tools-toggle')?.focus(); }}>Close</button></div>}
@@ -2009,7 +2057,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     <AddPartDialog open={addPartOpen} partNames={(preview?.score.tracks ?? []).map(track => (track.name ?? '').replaceAll('\u00a0', ' '))} onAdd={addPart}
       onClose={() => setAddPartOpen(false)} returnFocus={textOpener} />
     <RemovePartDialog pending={partRemoval} onConfirm={removePart} onClose={() => setPartRemoval(null)} returnFocus={textOpener} />
-    <SettingsDialog target={settingsTarget} onApply={applySettings} onClose={() => setSettingsTarget(null)} returnFocus={textOpener} />
+    <SettingsDialog target={settingsTarget} display={appearance} onApply={applySettings} onClose={() => setSettingsTarget(null)} returnFocus={textOpener} />
     <TempoDialog target={tempoTarget} onApply={applyTempo} onClose={() => setTempoTarget(null)} returnFocus={textOpener} />
     <FeelDialog target={feelTarget} onApply={applyFeel} onClose={() => setFeelTarget(null)} returnFocus={textOpener} />
     <BendDialog target={bendTarget} onApply={applyBend} onClose={() => setBendTarget(null)} returnFocus={bendOpener} />
@@ -2035,7 +2083,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       onSaveCopy={() => { setConflictOpen(false); requestAnimationFrame(openCopyDialog); }}
       onReload={() => { setConflictOpen(false); askDiscard(() => reloadSavedVersion()); }} />
     <AppearancePanel ref={appearancePanel} appearance={appearance}
-      onChange={settings => { setAppearance(settings); writeAppearance(settings); }} />
+      onChange={settings => { setAppearance(settings); writeColourMode(settings.colorMode); }} />
     <dialog ref={dialog} className="import-dialog">
       <div className="dialog-heading"><div><div className="eyebrow">BRING YOUR OWN MUSIC</div><h2>Import a tab</h2></div><button className="dialog-close" aria-label="Close import" onClick={() => dialog.current?.close()}><Icon name="clear" size={12} strokeWidth={1.6} /></button></div>
       <p>Open a TEF or PDF to convert and play it, or preview uncompressed MusicXML. You can also paste simple five-string tablature below.</p>

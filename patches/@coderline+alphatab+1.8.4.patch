@@ -1,5 +1,5 @@
 diff --git a/node_modules/@coderline/alphatab/dist/alphaTab.core.mjs b/node_modules/@coderline/alphatab/dist/alphaTab.core.mjs
-index b6203da..a03f9d5
+index b6203da..140896a 100644
 --- a/node_modules/@coderline/alphatab/dist/alphaTab.core.mjs
 +++ b/node_modules/@coderline/alphatab/dist/alphaTab.core.mjs
 @@ -3162,6 +3162,30 @@ class Voice$1 {
@@ -612,7 +612,16 @@ index b6203da..a03f9d5
  //#endregion
  //#region src/rendering/glyphs/TrillGlyph.ts
  /**
-@@ -59240,11 +59487,17 @@ class TieGlyphLabels {
+@@ -57895,6 +58142,8 @@ class ScoreLayout {
+ 		}
+ 	}
+ 	_layoutAndRenderAnnotation(y) {
++		// Playtab does not print alphaTab's "rendered by" footer.
++		return y;
+ 		const msg = "rendered by alphaTab";
+ 		const resources = this.renderer.settings.display.resources;
+ 		const size = 12;
+@@ -59240,11 +59489,17 @@ class TieGlyphLabels {
  * @internal
  */
  class TabSlurGlyph extends TabTieGlyph {
@@ -631,7 +640,7 @@ index b6203da..a03f9d5
  	}
  	getTieHeight(startX, _startY, endX, _endY) {
  		return Math.log(endX - startX + 1) * this.renderer.settings.notation.slurHeight / 2;
-@@ -59253,9 +59506,9 @@ class TabSlurGlyph extends TabTieGlyph {
+@@ -59253,9 +59508,9 @@ class TabSlurGlyph extends TabTieGlyph {
  		if (this._labels === null) {
  			this._labels = [];
  			const slur = this.startNote.effectSlur;
@@ -643,7 +652,7 @@ index b6203da..a03f9d5
  					const label = TieGlyphLabels.build(s, s.toNote.fret >= s.fromNote.fret);
  					if (notationSettings.isNotationElementVisible(label.element)) this._labels.push(label);
  				}
-@@ -63810,6 +64063,7 @@ class TabNoteChordGlyph extends Glyph {
+@@ -63810,6 +64065,7 @@ class TabNoteChordGlyph extends Glyph {
  	_deadSlapped = null;
  	_isGrace;
  	beat;
@@ -651,7 +660,7 @@ index b6203da..a03f9d5
  	maxStringNote = null;
  	minStringNote = null;
  	beatEffects = /* @__PURE__ */ new Map();
-@@ -63907,7 +64161,9 @@ class TabNoteChordGlyph extends Glyph {
+@@ -63907,7 +64163,9 @@ class TabNoteChordGlyph extends Glyph {
  			let maxEffectY = NaN;
  			let effectY = this.getNoteY(this.minStringNote, NoteYPosition.Center) + tabHeight / 2;
  			const effectSpacing = this.renderer.smuflMetrics.onNoteEffectPadding;
@@ -661,7 +670,7 @@ index b6203da..a03f9d5
  				g.y += effectY;
  				g.x += this.width / 2;
  				g.renderer = this.renderer;
-@@ -63916,6 +64172,17 @@ class TabNoteChordGlyph extends Glyph {
+@@ -63916,6 +64174,17 @@ class TabNoteChordGlyph extends Glyph {
  				if (Number.isNaN(minEffectY) || minEffectY > effectY) minEffectY = effectY;
  				if (Number.isNaN(maxEffectY) || maxEffectY < effectY) maxEffectY = effectY;
  			}
@@ -679,7 +688,7 @@ index b6203da..a03f9d5
  			if (!Number.isNaN(minEffectY)) this.renderer.registerBeatEffectOverflows(minEffectY, maxEffectY);
  		}
  		this.width = w;
-@@ -63923,6 +64190,12 @@ class TabNoteChordGlyph extends Glyph {
+@@ -63923,6 +64192,12 @@ class TabNoteChordGlyph extends Glyph {
  	addNoteGlyph(noteGlyph, note) {
  		this._notes.push(noteGlyph);
  		this.notesPerString.set(note.string, noteGlyph);
@@ -692,7 +701,7 @@ index b6203da..a03f9d5
  		if (!this.minStringNote || note.string < this.minStringNote.string) this.minStringNote = note;
  		if (!this.maxStringNote || note.string > this.maxStringNote.string) this.maxStringNote = note;
  	}
-@@ -64060,7 +64333,7 @@ class TabBeatGlyph extends BeatOnNoteGlyphBase {
+@@ -64060,7 +64335,7 @@ class TabBeatGlyph extends BeatOnNoteGlyphBase {
  				centeredEffectGlyphs.push(glyph);
  			}
  			if (this.container.beat.dots > 0 && tabRenderer.rhythmMode !== TabRhythmMode.Hidden) {
@@ -701,7 +710,7 @@ index b6203da..a03f9d5
  				for (let i = 0; i < this.container.beat.dots; i++) this.addEffect(new AugmentationDotGlyph(0, y));
  			}
  		} else {
-@@ -64379,7 +64652,14 @@ class TabBeatContainerGlyph extends BeatContainerGlyph {
+@@ -64379,7 +64654,14 @@ class TabBeatContainerGlyph extends BeatContainerGlyph {
  			const tapSlur = new TabTieGlyph(`tab.tie.leftHandTap.${n.id}`, n, n, false);
  			this.addTie(tapSlur);
  		}
@@ -717,7 +726,7 @@ index b6203da..a03f9d5
  			let expanded = false;
  			for (const slur of this._effectSlurs) if (slur.tryExpand(n, n.effectSlurDestination, false, false)) {
  				expanded = true;
-@@ -64391,7 +64671,13 @@ class TabBeatContainerGlyph extends BeatContainerGlyph {
+@@ -64391,7 +64673,13 @@ class TabBeatContainerGlyph extends BeatContainerGlyph {
  				this.addTie(effectSlur);
  			}
  		}
@@ -732,7 +741,7 @@ index b6203da..a03f9d5
  			let expanded = false;
  			for (const slur of this._effectSlurs) if (slur.tryExpand(n.effectSlurOrigin, n, false, true)) {
  				expanded = true;
-@@ -64530,8 +64816,10 @@ class TabBarRenderer extends LineBarRenderer {
+@@ -64530,8 +64818,10 @@ class TabBarRenderer extends LineBarRenderer {
  	createLinePreBeatGlyphs() {
  		if (this.isFirstOfStaff) {
  			const center = (this.bar.staff.tuning.length - 1) / 2;
@@ -745,7 +754,7 @@ index b6203da..a03f9d5
  		}
  		if (this.showTimeSignature && (!this.bar.previousBar || this.bar.previousBar && this.bar.masterBar.timeSignatureNumerator !== this.bar.previousBar.masterBar.timeSignatureNumerator || this.bar.previousBar && this.bar.masterBar.timeSignatureDenominator !== this.bar.previousBar.masterBar.timeSignatureDenominator || this.bar.previousBar && this.bar.masterBar.isFreeTime && this.bar.masterBar.isFreeTime !== this.bar.previousBar.masterBar.isFreeTime)) {
  			this.createStartSpacing();
-@@ -64923,7 +65211,7 @@ class Environment {
+@@ -64923,7 +65213,7 @@ class Environment {
  			},
  			{
  				effect: new MarkerEffectInfo(),
@@ -754,7 +763,7 @@ index b6203da..a03f9d5
  			},
  			{
  				effect: new DirectionsEffectInfo(),
-@@ -64935,6 +65223,10 @@ class Environment {
+@@ -64935,6 +65225,10 @@ class Environment {
  			},
  			{
  				effect: new TextEffectInfo(),
@@ -766,7 +775,7 @@ index b6203da..a03f9d5
  			},
  			{
 diff --git a/node_modules/@coderline/alphatab/dist/alphaTab.js b/node_modules/@coderline/alphatab/dist/alphaTab.js
-index 6da399c..987fb50
+index 6da399c..b975b8b 100644
 --- a/node_modules/@coderline/alphatab/dist/alphaTab.js
 +++ b/node_modules/@coderline/alphatab/dist/alphaTab.js
 @@ -3166,6 +3166,30 @@
@@ -828,7 +837,16 @@ index 6da399c..987fb50
  						}
  						break;
  				}
-@@ -59245,10 +59274,12 @@
+@@ -57899,6 +57928,8 @@
+ 			}
+ 		}
+ 		_layoutAndRenderAnnotation(y) {
++			// Playtab does not print alphaTab's "rendered by" footer.
++			return y;
+ 			const msg = "rendered by alphaTab";
+ 			const resources = this.renderer.settings.display.resources;
+ 			const size = 12;
+@@ -59245,10 +59276,12 @@
  	*/
  	var TabSlurGlyph = class extends TabTieGlyph {
  		_forSlide;
@@ -842,7 +860,7 @@ index 6da399c..987fb50
  		}
  		getTieHeight(startX, _startY, endX, _endY) {
  			return Math.log(endX - startX + 1) * this.renderer.settings.notation.slurHeight / 2;
-@@ -59257,9 +59288,9 @@
+@@ -59257,9 +59290,9 @@
  			if (this._labels === null) {
  				this._labels = [];
  				const slur = this.startNote.effectSlur;
@@ -854,7 +872,7 @@ index 6da399c..987fb50
  						const label = TieGlyphLabels.build(s, s.toNote.fret >= s.fromNote.fret);
  						if (notationSettings.isNotationElementVisible(label.element)) this._labels.push(label);
  					}
-@@ -64383,7 +64414,14 @@
+@@ -64383,7 +64416,14 @@
  				const tapSlur = new TabTieGlyph(`tab.tie.leftHandTap.${n.id}`, n, n, false);
  				this.addTie(tapSlur);
  			}
@@ -870,7 +888,7 @@ index 6da399c..987fb50
  				let expanded = false;
  				for (const slur of this._effectSlurs) if (slur.tryExpand(n, n.effectSlurDestination, false, false)) {
  					expanded = true;
-@@ -64395,7 +64433,13 @@
+@@ -64395,7 +64435,13 @@
  					this.addTie(effectSlur);
  				}
  			}

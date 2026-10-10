@@ -7,7 +7,7 @@ import { MAX_MEASURES } from '../score';
 import { deleteSourceNotes } from './notes';
 import { otherParts } from './parts';
 import { noteMember, playerString } from './strings';
-import { documentFifthStringNeck, neckFretError, writtenFretPitch } from './tuning';
+import { documentFifthStringNeck, documentFifthStringNut, neckFretError, writtenFretPitch } from './tuning';
 
 export type TechniqueChoice = 'keep' | 'none' | 'thumb' | 'finger-1' | 'finger-2' | 'finger-3' | 'finger-4' |
   'hammer-on-start' | 'hammer-on-stop' | 'pull-off-start' | 'pull-off-stop' | 'slide' | 'bend';
@@ -370,6 +370,7 @@ export function applyMusicXmlEdits(source: string, state: MusicXmlEditorState, n
   if (original && JSON.stringify(editorValues(state)) === state.origin!.values) return source;
   const document = parseDocument(source);
   const neck = documentFifthStringNeck(document);
+  const nut = documentFifthStringNut(document);
   // Each edited note's partners are found before its measure changes.
   const linkedNotes = lazyLinkedStaffNotes(document);
   if (!noteIndexes && (!original || state.title !== original.title || state.tempo !== original.tempo || JSON.stringify(state.tuning) !== JSON.stringify(original.tuning))) {
@@ -411,9 +412,9 @@ export function applyMusicXmlEdits(source: string, state: MusicXmlEditorState, n
       setText(technical, 'fret', String(edit.fret));
       // Editing a scanned fret settles its review.
       children(technical).filter(item => item.localName === 'other-technical' && text(item).trim() === 'Playtab check fret').forEach(item => technical.removeChild(item));
-      const fretError = neckFretError(edit.string, edit.fret, neck);
+      const fretError = neckFretError(edit.string, edit.fret, neck, nut);
       if (fretError) throw new Error(fretError);
-      const midi = writtenFretPitch(tuning, edit.string, edit.fret, neck);
+      const midi = writtenFretPitch(tuning, edit.string, edit.fret, neck, nut);
       setPitch(note, midi);
       paired.forEach(partner => setPitch(partner, midi));
     }

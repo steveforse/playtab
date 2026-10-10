@@ -7,9 +7,10 @@ import { useModalDialog } from '../useModalDialog';
 
 // The first instrument is the part edited; the others are added as parts.
 export type NewScoreDraft = { title: string; tempo: string; numerator: string; denominator: string; measures: string; tuning: number[];
-  instrument: string; others: string[] };
+  // Where a banjo's 5th string starts: fret 5, or a long neck's 8.
+  fifthNut: number; instrument: string; others: string[] };
 const defaults = (): NewScoreDraft => ({ title: 'Untitled', tempo: '96', numerator: '4', denominator: '4', measures: '8', tuning: [...OPEN_G_TUNING],
-  instrument: 'banjo', others: [] });
+  fifthNut: 5, instrument: 'banjo', others: [] });
 
 // A blank score's title, tempo, meter, length and tuning. onCreate returns
 // a validation error, or null once the App takes over (unsaved-work guard).
@@ -38,7 +39,7 @@ export function NewScoreDialog({ open, onCreate, onClose, returnFocus }: {
     </div>
     <fieldset className="settings-section new-score-band"><legend>Band</legend>
       <label className="anchor-text">Instrument<select aria-label="New score instrument" value={newScoreDraft.instrument}
-        onChange={event => { const chosen = INSTRUMENT_PRESETS.find(item => item.id === event.target.value); if (chosen) { setNewScoreError(''); setNewScoreDraft(draft => ({ ...draft, instrument: chosen.id, tuning: [...chosen.tuning] })); } }}>
+        onChange={event => { const chosen = INSTRUMENT_PRESETS.find(item => item.id === event.target.value); if (chosen) { setNewScoreError(''); setNewScoreDraft(draft => ({ ...draft, instrument: chosen.id, tuning: [...chosen.tuning], fifthNut: 5 })); } }}>
         {INSTRUMENT_PRESETS.filter(item => !item.drums).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>
       <div className="new-score-others" role="group" aria-label="Other parts">
@@ -48,7 +49,8 @@ export function NewScoreDialog({ open, onCreate, onClose, returnFocus }: {
       </div>
     </fieldset>
     <fieldset className="settings-section settings-tuning"><legend>Tuning</legend>
-      <TuningPicker label="new score" tuning={newScoreDraft.tuning} onChange={tuning => { setNewScoreError(''); setNewScoreDraft(draft => ({ ...draft, tuning })); }} />
+      <TuningPicker label="new score" tuning={newScoreDraft.tuning} nut={newScoreDraft.instrument === 'banjo' ? newScoreDraft.fifthNut : undefined}
+        onChange={(tuning, _capo, nut) => { setNewScoreError(''); setNewScoreDraft(draft => ({ ...draft, tuning, fifthNut: nut ?? draft.fifthNut })); }} />
     </fieldset>
     {newScoreError && <p className="alert" role="alert">{newScoreError}</p>}
     <div className="duplicate-dialog-actions">

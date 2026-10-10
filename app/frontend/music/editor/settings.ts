@@ -4,20 +4,21 @@ import { child, children, descendants, directMeasures, drumPart, ensure, midiToP
 import { linkedStaffNotes, sourceTabNoteRecords } from './records';
 import { measureTimeline, rational, sameTime, timeGreater, type Rational, type RhythmPosition } from './time';
 import { ANCHOR_TEXT_LIMIT, anchorBeat } from './text';
-import { defaultFifthCapo, documentFifthStringNeck, openTabTuning, writtenFret, writtenFretPitch } from './tuning';
-export { defaultFifthCapo, fifthStringOffset } from './tuning';
+import { defaultFifthCapo, documentFifthStringNeck, documentFifthStringNut, FIFTH_NUT_CHOICES, FIFTH_NUT_FIELD, openTabTuning, writtenFret, writtenFretPitch } from './tuning';
+export { defaultFifthCapo, fifthStringOffset, FIFTH_NUT_CHOICES, FIFTH_STRING_NUT, LONG_NECK_NUT } from './tuning';
 
 export type TuningMode = 'frets' | 'pitches';
 
 export type Feel = 'straight' | 'swing' | 'dotted';
 
-// Capo, the 5th-string capo (spike, as a neck fret), credits, key and feel
-// are optional: a field left out keeps the score's current value.
+// Capo, the 5th-string capo (spike, as a neck fret), where the 5th string
+// starts (5, or 8 on a long-neck banjo), credits, key and feel are optional:
+// a field left out keeps the score's current value.
 export type ScoreSettings = { title: string; tempo: number; tuning: number[]; mode: TuningMode;
-  capo?: number; fifthCapo?: number | null; subtitle?: string; composer?: string; arranger?: string; keyFifths?: number; feel?: Feel };
+  capo?: number; fifthCapo?: number | null; fifthNut?: number; subtitle?: string; composer?: string; arranger?: string; keyFifths?: number; feel?: Feel };
 
 export type ScoreSettingsInfo = { title: string; tempo: number; tuning: number[]; tuningRange: { first: number; last: number };
-  capo: number; fifthCapo: number | null; subtitle: string; composer: string; arranger: string; keyFifths: number; feel: Feel };
+  capo: number; fifthCapo: number | null; fifthNut: number; subtitle: string; composer: string; arranger: string; keyFifths: number; feel: Feel };
 
 export const CAPO_LIMIT = 12;
 export const FIFTH_CAPO_FIELD = 'playtab-fifth-string-capo';
@@ -68,9 +69,10 @@ export function inspectScoreHeader(document: Document, measure: Element, tabStaf
   const written = details ? child(details, 'capo') : undefined;
   const capo = written ? Number(text(written)) || 0 : legacyCapo(measure)?.value ?? 0;
   const field = miscellaneousField(document);
-  const fifthCapo = field ? (text(field) === 'none' ? null : Number(text(field)) || null) : defaultFifthCapo(capo);
+  const fifthNut = documentFifthStringNut(document);
+  const fifthCapo = field ? (text(field) === 'none' ? null : Number(text(field)) || null) : defaultFifthCapo(capo, fifthNut);
   const key = descendants(measure, 'key')[0];
-  return { capo, fifthCapo, subtitle: text(subtitleCredit(document) ? child(subtitleCredit(document)!, 'credit-words') : undefined),
+  return { capo, fifthCapo, fifthNut, subtitle: text(subtitleCredit(document) ? child(subtitleCredit(document)!, 'credit-words') : undefined),
     composer: creatorText(document, 'composer'), arranger: creatorText(document, 'arranger'),
     keyFifths: key ? Number(text(child(key, 'fifths'))) || 0 : 0, feel: readFeel(measure) };
 }
@@ -98,9 +100,37 @@ function writeCreator(document: Document, type: string, value: string) {
   if (!current) target.insertBefore(creator, children(target).find(item => item.localName !== 'creator') ?? null);
 }
 
+// Where the 5th string starts. A standard banjo's 5 is the default, so it is
+// not written; a long neck's 8 is.
+function writeFifthNutField(document: Document, nut: number) {
+  const field = descendants(document.documentElement, 'miscellaneous-field').find(item => item.getAttribute('name') === FIFTH_NUT_FIELD);
+  if (nut === 5) {
+    if (field) { const miscellaneous = field.parentNode as Element; miscellaneous.removeChild(field); if (!children(miscellaneous).length) miscellaneous.parentNode?.removeChild(miscellaneous); }
+    return;
+  }
+  const identification = ensureHeader(document, 'identification');
+  const miscellaneous = child(identification, 'miscellaneous') ?? identification.appendChild(document.createElement('miscellaneous'));
+  const target = field ?? miscellaneous.appendChild(document.createElement('miscellaneous-field'));
+  target.setAttribute('name', FIFTH_NUT_FIELD);
+  target.textContent = String(nut);
+}
+
+// Rewrites every fretted 5th-string note for a new nut, keeping its pitch: a
+// note k frets above the open string is written at fret k + nut.
+function moveFifthStringNut(document: Document, from: number, to: number) {
+  for (const record of sourceTabNoteRecords(document)) {
+    if (record.string !== 5 || record.fret <= from) continue;
+    const fret = record.fret - from + to;
+    if (fret > 36) {
+      throw new Error(`Measure ${record.measure + 1}, beat ${record.beat + 1}, string 5: starting the 5th string at fret ${to} would need fret ${fret}, outside 0–36. No change was applied.`);
+    }
+    setText(noteTechnical(record.note)!, 'fret', String(fret));
+  }
+}
+
 function writeFifthCapoField(document: Document, capo: number, fifthCapo: number | null) {
   const field = miscellaneousField(document);
-  if (fifthCapo === defaultFifthCapo(capo)) {
+  if (fifthCapo === defaultFifthCapo(capo, documentFifthStringNut(document))) {
     if (field) { const miscellaneous = field.parentNode as Element; miscellaneous.removeChild(field); if (!children(miscellaneous).length) miscellaneous.parentNode?.removeChild(miscellaneous); }
     return;
   }
@@ -191,8 +221,8 @@ export function applyMusicXmlScoreSettings(source: string, score: model.Score, s
   }
   if (settings.mode !== 'frets' && settings.mode !== 'pitches') throw new Error('Choose Keep frets or Keep pitches.');
   if (settings.capo !== undefined && (!Number.isInteger(settings.capo) || settings.capo < 0 || settings.capo > CAPO_LIMIT)) throw new Error(`Capo must be a fret from 0 to ${CAPO_LIMIT}.`);
-  if (settings.fifthCapo !== undefined && settings.fifthCapo !== null && (!Number.isInteger(settings.fifthCapo) || settings.fifthCapo < 6 || settings.fifthCapo > 17)) {
-    throw new Error('The 5th-string capo must be at a fret from 6 to 17.');
+  if (settings.fifthNut !== undefined && !(FIFTH_NUT_CHOICES as readonly number[]).includes(settings.fifthNut)) {
+    throw new Error('The 5th string starts at fret 5, or at fret 8 on a long-neck banjo.');
   }
   if (settings.keyFifths !== undefined && (!Number.isInteger(settings.keyFifths) || settings.keyFifths < -7 || settings.keyFifths > 7)) throw new Error('Choose a key signature.');
   for (const [label, value] of [['Subtitle', settings.subtitle], ['Composer', settings.composer], ['Arranger', settings.arranger]] as const) {
@@ -201,6 +231,11 @@ export function applyMusicXmlScoreSettings(source: string, score: model.Score, s
   const document = parseDocument(source);
   const root = document.documentElement;
   const current = inspectMusicXmlScoreSettings(source, score);
+  const nutAfter = settings.fifthNut ?? current.fifthNut;
+  // The 5th-string capo (spike) sits between the nut and a further twelve frets.
+  if (settings.fifthCapo !== undefined && settings.fifthCapo !== null && (!Number.isInteger(settings.fifthCapo) || settings.fifthCapo <= nutAfter || settings.fifthCapo > nutAfter + 12)) {
+    throw new Error(`The 5th-string capo must be at a fret from ${nutAfter + 1} to ${nutAfter + 12}.`);
+  }
   if (title !== current.title) {
     const work = descendants(root, 'work')[0] ?? (() => { const created = document.createElement('work'); root.insertBefore(created, children(root)[0] ?? null); return created; })();
     setText(work, 'work-title', title);
@@ -216,23 +251,29 @@ export function applyMusicXmlScoreSettings(source: string, score: model.Score, s
       children(measure).find(item => !['attributes', 'barline', 'print'].includes(item.localName)) ?? null);
   }
   const tuningRange = { first: 1, last: end };
+  // Moving the 5th string's start moves its written frets so each note keeps
+  // its pitch: 2 frets above the open string is fret 7 at a standard nut, 10 at 8.
+  if (nutAfter !== current.fifthNut && settings.tuning.length === 5 && !drumPart(document, part) && documentFifthStringNeck(document)) {
+    moveFifthStringNut(document, current.fifthNut, nutAfter);
+  }
   writeHeaderSettings(document, measures[0], tabStaff, current, settings);
   if (settings.tuning.every((value, index) => value === initial[index])) return { source: serializeDocument(document), tuningRange };
   const linked = linkedStaffNotes(document);
   const records = sourceTabNoteRecords(document).filter(record => record.measure < end);
   const neck = documentFifthStringNeck(document);
+  const nut = documentFifthStringNut(document);
   const changes: { note: Element; partners: Element[]; fret?: number; midi?: number }[] = [];
   for (const record of records) {
     const index = record.string - 1;
     if (settings.tuning[index] === initial[index]) continue;
     const where = `Measure ${record.measure + 1}, beat ${record.beat + 1}, string ${record.string}`;
     if (settings.mode === 'pitches') {
-      const midi = pitchMidi(child(record.note, 'pitch')) ?? writtenFretPitch(initial, record.string, record.fret, neck);
-      const fret = writtenFret(record.string, midi - settings.tuning[index], neck);
+      const midi = pitchMidi(child(record.note, 'pitch')) ?? writtenFretPitch(initial, record.string, record.fret, neck, nut);
+      const fret = writtenFret(record.string, midi - settings.tuning[index], neck, nut);
       if (fret < 0 || fret > 36) throw new Error(`${where}: keeping its pitch would need fret ${fret}, outside 0–36. No tuning change was applied.`);
       changes.push({ note: record.note, partners: [], fret });
     } else {
-      const midi = writtenFretPitch(settings.tuning, record.string, record.fret, neck);
+      const midi = writtenFretPitch(settings.tuning, record.string, record.fret, neck, nut);
       const tie = descendants(record.note, 'tie').concat(descendants(record.note, 'tied')).find(marker => marker.getAttribute('type') === 'start');
       if (tie && record.measure === end - 1 && end < measures.length) {
         throw new Error(`${where}: its tie continues past the tuning range, so keeping frets would break the tie. No tuning change was applied.`);
@@ -340,9 +381,14 @@ function writeHeaderSettings(document: Document, measure: Element, tabStaff: num
     const legacy = legacyCapo(measure);
     if (legacy?.direction?.parentNode) legacy.direction.parentNode.removeChild(legacy.direction);
   }
-  const fifthCapo = settings.fifthCapo !== undefined ? settings.fifthCapo : settings.capo !== undefined && settings.capo !== current.capo ? defaultFifthCapo(capo) : header.fifthCapo;
-  // A 5th-string capo belongs to a five-string banjo part only.
-  if (settings.tuning.length === 5 && !drumPart(document, scorePart(document)!) && (fifthCapo !== header.fifthCapo || capo !== header.capo || miscellaneousField(document))) writeFifthCapoField(document, capo, fifthCapo);
+  // A 5th-string capo and the 5th string's start belong to a five-string banjo part only.
+  const banjo = settings.tuning.length === 5 && !drumPart(document, scorePart(document)!);
+  const nut = settings.fifthNut ?? header.fifthNut;
+  const nutChanged = nut !== header.fifthNut;
+  if (nutChanged && banjo) writeFifthNutField(document, nut);
+  const fifthCapo = settings.fifthCapo !== undefined ? settings.fifthCapo
+    : (settings.capo !== undefined && settings.capo !== current.capo) || nutChanged ? defaultFifthCapo(capo, nut) : header.fifthCapo;
+  if (banjo && (fifthCapo !== header.fifthCapo || capo !== header.capo || nutChanged || miscellaneousField(document))) writeFifthCapoField(document, capo, fifthCapo);
   if (settings.feel !== undefined && settings.feel !== current.feel) writeFeel(document, measure, settings.feel === 'straight' ? null : settings.feel);
 }
 
@@ -383,9 +429,10 @@ export function previewTuningConflicts(document: Document, fallback: number[]) {
   }
   const conflicts = new Map<string, { key: string; where: string }>();
   const neck = documentFifthStringNeck(document);
+  const nut = documentFifthStringNut(document);
   for (const record of sourceTabNoteRecords(document)) {
     const midi = pitchMidi(child(record.note, 'pitch'));
-    if (midi === null || midi === writtenFretPitch(tuning, record.string, record.fret, neck)) continue;
+    if (midi === null || midi === writtenFretPitch(tuning, record.string, record.fret, neck, nut)) continue;
     const key = `${record.measure}:${record.voice}:${record.beat}:${record.string}`;
     conflicts.set(key, { key, where: `Measure ${record.measure + 1}, beat ${record.beat + 1}, string ${record.string}` });
   }

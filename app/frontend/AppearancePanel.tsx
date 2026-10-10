@@ -2,23 +2,16 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { Player } from './Player';
 import { Icon } from './ui/icons';
 import { demo } from './music/score';
-import { colorModeLabels, defaultAppearance, prefersDarkColourScheme, resolveColorMode, scoreFaces, scoreFontFamilies, type AppearanceSettings, type ColorMode, type ScoreFaceId } from './appearance';
+import { colorModeLabels, prefersDarkColourScheme, resolveColorMode, type AppearanceSettings, type ColorMode } from './appearance';
 
 export type AppearancePanelHandle = { open: () => void };
 
-// The keys of a Record keyed by ScoreFaceId are exactly the ScoreFaceIds.
-const faceIds = (Object.keys(scoreFaces) as ScoreFaceId[]).sort((a, b) => scoreFaces[a].label.localeCompare(scoreFaces[b].label));
-const faceGroups = [
-  { id: 'sans', label: 'Sans serif' },
-  { id: 'serif', label: 'Serif' },
-] as const;
 const colorModes = Object.keys(colorModeLabels) as ColorMode[];
 
 /**
- * The appearance page: the score's typeface and text size, with the real
- * player as the preview so the choices are judged on a score, not on a sample
- * of text. The preview mounts only while the page is open, so a closed page
- * costs no renderer instance.
+ * The app's appearance page: the colour mode, which applies to every score.
+ * A score's typeface and text size are set in its Score settings. The preview
+ * mounts only while the page is open, so a closed page costs no renderer instance.
  */
 export const AppearancePanel = forwardRef<AppearancePanelHandle, {
   appearance: AppearanceSettings;
@@ -57,25 +50,6 @@ export const AppearancePanel = forwardRef<AppearancePanelHandle, {
           <h2 id="appearance-heading">Appearance</h2>
           <button type="submit" className="dialog-close" aria-label="Close appearance settings"><Icon name="clear" size={12} strokeWidth={1.6} /></button>
         </header>
-        <label className="appearance-row">
-          <span>Score typeface</span>
-          <select aria-label="Score typeface" value={appearance.scoreFace}
-            onChange={event => onChange({ ...appearance, scoreFace: event.target.value as ScoreFaceId })}>
-            {faceGroups.map(group => (
-              <optgroup key={group.id} label={group.label}>
-                {faceIds.filter(id => scoreFaces[id].group === group.id).map(id => (
-                  <option key={id} value={id}>{scoreFaces[id].note ? `${scoreFaces[id].label} — ${scoreFaces[id].note}` : scoreFaces[id].label}</option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </label>
-        <label className="appearance-row">
-          <span>Score text size</span>
-          <input type="range" min={70} max={150} step={5} value={Math.round(appearance.scoreScale * 100)} aria-label="Score text size"
-            onChange={event => onChange({ ...appearance, scoreScale: Number(event.target.value) / 100 })} />
-          <span className="appearance-value">{Math.round(appearance.scoreScale * 100)}%</span>
-        </label>
         <fieldset className="appearance-row">
           <legend>Colour mode</legend>
           <div className="appearance-chips">
@@ -92,9 +66,7 @@ export const AppearancePanel = forwardRef<AppearancePanelHandle, {
           {appearance.colorMode === 'system'
             ? `Following the system, which is ${resolveColorMode('system', prefersDark)} now.`
             : `The interface and the score in ${resolveColorMode(appearance.colorMode, prefersDark)}.`}
-          {' '}Text size scales the TAB numbers, lyrics, fingering and dynamics; staves keep the score's zoom.
         </p>
-        <button type="button" className="appearance-reset" onClick={() => onChange(defaultAppearance)}>Reset to defaults</button>
         {open && <section className="appearance-preview" aria-label="Score preview">
           <Player score={demo} preview={null} appearance={appearance} />
         </section>}

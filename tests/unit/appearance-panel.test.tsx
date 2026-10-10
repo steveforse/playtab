@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppearancePanel, type AppearancePanelHandle } from '../../app/frontend/AppearancePanel';
-import { defaultAppearance, scoreFaces, type AppearanceSettings } from '../../app/frontend/appearance';
+import { defaultAppearance, type AppearanceSettings } from '../../app/frontend/appearance';
 
 const { seen } = vi.hoisted(() => ({ seen: [] as AppearanceSettings[] }));
 
@@ -30,67 +30,30 @@ describe('appearance panel', () => {
     if (panel) (panel as HTMLDialogElement).open = true;
   }
 
-  it('lists every bundled face under its own group', () => {
+  it('offers only the colour mode; a score sets its own typeface and text size', () => {
     openPanel(defaultAppearance);
-    const select = screen.getByLabelText('Score typeface') as HTMLSelectElement;
-    const sans = select.querySelector('optgroup[label="Sans serif"]')!;
-    const serif = select.querySelector('optgroup[label="Serif"]')!;
-    expect(sans.querySelectorAll('option')).toHaveLength(8);
-    expect(serif.querySelectorAll('option')).toHaveLength(8);
+    expect(screen.queryByLabelText('Score typeface')).toBeNull();
+    expect(screen.queryByLabelText('Score text size')).toBeNull();
+    expect(screen.getByRole('group', { name: 'Colour mode' })).toBeTruthy();
   });
 
-  it('marks the stored face', () => {
-    openPanel({ scoreFace: 'gentium', scoreScale: 1, colorMode: 'light' });
-    expect((screen.getByLabelText('Score typeface') as HTMLSelectElement).value).toBe('gentium');
-  });
-
-  it('reports the chosen face on change', () => {
+  it('marks the stored colour mode and reports the chosen one', () => {
     const onChange = vi.fn();
-    openPanel(defaultAppearance, onChange);
-    fireEvent.change(screen.getByLabelText('Score typeface'), { target: { value: 'tinos' } });
-    expect(onChange).toHaveBeenLastCalledWith({ scoreFace: 'tinos', scoreScale: 1, colorMode: 'system' });
+    openPanel({ ...defaultAppearance, colorMode: 'dark' }, onChange);
+    expect((screen.getByLabelText('Dark') as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText('Light') as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getByLabelText('Match system'));
+    expect(onChange).toHaveBeenLastCalledWith({ ...defaultAppearance, colorMode: 'system' });
   });
 
-  it('reports the chosen text size', () => {
-    const onChange = vi.fn();
-    openPanel(defaultAppearance, onChange);
-    const slider = screen.getByLabelText('Score text size') as HTMLInputElement;
-    expect(slider.value).toBe('100');
-    fireEvent.change(slider, { target: { value: '125' } });
-    expect(onChange).toHaveBeenLastCalledWith({ scoreFace: 'arimo', scoreScale: 1.25, colorMode: 'system' });
-  });
-
-  it('resets to the defaults', () => {
-    const onChange = vi.fn();
-    openPanel({ scoreFace: 'atkinson', scoreScale: 1.4, colorMode: 'dark' }, onChange);
-    fireEvent.click(screen.getByRole('button', { name: 'Reset to defaults' }));
-    expect(onChange).toHaveBeenLastCalledWith(defaultAppearance);
+  it('says what a system page is following', () => {
+    openPanel({ ...defaultAppearance, colorMode: 'system' });
+    expect(screen.getByText(/Following the system/)).toBeTruthy();
   });
 
   it('previews the score with the chosen appearance', () => {
     openPanel({ scoreFace: 'tinos', scoreScale: 1.2, colorMode: 'light' });
     expect(screen.getByTestId('preview')).toBeTruthy();
     expect(seen.at(-1)).toEqual({ scoreFace: 'tinos', scoreScale: 1.2, colorMode: 'light' });
-  });
-
-  it('marks the stored colour mode and reports the chosen one', () => {
-    const onChange = vi.fn();
-    openPanel({ scoreFace: 'edwin', scoreScale: 1, colorMode: 'dark' }, onChange);
-    expect((screen.getByLabelText('Dark') as HTMLInputElement).checked).toBe(true);
-    expect((screen.getByLabelText('Light') as HTMLInputElement).checked).toBe(false);
-    fireEvent.click(screen.getByLabelText('Match system'));
-    expect(onChange).toHaveBeenLastCalledWith({ scoreFace: 'edwin', scoreScale: 1, colorMode: 'system' });
-  });
-
-  it('says what a system page is following', () => {
-    openPanel({ scoreFace: 'edwin', scoreScale: 1, colorMode: 'system' });
-    expect(screen.getByText(/Following the system/)).toBeTruthy();
-  });
-
-  it('offers every face by name', () => {
-    openPanel(defaultAppearance);
-    for (const face of Object.values(scoreFaces)) {
-      expect(screen.getByRole('option', { name: new RegExp(face.label) })).toBeTruthy();
-    }
   });
 });

@@ -7,7 +7,7 @@ import { durationTime, fillRestTime } from '../../editor/rhythm';
 import { attachedDependencies, protectedNoteAttachment } from './notes';
 import { effectiveAttributes, firstLaneLength, spanMarkerKey } from './measures';
 import { tabTuningDetails, type TuningMode } from './settings';
-import { documentFifthStringNeck, openTabTuning, writtenFret, writtenFretPitch } from './tuning';
+import { documentFifthStringNeck, documentFifthStringNut, openTabTuning, writtenFret, writtenFretPitch } from './tuning';
 import { alignedOtherParts, otherParts, partName } from './parts';
 import { MAX_MEASURES } from '../score';
 
@@ -276,17 +276,18 @@ export function convertPastedTuning(document: Document, pastedSet: Set<Element>,
   pitchMode: TuningMode, measureIndex: number) {
   const linked = linkedStaffNotes(document);
   const neck = documentFifthStringNeck(document);
+  const nut = documentFifthStringNut(document);
   const changes: (() => void)[] = [];
   for (const record of sourceTabNoteRecords(document).filter(item => pastedSet.has(item.note.parentNode as Element))) {
     const index = record.string - 1;
     if (destinationTuning[index] === clipboard.tuning[index]) continue;
     if (pitchMode === 'frets') {
-      const midi = writtenFretPitch(destinationTuning, record.string, record.fret, neck);
+      const midi = writtenFretPitch(destinationTuning, record.string, record.fret, neck, nut);
       const partners = linked(record.note);
       changes.push(() => [record.note, ...partners].forEach(note => setPitch(note, midi)));
     } else {
-      const midi = pitchMidi(child(record.note, 'pitch')) ?? writtenFretPitch(clipboard.tuning, record.string, record.fret, neck);
-      const fret = writtenFret(record.string, midi - destinationTuning[index], neck);
+      const midi = pitchMidi(child(record.note, 'pitch')) ?? writtenFretPitch(clipboard.tuning, record.string, record.fret, neck, nut);
+      const fret = writtenFret(record.string, midi - destinationTuning[index], neck, nut);
       if (fret < 0 || fret > 36) {
         throw new Error(`Copied measure ${record.measure - measureIndex + 1}, beat ${record.beat + 1}, string ${record.string}: keeping its pitch would need fret ${fret}, outside 0–36. Nothing was pasted.`);
       }

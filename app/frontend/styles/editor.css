@@ -535,6 +535,15 @@
   gap: 12px;
   align-items: end;
 }
+/* The typeface the score would use, shown under the Score typeface dropdown. */
+.settings-face-sample {
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  color: var(--ink);
+  line-height: 1.3;
+}
 .settings-hint {
   margin: 0;
   align-self: end;

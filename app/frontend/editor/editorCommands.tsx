@@ -53,6 +53,9 @@ export type EditorCommandContext = {
   openTempoDialog: (opener: HTMLElement) => void;
   passage: PlaybackEndpoints | null;
   pendingTie: object | null;
+  // The note-entry panel above the status line: one at a time, or none.
+  entryPanel: 'piano' | 'fingerboard' | null;
+  toggleEntryPanel: (panel: 'piano' | 'fingerboard') => void;
   playReason: "Playback is not ready yet" | undefined;
   playerControls: RefObject<PlayerControls | null>;
   previewDeleteMeasure: (opener: HTMLElement) => void;
@@ -162,5 +165,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     'score-settings': { label: 'Score settings…', run: opener => openSettingsDialog(opener) },
     'add-part': { label: 'Add part…', run: opener => openAddPartDialog(opener) },
     'keyboard-help': { label: 'Keyboard help…', shortcut: '?', run: () => setHelpOpen(true) },
+    'piano-keyboard': { label: 'Piano keyboard', icon: 'piano', title: 'Show a piano keyboard that enters notes by pitch', pressed: context.entryPanel === 'piano', run: () => context.toggleEntryPanel('piano') },
+    fingerboard: { label: 'Fingerboard', icon: 'fretboard', title: 'Show a fingerboard that enters notes by string and fret', pressed: context.entryPanel === 'fingerboard', run: () => context.toggleEntryPanel('fingerboard') },
   };
 }

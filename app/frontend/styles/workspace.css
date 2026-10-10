@@ -3,6 +3,7 @@
   --edit-titlebar: 56px;
   --edit-ribbon: 48px;
   --edit-properties: 300px;
+  --entry-column: 180px;
 }
 .shell.edit-mode main {
   margin-left: 0;
@@ -21,6 +22,9 @@
 }
 .shell.edit-mode .edit-chrome {
   margin-right: calc(-1 * var(--edit-properties));
+}
+.shell.edit-mode:has(.entry-column) .edit-chrome {
+  margin-right: calc(-1 * (var(--edit-properties) + var(--entry-column)));
 }
 .edit-titlebar {
   position: relative;
@@ -184,6 +188,11 @@
 .edit-popover .soundfont-control {
   margin: 0;
 }
+/* The View button sits by File at the left of the title bar, so its popover opens rightwards. */
+.edit-view-popover {
+  left: 0;
+  right: auto;
+}
 .edit-view-popover .layout-controls {
   display: grid;
   gap: 10px;
@@ -252,21 +261,26 @@
   box-shadow: none;
   background: transparent;
 }
-.edit-ribbon-view {
+.edit-titlebar-view {
   flex: none;
   display: flex;
+  align-items: center;
 }
 .edit-view-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   height: 32px;
   padding: 0 10px;
-  font-size: 12px;
-  border: 1px solid transparent;
+  font-size: 13px;
+  white-space: nowrap;
+  border: 0;
+  border-radius: 6px;
   background: transparent;
 }
 .edit-view-button:hover,
 .edit-view-button[aria-expanded="true"] {
   background: var(--surface-32);
-  border-color: var(--rule);
 }
 .edit-properties {
   position: fixed;
@@ -435,9 +449,9 @@
     height: 44px;
   }
 }
-/* Keep alphaTab's highlight and cursor layers below the sticky edit chrome,
-   and scroll targets clear of it. */
-.shell.edit-mode .score-viewport {
+/* Keep alphaTab's highlight and cursor layers (z-index 1000 inside) below the
+   sticky chrome and its popovers in both modes, and scroll targets clear of it. */
+.score-viewport {
   position: relative;
   z-index: 0;
 }
@@ -495,11 +509,6 @@ html:has(.shell.edit-mode) {
 .editor-toolbar-menu:focus-visible {
   outline: 2px solid var(--ink-26);
   outline-offset: 1px;
-}
-.editor-status-keys {
-  margin-left: auto;
-  color: var(--faint);
-  font-weight: 400;
 }
 
 /* Properties panel. */
