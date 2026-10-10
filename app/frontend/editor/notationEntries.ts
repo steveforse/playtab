@@ -5,7 +5,7 @@ import { MARKS, type MarkGroup, type MarkId } from '../music/editor/notation';
 import { DYNAMICS, type DynamicId } from '../music/editor/dynamics';
 import { OTTAVA_KINDS, type OttavaKind } from '../music/editor/spanners';
 import { SPELLINGS, type Spelling } from '../music/editor/pitchSpelling';
-import { NOTEHEADS, STEMS, type Notehead, type StemDirection } from '../music/editor/noteStyle';
+import { BEAMS, NOTEHEADS, STEMS, type BeamMode, type Notehead, type StemDirection } from '../music/editor/noteStyle';
 import { CLEFS, type ClefId } from '../music/clefChanges';
 import { NAVIGATION, type NavigationMark } from '../music/editor/navigation';
 
@@ -56,6 +56,9 @@ export const STEM_NAMES: Record<StemDirection, string> = { auto: 'Automatic stem
 
 const STEM_GLYPHS: Record<StemDirection, string> = { auto: 'auto', up: '↑', down: '↓' };
 
+export const BEAM_NAMES: Record<BeamMode, string> = { auto: 'Automatic beam', split: 'Break the beam after this beat', join: 'Join the beam to the next beat' };
+const BEAM_GLYPHS: Record<BeamMode, string> = { auto: 'auto', split: '| |', join: '▬' };
+
 export const notehead = (shape: Notehead) => shape.replace(' ', '-');
 
 export const NOTEHEAD_NAMES: Record<Notehead, string> = { normal: 'Normal notehead', x: 'X notehead', diamond: 'Diamond notehead', triangle: 'Triangle notehead',
@@ -90,6 +93,7 @@ export const NOTATION_GROUPS: PaletteGroup[] = [
   { label: 'Key signature', commands: [...KEY_FIFTHS.map(fifths => ({ id: keyCommandId(fifths), glyph: MAJOR_KEYS[fifths + 7] })), { id: 'key-remove', glyph: '✕' }] },
   { label: 'Navigation', commands: NAVIGATION.map(mark => ({ id: `nav-${mark}`, glyph: NAVIGATION_GLYPHS[mark] })) },
   { label: 'Stem', commands: STEMS.map(stem => ({ id: `stem-${stem}`, glyph: STEM_GLYPHS[stem] })) },
+  { label: 'Beam', commands: BEAMS.map(beam => ({ id: `beam-${beam}`, glyph: BEAM_GLYPHS[beam] })) },
   { label: 'Notehead', commands: NOTEHEADS.map(shape => ({ id: `notehead-${notehead(shape)}`, glyph: NOTEHEAD_GLYPHS[shape] })) },
   { label: 'Dynamics', commands: DYNAMICS.map(dynamic => ({ id: dynamicCommandId(dynamic), glyph: dynamicGlyph(dynamic) })) },
   { label: 'Hairpin', commands: [{ id: 'hairpin-crescendo', glyph: '' }, { id: 'hairpin-diminuendo', glyph: '' }] },

@@ -7,7 +7,7 @@ import { type MusicXmlDurationInfo, type MusicXmlTripletInfo } from '../music/ed
 import { DYNAMICS, type DynamicId, type DynamicsInfo, type HairpinKind } from '../music/editor/dynamics';
 import { OTTAVA_KINDS, type OttavaKind, type SpannerInfo } from '../music/editor/spanners';
 import { SPELLINGS, type Spelling, type SpellingInfo } from '../music/editor/pitchSpelling';
-import { NOTEHEADS, STEMS, type NoteStyleInfo, type Notehead, type StemDirection } from '../music/editor/noteStyle';
+import { BEAMS, NOTEHEADS, STEMS, type BeamMode, type NoteStyleInfo, type Notehead, type StemDirection } from '../music/editor/noteStyle';
 import { CLEFS, type ClefId } from '../music/clefChanges';
 import type { ClefInfo, KeyInfo } from '../music/editor/clefs';
 import { NAVIGATION, type NavigationMark } from '../music/editor/navigation';
@@ -18,7 +18,7 @@ import { type PlaybackEndpoints } from './audition';
 import { type EditorCommand, type EditorCommands } from './commands';
 import { type History } from './history';
 import { ANCHOR_NAMES, TRANSITION_NAMES, capitalized } from './labels';
-import { dynamicCommandId, DYNAMIC_NAMES, markCommandId, OTTAVA_NAMES, PITCH_MOVES, SPELLING_NAMES, STEM_NAMES, NOTEHEAD_NAMES, notehead, CLEF_NAMES, KEY_FIFTHS, keyCommandId, keyName, NAVIGATION_NAMES, NOTATION_SHORTCUTS, shortcutOf } from './notationEntries';
+import { dynamicCommandId, DYNAMIC_NAMES, markCommandId, OTTAVA_NAMES, PITCH_MOVES, SPELLING_NAMES, STEM_NAMES, BEAM_NAMES, NOTEHEAD_NAMES, notehead, CLEF_NAMES, KEY_FIFTHS, keyCommandId, keyName, NAVIGATION_NAMES, NOTATION_SHORTCUTS, shortcutOf } from './notationEntries';
 import { DURATION_DENOMINATORS, type DurationDenominator } from './rhythm';
 import { TRANSITION_COMMANDS } from './sidebar/TechniqueTools';
 import { type Dispatch, type RefObject, type SetStateAction } from 'react';
@@ -92,6 +92,7 @@ export type EditorCommandContext = {
   // The stem direction and the notehead shape of the selected notes (or the range's).
   changeStem: (stem: StemDirection) => void;
   changeNotehead: (shape: Notehead) => void;
+  changeBeam: (beam: BeamMode) => void;
   selectedSpelling: SpellingInfo | null;
   // Spells the selected notes (or the range's) with an accidental.
   changeSpelling: (spelling: Spelling) => void;
@@ -126,7 +127,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
-    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleMark, toggleSecondVoice, tupletReason, updateSelectionFret } = context;
   const commands: EditorCommands = {
     undo: { label: 'Undo', shortcut: 'Ctrl+Z', disabled: !history.undo.length,
@@ -213,6 +214,12 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
         : !selectedNoteStyle || selectedNoteStyle.rest ? 'Select a note, not a rest' : undefined;
       return [`stem-${stem}`, { label: STEM_NAMES[stem], pressed: selectedNoteStyle?.stem === stem, disabled: Boolean(unavailable), reason: unavailable,
         run: () => changeStem(stem) } satisfies EditorCommand];
+    })),
+    ...Object.fromEntries(BEAMS.map(beam => {
+      const unavailable = !selection ? 'Select a note first' : selection.graceIndex !== null ? 'Not available on a grace note'
+        : !selectedNoteStyle || selectedNoteStyle.rest ? 'Select a note, not a rest' : undefined;
+      return [`beam-${beam}`, { label: BEAM_NAMES[beam], pressed: selectedNoteStyle?.beam === beam, disabled: Boolean(unavailable), reason: unavailable,
+        run: () => changeBeam(beam) } satisfies EditorCommand];
     })),
     ...Object.fromEntries(NOTEHEADS.map(shape => {
       const unavailable = !selection ? 'Select a note first' : selection.graceIndex !== null ? 'Not available on a grace note'

@@ -18,16 +18,29 @@ export type Notehead = (typeof NOTEHEADS)[number];
 const NOTE_ORDER = ['pitch', 'unpitched', 'rest', 'duration', 'tie', 'cue', 'instrument', 'type', 'dot', 'accidental', 'time-modification', 'stem',
   'notehead', 'notehead-text', 'staff', 'beam', 'notations', 'lyric', 'play'];
 
-function setNoteChild(note: Element, name: string, value: string | null) {
+function setNoteChild(note: Element, name: string, value: string | null, attributes: Record<string, string> = {}) {
   children(note).filter(item => item.localName === name).forEach(item => note.removeChild(item));
   if (value === null) return;
   const element = note.ownerDocument!.createElement(name);
   element.textContent = value;
+  for (const [attribute, content] of Object.entries(attributes)) element.setAttribute(attribute, content);
   const rank = NOTE_ORDER.indexOf(name);
   note.insertBefore(element, children(note).find(item => NOTE_ORDER.indexOf(item.localName) > rank) ?? null);
 }
 
+// How a beat's beam meets the next beat: left to the rhythm, broken, or joined.
+export const BEAMS = ['auto', 'split', 'join'] as const;
+export type BeamMode = (typeof BEAMS)[number];
+
+const beamOf = (note: Element): BeamMode => {
+  const beam = children(note).find(item => item.localName === 'beam' && (item.getAttribute('number') ?? '1') === '1');
+  const value = beam ? text(beam) : '';
+  return value === 'end' ? 'split' : value === 'begin' || value === 'continue' ? 'join' : 'auto';
+};
+
 export type NoteStyleInfo = {
+  // The beam to the next beat; null when the notes differ.
+  beam: BeamMode | null;
   // The stem every note of the beat has; null when they differ.
   stem: StemDirection | null;
   notehead: Notehead | null;
@@ -48,9 +61,9 @@ const headOf = (note: Element): Notehead => {
 export function inspectMusicXmlNoteStyle(source: string, score: model.Score, position: RhythmPosition): NoteStyleInfo {
   const { lanes } = beatLaneGroups(readDocument(source), score, position);
   const notes = lanes[0].group.filter(note => !child(note, 'rest'));
-  if (!notes.length) return { stem: null, notehead: null, rest: true };
+  if (!notes.length) return { stem: null, notehead: null, beam: null, rest: true };
   const same = <T,>(values: T[]) => values.every(value => value === values[0]) ? values[0] : null;
-  return { stem: same(notes.map(stemOf)), notehead: same(notes.map(headOf)), rest: false };
+  return { stem: same(notes.map(stemOf)), notehead: same(notes.map(headOf)), beam: same(notes.map(beamOf)), rest: false };
 }
 
 function pitchedNotes(document: Document, score: model.Score, positions: RhythmPosition[]) {
@@ -72,5 +85,13 @@ export function setMusicXmlNoteheads(source: string, score: model.Score, positio
   if (!NOTEHEADS.includes(notehead)) throw new Error('Choose a notehead from the list.');
   const document = parseDocument(source);
   for (const note of pitchedNotes(document, score, positions)) setNoteChild(note, 'notehead', notehead === 'normal' ? null : notehead);
+  return serializeDocument(document);
+}
+
+// Breaks the beam after each beat, joins it to the next beat, or leaves it to the rhythm.
+export function setMusicXmlBeams(source: string, score: model.Score, positions: RhythmPosition[], beam: BeamMode): string {
+  if (!BEAMS.includes(beam)) throw new Error('Choose automatic, split or join.');
+  const document = parseDocument(source);
+  for (const note of pitchedNotes(document, score, positions)) setNoteChild(note, 'beam', beam === 'auto' ? null : beam === 'split' ? 'end' : 'continue', { number: '1' });
   return serializeDocument(document);
 }
