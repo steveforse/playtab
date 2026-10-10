@@ -3,8 +3,8 @@ import { FIFTH_STRING_NUT, pitch as nativePitch, type Score } from '../music/sco
 import { fifthStringNeck, fifthStringNut } from '../music/editor/tuning';
 import { playerString } from '../music/editor/strings';
 import type { MusicXmlPreview } from '../music/musicxml';
-import { graceBeatPlacement, inspectMusicXmlDuration, inspectMusicXmlMarks, inspectMusicXmlNoteTechniques, inspectMusicXmlTie, inspectMusicXmlTransitions, inspectMusicXmlTriplet,
-  type MarkState, type NoteTechniqueInfo, type NoteTransition, type TiePosition } from '../music/musicxml-editor';
+import { graceBeatPlacement, inspectMusicXmlDuration, inspectMusicXmlDynamics, inspectMusicXmlMarks, inspectMusicXmlNoteTechniques, inspectMusicXmlTie, inspectMusicXmlTransitions, inspectMusicXmlTriplet,
+  type DynamicsInfo, type MarkState, type NoteTechniqueInfo, type NoteTransition, type TiePosition } from '../music/musicxml-editor';
 import { midiName } from './labels';
 import { drumName } from '../music/drums';
 
@@ -114,6 +114,12 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     try { return inspectMusicXmlMarks(preview.source, preview.score, { measure: selection.measure - 1, beat: selection.beat - 1, voice: selection.voice - 1 }); }
     catch { return { marks: [], rest }; }
   })();
+  // The dynamic written at the selected beat and the hairpin it is under.
+  const selectedDynamics: DynamicsInfo | null = (() => {
+    if (!selection || !preview || selection.graceIndex !== null) return null;
+    try { return inspectMusicXmlDynamics(preview.source, preview.score, { measure: selection.measure - 1, beat: selection.beat - 1, voice: selection.voice - 1 }); }
+    catch { return null; }
+  })();
   // Grace groups before and after the selected beat (a selected grace note
   // reports the group it belongs to).
   const placementAt = (beat: number) => {
@@ -126,7 +132,7 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     && (!preview || placementAt(selection.beat - 2) === 'before'))));
   const selectedHasAfterGrace = Boolean(selection && selection.graceIndex === null && placementAt(selection.beat) === 'after');
   return { selectedBeats, selectedDetails, moveOutcome, selectedBeatCount, selectedRhythm, selectedTriplet, selectedTupletLocked, selectedTransitions, selectedTie, selectedTechniques,
-    selectedMarks, selectedHasGrace, selectedHasAfterGrace, selectedGracePlacement };
+    selectedMarks, selectedDynamics, selectedHasGrace, selectedHasAfterGrace, selectedGracePlacement };
 }
 
 export type SelectionInfo = ReturnType<typeof inspectSelection>;

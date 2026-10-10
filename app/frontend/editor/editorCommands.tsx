@@ -4,6 +4,7 @@
 import { type PlayerControls, type ScoreSelection } from '../Player';
 import { type MeasureClipboard } from '../music/editor/clipboard';
 import { type MusicXmlDurationInfo, type MusicXmlTripletInfo } from '../music/editor/durations';
+import { DYNAMICS, type DynamicId, type DynamicsInfo, type HairpinKind } from '../music/editor/dynamics';
 import { MARK_IDS, MARKS, type MarkId, type MarkState } from '../music/editor/notation';
 import { type NoteTechniqueInfo, type TransitionKind } from '../music/editor/techniques';
 import { type AnchorKind } from '../music/editor/text';
@@ -11,7 +12,7 @@ import { type PlaybackEndpoints } from './audition';
 import { type EditorCommand, type EditorCommands } from './commands';
 import { type History } from './history';
 import { ANCHOR_NAMES, TRANSITION_NAMES, capitalized } from './labels';
-import { markCommandId } from './notationEntries';
+import { dynamicCommandId, DYNAMIC_NAMES, markCommandId } from './notationEntries';
 import { DURATION_DENOMINATORS, type DurationDenominator } from './rhythm';
 import { TRANSITION_COMMANDS } from './sidebar/TechniqueTools';
 import { type Dispatch, type RefObject, type SetStateAction } from 'react';
@@ -70,6 +71,11 @@ export type EditorCommandContext = {
   selectedHasAfterGrace: boolean;
   selectedHasGrace: boolean;
   selectedMarks: MarkState | null;
+  selectedDynamics: DynamicsInfo | null;
+  // Sets (or with null, takes out) the selected beat's dynamic.
+  changeDynamic: (dynamic: DynamicId | null) => void;
+  // Puts a hairpin over the selected beat or range, or takes the one it is under out.
+  changeHairpin: (kind: HairpinKind, on: boolean) => void;
   selectedRhythm: MusicXmlDurationInfo | null;
   selectedTechniques: NoteTechniqueInfo | null;
   selectedTie: boolean;
@@ -91,7 +97,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
-    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleMark, toggleSecondVoice, tupletReason, updateSelectionFret } = context;
   return {
     undo: { label: 'Undo', shortcut: 'Ctrl+Z', disabled: !history.undo.length,
@@ -132,6 +138,19 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     grace: { label: selectedHasGrace || selectedHasAfterGrace ? 'Edit grace…' : 'Add grace…', disabled: !noteSelected, reason: 'Select a note first', run: opener => openGraceDialog(opener) },
     'remove-grace': { label: 'Remove grace', hidden: !noteSelected || selection?.graceIndex === null, run: onSelection(current => requestRemoval(current, 'grace')) },
     bend: { label: 'Bend…', disabled: !selectedTechniques, reason: 'Select a note first', run: opener => openBendDialog(opener) },
+    ...Object.fromEntries(DYNAMICS.map(dynamic => {
+      const on = selectedDynamics?.dynamic === dynamic;
+      const unavailable = !selection ? 'Select a beat first' : selection.graceIndex !== null ? 'Not available on a grace note' : undefined;
+      return [dynamicCommandId(dynamic), { label: DYNAMIC_NAMES[dynamic], pressed: on, disabled: Boolean(unavailable), reason: unavailable,
+        run: () => changeDynamic(on ? null : dynamic) } satisfies EditorCommand];
+    })),
+    ...Object.fromEntries((['crescendo', 'diminuendo'] as HairpinKind[]).map(kind => {
+      const on = selectedDynamics?.hairpin === kind;
+      const unavailable = !selection ? 'Select a beat first' : selection.graceIndex !== null ? 'Not available on a grace note' : undefined;
+      return [`hairpin-${kind}`, { label: capitalized(kind), pressed: on, disabled: Boolean(unavailable), reason: unavailable,
+        title: `${capitalized(kind)} hairpin over the selected beat or range`, run: () => changeHairpin(kind, !on) } satisfies EditorCommand];
+    })),
+    'remove-hairpin': { label: 'Remove hairpin', hidden: !selectedDynamics?.hairpin, run: () => changeHairpin(selectedDynamics!.hairpin!, false) },
     ...Object.fromEntries(MARK_IDS.map(mark => {
       const spec: { label: string; onRest?: boolean } = MARKS[mark];
       const on = Boolean(selectedMarks?.marks.includes(mark));

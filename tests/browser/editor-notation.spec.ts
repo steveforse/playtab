@@ -50,6 +50,36 @@ test('shows standard notation while editing and selects a note from its notehead
   await expect(heads).toHaveCount(0);
 });
 
+test('sets a dynamic and a hairpin from the notation palette', async ({ page }) => {
+  await showNotation(page);
+  const notation = page.getByTestId('notation');
+  const press = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  // alphaTab draws mf with SMuFL's mezzo-forte glyph (E52D).
+  const mezzo = notation.locator('svg text').filter({ hasText: new RegExp(String.fromCodePoint(0xE52D)) });
+  await expect(mezzo).toHaveCount(0);
+  await clickNotehead(page, 2);
+  await press('Mezzo forte (mf)');
+  await expect(page.getByText('Dynamic mf set.')).toBeVisible();
+  await expect(mezzo).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Mezzo forte (mf)', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await press('Mezzo forte (mf)');
+  await expect(page.getByText('Dynamic removed.')).toBeVisible();
+  await expect(mezzo).toHaveCount(0);
+
+  // A hairpin covers the selected range.
+  await clickNotehead(page, 4);
+  const last = await notation.locator('svg text').filter({ hasText: NOTEHEAD }).nth(6).boundingBox();
+  await page.keyboard.down('Shift');
+  await page.mouse.click(last!.x + last!.width / 2, last!.y + last!.height / 2);
+  await page.keyboard.up('Shift');
+  await expect(page.getByText('Range', { exact: false }).first()).toBeVisible();
+  await press('Crescendo');
+  await expect(page.getByText('Crescendo added.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Crescendo', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await press('Crescendo');
+  await expect(page.getByText('Crescendo removed.')).toBeVisible();
+});
+
 test('marks a note with an articulation from the Notation menu and takes it off again', async ({ page }) => {
   await showNotation(page);
   const notation = page.getByTestId('notation');
