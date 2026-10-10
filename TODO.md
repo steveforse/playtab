@@ -184,6 +184,14 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
   - Score settings has "5th string starts at" (Fret 5 standard, Fret 8 long neck) and the tuning presets gain "Long neck (E)" (eBEG#B, start 8). Moving the start rewrites every fretted 5th-string note so its pitch is unchanged (fret 7 becomes 10), and the 5th-string capo (spike) pairs at capo + 8. New score takes the same preset and control. The fingerboard leaves frets 1–8 empty on the 5th string, and the piano keyboard places 5th-string pitches from fret 9.
   - Limits: TEF numbers the 5th string from fret 5, so TEF export refuses a long-neck score (client message and `ScoreDocument.long_neck?` in the export endpoint); TEF and PDF import still read every file as a standard neck. Native v1 scores stay open G on a standard neck.
 
+- [x] **37. Parts dialog** — `feature/parts-dialog`
+  - Done (2026-10-10): the parts are managed in their own dialog, **Score ▸ Parts…**, not in Score settings. Add part… is at the top and a Part dropdown (in the file's order, so it does not reshuffle) chooses the part, with Remove part… beside it (it asks first, as removing from the parts list does, and is off for a score's only part); below it are that part's name, sound, tuning (with the 5th string's start) and capo. Choosing a part makes it the edited part, as clicking it in the parts list does; adding one from the dialog does the same. Apply keeps the dialog open and says what changed, so several parts can be set in one visit. Score settings keeps the score's own title, credits, tempo, feel, key and display.
+  - Limit: choosing another part discards unapplied changes to the one before.
+
+- [x] **38. Parts in practice, and a faster multi-part TEF import** — `feature/practice-parts`
+  - Done (2026-10-10): practice mode has the same parts column as the editor for a score with several parts (it was only inside the Playback settings popover): click a name to show that part alone, the eye adds or hides one, Show all, and mute, solo and volume. The Playback settings popover also opens upward now, so its sound bank selector is no longer off the foot of the window.
+  - Done (2026-10-10): a five-part TEF (`Rocky Raccoon.tef`, 2.7 MB of MusicXML) took 3.2 s to convert because `FullMusicxmlBuilder.write_measure_notes` rebuilt the hammer-on, slide and tie pairs from all of a part's notes for every measure. They are built once per part (`note_pairs`): 1.2 s, with byte-identical MusicXML for 168 sampled files and a test that the builders run once per part. The page itself was never the problem: with all five parts shown it holds about 27,000 DOM nodes and still scrolls at 60 fps. What remains of the ~5 s import is the client parse (~1.2 s) and alphaTab's layout (~2.5 s).
+
 ## Already completed
 
 - Native Ruby TEF2 and TablEdit TEF3 import with bounded validation and explicit unsupported-feature warnings.

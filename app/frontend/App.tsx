@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { flushSync } from 'react-dom';
 import { defaultPlayerPreferences, Player, type ContextMenuRequest, type PlayerControls, type PlayerPreferences, type ScoreSelection } from './Player';
 import { demo, isImportedScoreDocument, MAX_MUSICXML_BYTES, normalizeScore, validateScore, type Score, type StoredScore } from './music/score';
-import { exportAscii, parseAscii } from './music/ascii';
+import { parseAscii } from './music/ascii';
 import { createBlankMusicXml, promoteNativeScore, readMusicXml, toImportedScoreDocument, type MusicXmlPreview } from './music/musicxml';
 import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, inspectMusicXmlTransitions, removeMusicXmlTransition, inspectMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo, inspectMusicXmlLyrics, setMusicXmlLyric, setMusicXmlStandaloneLyrics, changeMusicXmlAnchor, chordSpellingName, inspectMusicXmlAnchor, setMusicXmlBend, setMusicXmlHand, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, graceBeatPlacement, addMusicXmlNote, applyMusicXmlEdits, removeMusicXmlGrace, changeMusicXmlDuration, createMusicXmlTriplet, insertMusicXmlBeat,
   addMusicXmlVoice, removeMusicXmlVoice, measureTabVoices, confirmMusicXmlFret, inspectMusicXmlFeel, setMusicXmlFeel, deleteMusicXmlMeasure, duplicateMusicXmlMeasure, inspectMusicXmlRepeatEndings, inspectMusicXmlTie, inspectMusicXmlTriplet, insertMusicXmlMeasure, musicXmlEditorState,
@@ -61,6 +61,7 @@ import { GraceDialog, type GraceSide } from './editor/dialogs/GraceDialog';
 import { NewScoreDialog, type NewScoreDraft } from './editor/dialogs/NewScoreDialog';
 import { PasteDialog } from './editor/dialogs/PasteDialog';
 import { SettingsDialog, type SettingsDraft } from './editor/dialogs/SettingsDialog';
+import { PartsDialog, type PartsDraft } from './editor/dialogs/PartsDialog';
 import { BendDialog } from './editor/dialogs/BendDialog';
 import { LyricDialog } from './editor/dialogs/LyricDialog';
 import { CutDialog } from './editor/dialogs/CutDialog';
@@ -92,7 +93,6 @@ import { ConflictDialog, DiscardDialog, LeaveDialog, RemovalDialog, SaveCopyDial
 import { ANCHOR_NAMES, BEND_LABELS, capitalized, midiName, TRANSITION_NAMES } from './editor/labels';
 import { applyColorMode, defaultScoreDisplay, readAppearance, scoreDisplayOf, writeColourMode, type AppearanceSettings, type ScoreDisplay } from './appearance';
 import { AppearancePanel, type AppearancePanelHandle } from './AppearancePanel';
-const initialText = exportAscii(demo);
 const userEmail = () => document.getElementById('playtab-root')?.dataset.userEmail ?? '';
 function structuralCarries(preview: MusicXmlPreview, selection: ScoreSelection, carryBeat = true): IdentityCarry[] {
   const measure = selection.measure - 1;
@@ -173,6 +173,14 @@ type DocumentProps = {
 
 // Each open score is its own mounted document; the shell shows the tab bar
 // only while more than one is open.
+// The parts' names by track (the edited part first) and the order the file
+// lists them in, so the Parts dialog's dropdown keeps one order.
+function partListing(base: MusicXmlPreview) {
+  const names = base.score.tracks.map(track => (track.name ?? '').replaceAll(' ', ' ').trim());
+  const order = names.map((_, index) => index).sort((a, b) => (base.partOrder?.[a] ?? a) - (base.partOrder?.[b] ?? b));
+  return { names, order };
+}
+
 // A score carries its display settings only when they differ from the
 // defaults, so an unchanged score is saved exactly as it was before.
 function withScoreDisplay(document: StoredScore, display: ScoreDisplay): StoredScore {
@@ -347,6 +355,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const [cutTarget, setCutTarget] = useState<CutTarget | null>(null);
   const [settingsTarget, setSettingsTarget] = useState<SettingsTarget | null>(null);
   const [addPartOpen, setAddPartOpen] = useState(false);
+  const [partsOpen, setPartsOpen] = useState(false);
+  const [partsNotice, setPartsNotice] = useState('');
   const [partRemoval, setPartRemoval] = useState<{ index: number; name: string; notes: number; edited: boolean } | null>(null);
   const [tempoTarget, setTempoTarget] = useState<TempoTarget | null>(null);
   const [feelTarget, setFeelTarget] = useState<FeelTarget | null>(null);
@@ -408,11 +418,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     onInfo(status());
   }, [scoreTitle, savedId, dirty, preview, score, source, pendingFret, saving, historyRevision, history]);
   const hasDocumentEdits = documentKey(currentDocument) !== (savedBaseline.current ?? documentKey(initialSnapshot.current.document));
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [text, setText] = useState(initialText);
-  const [title, setTitle] = useState('My banjo tab');
-  const [duration, setDuration] = useState<4 | 8 | 16>(8);
-  const [importError, setImportError] = useState('');
+  const importInput = useRef<HTMLInputElement>(null);
   const [reading, setReading] = useState(false);
   const [playerPreferences, setPlayerPreferences] = useState<PlayerPreferences>(defaultPlayerPreferences);
   const [colorModeRevision, setColorModeRevision] = useState(0);
@@ -1284,7 +1290,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       const after = partRemoval.edited ? null : selection;
       remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: after, sourceIdentity: nextPreview.sourceIdentity }, `Remove ${partRemoval.name}`);
       setPreview(nextPreview); setSelection(after); if (partRemoval.edited) setPassage(null);
-      setMessage(`${partRemoval.name} removed.`); setError('');
+      setMessage(`${partRemoval.name} removed.`); setPartsNotice(`${partRemoval.name} removed.`); setError('');
     } catch (failure) { setError((failure as Error).message); }
     setPartRemoval(null);
   }
@@ -1300,19 +1306,51 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   }
   function applySettings(candidate: { source: string; tuningRange: { first: number; last: number } }, settingsDraft: SettingsDraft): string | null {
     if (!settingsTarget) return null;
-    const { base, info } = settingsTarget;
+    const { base } = settingsTarget;
     if (settingsTarget.originalKey !== documentKey(currentDocument)) { setSettingsTarget(null); setError('The score changed since settings were opened. Open them again.'); return null; }
     try {
       const title = settingsDraft.title.trim();
-      const tuningChanged = settingsDraft.tuning.some((value, index) => Number(value) !== info.tuning[index]);
       const nextPreview = withPreviewTitle(readMusicXml(candidate.source, base.filename, base.sourceFormat,
         base.sourceIdentity ? { source: base.source, map: base.sourceIdentity } : undefined), title);
       const after = selection ? selectionAtPosition(selection, score, nextPreview, {}) : null;
       remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: after, sourceIdentity: nextPreview.sourceIdentity }, 'Change score settings');
       setPreview(nextPreview); setSelection(after); setSettingsTarget(null); setError('');
       setAppearance(current => ({ ...current, scoreFace: settingsDraft.scoreFace, scoreScale: settingsDraft.scoreScale }));
-      const capo = settingsDraft.capo !== info.capo ? (settingsDraft.capo ? ` Capo at fret ${settingsDraft.capo}.` : ' Capo removed.') : '';
-      setMessage(`${tuningChanged ? `Score settings applied. Tuning changed for measures ${candidate.tuningRange.first}–${candidate.tuningRange.last}.` : 'Score settings applied.'}${capo}`);
+      setMessage('Score settings applied.');
+      return null;
+    } catch (failure) { return (failure as Error).message; }
+  }
+  // The Parts dialog: the edited part's name, sound, tuning and capo, with the
+  // other parts a choice away. Its target follows the score, so choosing or
+  // adding a part (which makes it the edited one) shows that part's settings.
+  const partsTarget = useMemo(() => {
+    if (!partsOpen) return null;
+    try {
+      const base = textBase();
+      return { base, info: inspectMusicXmlScoreSettings(base.source, base.score) };
+    } catch { return null; }
+  }, [partsOpen, preview, score]);
+  const partsListing = partsTarget ? partListing(partsTarget.base) : { names: [], order: [] };
+  function openPartsDialog(opener: HTMLElement) {
+    if (pendingFret) { setError('Apply the pending fret before changing the parts.'); return; }
+    textOpener.current = opener;
+    setPartsNotice('');
+    setPartsOpen(true);
+    setError('');
+  }
+  function applyPartSettings(candidate: { source: string; tuningRange: { first: number; last: number } }, partDraft: PartsDraft): string | null {
+    if (!partsTarget) return null;
+    const { base, info } = partsTarget;
+    try {
+      const tuningChanged = partDraft.tuning.some((value, index) => Number(value) !== info.tuning[index]);
+      const nextPreview = withPreviewTitle(readMusicXml(candidate.source, base.filename, base.sourceFormat,
+        base.sourceIdentity ? { source: base.source, map: base.sourceIdentity } : undefined), base.score.title);
+      const after = selection ? selectionAtPosition(selection, score, nextPreview, {}) : null;
+      const name = partDraft.partName.replace(/\s+/g, ' ').trim() || 'part';
+      remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: after, sourceIdentity: nextPreview.sourceIdentity }, `Change ${name}`);
+      setPreview(nextPreview); setSelection(after); setError('');
+      const capo = partDraft.capo !== info.capo ? (partDraft.capo ? ` Capo at fret ${partDraft.capo}.` : ' Capo removed.') : '';
+      setPartsNotice(`${name} updated.${tuningChanged ? ` Tuning changed for measures ${candidate.tuningRange.first}–${candidate.tuningRange.last}.` : ''}${capo}`);
       return null;
     } catch (failure) { return (failure as Error).message; }
   }
@@ -1772,14 +1810,14 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   }
   async function readFile(file?: File) {
     if (!file) return;
-    setImportError('');
+    setError('');
     const extension = file.name.split('.').pop()?.toLowerCase();
     const isXml = extension === 'xml' || extension === 'musicxml';
     const isTef = extension === 'tef';
     const isPdf = extension === 'pdf';
-    if (!['txt', 'json', 'xml', 'musicxml', 'tef', 'pdf'].includes(extension ?? '')) { setImportError('Choose a .tef, .txt, Playtab .json, .musicxml, or .pdf file.'); return; }
+    if (!['txt', 'json', 'xml', 'musicxml', 'tef', 'pdf'].includes(extension ?? '')) { setError('Choose a .tef, .txt, Playtab .json, .musicxml, or .pdf file.'); return; }
     const limit = isXml ? MAX_MUSICXML_BYTES : isPdf ? 10_000_000 : 100_000;
-    if (file.size > limit) { setImportError(isXml ? 'Choose MusicXML smaller than 8 MB.' : isPdf ? 'Choose a PDF smaller than 10 MB.' : 'Choose a file smaller than 100 KB.'); return; }
+    if (file.size > limit) { setError(isXml ? 'Choose MusicXML smaller than 8 MB.' : isPdf ? 'Choose a PDF smaller than 10 MB.' : 'Choose a file smaller than 100 KB.'); return; }
     setReading(true);
     try {
       let contents: string;
@@ -1795,18 +1833,16 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
         const filename = isTef || isPdf ? file.name.replace(/\.(tef|pdf)$/i, '.musicxml') : file.name;
         const candidate = readMusicXml(contents, filename, isTef ? 'tef' : isPdf ? 'pdf' : 'musicxml');
         const diagnostics = isTef || isPdf ? conversionWarnings : ['MusicXML preview: tuning and rhythm come from the file. Save this score to preserve the imported document in your library.'];
-        openTab({ kind: 'preview', preview: candidate, diagnostics }); dialog.current?.close();
+        openTab({ kind: 'preview', preview: candidate, diagnostics });
       } else if (extension === 'json') {
         const document: unknown = JSON.parse(contents); validateScore(document);
-        openTab({ kind: 'score', score: normalizeScore(document) }); dialog.current?.close();
-      } else { setText(contents); setTitle(file.name.replace(/\.txt$/i, '').slice(0, 160)); }
-    } catch (e) { setImportError((e as Error).message); } finally { setReading(false); }
-  }
-  function importText() {
-    try {
-      const result = parseAscii(text, title, duration);
-      openTab({ kind: 'score', score: result.score, original: text, diagnostics: result.warnings }); dialog.current?.close();
-    } catch (e) { setImportError((e as Error).message); }
+        openTab({ kind: 'score', score: normalizeScore(document) });
+      } else {
+        // Plain-text tablature: assume eighth notes, titled after the file.
+        const result = parseAscii(contents, file.name.replace(/\.txt$/i, '').slice(0, 160), 8);
+        openTab({ kind: 'score', score: result.score, original: contents, diagnostics: result.warnings });
+      }
+    } catch (e) { setError((e as Error).message); } finally { setReading(false); }
   }
   // Read-only facts about the selected location: exact offset from the bar
   // start, sounding pitch, grace-group navigation, and string-move outcome.
@@ -1842,7 +1878,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     beginTransition, changeSelectedDuration, changeSelectedTriplet, checkFret, clipboard, confirmSelectedFret, copyPassage, focusFretEntry, fretDraft, graceReason, history,
     insertSelectedMeasure, measureCount, moveHistory, moveOutcome, moveSelectedString, noteSelected, onSelection, openAnchorDialog, openBendDialog,
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
-    openPickupDialog, openRepeatDialog, openSettingsDialog, openAddPartDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
+    openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
     selectedHasAfterGrace, selectedHasGrace, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleSecondVoice, toggleEntryPanel, entryPanel, tupletReason, updateSelectionFret
@@ -1850,7 +1886,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const contextEntries = CONTEXT_ENTRIES[contextTarget(contextMenu?.scope, selection)];
   // A band score's parts stay in a column beside the score while editing
   // (in the playback settings on a narrow screen).
-  const bandColumn = editMode && !narrow && (preview?.score.tracks?.length ?? 1) > 1;
+  // A band's parts are listed in a column left of the score, in practice (to choose what is shown) and in the editor.
+  const bandColumn = !narrow && (preview?.score.tracks?.length ?? 1) > 1;
   // Text anchored to the selected beat, shown in Properties; each row opens
   // its dialog.
   const textHere: { kind: AnchorKind | 'lyric'; label: string; text: string }[] = (() => {
@@ -1929,7 +1966,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
           <summary>File<Icon name="chevron" size={12} /></summary>
           <div className="wb-file-items" onClick={event => { (event.currentTarget.parentElement as HTMLDetailsElement).open = false; }}>
             <button type="button" onClick={event => openNewScoreDialog(event.currentTarget)}><Icon name="plus" size={16} />New score…</button>
-            <button type="button" onClick={() => { setImportError(''); dialog.current?.showModal(); }}><Icon name="file-in" size={16} />Import a tab…</button>
+            <button type="button" onClick={() => importInput.current?.click()}><Icon name="file-in" size={16} />Import a tab…</button>
             <button type="button" disabled={saving} onClick={openCopyDialog}><Icon name="copy" size={16} />Save a copy…</button>
             <button type="button" onClick={() => playerControls.current?.openExport()}><Icon name="export" size={16} />Export…</button>
             <span className="wb-file-heading">Open</span>
@@ -1970,6 +2007,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
         {preview?.readOnlyReason && <p id="read-only-reason" className="read-only-reason">{preview.readOnlyReason}</p>}
         {saveError && <p className="alert" role="alert">{saveError} {conflicted ? <button type="button" onClick={() => setConflictOpen(true)}>Resolve conflict…</button> : <button type="button" disabled={saving} onClick={() => void (failedCopyName ? save(failedCopyName) : saveCurrent())}>Retry save</button>}</p>}
         {error && <p className="alert" role="alert">{error}</p>}
+        {reading && <p role="status">Reading and converting your file…</p>}
         {message && !editMode && <p className="success" role="status">{message}</p>}
         {warnings.length > 0 && showWarnings && (editMode
           ? <aside className="import-notice wb-notice" role="note" aria-label="Import warnings"><details><summary><strong>Check your import</strong> · {warnings.length === 1 ? warnings[0] : `${warnings.length} notes`}</summary>{warnings.length > 1 && warnings.map(warning => <p key={warning}>{warning}</p>)}</details><button type="button" className="notice-dismiss" aria-label="Dismiss import warnings" onClick={() => setShowWarnings(false)}>×</button></aside>
@@ -2058,6 +2096,10 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       onClose={() => setAddPartOpen(false)} returnFocus={textOpener} />
     <RemovePartDialog pending={partRemoval} onConfirm={removePart} onClose={() => setPartRemoval(null)} returnFocus={textOpener} />
     <SettingsDialog target={settingsTarget} display={appearance} onApply={applySettings} onClose={() => setSettingsTarget(null)} returnFocus={textOpener} />
+    <PartsDialog target={partsTarget} names={partsListing.names} order={partsListing.order} notice={partsNotice}
+      onSelect={index => { setPartsNotice(''); editPart(index); }} onAdd={openAddPartDialog}
+      onRemove={opener => { setPartsNotice(''); requestPartRemoval(0, opener); }}
+      onApply={applyPartSettings} onClose={() => setPartsOpen(false)} returnFocus={textOpener} />
     <TempoDialog target={tempoTarget} onApply={applyTempo} onClose={() => setTempoTarget(null)} returnFocus={textOpener} />
     <FeelDialog target={feelTarget} onApply={applyFeel} onClose={() => setFeelTarget(null)} returnFocus={textOpener} />
     <BendDialog target={bendTarget} onApply={applyBend} onClose={() => setBendTarget(null)} returnFocus={bendOpener} />
@@ -2084,16 +2126,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       onReload={() => { setConflictOpen(false); askDiscard(() => reloadSavedVersion()); }} />
     <AppearancePanel ref={appearancePanel} appearance={appearance}
       onChange={settings => { setAppearance(settings); writeColourMode(settings.colorMode); }} />
-    <dialog ref={dialog} className="import-dialog">
-      <div className="dialog-heading"><div><div className="eyebrow">BRING YOUR OWN MUSIC</div><h2>Import a tab</h2></div><button className="dialog-close" aria-label="Close import" onClick={() => dialog.current?.close()}><Icon name="clear" size={12} strokeWidth={1.6} /></button></div>
-      <p>Open a TEF or PDF to convert and play it, or preview uncompressed MusicXML. You can also paste simple five-string tablature below.</p>
-      <label className="file-picker">↥ Open a file <input aria-label="Choose tablature file" type="file" accept=".txt,.json,.xml,.musicxml,.tef,.pdf" disabled={reading} onChange={e => { void readFile(e.target.files?.[0]); e.target.value = ''; }} /></label>
-      <div className="import-fields"><label>Title<input value={title} maxLength={160} onChange={e => setTitle(e.target.value)} /></label><label>Assume each note is<select value={duration} onChange={e => setDuration(Number(e.target.value) as 4 | 8 | 16)}><option value={4}>A quarter note</option><option value={8}>An eighth note</option><option value={16}>A sixteenth note</option></select></label></div>
-      <label className="text-label">Tablature <span>Top to bottom: D · B · G · D · g</span><textarea aria-label="Plaintext tablature" spellCheck={false} value={text} onChange={e => setText(e.target.value)} /></label>
-      <p className="import-help">4/4, open G, no capo. Only frets and barlines for now. Fifth-string fret numbers are relative to its own nut. Rhythm is assumed from your choice above; blank spacing does not encode rests.</p>
-      {importError && <p className="alert" role="alert">{importError}</p>}
-      {reading && <p role="status">Reading and converting your file…</p>}
-      <div className="dialog-footer"><span>TEF and selectable or scanned PDF preview supported.</span><button className="primary" disabled={reading} onClick={importText}>Open in player →</button></div>
-    </dialog>
+    <input ref={importInput} className="visually-hidden" aria-label="Choose tablature file" type="file" tabIndex={-1} accept=".txt,.json,.xml,.musicxml,.tef,.pdf" disabled={reading}
+      onChange={e => { void readFile(e.target.files?.[0]); e.target.value = ''; }} />
   </div>;
 }

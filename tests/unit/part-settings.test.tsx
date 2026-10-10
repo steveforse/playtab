@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readMusicXml } from '../../app/frontend/music/musicxml';
 import { inspectMusicXmlScoreSettings } from '../../app/frontend/music/musicxml-editor';
 import { SettingsDialog } from '../../app/frontend/editor/dialogs/SettingsDialog';
+import { PartsDialog } from '../../app/frontend/editor/dialogs/PartsDialog';
 import { SelectionInspector } from '../../app/frontend/editor/sidebar/SelectionInspector';
 import { addMusicXmlPart, setEditedPart } from '../../app/frontend/music/editor/parts';
 
@@ -13,7 +14,7 @@ Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: 
 Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value() { this.open = false; } });
 afterEach(cleanup);
 
-// BW-04: the edited part's name, sound, tuning and capo in Score settings.
+// BW-04: each part's name, sound, tuning and capo in the Parts dialog.
 const band = fs.readFileSync('tests/fixtures/editor-guitar-mandolin.musicxml', 'utf8');
 const part = (source: string, id: string) => new RegExp(`<part id="${id}">[\\s\\S]*?</part>`).exec(source)![0];
 const listed = (source: string, id: string) => new RegExp(`<score-part id="${id}">[\\s\\S]*?</score-part>`).exec(source)![0];
@@ -35,12 +36,68 @@ describe('part settings', () => {
     expect(draft).toMatchObject({ scoreFace: 'alegreya', scoreScale: 0.9 });
   });
 
+  it('keeps the parts out of Score settings, which holds only the score\'s own settings', () => {
+    const base = readMusicXml(band, 'guitar-mandolin.musicxml');
+    render(<SettingsDialog target={{ base, info: inspectMusicXmlScoreSettings(band, base.score) }} onApply={() => null} onClose={() => undefined} />);
+    const dialog = screen.getByRole('dialog', { name: 'Score settings' });
+    for (const label of ['Part name', 'Part sound', 'Tuning preset', 'Capo']) expect(within(dialog).queryByLabelText(label)).toBeNull();
+    for (const label of ['Title', 'Opening tempo', 'Feel', 'Key signature', 'Score typeface']) expect(within(dialog).getByLabelText(label)).toBeTruthy();
+  });
+
+  const partsProps = (base: ReturnType<typeof readMusicXml>, source: string, overrides = {}) => ({
+    target: { base, info: inspectMusicXmlScoreSettings(source, base.score) }, names: base.score.tracks.map(track => track.name),
+    order: base.score.tracks.map((_, index) => index), notice: '', onSelect: () => undefined, onAdd: () => undefined, onRemove: () => undefined,
+    onApply: () => null, onClose: () => undefined, ...overrides });
+
+  it('removes the chosen part, except the only one a score has', () => {
+    const base = readMusicXml(band, 'guitar-mandolin.musicxml');
+    const onRemove = vi.fn();
+    const { unmount } = render(<PartsDialog {...partsProps(base, band, { onRemove })} />);
+    const remove = within(screen.getByRole('dialog', { name: 'Parts' })).getByRole<HTMLButtonElement>('button', { name: 'Remove part…' });
+    expect(remove.disabled).toBe(false);
+    fireEvent.click(remove);
+    expect(onRemove).toHaveBeenCalledTimes(1);
+    unmount();
+
+    render(<PartsDialog {...partsProps(base, band, { names: ['Guitar'], order: [0], onRemove })} />);
+    const only = within(screen.getByRole('dialog', { name: 'Parts' })).getByRole<HTMLButtonElement>('button', { name: 'Remove part…' });
+    expect(only.disabled).toBe(true);
+    expect(only.title).toBe('A score needs at least one part');
+  });
+
+  it('puts Add part at the top and lists the parts in a dropdown, choosing one to configure it', () => {
+    const base = readMusicXml(band, 'guitar-mandolin.musicxml');
+    const onSelect = vi.fn(); const onAdd = vi.fn();
+    render(<PartsDialog {...partsProps(base, band, { onSelect, onAdd, notice: 'Guitar updated.' })} />);
+    const dialog = screen.getByRole('dialog', { name: 'Parts' });
+    const choose = within(dialog).getByLabelText<HTMLSelectElement>('Part');
+    expect(Array.from(choose.options).map(option => option.textContent)).toEqual(['Guitar', 'Mandolin']);
+    expect(choose.value).toBe('0');
+    expect(within(dialog).getByRole('status').textContent).toBe('Guitar updated.');
+    fireEvent.change(choose, { target: { value: '1' } });
+    expect(onSelect).toHaveBeenLastCalledWith(1);
+    fireEvent.click(within(dialog).getByRole('button', { name: '＋ Add part…' }));
+    expect(onAdd).toHaveBeenCalledTimes(1);
+    // Add part comes before the part's settings.
+    const buttons = within(dialog).getAllByRole('button').map(button => button.textContent);
+    expect(buttons.indexOf('＋ Add part…')).toBeLessThan(buttons.indexOf('Apply settings'));
+  });
+
+  it('lists the parts in the file\'s order, not the edited part first', () => {
+    const base = readMusicXml(band, 'guitar-mandolin.musicxml');
+    render(<PartsDialog {...partsProps(base, band, { names: ['Mandolin', 'Guitar'], order: [1, 0] })} />);
+    const choose = within(screen.getByRole('dialog', { name: 'Parts' })).getByLabelText<HTMLSelectElement>('Part');
+    expect(Array.from(choose.options).map(option => option.textContent)).toEqual(['Guitar', 'Mandolin']);
+    // The edited part (track 0) is the one selected.
+    expect(choose.selectedOptions[0].textContent).toBe('Mandolin');
+  });
+
   it('changes the edited guitar part\'s name, sound and tuning from its own presets', () => {
     const base = readMusicXml(band, 'guitar-mandolin.musicxml');
     const onApply = vi.fn(() => null);
-    render(<SettingsDialog target={{ base, info: inspectMusicXmlScoreSettings(band, base.score) }} onApply={onApply} onClose={() => undefined} />);
-    const dialog = screen.getByRole('dialog', { name: 'Score settings' });
-    expect(within(dialog).getByRole('heading', { name: 'Part: Guitar' })).toBeTruthy();
+    render(<PartsDialog {...partsProps(base, band, { onApply })} />);
+    const dialog = screen.getByRole('dialog', { name: 'Parts' });
+    expect(within(dialog).getByLabelText<HTMLSelectElement>('Part').selectedOptions[0].textContent).toBe('Guitar');
     expect(within(dialog).getByLabelText<HTMLSelectElement>('Tuning preset').value).toBe('Guitar standard');
     expect(within(dialog).getByLabelText<HTMLSelectElement>('Tuning preset').selectedOptions[0].textContent).toBe('Guitar standard — E A D G B E');
     expect(within(dialog).queryByLabelText('5th-string capo')).toBeNull();
@@ -61,8 +118,8 @@ describe('part settings', () => {
 
   it('refuses an empty part name before applying', () => {
     const base = readMusicXml(band, 'guitar-mandolin.musicxml');
-    render(<SettingsDialog target={{ base, info: inspectMusicXmlScoreSettings(band, base.score) }} onApply={() => null} onClose={() => undefined} />);
-    const dialog = screen.getByRole('dialog', { name: 'Score settings' });
+    render(<PartsDialog {...partsProps(base, band)} />);
+    const dialog = screen.getByRole('dialog', { name: 'Parts' });
     fireEvent.change(within(dialog).getByLabelText('Part name'), { target: { value: ' ' } });
     expect(within(dialog).getByRole('alert').textContent).toContain('Give the part a name');
     expect(within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Apply settings' }).disabled).toBe(true);
@@ -74,8 +131,8 @@ describe('part settings', () => {
     const source = setEditedPart(added.source, added.partId);
     const base = readMusicXml(source, 'band.musicxml');
     const onApply = vi.fn(() => null);
-    render(<SettingsDialog target={{ base, info: inspectMusicXmlScoreSettings(source, base.score) }} onApply={onApply} onClose={() => undefined} />);
-    const dialog = screen.getByRole('dialog', { name: 'Score settings' });
+    render(<PartsDialog {...partsProps(base, source, { onApply })} />);
+    const dialog = screen.getByRole('dialog', { name: 'Parts' });
     const lanes = within(dialog).getByRole('group', { name: 'Lanes' });
     expect(within(lanes).getByLabelText<HTMLSelectElement>('Lane 2 drum').selectedOptions[0].textContent).toBe('Acoustic Snare');
     expect(within(dialog).queryByLabelText('Capo')).toBeNull();

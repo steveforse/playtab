@@ -30,7 +30,7 @@ export type EditorCommands = Record<string, EditorCommand>;
 const ICON_ALIASES: Record<string, IconName> = {
   'apply-fret': 'apply', 'move-string': 'move', 'set-tempo': 'tempo', 'remove-triplet': 'clear', 'remove-grace': 'clear',
   'remove-tie': 'clear', 'clear-passage': 'clear', 'copy-passage': 'copy', 'cut-passage': 'cut', 'paste-passage': 'paste',
-  'score-settings': 'settings', 'add-part': 'add-note', 'keyboard-help': 'keyboard',
+  'score-settings': 'settings', 'keyboard-help': 'keyboard',
 };
 
 export function commandIcon(id: string, command: EditorCommand): IconName | undefined {

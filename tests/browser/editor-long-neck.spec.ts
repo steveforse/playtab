@@ -29,22 +29,23 @@ test('a new long-neck score starts its 5th string at fret 8, in settings and on 
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByRole('status', { name: 'Editor status' })).toContainText('S5 · fret 10 · F♯4');
 
-  await runCommand(page, 'Score settings…');
-  const settings = page.getByRole('dialog', { name: 'Score settings' });
+  await runCommand(page, 'Parts…');
+  const settings = page.getByRole('dialog', { name: 'Parts' });
   await expect(settings.getByLabel('5th string start')).toHaveValue('8');
   await expect(settings.getByLabel('Tuning preset')).toHaveValue('Long neck (E)');
 });
 
-test('moving a standard score to a long neck in Score settings moves its 5th-string start', async ({ page }) => {
+test('moving a standard score to a long neck in the Parts dialog moves its 5th-string start', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('notation').locator('svg text').first()).toBeVisible({ timeout: 45000 });
   await enterEditMode(page);
-  await runCommand(page, 'Score settings…');
-  const settings = page.getByRole('dialog', { name: 'Score settings' });
+  await runCommand(page, 'Parts…');
+  const settings = page.getByRole('dialog', { name: 'Parts' });
   await expect(settings.getByLabel('5th string start')).toHaveValue('5');
   await settings.getByLabel('5th string start').selectOption('8');
   await settings.getByRole('button', { name: 'Apply settings' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Score settings applied.' })).toBeVisible();
+  await expect(settings.getByRole('status')).toContainText('updated');
+  await settings.getByRole('button', { name: 'Close' }).click();
 
   await runCommand(page, 'Fingerboard');
   const board = page.getByRole('group', { name: 'Fingerboard' });

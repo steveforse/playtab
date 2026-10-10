@@ -1,5 +1,5 @@
 import { expectSaved } from './support/save';
-import { openFile } from './support/file';
+import { importAscii, openFile } from './support/file';
 import { openLibrary } from './support/library';
 import { expect, test } from '@playwright/test';
 import { enterEditMode } from './support/edit';
@@ -107,10 +107,7 @@ test('ED-09 promotes a native high-fret edit as one undoable change and saves Mu
   });
   await page.goto('/');
   const originalText = exportAscii(demo);
-  await openFile(page, 'Import a tab…');
-  await page.getByLabel('Title', { exact: true }).fill('Promoted provenance');
-  await page.getByLabel('Plaintext tablature').fill(originalText);
-  await page.getByRole('button', { name: /Open in player/ }).click();
+  await importAscii(page, 'Promoted provenance', originalText);
   const notation = page.getByTestId('notation');
   await expect(notation.locator('svg').first()).toBeVisible({ timeout: 45000 });
   await enterEditMode(page);

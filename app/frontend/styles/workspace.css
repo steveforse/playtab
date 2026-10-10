@@ -294,17 +294,17 @@
   background: var(--surface-34);
   border-left: 1px solid var(--rule);
 }
-/* A band score's parts, in a column left of the score while editing. */
-.shell.edit-mode:has(.edit-parts) {
+/* A band score's parts, in a column left of the score, in practice and while editing. */
+.shell:has(.edit-parts) {
   --edit-parts: 250px;
 }
-.shell.edit-mode:has(.edit-parts .parts-panel-collapsed) {
+.shell:has(.edit-parts .parts-panel-collapsed) {
   --edit-parts: 56px;
 }
-.shell.edit-mode:has(.edit-parts) main {
+.shell:has(.edit-parts) main {
   padding-left: var(--edit-parts);
 }
-.shell.edit-mode:has(.edit-parts) .edit-chrome {
+.shell:has(.edit-parts) .edit-chrome {
   margin-left: calc(-1 * var(--edit-parts));
 }
 .edit-parts {

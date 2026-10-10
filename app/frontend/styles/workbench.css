@@ -250,10 +250,14 @@ html:has(.shell.workbench) {
   background: var(--wb-surface);
   border-left: 1px solid var(--wb-rule);
 }
-.shell.edit-mode .edit-parts {
-  top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--doc-tabs-h, 0px) + var(--edit-ribbon));
+.shell.workbench .edit-parts {
+  /* Practice has no editing ribbon under the title bar; editing does. */
+  top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--doc-tabs-h, 0px));
   background: var(--wb-surface);
   border-right: 1px solid var(--wb-rule);
+}
+.shell.workbench.edit-mode .edit-parts {
+  top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--doc-tabs-h, 0px) + var(--edit-ribbon));
 }
 .edit-properties .properties-heading,
 .edit-properties .properties-empty,
