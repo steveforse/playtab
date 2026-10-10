@@ -136,7 +136,7 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
   const selectedMarks: MarkState | null = (() => {
     if (!selection) return null;
     const rest = selection.kind !== 'note';
-    if (!preview || selection.graceIndex !== null) return { marks: [], rest };
+    if (!preview) return { marks: [], rest };
     try { return inspectMusicXmlMarks(preview.source, preview.score, { measure: selection.measure - 1, beat: selection.beat - 1, voice: selection.voice - 1 }); }
     catch { return { marks: [], rest }; }
   })();

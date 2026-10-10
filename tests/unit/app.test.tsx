@@ -1687,9 +1687,9 @@ describe('workspace application', () => {
       expect(screen.getAllByRole('alert').some(alert => alert.textContent?.includes('needs a note'))).toBe(true);
       expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
 
-      // A grace note takes none of them.
+      // A grace note takes its own marks but not the spans.
       fireEvent.click(screen.getByTestId('choose-grace'));
-      expect(screen.getByRole('button', { name: 'Staccato', exact: true }).hasAttribute('disabled')).toBe(true);
+      expect(screen.getByRole('button', { name: 'Staccato', exact: true }).hasAttribute('disabled')).toBe(false);
       expect(screen.getByRole('button', { name: 'Slur', exact: true }).hasAttribute('disabled')).toBe(true);
     } finally {
       for (const mock of Object.values(mocks)) mock.mockClear();

@@ -1183,7 +1183,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // of the range the beat is in.
   function toggleMark(mark: MarkId, on: boolean) {
     if (!selection) return;
-    if (selection.graceIndex !== null) { setError('Select an ordinary beat to mark it.'); return; }
     const name = MARKS[mark].label;
     const range = withinPassage(passage, selection) ? passage : null;
     changeNotation(selection, base => {

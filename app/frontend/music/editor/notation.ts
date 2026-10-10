@@ -118,11 +118,13 @@ function addMark(note: Element, mark: MarkSpec) {
 
 // The beat's notes on every staff lane. A notation staff that cannot be
 // matched safely is left alone: the TAB staff alone is what is drawn.
-export function beatLaneGroups(document: Document, score: model.Score, position: RhythmPosition) {
+// A grace beat takes the marks written on its own notes (articulations, ornaments);
+// the other notation edits need an ordinary beat.
+export function beatLaneGroups(document: Document, score: model.Score, position: RhythmPosition, allowGrace = false) {
   const part = scorePart(document);
   const measure = part && directMeasures(part)[position.measure];
   const rendered = score.tracks?.[0]?.staves?.[0]?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
-  if (!measure || !rendered || rendered.graceType) throw new Error('Select an ordinary beat to mark it.');
+  if (!measure || !rendered || (rendered.graceType && !allowGrace)) throw new Error('Select an ordinary beat to mark it.');
   const tabStaff = sourceTabStaff(document);
   const voice = String(position.voice + 1);
   let lanes: { staff: number; groups: Element[][] }[];
@@ -134,7 +136,7 @@ export function beatLaneGroups(document: Document, score: model.Score, position:
 }
 
 const beatLanes = (document: Document, score: model.Score, position: RhythmPosition) =>
-  beatLaneGroups(document, score, position).lanes.map(lane => lane.group);
+  beatLaneGroups(document, score, position, true).lanes.map(lane => lane.group);
 
 const isRest = (group: Element[]) => group.every(note => Boolean(child(note, 'rest')));
 

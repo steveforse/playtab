@@ -182,7 +182,7 @@ Decisions made without asking, in order. Each is easy to reverse.
 - Note input does not yet carry a duration forward to the beats it enters (each beat keeps its own rhythm); the digits 1–7 and . set the selected beat's.
 - Dragging a note to a new beat (dragging up or down already moves its pitch).
 - Cue notes and courtesy accidentals (alphaTab draws neither from MusicXML).
-- Marks on grace notes (the commands are disabled there).
+- Dynamics, hairpins, slurs, glissandi, spelling and the other notation edits on a grace note (articulations and ornaments are allowed; the rest still need an ordinary beat).
 - Mixed-voice ranges: a range applies to the selection's voice only.
 - Drum notation (a drum part keeps its tab); the percussion clef is available as a clef change but draws pitched notes on its single line.
 - `<print new-system>` line breaks and page breaks (alphaTab's layout ignores them).
