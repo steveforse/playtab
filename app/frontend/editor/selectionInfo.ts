@@ -182,7 +182,7 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
   })();
   // How the selected beat's notes are spelled, and how they could be.
   const selectedSpelling: SpellingInfo | null = (() => {
-    if (!selection || selection.graceIndex !== null) return null;
+    if (!selection) return null;
     // A native score has no accidentals to read yet: everything is left to the key.
     if (!preview) {
       const midi = selection.kind === 'note' ? selectedDetails?.pitchValue ?? null : null;

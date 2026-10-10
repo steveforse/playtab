@@ -199,7 +199,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     })),
     ...Object.fromEntries(SPELLINGS.map(spelling => {
       const on = selectedSpelling?.spelling === spelling;
-      const unavailable = !selection ? 'Select a note first' : selection.graceIndex !== null ? 'Not available on a grace note'
+      const unavailable = !selection ? 'Select a note first'
         : !selectedSpelling || !selectedSpelling.available.length ? 'Select a note, not a rest'
           : !selectedSpelling.available.includes(spelling) ? 'This pitch cannot be spelled that way' : undefined;
       return [`spell-${spelling}`, { label: SPELLING_NAMES[spelling], pressed: on, disabled: Boolean(unavailable), reason: unavailable,
