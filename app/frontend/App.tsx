@@ -1305,6 +1305,20 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     if (target.kind !== 'note' || !selectedDetails || selectedDetails.pitchValue === null || pitch === selectedDetails.pitchValue) return;
     movePitch(pitch - selectedDetails.pitchValue);
   }
+  // Alt+drag a note onto another beat: it is added there (same string and fret) and taken
+  // from where it was, as one undo step. A note with a tie or other attachment stays put.
+  function moveNoteToBeat(from: ScoreSelection, to: ScoreSelection) {
+    if (from.kind !== 'note' || from.string === null || from.fret === null || from.graceIndex !== null || to.graceIndex !== null) return;
+    if (to.voice !== from.voice) { setError('A note moves within its voice.'); return; }
+    changeNotation(to, base => {
+      const added = addMusicXmlNote(base.source, base.score, { measure: to.measure - 1, beat: to.beat - 1, voice: to.voice - 1, string: from.string!, fret: from.fret! });
+      const between = readMusicXml(added, base.filename, base.sourceFormat, base.sourceIdentity ? { source: base.source, map: base.sourceIdentity } : undefined);
+      const removed = removeMusicXmlNotes(added, between.score, { measure: from.measure - 1, beat: from.beat - 1, voice: from.voice - 1, string: from.string! });
+      if (!removed) throw new Error('The note to move could not be found.');
+      if (removed.dependencies.length) throw new Error(`This note has ${removed.dependencies.join(', ')}; remove that before moving it.`);
+      return removed.source;
+    }, `Move note to measure ${to.measure} beat ${to.beat}`, 'Note moved.');
+  }
   function changeHand(hand: 'picking' | 'fretting', value: PickingHand | FrettingHand) {
     if (!selection) return;
     const label = hand === 'picking' ? 'Picking hand' : 'Fretting hand';
@@ -2233,6 +2247,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
           onPassageChange={setPassage}
           onFretKey={handleFretKey}
           onPitchDrag={dragNoteToPitch}
+          onNoteMove={moveNoteToBeat}
           onNotationKey={code => { const command = commands[NOTATION_SHORTCUTS[code]]; if (!command || command.disabled || command.hidden) return false; command.run(document.body); return true; }}
           onBeforeNavigate={commitPendingFret}
           onContextMenu={request => setContextMenu(request)} controlsRef={playerControls}

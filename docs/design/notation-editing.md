@@ -178,7 +178,7 @@ Decisions made without asking, in order. Each is easy to reverse.
 21. **Dragging a notehead up or down changes its pitch.** Press a notehead on the notation staff, move mostly vertically and release: the note moves to the pitch under the pointer, by the same transposition as the semitone commands (one undo step). A mostly-sideways drag still selects a range.
 
 22. **Marks, spelling and a slur on grace notes**: articulations, ornaments, the sharp/flat/natural spellings and a slur to the note the grace leads to are allowed on a selected grace note (its own notes, every staff lane); everything else still needs an ordinary beat.
-23. **No drag between beats.** A horizontal drag from a notehead already extends the range, and a note moved to another beat is a remove plus an add, so the staff offers the existing Move, copy/paste and delete commands instead; vertical drag changes pitch (decision 21).
+23. **Alt+drag moves a note to another beat.** A plain horizontal drag from a notehead still extends the range, so moving a note takes Alt: press the note with Alt held and let go on another beat of the same voice. The note is added there (same string and fret) and taken from where it was, as one undo step; it refuses a note with a tie or other attachment, a grace note, and a target string that is already taken.
 
 24. **Dynamics, hairpins and octave lines stay on ordinary beats.** A grace note has no time of its own, so these marks belong to the note it leads to (MuseScore, Sibelius and Dorico treat them the same way); select that note. Slurs and glissandi are allowed from a grace note because they are drawn from the grace itself.
 
