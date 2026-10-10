@@ -180,7 +180,7 @@ Decisions made without asking, in order. Each is easy to reverse.
 - Cue notes and courtesy accidentals (alphaTab draws neither from MusicXML).
 - Marks on grace notes (the commands are disabled there).
 - Mixed-voice ranges: a range applies to the selection's voice only.
-- Percussion clef and drum notation (a drum part keeps its tab).
+- Drum notation (a drum part keeps its tab); the percussion clef is available as a clef change but draws pitched notes on its single line.
 - `<print new-system>` line breaks and page breaks (alphaTab's layout ignores them).
 - Palette customisation, and a visual check of the SMuFL code points for the less
   common glyphs (alto vs tenor clef share one glyph).

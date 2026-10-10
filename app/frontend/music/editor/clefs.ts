@@ -15,7 +15,7 @@ export { CLEFS, readClefChanges, type ClefChange, type ClefId };
 // MusicXML's description of each clef.
 const SIGNS: Record<ClefId, { sign: string; line: number; octave: number }> = {
   treble: { sign: 'G', line: 2, octave: 0 }, 'treble-8vb': { sign: 'G', line: 2, octave: -1 }, 'treble-8va': { sign: 'G', line: 2, octave: 1 },
-  bass: { sign: 'F', line: 4, octave: 0 }, alto: { sign: 'C', line: 3, octave: 0 }, tenor: { sign: 'C', line: 4, octave: 0 },
+  bass: { sign: 'F', line: 4, octave: 0 }, alto: { sign: 'C', line: 3, octave: 0 }, tenor: { sign: 'C', line: 4, octave: 0 }, percussion: { sign: 'percussion', line: 2, octave: 0 },
 };
 
 export type ClefInfo = {
@@ -94,7 +94,7 @@ function writeNotationClef(document: Document, measureIndex: number, clef: ClefI
 // Puts a clef at a measure (it holds until the next one), or with 'auto'
 // takes the change at that measure out so the instrument's clef returns.
 export function setMusicXmlClef(source: string, measureIndex: number, clef: ClefId | 'auto'): string {
-  if (clef !== 'auto' && !CLEFS.includes(clef)) throw new Error('Choose treble, treble 8vb, treble 8va, bass, alto or tenor.');
+  if (clef !== 'auto' && !CLEFS.includes(clef)) throw new Error('Choose treble, treble 8vb, treble 8va, bass, alto, tenor or percussion.');
   const document = parseDocument(source);
   const { part, id } = partId(document);
   if (!directMeasures(part)[measureIndex]) throw new Error('This measure cannot be found.');

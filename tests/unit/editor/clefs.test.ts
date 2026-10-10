@@ -82,4 +82,12 @@ describe('key changes', () => {
     expect(() => setMusicXmlKey(rich, 1, 8)).toThrow('7 flats');
     expect(() => setMusicXmlKey(rich, 9, 1)).toThrow('cannot be found');
   });
+
+  it('offers a percussion clef, drawn as the neutral clef', () => {
+    const source = setMusicXmlClef(rich, 1, 'percussion');
+    expect(clefsOf(source, '1')).toEqual(['G2', 'percussion2']);
+    const loaded = preview(source).score;
+    showNotation(loaded, true);
+    expect(loaded.tracks[0].staves[0].bars.map(bar => bar.clef)).toEqual([model.Clef.G2, model.Clef.Neutral]);
+  });
 });

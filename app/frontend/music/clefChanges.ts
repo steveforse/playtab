@@ -2,7 +2,7 @@
 // source so the importer needs no editing code. See editor/clefs.ts.
 import type { model } from '@coderline/alphatab';
 
-export const CLEFS = ['treble', 'treble-8vb', 'treble-8va', 'bass', 'alto', 'tenor'] as const;
+export const CLEFS = ['treble', 'treble-8vb', 'treble-8va', 'bass', 'alto', 'tenor', 'percussion'] as const;
 export type ClefId = (typeof CLEFS)[number];
 
 export const CLEF_FIELD = 'playtab-clefs';
