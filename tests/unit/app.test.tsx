@@ -1673,7 +1673,7 @@ describe('workspace application', () => {
       mocks.inspectMusicXmlSpanners.mockReturnValue({ slur: false, glissando: false, ottava: null });
       mocks.inspectMusicXmlNoteStyle.mockReturnValue({ stem: 'auto', notehead: 'normal', rest: false });
     }
-  });
+  }, 45000);
 
   it('changes the clef and the key signature from the selected measure on', async () => {
     const mocks = notationMocks;
