@@ -466,6 +466,10 @@ html:has(.shell.workbench) {
   .shell.edit-mode .editor-toolbar-menu svg {
     display: none;
   }
+  /* Seven menus no longer fit a phone's width in one row. */
+  .shell.workbench .edit-ribbon .editor-toolbar-group {
+    flex-wrap: wrap;
+  }
   .shell.workbench .edit-ribbon .editor-toolbar-group[aria-label="Clipboard"],
   .shell.workbench .edit-ribbon .editor-toolbar-group:has(> [aria-label="Keyboard shortcuts"]) {
     display: none;
