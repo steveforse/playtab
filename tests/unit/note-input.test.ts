@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { INPUT_SHIFTS, isNoteLetter, nearestPitch } from '../../app/frontend/editor/noteInput';
+import { INPUT_DURATIONS, INPUT_SHIFTS, isNoteLetter, nearestPitch } from '../../app/frontend/editor/noteInput';
 
 describe('note input', () => {
   it('recognises the letters A to G', () => {
@@ -16,6 +16,10 @@ describe('note input', () => {
 
   it('shifts by a semitone or an octave', () => {
     expect(INPUT_SHIFTS).toEqual({ '+': 1, '-': -1, "'": 12, ',': -12 });
+  });
+
+  it('names durations with the digits 1 to 7', () => {
+    expect(Object.values(INPUT_DURATIONS)).toEqual([64, 32, 16, 8, 4, 2, 1]);
   });
 
   it('applies the key signature', () => {
