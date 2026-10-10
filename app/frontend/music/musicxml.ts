@@ -7,6 +7,7 @@ import { durationTime, fillRestTime, rationalTime } from '../editor/rhythm';
 import { readSourceDocument } from './xml-cache';
 import { applyFifthStringCapo, FIFTH_NUT_CHOICES, FIFTH_NUT_FIELD, FIFTH_STRING_NUT, fifthStringNut, markFifthStringNeck, type NeckStaff } from './editor/tuning';
 import { scorePart } from './editor/xml';
+import { readClefChanges, type ClefStaff } from './clefChanges';
 import './fifthStringPlayback';
 import './silentPlayback';
 export { openTabTuning } from './editor/tuning';
@@ -239,6 +240,13 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
   };
   const originalStaffIndex = tab.index;
   tabOnly(tab);
+  // The clef changes the editor set for each part, which its notation follows.
+  const clefChanges = readClefChanges(source);
+  const attachClefs = (candidate: model.Track, staff: model.Staff) => {
+    const own = clefChanges.filter(change => change.part === sourcePartIds[parts.get(candidate) ?? -1]);
+    if (own.length) (staff as ClefStaff).playtabClefChanges = own;
+  };
+  attachClefs(track, tab);
   // Playtab previews are banjo arrangements. Imported files often omit a
   // usable General MIDI instrument, while comparison banks may only contain
   // their banjo preset at program 105. Other parts keep their instruments.
@@ -262,6 +270,7 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
       (otherTab as NeckStaff).playtabFifthStringNut = fifthStringNut(score);
     }
     tabOnly(otherTab);
+    attachClefs(other, otherTab);
     try {
       applyTechniques(score, otherTab, staffIndex, partMarkers(other));
     } catch {

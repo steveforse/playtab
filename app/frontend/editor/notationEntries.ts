@@ -6,6 +6,7 @@ import { DYNAMICS, type DynamicId } from '../music/editor/dynamics';
 import { OTTAVA_KINDS, type OttavaKind } from '../music/editor/spanners';
 import { SPELLINGS, type Spelling } from '../music/editor/pitchSpelling';
 import { NOTEHEADS, STEMS, type Notehead, type StemDirection } from '../music/editor/noteStyle';
+import { CLEFS, type ClefId } from '../music/clefChanges';
 
 export const markCommandId = (mark: MarkId) => `mark-${mark}`;
 export const dynamicCommandId = (dynamic: DynamicId) => `dynamic-${dynamic}`;
@@ -62,12 +63,25 @@ export const NOTEHEAD_NAMES: Record<Notehead, string> = { normal: 'Normal notehe
 const NOTEHEAD_GLYPHS: Record<Notehead, string> = { normal: '', x: '', diamond: '', triangle: '', 'inverted triangle': '',
   square: '', slash: '', 'circle-x': '', cross: '' };
 
+export const CLEF_NAMES: Record<ClefId | 'auto', string> = { treble: 'Treble clef', 'treble-8vb': 'Treble clef, octave down (8vb)', 'treble-8va': 'Treble clef, octave up (8va)',
+  bass: 'Bass clef', alto: 'Alto clef', tenor: 'Tenor clef', auto: 'Automatic clef (the instrument\'s)' };
+
+const CLEF_GLYPHS: Record<ClefId | 'auto', string> = { treble: '', 'treble-8vb': '', 'treble-8va': '', bass: '', alto: '', tenor: '', auto: 'auto' };
+
+// A key signature, by its number of sharps (negative: flats), with the major key it names.
+export const KEY_FIFTHS = [-7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7] as const;
+const MAJOR_KEYS = ['C♭', 'G♭', 'D♭', 'A♭', 'E♭', 'B♭', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F♯', 'C♯'];
+export const keyName = (fifths: number) => `${MAJOR_KEYS[fifths + 7]} major${fifths ? ` (${Math.abs(fifths)} ${fifths > 0 ? 'sharp' : 'flat'}${Math.abs(fifths) === 1 ? '' : 's'})` : ''}`;
+export const keyCommandId = (fifths: number) => `key-${fifths < 0 ? `flats-${-fifths}` : fifths}`;
+
 export type PaletteGroup = { label: string; commands: { id: string; glyph: string }[] };
 
 export const NOTATION_GROUPS: PaletteGroup[] = [
   ...MARK_GROUPS.slice(0, 1).map(([group, label]) => ({ label, commands: marksOf(group).map(mark => ({ id: markCommandId(mark), glyph: MARK_GLYPHS[mark] })) })),
   { label: 'Accidental', commands: SPELLINGS.map(spelling => ({ id: `spell-${spelling}`, glyph: SPELLING_GLYPHS[spelling] })) },
   { label: 'Pitch', commands: PITCH_MOVES.map(move => ({ id: move.id, glyph: move.glyph })) },
+  { label: 'Clef', commands: [...CLEFS, 'auto' as const].map(clef => ({ id: `clef-${clef}`, glyph: CLEF_GLYPHS[clef] })) },
+  { label: 'Key signature', commands: [...KEY_FIFTHS.map(fifths => ({ id: keyCommandId(fifths), glyph: MAJOR_KEYS[fifths + 7] })), { id: 'key-remove', glyph: '✕' }] },
   { label: 'Stem', commands: STEMS.map(stem => ({ id: `stem-${stem}`, glyph: STEM_GLYPHS[stem] })) },
   { label: 'Notehead', commands: NOTEHEADS.map(shape => ({ id: `notehead-${notehead(shape)}`, glyph: NOTEHEAD_GLYPHS[shape] })) },
   { label: 'Dynamics', commands: DYNAMICS.map(dynamic => ({ id: dynamicCommandId(dynamic), glyph: dynamicGlyph(dynamic) })) },

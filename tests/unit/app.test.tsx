@@ -34,6 +34,8 @@ const notationMocks = vi.hoisted(() => {
     addMusicXmlOttava: edit('ottava'), removeMusicXmlOttava: edit('no-ottava'),
     inspectMusicXmlSpelling: vi.fn(() => ({ spelling: 'auto', available: ['auto', 'sharp', 'flat'] })), setMusicXmlSpelling: edit('spelling'), transposeMusicXmlBeats: edit('moved'),
     inspectMusicXmlNoteStyle: vi.fn(() => ({ stem: 'auto', notehead: 'normal', rest: false })), setMusicXmlStems: edit('stems'), setMusicXmlNoteheads: edit('noteheads'),
+    inspectMusicXmlClef: vi.fn(() => ({ here: null as string | null, effective: null as string | null })), setMusicXmlClef: edit('clef'),
+    inspectMusicXmlKey: vi.fn(() => ({ here: null as number | null, effective: 0 })), setMusicXmlKey: edit('key'),
   };
 });
 vi.mock('../../app/frontend/Player', () => ({
@@ -1622,6 +1624,56 @@ describe('workspace application', () => {
       mocks.inspectMusicXmlDynamics.mockReturnValue({ dynamic: null, hairpin: null });
       mocks.inspectMusicXmlSpanners.mockReturnValue({ slur: false, glissando: false, ottava: null });
       mocks.inspectMusicXmlNoteStyle.mockReturnValue({ stem: 'auto', notehead: 'normal', rest: false });
+    }
+  });
+
+  it('changes the clef and the key signature from the selected measure on', async () => {
+    const mocks = notationMocks;
+    const source = '<score-partwise version="4.0"><part/></score-partwise>';
+    const beat = { notes: [{ string: 3, fret: 0, id: 1 }], playbackStart: 0, graceType: 0, isRest: false };
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, tracks: [{ staves: [{ bars: [{ voices: [{ beats: [beat] }] }] }] }] } }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('import.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    const button = (name: string) => screen.getByRole('button', { name, exact: true });
+    try {
+      // The opening measure keeps its key for Score settings, but takes a clef.
+      expect(button('G major (1 sharp)').hasAttribute('disabled')).toBe(true);
+      expect(button('G major (1 sharp)').getAttribute('title')).toContain('Score settings');
+      expect(button('Automatic clef (the instrument\'s)').getAttribute('aria-pressed')).toBe('true');
+      fireEvent.click(button('Bass clef'));
+      expect(mocks.setMusicXmlClef).toHaveBeenLastCalledWith(source, 0, 'bass');
+      expect(screen.getByText('Bass clef from measure 1.')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+
+      // A later measure takes a key change, shows the one in force, and can drop it.
+      fireEvent.click(screen.getByTestId('choose-next-note'));
+      expect(button('G major (1 sharp)').hasAttribute('disabled')).toBe(false);
+      expect(screen.queryByRole('button', { name: 'Remove key change' })).toBeNull();
+      fireEvent.click(button('G major (1 sharp)'));
+      expect(mocks.setMusicXmlKey).toHaveBeenLastCalledWith(source, 1, 1);
+      expect(screen.getByText('G major (1 sharp) from measure 2.')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      mocks.inspectMusicXmlKey.mockReturnValue({ here: -2, effective: -2 });
+      mocks.inspectMusicXmlClef.mockReturnValue({ here: 'alto', effective: 'alto' });
+      fireEvent.click(screen.getByTestId('choose-next-note'));
+      expect(button('B♭ major (2 flats)').getAttribute('aria-pressed')).toBe('true');
+      expect(button('Alto clef').getAttribute('aria-pressed')).toBe('true');
+      fireEvent.click(screen.getByRole('button', { name: 'Remove key change' }));
+      expect(mocks.setMusicXmlKey).toHaveBeenLastCalledWith(source, 1, null);
+      expect(screen.getByText('Key change removed.')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      fireEvent.click(button('Automatic clef (the instrument\'s)'));
+      expect(mocks.setMusicXmlClef).toHaveBeenLastCalledWith(source, 1, 'auto');
+    } finally {
+      for (const mock of Object.values(mocks)) mock.mockClear();
+      mocks.inspectMusicXmlKey.mockReturnValue({ here: null, effective: 0 });
+      mocks.inspectMusicXmlClef.mockReturnValue({ here: null, effective: null });
     }
   });
 

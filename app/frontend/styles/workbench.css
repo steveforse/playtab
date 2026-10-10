@@ -1037,6 +1037,15 @@ html:has(.shell.workbench) {
 }
 
 /* The notation palette: each mark drawn with its own SMuFL symbol. */
+.notation-palette-details {
+  margin-top: 8px;
+}
+.notation-palette-details > summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--wb-muted);
+  user-select: none;
+}
 .notation-palette-group {
   display: flex;
   flex-wrap: wrap;
