@@ -148,7 +148,7 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
   })();
   // Whether the selected beat is under a slur, has a glissando, or is under an octave line.
   const selectedSpanners: SpannerInfo | null = (() => {
-    if (!selection || !preview || selection.graceIndex !== null) return null;
+    if (!selection || !preview) return null;
     try { return inspectMusicXmlSpanners(preview.source, preview.score, { measure: selection.measure - 1, beat: selection.beat - 1, voice: selection.voice - 1 }); }
     catch { return null; }
   })();

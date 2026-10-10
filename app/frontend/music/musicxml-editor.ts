@@ -33,7 +33,7 @@ export { STEMS, NOTEHEADS, BEAMS, inspectMusicXmlNoteStyle, setMusicXmlStems, se
 export type { StemDirection, Notehead, BeamMode, NoteStyleInfo } from './editor/noteStyle';
 export { SPELLINGS, spellPitch, inspectMusicXmlSpelling, setMusicXmlSpelling, transposeMusicXmlBeats } from './editor/pitchSpelling';
 export type { Spelling, SpellingInfo } from './editor/pitchSpelling';
-export { OTTAVA_KINDS, inspectMusicXmlSpanners, addMusicXmlSlur, removeMusicXmlSlur, addMusicXmlGlissando, removeMusicXmlGlissando, addMusicXmlOttava, removeMusicXmlOttava } from './editor/spanners';
+export { OTTAVA_KINDS, inspectMusicXmlSpanners, addMusicXmlSlur, removeMusicXmlSlur, addMusicXmlGlissando, removeMusicXmlGlissando, addMusicXmlOttava, removeMusicXmlOttava, addMusicXmlGraceSlur, removeMusicXmlGraceSlur } from './editor/spanners';
 export type { OttavaKind, SpannerInfo } from './editor/spanners';
 export { MARKS, MARK_IDS, inspectMusicXmlMarks, setMusicXmlMark, setMusicXmlMarks } from './editor/notation';
 export type { MarkId, MarkGroup, MarkState } from './editor/notation';

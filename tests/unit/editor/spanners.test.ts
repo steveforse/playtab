@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DOMParser } from '@xmldom/xmldom';
 import { model } from '@coderline/alphatab';
 import { readMusicXml } from '../../../app/frontend/music/musicxml';
-import { addMusicXmlGlissando, addMusicXmlOttava, addMusicXmlSlur, inspectMusicXmlSpanners, removeMusicXmlGlissando, removeMusicXmlOttava,
+import { addMusicXmlGlissando, addMusicXmlGraceSlur, removeMusicXmlGraceSlur, addMusicXmlOttava, addMusicXmlSlur, inspectMusicXmlSpanners, removeMusicXmlGlissando, removeMusicXmlOttava,
   removeMusicXmlSlur } from '../../../app/frontend/music/musicxml-editor';
 import './support';
 import { rich } from './support';
@@ -93,5 +93,21 @@ describe('octave lines', () => {
       expect(inspectMusicXmlSpanners(source, score(source), d3).ottava).toBe(kind);
     }
     expect(() => addMusicXmlOttava(rich, score(), d3, e3, '9va' as '8va')).toThrow('Choose 8va');
+  });
+
+  it('slurs a grace note to the note it leads to, in every staff lane, and takes it out', () => {
+    const grace = { measure: 0, beat: 0, voice: 1 };
+    expect(inspectMusicXmlSpanners(rich, score(), grace)).toEqual({ slur: false, glissando: false, ottava: null });
+    const slurred = addMusicXmlGraceSlur(rich, score(), grace);
+    expect(count(slurred, 'slur', 'start')).toBe(count(rich, 'slur', 'start') + 2);
+    expect(count(slurred, 'slur', 'stop')).toBe(count(rich, 'slur', 'stop') + 2);
+    expect(inspectMusicXmlSpanners(slurred, score(slurred), grace).slur).toBe(true);
+    expect(score(slurred).tracks[0].staves[0].bars[0].voices[1].beats[0].notes.some(note => note.isSlurOrigin)).toBe(true);
+    expect(() => addMusicXmlGraceSlur(slurred, score(slurred), grace)).toThrow('already has a slur');
+    const clear = removeMusicXmlGraceSlur(slurred, score(slurred), grace);
+    expect(count(clear, 'slur')).toBe(count(rich, 'slur'));
+    expect(inspectMusicXmlSpanners(clear, score(clear), grace).slur).toBe(false);
+    expect(() => removeMusicXmlGraceSlur(rich, score(), grace)).toThrow('has no slur');
+    expect(() => addMusicXmlGraceSlur(rich, score(), d3)).toThrow('Select a grace note');
   });
 });
