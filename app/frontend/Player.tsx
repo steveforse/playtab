@@ -477,8 +477,10 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
     const beat = bar?.findBeatAtPos(point.x)?.beat ?? found;
     const beatBounds = beat === found ? foundBounds : lookup.findBeat(beat);
     if (!beatBounds) return null;
-    if (above) return onEditedPart(beat) ? { selection: selectionFromBeat(beat, beat.isRest ? 'rest' : 'empty', null), scope: 'measure' } : null;
+    // A notehead above the top line (a high note, or one lifted by a mark) is
+    // still a note: only empty space above the staff selects the measure.
     const note = lookup.getNoteAtPos(beat, point.x, point.y);
+    if (above && !note) return onEditedPart(beat) ? { selection: selectionFromBeat(beat, beat.isRest ? 'rest' : 'empty', null), scope: 'measure' } : null;
     const source = note as (model.Note & { playtabMappingReason?: string }) | null;
     const selection = note ? selectionFromNote(note, source?.playtabMappingReason)
       : selectionFromBeat(beat, beat.isRest ? 'rest' : 'empty', editingStringAtY(lookup, beat, point.y));

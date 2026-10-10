@@ -25,6 +25,10 @@ export { TEMPO_LIMITS, TEMPO_DURATION_LIMIT, TUNING_LIMITS, CAPO_LIMIT, defaultF
 export type { TuningMode, ScoreSettings, ScoreSettingsInfo, LocalTempoInfo, Feel } from './editor/settings';
 export { DYNAMICS, inspectMusicXmlDynamics, setMusicXmlDynamic, addMusicXmlHairpin, removeMusicXmlHairpin } from './editor/dynamics';
 export type { DynamicId, DynamicsInfo, HairpinKind } from './editor/dynamics';
+export { SPELLINGS, spellPitch, inspectMusicXmlSpelling, setMusicXmlSpelling, transposeMusicXmlBeats } from './editor/pitchSpelling';
+export type { Spelling, SpellingInfo } from './editor/pitchSpelling';
+export { OTTAVA_KINDS, inspectMusicXmlSpanners, addMusicXmlSlur, removeMusicXmlSlur, addMusicXmlGlissando, removeMusicXmlGlissando, addMusicXmlOttava, removeMusicXmlOttava } from './editor/spanners';
+export type { OttavaKind, SpannerInfo } from './editor/spanners';
 export { MARKS, MARK_IDS, inspectMusicXmlMarks, setMusicXmlMark, setMusicXmlMarks } from './editor/notation';
 export type { MarkId, MarkGroup, MarkState } from './editor/notation';
 export { copyMusicXmlMeasures, pasteMusicXmlMeasures, cutMusicXmlMeasures } from './editor/clipboard';

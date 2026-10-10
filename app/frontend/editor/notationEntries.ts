@@ -3,6 +3,8 @@
 import type { MenuEntry } from './ContextMenu';
 import { MARKS, type MarkGroup, type MarkId } from '../music/editor/notation';
 import { DYNAMICS, type DynamicId } from '../music/editor/dynamics';
+import { OTTAVA_KINDS, type OttavaKind } from '../music/editor/spanners';
+import { SPELLINGS, type Spelling } from '../music/editor/pitchSpelling';
 
 export const markCommandId = (mark: MarkId) => `mark-${mark}`;
 export const dynamicCommandId = (dynamic: DynamicId) => `dynamic-${dynamic}`;
@@ -32,12 +34,31 @@ const MARK_GLYPHS: Record<MarkId, string> = {
   'up-bow': '', 'down-bow': '',
 };
 
+export const OTTAVA_NAMES: Record<OttavaKind, string> = { '8va': '8va (octave higher)', '8vb': '8vb (octave lower)', '15ma': '15ma (two octaves higher)', '15mb': '15mb (two octaves lower)' };
+
+const OTTAVA_GLYPHS: Record<OttavaKind, string> = { '8va': '', '8vb': '', '15ma': '', '15mb': '' };
+
+export const SPELLING_NAMES: Record<Spelling, string> = { auto: 'Automatic spelling', sharp: 'Sharp (♯)', flat: 'Flat (♭)', natural: 'Natural (♮)',
+  'double-sharp': 'Double sharp', 'double-flat': 'Double flat' };
+
+const SPELLING_GLYPHS: Record<Spelling, string> = { auto: 'auto', sharp: '', flat: '', natural: '', 'double-sharp': '', 'double-flat': '' };
+
+// Moving the selected notes: the semitones, each with its command name.
+export const PITCH_MOVES = [
+  { id: 'pitch-up', label: 'Raise a semitone', semitones: 1, glyph: '↑1' }, { id: 'pitch-down', label: 'Lower a semitone', semitones: -1, glyph: '↓1' },
+  { id: 'octave-up', label: 'Raise an octave', semitones: 12, glyph: '↑12' }, { id: 'octave-down', label: 'Lower an octave', semitones: -12, glyph: '↓12' },
+] as const;
+
 export type PaletteGroup = { label: string; commands: { id: string; glyph: string }[] };
 
 export const NOTATION_GROUPS: PaletteGroup[] = [
   ...MARK_GROUPS.slice(0, 1).map(([group, label]) => ({ label, commands: marksOf(group).map(mark => ({ id: markCommandId(mark), glyph: MARK_GLYPHS[mark] })) })),
+  { label: 'Accidental', commands: SPELLINGS.map(spelling => ({ id: `spell-${spelling}`, glyph: SPELLING_GLYPHS[spelling] })) },
+  { label: 'Pitch', commands: PITCH_MOVES.map(move => ({ id: move.id, glyph: move.glyph })) },
   { label: 'Dynamics', commands: DYNAMICS.map(dynamic => ({ id: dynamicCommandId(dynamic), glyph: dynamicGlyph(dynamic) })) },
   { label: 'Hairpin', commands: [{ id: 'hairpin-crescendo', glyph: '' }, { id: 'hairpin-diminuendo', glyph: '' }] },
+  { label: 'Lines', commands: [{ id: 'slur', glyph: '⌒' }, { id: 'glissando', glyph: '' }] },
+  { label: 'Octave line', commands: OTTAVA_KINDS.map(kind => ({ id: `ottava-${kind}`, glyph: OTTAVA_GLYPHS[kind] })) },
   ...MARK_GROUPS.slice(1).map(([group, label]) => ({ label, commands: marksOf(group).map(mark => ({ id: markCommandId(mark), glyph: MARK_GLYPHS[mark] })) })),
 ];
 

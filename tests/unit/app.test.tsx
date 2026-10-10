@@ -22,6 +22,19 @@ const { inspectMusicXmlNoteTechniques, setMusicXmlBend, setMusicXmlHand } = vi.h
   inspectMusicXmlNoteTechniques: vi.fn(() => ({ picking: 'none', fretting: 'none', bend: 'none' })), setMusicXmlBend: vi.fn(), setMusicXmlHand: vi.fn() }));
 const { applyMusicXmlGraceGroup, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, removeMusicXmlGrace } = vi.hoisted(() => ({
   applyMusicXmlGraceGroup: vi.fn(), inspectMusicXmlGraceGroup: vi.fn(), removeMusicXmlGraceGroup: vi.fn(), removeMusicXmlGrace: vi.fn() }));
+// Each notation edit returns the source with a mark of its own so the score changes.
+const notationMocks = vi.hoisted(() => {
+  const edit = (name: string) => vi.fn((source: string) => `${source}<!--${name}-->`);
+  return {
+    inspectMusicXmlMarks: vi.fn(() => ({ rest: false, marks: [] as string[] })), setMusicXmlMarks: edit('marks'),
+    inspectMusicXmlDynamics: vi.fn(() => ({ dynamic: null as string | null, hairpin: null as string | null })), setMusicXmlDynamic: edit('dynamic'),
+    addMusicXmlHairpin: edit('hairpin'), removeMusicXmlHairpin: edit('no-hairpin'),
+    inspectMusicXmlSpanners: vi.fn(() => ({ slur: false, glissando: false, ottava: null as string | null })),
+    addMusicXmlSlur: edit('slur'), removeMusicXmlSlur: edit('no-slur'), addMusicXmlGlissando: edit('glissando'), removeMusicXmlGlissando: edit('no-glissando'),
+    addMusicXmlOttava: edit('ottava'), removeMusicXmlOttava: edit('no-ottava'),
+    inspectMusicXmlSpelling: vi.fn(() => ({ spelling: 'auto', available: ['auto', 'sharp', 'flat'] })), setMusicXmlSpelling: edit('spelling'), transposeMusicXmlBeats: edit('moved'),
+  };
+});
 vi.mock('../../app/frontend/Player', () => ({
   Player: ({ onPreferencesChange, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, selection, onSelectionDelete, editing, exportBlockedReason, onRenderResult, onContextMenu, controlsRef,
     onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange }: any) => <>
@@ -88,7 +101,7 @@ vi.mock('../../app/frontend/music/musicxml-editor', () => ({ musicXmlEditorState
   inspectMusicXmlFeel: feelMocks.inspectMusicXmlFeel, setMusicXmlFeel: feelMocks.setMusicXmlFeel,
   measureTabVoices: feelMocks.measureTabVoices, addMusicXmlVoice: feelMocks.addMusicXmlVoice, removeMusicXmlVoice: feelMocks.removeMusicXmlVoice,
   chordSpellingName: (chord: { step: string; alter: number; quality: string; bass: { step: string } | null }) => `${chord.step}${chord.alter === -1 ? '♭' : chord.alter === 1 ? '♯' : ''}${chord.quality === 'minor' ? 'm' : chord.quality === 'major' ? '' : chord.quality}${chord.bass ? `/${chord.bass.step}` : ''}`,
-  inspectMusicXmlNoteTechniques, setMusicXmlBend, setMusicXmlHand, applyMusicXmlGraceGroup, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, removeMusicXmlGrace, addMusicXmlRepeat, addMusicXmlEndings, inspectMusicXmlRepeats, inspectMusicXmlRepeatEndings, removeMusicXmlRepeat, removeMusicXmlNotes, changeMusicXmlDuration, changeMusicXmlMeter, changeMusicXmlPickup, connectMusicXmlTie, inspectMusicXmlTie, removeMusicXmlTie, inspectMusicXmlDuration, inspectMusicXmlMeterRange, insertMusicXmlBeat, createMusicXmlTriplet, removeMusicXmlTriplet, inspectMusicXmlTriplet, insertMusicXmlMeasure, duplicateMusicXmlMeasure, deleteMusicXmlMeasure, sourceTabNoteRecords }));
+  inspectMusicXmlNoteTechniques, setMusicXmlBend, setMusicXmlHand, applyMusicXmlGraceGroup, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, removeMusicXmlGrace, addMusicXmlRepeat, addMusicXmlEndings, inspectMusicXmlRepeats, inspectMusicXmlRepeatEndings, removeMusicXmlRepeat, removeMusicXmlNotes, changeMusicXmlDuration, changeMusicXmlMeter, changeMusicXmlPickup, connectMusicXmlTie, inspectMusicXmlTie, removeMusicXmlTie, inspectMusicXmlDuration, inspectMusicXmlMeterRange, insertMusicXmlBeat, createMusicXmlTriplet, removeMusicXmlTriplet, inspectMusicXmlTriplet, insertMusicXmlMeasure, duplicateMusicXmlMeasure, deleteMusicXmlMeasure, sourceTabNoteRecords, ...notationMocks }));
 
 const response = (body: unknown, ok = true, status = 200) => ({ ok, status, json: async () => body });
 const score = structuredClone(demo);
@@ -1458,6 +1471,140 @@ describe('workspace application', () => {
     runCommand('Remove grace');
     expect(screen.getByRole('alert').textContent).toContain('protected notehead');
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('marks, spans and spells the selected beat from the notation palette, each as one undo step', async () => {
+    const mocks = notationMocks;
+    const source = '<score-partwise version="4.0"><part/></score-partwise>';
+    const beats = [0, 1].map(index => ({ notes: [{ string: 3, fret: index, id: index + 1 }], playbackStart: index * 480, graceType: 0, isRest: false }));
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, tracks: [{ staves: [{ bars: [{ voices: [{ beats }] }] }] }] } }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('import.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    const at = { measure: 0, beat: 0, voice: 0 };
+    const press = (name: string) => fireEvent.click(screen.getByRole('button', { name, exact: true }));
+    const pressed = (name: string) => screen.getByRole('button', { name, exact: true }).getAttribute('aria-pressed');
+    const undo = () => fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    const reselect = () => fireEvent.click(screen.getByTestId('choose-note'));
+    try {
+      // A mark, then the same mark taken off.
+      press('Staccato');
+      expect(mocks.setMusicXmlMarks).toHaveBeenLastCalledWith(source, expect.anything(), [at], 'staccato', true);
+      expect(screen.getByText('Staccato added.')).toBeTruthy();
+      undo();
+      mocks.inspectMusicXmlMarks.mockReturnValue({ rest: false, marks: ['staccato'] });
+      reselect();
+      expect(pressed('Staccato')).toBe('true');
+      press('Staccato');
+      expect(mocks.setMusicXmlMarks).toHaveBeenLastCalledWith(source, expect.anything(), [at], 'staccato', false);
+      expect(screen.getByText('Staccato removed.')).toBeTruthy();
+      undo();
+      mocks.inspectMusicXmlMarks.mockReturnValue({ rest: false, marks: [] });
+
+      // Dynamics toggle on a beat.
+      press('Mezzo forte (mf)');
+      expect(mocks.setMusicXmlDynamic).toHaveBeenLastCalledWith(source, expect.anything(), at, 'mf');
+      expect(screen.getByText('Dynamic mf set.')).toBeTruthy();
+      undo();
+      mocks.inspectMusicXmlDynamics.mockReturnValue({ dynamic: 'mf', hairpin: 'crescendo' });
+      reselect();
+      expect(pressed('Mezzo forte (mf)')).toBe('true');
+      press('Mezzo forte (mf)');
+      expect(mocks.setMusicXmlDynamic).toHaveBeenLastCalledWith(source, expect.anything(), at, null);
+      expect(screen.getByText('Dynamic removed.')).toBeTruthy();
+      undo();
+      // A hairpin the beat is under is taken out by the same button.
+      expect(pressed('Crescendo')).toBe('true');
+      press('Crescendo');
+      expect(mocks.removeMusicXmlHairpin).toHaveBeenLastCalledWith(source, expect.anything(), at);
+      expect(screen.getByText('Crescendo removed.')).toBeTruthy();
+      undo();
+      mocks.inspectMusicXmlDynamics.mockReturnValue({ dynamic: null, hairpin: null });
+      reselect();
+      press('Diminuendo');
+      expect(mocks.addMusicXmlHairpin).toHaveBeenLastCalledWith(source, expect.anything(), at, at, 'diminuendo');
+      expect(screen.getByText('Diminuendo added.')).toBeTruthy();
+      undo();
+
+      // Slurs, glissandi and octave lines.
+      press('Slur');
+      expect(mocks.addMusicXmlSlur).toHaveBeenLastCalledWith(source, expect.anything(), at, null);
+      undo();
+      press('Glissando');
+      expect(mocks.addMusicXmlGlissando).toHaveBeenLastCalledWith(source, expect.anything(), at);
+      undo();
+      press('8va (octave higher)');
+      expect(mocks.addMusicXmlOttava).toHaveBeenLastCalledWith(source, expect.anything(), at, at, '8va');
+      expect(screen.getByText('8va line added.')).toBeTruthy();
+      undo();
+      mocks.inspectMusicXmlSpanners.mockReturnValue({ slur: true, glissando: true, ottava: '8va' });
+      reselect();
+      press('Slur');
+      expect(mocks.removeMusicXmlSlur).toHaveBeenLastCalledWith(source, expect.anything(), at);
+      undo();
+      press('Glissando');
+      expect(mocks.removeMusicXmlGlissando).toHaveBeenLastCalledWith(source, expect.anything(), at);
+      undo();
+      press('8va (octave higher)');
+      expect(mocks.removeMusicXmlOttava).toHaveBeenLastCalledWith(source, expect.anything(), at);
+      undo();
+      mocks.inspectMusicXmlSpanners.mockReturnValue({ slur: false, glissando: false, ottava: null });
+      reselect();
+
+      // Spelling and moving pitch.
+      press('Flat (♭)');
+      expect(mocks.setMusicXmlSpelling).toHaveBeenLastCalledWith(source, expect.anything(), [at], 'flat');
+      expect(screen.getByText('Spelled as flat (♭).')).toBeTruthy();
+      undo();
+      expect(screen.getByRole('button', { name: 'Natural (♮)', exact: true }).hasAttribute('disabled')).toBe(true);
+      press('Raise a semitone');
+      expect(mocks.transposeMusicXmlBeats).toHaveBeenLastCalledWith(source, expect.anything(), [at], 1);
+      undo();
+      press('Lower an octave');
+      expect(mocks.transposeMusicXmlBeats).toHaveBeenLastCalledWith(source, expect.anything(), [at], -12);
+      undo();
+
+      // A range takes a mark, a hairpin, a slur, an octave line and a move on every beat.
+      fireEvent.click(screen.getByTestId('choose-range'));
+      const both = [at, { measure: 0, beat: 1, voice: 0 }];
+      press('Accent');
+      expect(mocks.setMusicXmlMarks).toHaveBeenLastCalledWith(source, expect.anything(), both, 'accent', true);
+      expect(screen.getByText('Accent added on the range.')).toBeTruthy();
+      undo();
+      press('Crescendo');
+      expect(mocks.addMusicXmlHairpin).toHaveBeenLastCalledWith(source, expect.anything(), both[0], both[1], 'crescendo');
+      undo();
+      press('Slur');
+      expect(mocks.addMusicXmlSlur).toHaveBeenLastCalledWith(source, expect.anything(), both[0], both[1]);
+      undo();
+      press('15ma (two octaves higher)');
+      expect(mocks.addMusicXmlOttava).toHaveBeenLastCalledWith(source, expect.anything(), both[0], both[1], '15ma');
+      undo();
+      press('Raise an octave');
+      expect(mocks.transposeMusicXmlBeats).toHaveBeenLastCalledWith(source, expect.anything(), both, 12);
+      undo();
+
+      // An engine refusal is shown and nothing is recorded.
+      mocks.setMusicXmlMarks.mockImplementationOnce(() => { throw new Error('Staccato needs a note; a rest cannot take it.'); });
+      press('Staccato');
+      expect(screen.getAllByRole('alert').some(alert => alert.textContent?.includes('needs a note'))).toBe(true);
+      expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+
+      // A grace note takes none of them.
+      fireEvent.click(screen.getByTestId('choose-grace'));
+      expect(screen.getByRole('button', { name: 'Staccato', exact: true }).hasAttribute('disabled')).toBe(true);
+      expect(screen.getByRole('button', { name: 'Slur', exact: true }).hasAttribute('disabled')).toBe(true);
+    } finally {
+      for (const mock of Object.values(mocks)) mock.mockClear();
+      mocks.inspectMusicXmlMarks.mockReturnValue({ rest: false, marks: [] });
+      mocks.inspectMusicXmlDynamics.mockReturnValue({ dynamic: null, hairpin: null });
+      mocks.inspectMusicXmlSpanners.mockReturnValue({ slur: false, glissando: false, ottava: null });
+    }
   });
 
   it('changes each hand independently and applies, replaces or removes a bend as single history steps', async () => {

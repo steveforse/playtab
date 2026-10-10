@@ -5,6 +5,8 @@ import { type PlayerControls, type ScoreSelection } from '../Player';
 import { type MeasureClipboard } from '../music/editor/clipboard';
 import { type MusicXmlDurationInfo, type MusicXmlTripletInfo } from '../music/editor/durations';
 import { DYNAMICS, type DynamicId, type DynamicsInfo, type HairpinKind } from '../music/editor/dynamics';
+import { OTTAVA_KINDS, type OttavaKind, type SpannerInfo } from '../music/editor/spanners';
+import { SPELLINGS, type Spelling, type SpellingInfo } from '../music/editor/pitchSpelling';
 import { MARK_IDS, MARKS, type MarkId, type MarkState } from '../music/editor/notation';
 import { type NoteTechniqueInfo, type TransitionKind } from '../music/editor/techniques';
 import { type AnchorKind } from '../music/editor/text';
@@ -12,7 +14,7 @@ import { type PlaybackEndpoints } from './audition';
 import { type EditorCommand, type EditorCommands } from './commands';
 import { type History } from './history';
 import { ANCHOR_NAMES, TRANSITION_NAMES, capitalized } from './labels';
-import { dynamicCommandId, DYNAMIC_NAMES, markCommandId } from './notationEntries';
+import { dynamicCommandId, DYNAMIC_NAMES, markCommandId, OTTAVA_NAMES, PITCH_MOVES, SPELLING_NAMES } from './notationEntries';
 import { DURATION_DENOMINATORS, type DurationDenominator } from './rhythm';
 import { TRANSITION_COMMANDS } from './sidebar/TechniqueTools';
 import { type Dispatch, type RefObject, type SetStateAction } from 'react';
@@ -72,6 +74,16 @@ export type EditorCommandContext = {
   selectedHasGrace: boolean;
   selectedMarks: MarkState | null;
   selectedDynamics: DynamicsInfo | null;
+  selectedSpanners: SpannerInfo | null;
+  selectedSpelling: SpellingInfo | null;
+  // Spells the selected notes (or the range's) with an accidental.
+  changeSpelling: (spelling: Spelling) => void;
+  // Moves the selected notes (or the range's) up or down by semitones.
+  movePitch: (semitones: number) => void;
+  // A slur or glissando from the selected note (a slur over the range, if one is set), or the one it is in taken out.
+  changeSpanner: (kind: 'slur' | 'glissando', on: boolean) => void;
+  // An octave line over the selected beat or range, or the one it is under taken out.
+  changeOttava: (kind: OttavaKind, on: boolean) => void;
   // Sets (or with null, takes out) the selected beat's dynamic.
   changeDynamic: (dynamic: DynamicId | null) => void;
   // Puts a hairpin over the selected beat or range, or takes the one it is under out.
@@ -97,7 +109,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
-    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleMark, toggleSecondVoice, tupletReason, updateSelectionFret } = context;
   return {
     undo: { label: 'Undo', shortcut: 'Ctrl+Z', disabled: !history.undo.length,
@@ -149,6 +161,35 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
       const unavailable = !selection ? 'Select a beat first' : selection.graceIndex !== null ? 'Not available on a grace note' : undefined;
       return [`hairpin-${kind}`, { label: capitalized(kind), pressed: on, disabled: Boolean(unavailable), reason: unavailable,
         title: `${capitalized(kind)} hairpin over the selected beat or range`, run: () => changeHairpin(kind, !on) } satisfies EditorCommand];
+    })),
+    ...Object.fromEntries((['slur', 'glissando'] as const).map(kind => {
+      const on = Boolean(selectedSpanners?.[kind]);
+      const unavailable = !selection ? 'Select a note first' : selection.graceIndex !== null ? 'Not available on a grace note'
+        : selection.kind !== 'note' && !on ? 'Select a note, not a rest' : undefined;
+      return [kind, { label: capitalized(kind), pressed: on, disabled: Boolean(unavailable), reason: unavailable,
+        title: kind === 'slur' ? 'Slur from the selected note to the next note, or over the selected range' : 'Glissando from the selected note to the next note',
+        run: () => changeSpanner(kind, !on) } satisfies EditorCommand];
+    })),
+    ...Object.fromEntries(OTTAVA_KINDS.map(kind => {
+      const on = selectedSpanners?.ottava === kind;
+      const unavailable = !selection ? 'Select a beat first' : selection.graceIndex !== null ? 'Not available on a grace note' : undefined;
+      return [`ottava-${kind}`, { label: OTTAVA_NAMES[kind], pressed: on, disabled: Boolean(unavailable), reason: unavailable,
+        run: () => changeOttava(kind, !on) } satisfies EditorCommand];
+    })),
+    ...Object.fromEntries(SPELLINGS.map(spelling => {
+      const on = selectedSpelling?.spelling === spelling;
+      const unavailable = !selection ? 'Select a note first' : selection.graceIndex !== null ? 'Not available on a grace note'
+        : !selectedSpelling || !selectedSpelling.available.length ? 'Select a note, not a rest'
+          : !selectedSpelling.available.includes(spelling) ? 'This pitch cannot be spelled that way' : undefined;
+      return [`spell-${spelling}`, { label: SPELLING_NAMES[spelling], pressed: on, disabled: Boolean(unavailable), reason: unavailable,
+        title: 'How the staff spells the selected notes: only what is drawn changes, not the sound',
+        run: () => changeSpelling(spelling) } satisfies EditorCommand];
+    })),
+    ...Object.fromEntries(PITCH_MOVES.map(move => {
+      const unavailable = !selection ? 'Select a note first' : selection.graceIndex !== null ? 'Not available on a grace note'
+        : !selectedSpelling || !selectedSpelling.available.length ? 'Select a note, not a rest' : undefined;
+      return [move.id, { label: move.label, disabled: Boolean(unavailable), reason: unavailable,
+        title: `${move.label}: moves the selected notes (or the range) along their strings`, run: () => movePitch(move.semitones) } satisfies EditorCommand];
     })),
     'remove-hairpin': { label: 'Remove hairpin', hidden: !selectedDynamics?.hairpin, run: () => changeHairpin(selectedDynamics!.hairpin!, false) },
     ...Object.fromEntries(MARK_IDS.map(mark => {

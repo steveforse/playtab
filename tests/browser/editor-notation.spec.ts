@@ -15,9 +15,17 @@ async function showNotation(page: Page) {
 }
 
 async function clickNotehead(page: Page, index: number) {
-  const box = await page.getByTestId('notation').locator('svg text').filter({ hasText: NOTEHEAD }).nth(index).boundingBox();
-  expect(box).not.toBeNull();
-  await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  // An edit redraws the score; wait for it to settle so the click lands on the new layout.
+  await page.waitForTimeout(700);
+  // A notehead's text box is a whole font box tall; its baseline is the note's line.
+  const point = await page.getByTestId('notation').locator('svg text').filter({ hasText: NOTEHEAD }).nth(index).evaluate(element => {
+    const text = element as unknown as SVGTextElement;
+    const x = Number(text.getAttribute('x')) + text.getBBox().width / 2;
+    const y = Number(text.getAttribute('y'));
+    const matrix = text.getScreenCTM()!;
+    return { x: matrix.a * x + matrix.c * y + matrix.e, y: matrix.b * x + matrix.d * y + matrix.f };
+  });
+  await page.mouse.click(point.x, point.y);
 }
 
 test('shows standard notation while editing and selects a note from its notehead', async ({ page }) => {
@@ -78,6 +86,56 @@ test('sets a dynamic and a hairpin from the notation palette', async ({ page }) 
   await expect(page.getByRole('button', { name: 'Crescendo', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await press('Crescendo');
   await expect(page.getByText('Crescendo removed.')).toBeVisible();
+});
+
+test('adds a slur, a glissando and an octave line from the notation palette', async ({ page }) => {
+  await showNotation(page);
+  const press = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  await clickNotehead(page, 1);
+  await press('Slur');
+  await expect(page.getByText('Slur added.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Slur', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await clickNotehead(page, 3);
+  await press('Glissando');
+  await expect(page.getByText('Glissando added.')).toBeVisible();
+  await clickNotehead(page, 5);
+  await press('8va (octave higher)');
+  await expect(page.getByText('8va line added.')).toBeVisible();
+  await expect(page.getByRole('button', { name: '8va (octave higher)', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await press('8va (octave higher)');
+  await expect(page.getByText('8va line removed.')).toBeVisible();
+  await clickNotehead(page, 1);
+  await press('Slur');
+  await expect(page.getByText('Slur removed.')).toBeVisible();
+  // The last note has no note after it to slur to.
+  await clickNotehead(page, await page.getByTestId('notation').locator('svg text').filter({ hasText: NOTEHEAD }).count() - 1);
+  await press('Slur');
+  await expect(page.getByRole('alert')).toContainText('no later note');
+});
+
+test('moves a note by semitones and spells it with a flat', async ({ page }) => {
+  await showNotation(page);
+  const notation = page.getByTestId('notation');
+  const status = page.getByRole('status', { name: 'Editor status' });
+  const press = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  // The second note is B3 on string 2, fret 0; two semitones up is C♯4 at fret 2.
+  await clickNotehead(page, 1);
+  await expect(status).toContainText('B3');
+  await press('Raise a semitone');
+  await expect(status).toContainText('fret 1');
+  await press('Raise a semitone');
+  await expect(status).toContainText('fret 2 · C♯4');
+  const flats = notation.locator('svg text').filter({ hasText: new RegExp(String.fromCodePoint(0xE260)) });
+  const before = await flats.count();
+  await expect(page.getByRole('button', { name: 'Natural (♮)', exact: true })).toBeDisabled();
+  await press('Flat (♭)');
+  await expect(page.getByText('Spelled as flat (♭).')).toBeVisible();
+  await expect(async () => expect(await flats.count()).toBeGreaterThan(before)).toPass();
+  await expect(page.getByRole('button', { name: 'Flat (♭)', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await press('Automatic spelling');
+  await expect(async () => expect(await flats.count()).toBe(before)).toPass();
+  // The sound is the same pitch throughout: still fret 2 on string 2.
+  await expect(status).toContainText('fret 2');
 });
 
 test('marks a note with an articulation from the Notation menu and takes it off again', async ({ page }) => {

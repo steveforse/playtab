@@ -6,7 +6,7 @@ import { parseAscii } from './music/ascii';
 import { createBlankMusicXml, promoteNativeScore, readMusicXml, toImportedScoreDocument, type MusicXmlPreview } from './music/musicxml';
 import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, inspectMusicXmlTransitions, removeMusicXmlTransition, inspectMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo, inspectMusicXmlLyrics, setMusicXmlLyric, setMusicXmlStandaloneLyrics, changeMusicXmlAnchor, chordSpellingName, inspectMusicXmlAnchor, setMusicXmlBend, setMusicXmlHand, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, graceBeatPlacement, addMusicXmlNote, applyMusicXmlEdits, removeMusicXmlGrace, changeMusicXmlDuration, createMusicXmlTriplet, insertMusicXmlBeat,
   addMusicXmlVoice, removeMusicXmlVoice, measureTabVoices, confirmMusicXmlFret, inspectMusicXmlFeel, setMusicXmlFeel, deleteMusicXmlMeasure, duplicateMusicXmlMeasure, inspectMusicXmlRepeatEndings, inspectMusicXmlTie, inspectMusicXmlTriplet, insertMusicXmlMeasure, musicXmlEditorState,
-  removeMusicXmlNotes, removeMusicXmlRepeat, removeMusicXmlTie, removeMusicXmlTriplet, sourceTabNoteRecords, MARKS, setMusicXmlMarks, setMusicXmlDynamic, addMusicXmlHairpin, removeMusicXmlHairpin, type MarkId, type DynamicId, type HairpinKind,
+  removeMusicXmlNotes, removeMusicXmlRepeat, removeMusicXmlTie, removeMusicXmlTriplet, sourceTabNoteRecords, setMusicXmlMarks, setMusicXmlDynamic, addMusicXmlHairpin, removeMusicXmlHairpin, addMusicXmlSlur, removeMusicXmlSlur, addMusicXmlGlissando, removeMusicXmlGlissando, addMusicXmlOttava, removeMusicXmlOttava, setMusicXmlSpelling, transposeMusicXmlBeats, type Spelling, type OttavaKind, type MarkId, type DynamicId, type HairpinKind,
   type Feel, type MeasureClipboard, type MeasureCut, type NoteTransition, type TransitionKind, type LocalTempoInfo, type ScoreSettingsInfo, type BeatLyric, type LyricSyllabic, type AnchorItem, type AnchorKind, type ChordSpelling, type FrettingHand, type NoteBend, type PickingHand, type GraceBeatSpec, type GracePlacement, type RepeatEndings, type RepeatRegion, type TiePosition } from './music/musicxml-editor';
 import { documentKey, emptyHistory, record, travel, type Snapshot } from './editor/history';
 import { passagePositions, withinPassage } from './editor/passage';
@@ -90,6 +90,8 @@ import { PianoKeyboard } from './editor/PianoKeyboard';
 import { Fingerboard } from './editor/Fingerboard';
 import { TechniqueTools } from './editor/sidebar/TechniqueTools';
 import { NotationTools } from './editor/sidebar/NotationTools';
+import { MARKS } from './music/editor/notation';
+import { PITCH_MOVES, SPELLING_NAMES } from './editor/notationEntries';
 import { InsertBeatDialog, type InsertBeatDraft } from './editor/dialogs/InsertBeatDialog';
 import { ConflictDialog, DiscardDialog, LeaveDialog, RemovalDialog, SaveCopyDialog } from './editor/dialogs/SessionDialogs';
 import { ANCHOR_NAMES, BEND_LABELS, capitalized, midiName, TRANSITION_NAMES } from './editor/labels';
@@ -1172,6 +1174,54 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       return addMusicXmlHairpin(base.source, base.score, positions[0], positions[positions.length - 1], kind);
     }, `${on ? 'Add' : 'Remove'} ${kind} at measure ${selection.measure}`, `${capitalized(kind)} ${on ? 'added' : 'removed'}.`);
   }
+  // A slur (from the selected note to the next, or over the range) or a
+  // glissando (to the next note), or the one the beat is in taken out.
+  function changeSpanner(kind: 'slur' | 'glissando', on: boolean) {
+    if (!selection) return;
+    if (selection.graceIndex !== null) { setError(`Select an ordinary beat to put a ${kind} on it.`); return; }
+    const range = kind === 'slur' && withinPassage(passage, selection) ? passage : null;
+    changeNotation(selection, base => {
+      if (!on) return kind === 'slur' ? removeMusicXmlSlur(base.source, base.score, anchorPosition(selection)) : removeMusicXmlGlissando(base.source, base.score, anchorPosition(selection));
+      if (kind === 'glissando') return addMusicXmlGlissando(base.source, base.score, anchorPosition(selection));
+      const positions = range ? passagePositions(base.score, range, selection.voice - 1) : [anchorPosition(selection)];
+      if (!positions.length) throw new Error('Select the notes the slur covers.');
+      return addMusicXmlSlur(base.source, base.score, positions[0], range ? positions[positions.length - 1] : null);
+    }, `${on ? 'Add' : 'Remove'} ${kind} at measure ${selection.measure}`, `${capitalized(kind)} ${on ? 'added' : 'removed'}.`);
+  }
+  // An octave line over the selected beat or range, or the one the beat is
+  // under taken out.
+  function changeOttava(kind: OttavaKind, on: boolean) {
+    if (!selection) return;
+    if (selection.graceIndex !== null) { setError('Select an ordinary beat to put an octave line on it.'); return; }
+    const range = withinPassage(passage, selection) ? passage : null;
+    changeNotation(selection, base => {
+      if (!on) return removeMusicXmlOttava(base.source, base.score, anchorPosition(selection));
+      const positions = range ? passagePositions(base.score, range, selection.voice - 1) : [anchorPosition(selection)];
+      if (!positions.length) throw new Error('Select the notes the octave line covers.');
+      return addMusicXmlOttava(base.source, base.score, positions[0], positions[positions.length - 1], kind);
+    }, `${on ? 'Add' : 'Remove'} ${kind} line at measure ${selection.measure}`, `${kind} line ${on ? 'added' : 'removed'}.`);
+  }
+  // The beats a pitch command applies to: the range the selection is in, or the selected beat.
+  function pitchPositions(base: MusicXmlPreview) {
+    if (!selection) return [];
+    return withinPassage(passage, selection) && passage ? passagePositions(base.score, passage, selection.voice - 1) : [anchorPosition(selection)];
+  }
+  // How the staff spells the selected notes (or the range's): only the
+  // accidental drawn changes, not the sound.
+  function changeSpelling(spelling: Spelling) {
+    if (!selection) return;
+    if (selection.graceIndex !== null) { setError('Select an ordinary beat to spell its notes.'); return; }
+    changeNotation(selection, base => setMusicXmlSpelling(base.source, base.score, pitchPositions(base), spelling),
+      `Spell as ${SPELLING_NAMES[spelling].toLowerCase()} at measure ${selection.measure}`, `Spelled as ${SPELLING_NAMES[spelling].toLowerCase()}.`);
+  }
+  // Moves the selected notes (or the range's) along their strings.
+  function movePitch(semitones: number) {
+    if (!selection) return;
+    if (selection.graceIndex !== null) { setError('Select an ordinary beat to move its notes.'); return; }
+    const name = PITCH_MOVES.find(move => move.semitones === semitones)?.label ?? `Move by ${semitones}`;
+    changeNotation(selection, base => transposeMusicXmlBeats(base.source, base.score, pitchPositions(base), semitones),
+      `${name} at measure ${selection.measure}`, `${name}: done.`);
+  }
   function changeHand(hand: 'picking' | 'fretting', value: PickingHand | FrettingHand) {
     if (!selection) return;
     const label = hand === 'picking' ? 'Picking hand' : 'Fretting hand';
@@ -1899,7 +1949,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // Read-only facts about the selected location: exact offset from the bar
   // start, sounding pitch, grace-group navigation, and string-move outcome.
   const { selectedDetails, moveOutcome, selectedBeatCount, selectedRhythm, selectedTriplet, selectedTupletLocked,
-    selectedTransitions, selectedTie, selectedTechniques, selectedMarks, selectedDynamics, selectedHasGrace, selectedHasAfterGrace } = inspectSelection(selection, preview, score, moveString, moveMode);
+    selectedTransitions, selectedTie, selectedTechniques, selectedMarks, selectedDynamics, selectedSpanners, selectedSpelling, selectedHasGrace, selectedHasAfterGrace } = inspectSelection(selection, preview, score, moveString, moveMode);
   const measureCount = preview?.score.masterBars.length ?? score.measures.length;
   const onSelection = (run: (current: ScoreSelection) => void) => (_opener: HTMLElement) => { if (selection) run(selection); };
   const noteSelected = selection?.kind === 'note';
@@ -1932,7 +1982,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
-    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleMark, toggleSecondVoice, toggleEntryPanel, entryPanel, tupletReason, updateSelectionFret
   });
   const contextEntries = CONTEXT_ENTRIES[contextTarget(contextMenu?.scope, selection)];
