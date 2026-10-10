@@ -400,6 +400,12 @@ function editingStringRows(lookup: NonNullable<AlphaTabApi['boundsLookup']>, bea
   return { top: 0, spacing: 14 };
 }
 
+// Every bounds entry of a beat: one per staff row it is drawn on (the
+// standard-notation row and the tablature row).
+function allBeatBounds(lookup: NonNullable<AlphaTabApi['boundsLookup']>, beat: model.Beat) {
+  return lookup.staffSystems.flatMap(system => system.bars.flatMap(masterBar => masterBar.bars.flatMap(bar => bar.beats.filter(bounds => bounds.beat === beat))));
+}
+
 function editingStringAtY(lookup: NonNullable<AlphaTabApi['boundsLookup']>, beat: model.Beat, y: number) {
   const rows = editingStringRows(lookup, beat);
   return clampTabString((y - rows.top) / rows.spacing + 1, staffStrings(beat.voice.bar.staff));
@@ -866,10 +872,11 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   const [exportFormat, setExportFormat] = useState('pdf');
   const [showChordDiagrams, setShowChordDiagrams] = useState(defaults.showChordDiagrams);
   const [hideTabClef, setHideTabClef] = useState(defaults.hideTabClef);
-  // Notation is drawn only for reading: while editing, the tablature alone
-  // is shown, where selections and entry work.
+  // Standard notation is drawn from the tablature staff's notes, so it can be
+  // shown while editing: a click on a notehead selects the same note as its
+  // fret number (docs/design/notation-editing.md).
   const [notationPreference, setNotationPreference] = useState(defaults.showNotation);
-  const notationShown = notationPreference && !editing;
+  const notationShown = notationPreference;
   const [soundFontId, setSoundFontId] = useState(defaults.soundFontId);
   const soundFont = availableSoundFonts.find(option => option.id === soundFontId) ?? availableSoundFonts[0] ?? bundledSoundFont;
   // A score can hold several instruments' parts. The edited part is shown by
@@ -1220,14 +1227,20 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     const target = renderedScore ? resolveSelectionTarget(renderedScore, currentSelection) : null;
     if (!target) return;
     const lookup = currentApi.boundsLookup;
-    const beatBounds = lookup?.findBeat(target.beat);
-    if (!beatBounds) return;
-    const noteBounds = target.note && beatBounds.notes?.find(item => item.note === target.note || item.note.id === target.note?.id);
+    const firstBounds = lookup?.findBeat(target.beat);
+    if (!lookup || !firstBounds) return;
+    // With standard notation shown, a note is in the bounds twice, once per
+    // staff row: its notehead and its fret number. Both are outlined.
+    const sameNote = (item: { note: model.Note }) => item.note === target.note || item.note.id === target.note?.id;
+    const matches = target.note ? allBeatBounds(lookup, target.beat).flatMap(beatBounds => (beatBounds.notes ?? []).filter(sameNote).map(noteBounds => ({ beatBounds, noteBounds }))) : [];
+    for (const { beatBounds, noteBounds } of matches.length ? matches : [{ beatBounds: firstBounds, noteBounds: undefined }]) outlineSelection(beatBounds, noteBounds);
+    function outlineSelection(beatBounds: NonNullable<typeof firstBounds>, noteBounds: (typeof matches)[number]['noteBounds'] | undefined) {
+    if (!target || !root) return;
     const bounds = noteBounds?.noteHeadBounds ?? { ...beatBounds.visualBounds };
-    if (!noteBounds && currentSelection.string !== null && lookup) {
+    if (!noteBounds && currentSelection!.string !== null && lookup) {
       const rows = editingStringRows(lookup, target.beat);
       const cellHeight = Math.max(12, rows.spacing - 2);
-      bounds.y = rows.top + (currentSelection.string - 1) * rows.spacing - cellHeight / 2;
+      bounds.y = rows.top + (currentSelection!.string - 1) * rows.spacing - cellHeight / 2;
       bounds.h = cellHeight;
       bounds.x = beatBounds.onNotesX;
       bounds.w = 14;
@@ -1273,6 +1286,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     overlay.style.width = `${noteBounds ? bounds.w + 4 : bounds.w}px`;
     overlay.style.height = `${noteBounds ? bounds.h + 2 : bounds.h}px`;
     surface.append(overlay);
+    }
   }
 
   // The fixed end of a range while it is extended by Shift-click, dragging
@@ -1577,8 +1591,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
       disabled={!transport.ready && !updatingScore} onClick={transport.onPlayPause}><Icon name={playing || updatingScore ? 'pause' : 'play'} size={16} /></button>
     <button type="button" className="edit-transport-button" aria-label="Loop" title="Loop" aria-pressed={loop} onClick={toggleLoop}><Icon name="loop" /></button>
     {volumeControl}
-    <button type="button" className="edit-notation" aria-pressed={notationPreference} disabled={editing}
-      title={editing ? 'Standard notation shows in practice mode' : 'Show standard notation above the tablature'}
+    <button type="button" className="edit-notation" aria-pressed={notationPreference}
+      title={editing ? 'Show standard notation above the tablature; click a notehead to select it' : 'Show standard notation above the tablature'}
       onClick={() => { const value = !notationPreference; setNotationPreference(value); onPreferencesChange?.({ showNotation: value }); }}>
       <Icon name="notation" size={14} />Notation</button>
     {editing && <button type="button" className="edit-transport-text" disabled={playSelectionDisabled} onClick={playSelection} title="Play the selected beat or range">Play selection</button>}
