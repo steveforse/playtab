@@ -189,6 +189,34 @@ test('drags a notehead up the staff to raise its pitch, as one undo step', async
   await expect(status).toContainText('B3');
 });
 
+test('moves a note onto another beat with Alt+drag, as one undo step', async ({ page }) => {
+  await showNotation(page);
+  const heads = page.getByTestId('notation').locator('svg text').filter({ hasText: NOTEHEAD });
+  const status = page.getByRole('status', { name: 'Editor status' });
+  const pointOf = (index: number) => heads.nth(index).evaluate(element => {
+    const text = element as unknown as SVGTextElement;
+    const x = Number(text.getAttribute('x')) + text.getBBox().width / 2;
+    const y = Number(text.getAttribute('y'));
+    const matrix = text.getScreenCTM()!;
+    return { x: matrix.a * x + matrix.c * y + matrix.e, y: matrix.b * x + matrix.d * y + matrix.f };
+  });
+  await clickNotehead(page, 1);
+  await expect(status).toContainText('B3');
+  const from = await pointOf(1);
+  const to = await pointOf(3);
+  await page.keyboard.down('Alt');
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move((from.x + to.x) / 2, to.y, { steps: 4 });
+  await page.mouse.move(to.x, to.y, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.up('Alt');
+  await expect(page.getByText('Note moved.')).toBeVisible();
+  await expect(status).toContainText('M1 B4');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(status).toContainText('B3');
+});
+
 test('marks a note from the keyboard with Alt+letter shortcuts', async ({ page }) => {
   await showNotation(page);
   await clickNotehead(page, 2);
