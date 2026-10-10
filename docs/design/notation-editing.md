@@ -160,8 +160,7 @@ Decisions made without asking, in order. Each is easy to reverse.
     (the a11y audit flagged it after the import dialog was removed).
 14. **The ribbon menu is called Notation, like the display toggle**, which keeps its
     visible name. Two buttons share a name; their roles differ (menu button / toggle).
-15. **No new keyboard shortcuts.** Letters and digits are fret entry; a notation
-    shortcut scheme is a separate design (see below).
+15. **Alt+letter shortcuts for the common marks** (staccato, accent, marcato, tenuto, trill, fermata, bows, slur, glissando, hairpins), by key code so layouts and Mac Option don't matter. Plain letters and digits stay fret entry; a full note-input mode is still open.
 16. **The 90% coverage gate** drove an App-level palette test (`app.test.tsx`) that
     drives every command through the real command table with the engine mocked.
 
@@ -176,8 +175,7 @@ Decisions made without asking, in order. Each is easy to reverse.
 
 ## Not done, and where to pick it up
 
-- Keyboard shortcuts and a note-input mode for the notation staff (letter names,
-  Up/Down for pitch), like MuseScore's N.
+- A note-input mode for the notation staff (letter names, Up/Down for pitch), like MuseScore's N.
 - Dragging a note to a new pitch or beat; entering rests from the staff.
 - Beam grouping (join/break beams), cue notes, courtesy accidentals.
 - Marks on grace notes (the commands are disabled there).

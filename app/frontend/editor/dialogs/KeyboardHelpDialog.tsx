@@ -31,6 +31,7 @@ export function KeyboardHelpDialog({ open, onClose, returnFocus }: { open: boole
     <dl>
       <dt>Click a notehead</dt><dd>Select that note, as its fret number does.</dd>
       <dt>Click an empty line or space of the staff</dt><dd>Name that pitch: the inspector offers the note on the string and fret that play it most easily. Add it, or fret a string yourself.</dd>
+      <dt>Alt+S, A, M, T, R, F</dt><dd>Staccato, accent, marcato, tenuto, trill, fermata on the selected beat or range; Alt+U and D: up and down bow; Alt+L slur, Alt+G glissando, Alt+H and J crescendo and diminuendo.</dd>
       <dt>Notation menu and palette</dt><dd>Articulations, ornaments, dynamics, hairpins, slurs, accidentals, clefs, key changes, stems, noteheads and navigation marks apply to the selected beat or range.</dd>
     </dl>
     <h3>Commands</h3>
