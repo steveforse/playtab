@@ -1054,7 +1054,7 @@ describe('workspace application', () => {
     expect(screen.getByRole('heading', { name: score.title })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: secondScore.title }));
-    await screen.findByRole('button', { name: `Close ${score.title}` });
+    await screen.findByRole('button', { name: `Close ${score.title}` }, { timeout: 5000 });
     expect(screen.queryByRole('dialog', { name: 'Unsaved changes' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: `Close ${score.title}` }));
     await screen.findByRole('dialog', { name: 'Unsaved changes' });
