@@ -177,10 +177,12 @@ Decisions made without asking, in order. Each is easy to reverse.
 
 21. **Dragging a notehead up or down changes its pitch.** Press a notehead on the notation staff, move mostly vertically and release: the note moves to the pitch under the pointer, by the same transposition as the semitone commands (one undo step). A mostly-sideways drag still selects a range.
 
+22. **Marks on grace notes**: articulations and ornaments are allowed on a selected grace note (its own notes, every staff lane); everything else still needs an ordinary beat.
+23. **No drag between beats.** A horizontal drag from a notehead already extends the range, and a note moved to another beat is a remove plus an add, so the staff offers the existing Move, copy/paste and delete commands instead; vertical drag changes pitch (decision 21).
+
 ## Not done, and where to pick it up
 
 - Note input does not yet carry a duration forward to the beats it enters (each beat keeps its own rhythm); the digits 1–7 and . set the selected beat's.
-- Dragging a note to a new beat (dragging up or down already moves its pitch).
 - Cue notes and courtesy accidentals (alphaTab draws neither from MusicXML).
 - Dynamics, hairpins, slurs, glissandi, spelling and the other notation edits on a grace note (articulations and ornaments are allowed; the rest still need an ordinary beat).
 - Mixed-voice ranges: a range applies to the selection's voice only.
