@@ -7,6 +7,7 @@ import { OTTAVA_KINDS, type OttavaKind } from '../music/editor/spanners';
 import { SPELLINGS, type Spelling } from '../music/editor/pitchSpelling';
 import { NOTEHEADS, STEMS, type Notehead, type StemDirection } from '../music/editor/noteStyle';
 import { CLEFS, type ClefId } from '../music/clefChanges';
+import { NAVIGATION, type NavigationMark } from '../music/editor/navigation';
 
 export const markCommandId = (mark: MarkId) => `mark-${mark}`;
 export const dynamicCommandId = (dynamic: DynamicId) => `dynamic-${dynamic}`;
@@ -63,6 +64,11 @@ export const NOTEHEAD_NAMES: Record<Notehead, string> = { normal: 'Normal notehe
 const NOTEHEAD_GLYPHS: Record<Notehead, string> = { normal: '', x: '', diamond: '', triangle: '', 'inverted triangle': '',
   square: '', slash: '', 'circle-x': '', cross: '' };
 
+export const NAVIGATION_NAMES: Record<NavigationMark, string> = { segno: 'Segno sign', coda: 'Coda sign', 'to-coda': 'To Coda', fine: 'Fine',
+  dacapo: 'D.C. (back to the start)', dalsegno: 'D.S. (back to the segno)' };
+
+const NAVIGATION_GLYPHS: Record<NavigationMark, string> = { segno: '', coda: '', 'to-coda': 'To Coda', fine: 'Fine', dacapo: 'D.C.', dalsegno: 'D.S.' };
+
 export const CLEF_NAMES: Record<ClefId | 'auto', string> = { treble: 'Treble clef', 'treble-8vb': 'Treble clef, octave down (8vb)', 'treble-8va': 'Treble clef, octave up (8va)',
   bass: 'Bass clef', alto: 'Alto clef', tenor: 'Tenor clef', auto: 'Automatic clef (the instrument\'s)' };
 
@@ -82,6 +88,7 @@ export const NOTATION_GROUPS: PaletteGroup[] = [
   { label: 'Pitch', commands: PITCH_MOVES.map(move => ({ id: move.id, glyph: move.glyph })) },
   { label: 'Clef', commands: [...CLEFS, 'auto' as const].map(clef => ({ id: `clef-${clef}`, glyph: CLEF_GLYPHS[clef] })) },
   { label: 'Key signature', commands: [...KEY_FIFTHS.map(fifths => ({ id: keyCommandId(fifths), glyph: MAJOR_KEYS[fifths + 7] })), { id: 'key-remove', glyph: '✕' }] },
+  { label: 'Navigation', commands: NAVIGATION.map(mark => ({ id: `nav-${mark}`, glyph: NAVIGATION_GLYPHS[mark] })) },
   { label: 'Stem', commands: STEMS.map(stem => ({ id: `stem-${stem}`, glyph: STEM_GLYPHS[stem] })) },
   { label: 'Notehead', commands: NOTEHEADS.map(shape => ({ id: `notehead-${notehead(shape)}`, glyph: NOTEHEAD_GLYPHS[shape] })) },
   { label: 'Dynamics', commands: DYNAMICS.map(dynamic => ({ id: dynamicCommandId(dynamic), glyph: dynamicGlyph(dynamic) })) },

@@ -25,6 +25,8 @@ export { TEMPO_LIMITS, TEMPO_DURATION_LIMIT, TUNING_LIMITS, CAPO_LIMIT, defaultF
 export type { TuningMode, ScoreSettings, ScoreSettingsInfo, LocalTempoInfo, Feel } from './editor/settings';
 export { DYNAMICS, inspectMusicXmlDynamics, setMusicXmlDynamic, addMusicXmlHairpin, removeMusicXmlHairpin } from './editor/dynamics';
 export type { DynamicId, DynamicsInfo, HairpinKind } from './editor/dynamics';
+export { NAVIGATION, inspectMusicXmlNavigation, setMusicXmlNavigation } from './editor/navigation';
+export type { NavigationMark } from './editor/navigation';
 export { CLEFS, readClefChanges, inspectMusicXmlClef, setMusicXmlClef, inspectMusicXmlKey, setMusicXmlKey } from './editor/clefs';
 export type { ClefId, ClefInfo, KeyInfo, ClefChange } from './editor/clefs';
 export { STEMS, NOTEHEADS, inspectMusicXmlNoteStyle, setMusicXmlStems, setMusicXmlNoteheads } from './editor/noteStyle';
