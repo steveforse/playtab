@@ -6,7 +6,7 @@ import { parseAscii } from './music/ascii';
 import { createBlankMusicXml, promoteNativeScore, readMusicXml, toImportedScoreDocument, type MusicXmlPreview } from './music/musicxml';
 import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, inspectMusicXmlTransitions, removeMusicXmlTransition, inspectMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo, inspectMusicXmlLyrics, setMusicXmlLyric, setMusicXmlStandaloneLyrics, changeMusicXmlAnchor, chordSpellingName, inspectMusicXmlAnchor, setMusicXmlBend, setMusicXmlHand, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, graceBeatPlacement, addMusicXmlNote, applyMusicXmlEdits, removeMusicXmlGrace, changeMusicXmlDuration, createMusicXmlTriplet, insertMusicXmlBeat,
   addMusicXmlVoice, removeMusicXmlVoice, measureTabVoices, confirmMusicXmlFret, inspectMusicXmlFeel, setMusicXmlFeel, deleteMusicXmlMeasure, duplicateMusicXmlMeasure, inspectMusicXmlRepeatEndings, inspectMusicXmlTie, inspectMusicXmlTriplet, insertMusicXmlMeasure, musicXmlEditorState,
-  removeMusicXmlNotes, removeMusicXmlRepeat, removeMusicXmlTie, removeMusicXmlTriplet, sourceTabNoteRecords, setMusicXmlMarks, setMusicXmlDynamic, addMusicXmlHairpin, removeMusicXmlHairpin, addMusicXmlSlur, removeMusicXmlSlur, addMusicXmlGlissando, removeMusicXmlGlissando, addMusicXmlOttava, removeMusicXmlOttava, setMusicXmlSpelling, transposeMusicXmlBeats, setMusicXmlStems, setMusicXmlNoteheads, setMusicXmlClef, setMusicXmlKey, setMusicXmlNavigation, type NavigationMark, type ClefId, type StemDirection, type Notehead, type Spelling, type OttavaKind, type MarkId, type DynamicId, type HairpinKind,
+  removeMusicXmlNotes, removeMusicXmlRepeat, removeMusicXmlTie, removeMusicXmlTriplet, sourceTabNoteRecords, setMusicXmlMarks, setMusicXmlDynamic, addMusicXmlHairpin, removeMusicXmlHairpin, addMusicXmlSlur, removeMusicXmlSlur, addMusicXmlGlissando, removeMusicXmlGlissando, addMusicXmlOttava, removeMusicXmlOttava, setMusicXmlSpelling, transposeMusicXmlBeats, setMusicXmlStems, setMusicXmlNoteheads, setMusicXmlBeams, type BeamMode, setMusicXmlClef, setMusicXmlKey, setMusicXmlNavigation, type NavigationMark, type ClefId, type StemDirection, type Notehead, type Spelling, type OttavaKind, type MarkId, type DynamicId, type HairpinKind,
   type Feel, type MeasureClipboard, type MeasureCut, type NoteTransition, type TransitionKind, type LocalTempoInfo, type ScoreSettingsInfo, type BeatLyric, type LyricSyllabic, type AnchorItem, type AnchorKind, type ChordSpelling, type FrettingHand, type NoteBend, type PickingHand, type GraceBeatSpec, type GracePlacement, type RepeatEndings, type RepeatRegion, type TiePosition } from './music/musicxml-editor';
 import { documentKey, emptyHistory, record, travel, type Snapshot } from './editor/history';
 import { passagePositions, withinPassage } from './editor/passage';
@@ -92,7 +92,7 @@ import { TechniqueTools } from './editor/sidebar/TechniqueTools';
 import { NotationTools } from './editor/sidebar/NotationTools';
 import { MARKS } from './music/editor/notation';
 import { NOTATION_SHORTCUTS } from './editor/notationEntries';
-import { CLEF_NAMES, keyName, NAVIGATION_NAMES, NOTEHEAD_NAMES, PITCH_MOVES, SPELLING_NAMES, STEM_NAMES } from './editor/notationEntries';
+import { CLEF_NAMES, keyName, NAVIGATION_NAMES, BEAM_NAMES, NOTEHEAD_NAMES, PITCH_MOVES, SPELLING_NAMES, STEM_NAMES } from './editor/notationEntries';
 import { InsertBeatDialog, type InsertBeatDraft } from './editor/dialogs/InsertBeatDialog';
 import { ConflictDialog, DiscardDialog, LeaveDialog, RemovalDialog, SaveCopyDialog } from './editor/dialogs/SessionDialogs';
 import { ANCHOR_NAMES, BEND_LABELS, capitalized, midiName, TRANSITION_NAMES } from './editor/labels';
@@ -1232,6 +1232,12 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     changeNotation(selection, base => setMusicXmlStems(base.source, base.score, pitchPositions(base), stem),
       `${STEM_NAMES[stem]} at measure ${selection.measure}`, `${STEM_NAMES[stem]} set.`);
   }
+  function changeBeam(beam: BeamMode) {
+    if (!selection) return;
+    if (selection.graceIndex !== null) { setError('Select an ordinary beat to set its beam.'); return; }
+    changeNotation(selection, base => setMusicXmlBeams(base.source, base.score, pitchPositions(base), beam),
+      `${BEAM_NAMES[beam]} at measure ${selection.measure}`, `${BEAM_NAMES[beam]}: done.`);
+  }
   function changeNotehead(shape: Notehead) {
     if (!selection) return;
     if (selection.graceIndex !== null) { setError('Select an ordinary beat to set its notehead.'); return; }
@@ -2014,7 +2020,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
-    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleMark, toggleSecondVoice, toggleEntryPanel, entryPanel, tupletReason, updateSelectionFret
   });
   const contextEntries = CONTEXT_ENTRIES[contextTarget(contextMenu?.scope, selection)];

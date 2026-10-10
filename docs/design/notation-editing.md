@@ -177,7 +177,7 @@ Decisions made without asking, in order. Each is easy to reverse.
 
 - A note-input mode for the notation staff (letter names, Up/Down for pitch), like MuseScore's N.
 - Dragging a note to a new pitch or beat; entering rests from the staff.
-- Beam grouping (join/break beams), cue notes, courtesy accidentals.
+- Cue notes and courtesy accidentals (alphaTab draws neither from MusicXML).
 - Marks on grace notes (the commands are disabled there).
 - Mixed-voice ranges: a range applies to the selection's voice only.
 - Percussion clef and drum notation (a drum part keeps its tab).

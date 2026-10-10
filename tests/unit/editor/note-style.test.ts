@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DOMParser } from '@xmldom/xmldom';
 import { model } from '@coderline/alphatab';
 import { readMusicXml } from '../../../app/frontend/music/musicxml';
-import { inspectMusicXmlNoteStyle, setMusicXmlNoteheads, setMusicXmlStems } from '../../../app/frontend/music/musicxml-editor';
+import { inspectMusicXmlNoteStyle, setMusicXmlBeams, setMusicXmlNoteheads, setMusicXmlStems } from '../../../app/frontend/music/musicxml-editor';
 import './support';
 import { rich } from './support';
 
@@ -17,7 +17,7 @@ const noteChildren = (source: string, name: string) => Array.from(new DOMParser(
 
 describe('stem direction', () => {
   it('sets a stem on the beat in both staves, and alphaTab draws it that way', () => {
-    expect(inspectMusicXmlNoteStyle(rich, score(), d3)).toEqual({ stem: 'auto', notehead: 'normal', rest: false });
+    expect(inspectMusicXmlNoteStyle(rich, score(), d3)).toEqual({ stem: 'auto', notehead: 'normal', beam: 'auto', rest: false });
     const down = setMusicXmlStems(rich, score(), [d3], 'down');
     expect(noteChildren(down, 'stem')).toEqual(['1:down', '2:down']);
     expect(inspectMusicXmlNoteStyle(down, score(down), d3).stem).toBe('down');
@@ -40,7 +40,7 @@ describe('stem direction', () => {
     expect(noteChildren(marked, 'stem')).toHaveLength(4);
     expect(() => setMusicXmlStems(rich, score(), [lastRest], 'up')).toThrow('Select a note');
     expect(() => setMusicXmlStems(rich, score(), [d3], 'sideways' as 'up')).toThrow('Choose automatic');
-    expect(inspectMusicXmlNoteStyle(rich, score(), lastRest)).toEqual({ stem: null, notehead: null, rest: true });
+    expect(inspectMusicXmlNoteStyle(rich, score(), lastRest)).toEqual({ stem: null, notehead: null, beam: null, rest: true });
   });
 });
 
@@ -61,5 +61,23 @@ describe('notehead shape', () => {
   it('keeps a stem and a notehead in order', () => {
     const both = setMusicXmlNoteheads(setMusicXmlStems(rich, score(), [d3], 'up'), score(setMusicXmlStems(rich, score(), [d3], 'up')), [d3], 'square');
     expect(both).toMatch(/<stem>up<\/stem><notehead>square<\/notehead><staff>/);
+  });
+});
+
+describe('beam control', () => {
+  it('breaks or joins the beam after a beat, in both staves, and alphaTab follows', () => {
+    expect(inspectMusicXmlNoteStyle(rich, score(), d3).beam).toBe('auto');
+    const split = setMusicXmlBeams(rich, score(), [d3], 'split');
+    expect(noteChildren(split, 'beam')).toEqual(['1:end', '2:end']);
+    expect(split).toMatch(/<staff>\d<\/staff><beam number="1">end<\/beam>/);
+    expect(inspectMusicXmlNoteStyle(split, score(split), d3).beam).toBe('split');
+    expect(tabBeats(split)[0].beamingMode).toBe(model.BeatBeamingMode.ForceSplitToNext);
+    const join = setMusicXmlBeams(split, score(split), [d3], 'join');
+    expect(noteChildren(join, 'beam')).toEqual(['1:continue', '2:continue']);
+    expect(tabBeats(join)[0].beamingMode).toBe(model.BeatBeamingMode.ForceMergeWithNext);
+    const auto = setMusicXmlBeams(join, score(join), [d3], 'auto');
+    expect(noteChildren(auto, 'beam')).toEqual([]);
+    expect(() => setMusicXmlBeams(rich, score(), [d3], 'fan' as 'join')).toThrow('Choose automatic');
+    expect(() => setMusicXmlBeams(rich, score(), [lastRest], 'split')).toThrow('Select a note');
   });
 });
