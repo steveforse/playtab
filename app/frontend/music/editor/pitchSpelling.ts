@@ -92,7 +92,7 @@ function targetNotes(document: Document, score: model.Score, positions: RhythmPo
   const targets = new Set<Element>();
   const seeds: { note: Element; voice: string }[] = [];
   for (const position of positions) {
-    const { lanes } = beatLaneGroups(document, score, position);
+    const { lanes } = beatLaneGroups(document, score, position, true);
     const tab = lanes.find(lane => lane.staff === tabStaff) ?? lanes[0];
     tab.group.filter(note => Boolean(child(note, 'pitch'))).forEach(note => seeds.push({ note, voice: String(position.voice + 1) }));
   }
@@ -135,7 +135,7 @@ export type SpellingInfo = {
 
 export function inspectMusicXmlSpelling(source: string, score: model.Score, position: RhythmPosition): SpellingInfo {
   const document = readDocument(source);
-  const { lanes } = beatLaneGroups(document, score, position);
+  const { lanes } = beatLaneGroups(document, score, position, true);
   const notes = lanes[0].group.filter(note => Boolean(child(note, 'pitch')));
   if (!notes.length) return { spelling: null, available: [] };
   const spellings = notes.map(spellingOf);

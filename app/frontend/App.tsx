@@ -1285,7 +1285,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // accidental drawn changes, not the sound.
   function changeSpelling(spelling: Spelling) {
     if (!selection) return;
-    if (selection.graceIndex !== null) { setError('Select an ordinary beat to spell its notes.'); return; }
     changeNotation(selection, base => setMusicXmlSpelling(base.source, base.score, pitchPositions(base), spelling),
       `Spell as ${SPELLING_NAMES[spelling].toLowerCase()} at measure ${selection.measure}`, `Spelled as ${SPELLING_NAMES[spelling].toLowerCase()}.`);
   }

@@ -100,5 +100,15 @@ describe('moving notes by semitones', () => {
     expect(() => transposeMusicXmlBeats(rich, score(), [tied], 0)).toThrow('Move by 1 to 24');
     expect(() => transposeMusicXmlBeats(rich, score(), [tied], 12)).not.toThrow();
   });
-});
 
+  it('spells a grace note on its own', () => {
+    const grace = { measure: 0, beat: 0, voice: 1 };
+    const info = inspectMusicXmlSpelling(rich, score(), grace);
+    expect(info.available.length).toBeGreaterThan(1);
+    const flat = info.available.find(option => option !== 'auto' && option !== info.spelling)!;
+    const source = setMusicXmlSpelling(rich, score(), [grace], flat);
+    expect(inspectMusicXmlSpelling(source, score(source), grace).spelling).toBe(flat);
+    // The ordinary beats keep their own spelling.
+    expect(inspectMusicXmlSpelling(source, score(source), fsharp).spelling).toBe(inspectMusicXmlSpelling(rich, score(), fsharp).spelling);
+  });
+});
