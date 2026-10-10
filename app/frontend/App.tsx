@@ -1217,9 +1217,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   function changeSpanner(kind: 'slur' | 'glissando', on: boolean) {
     if (!selection) return;
     if (selection.graceIndex !== null) {
-      if (kind !== 'slur') { setError('Select an ordinary beat to put a glissando on it.'); return; }
-      changeNotation(selection, base => on ? addMusicXmlGraceSlur(base.source, base.score, anchorPosition(selection)) : removeMusicXmlGraceSlur(base.source, base.score, anchorPosition(selection)),
-        `${on ? 'Add' : 'Remove'} grace slur at measure ${selection.measure}`, `Slur ${on ? 'added' : 'removed'}.`);
+      changeNotation(selection, base => on ? addMusicXmlGraceSlur(base.source, base.score, anchorPosition(selection), kind) : removeMusicXmlGraceSlur(base.source, base.score, anchorPosition(selection), kind),
+        `${on ? 'Add' : 'Remove'} grace ${kind} at measure ${selection.measure}`, `${capitalized(kind)} ${on ? 'added' : 'removed'}.`);
       return;
     }
     const range = kind === 'slur' && withinPassage(passage, selection) ? passage : null;
