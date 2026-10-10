@@ -1,5 +1,5 @@
 diff --git a/node_modules/@coderline/alphatab/dist/alphaTab.core.mjs b/node_modules/@coderline/alphatab/dist/alphaTab.core.mjs
-index b6203da..140896a 100644
+index b6203da..f079776 100644
 --- a/node_modules/@coderline/alphatab/dist/alphaTab.core.mjs
 +++ b/node_modules/@coderline/alphatab/dist/alphaTab.core.mjs
 @@ -3162,6 +3162,30 @@ class Voice$1 {
@@ -488,7 +488,7 @@ index b6203da..140896a 100644
 -					g.paint(cx + this.x, cy + this.y, canvas);
 +					const sectionOffset = this._getPlaytabSectionAnnotationOffset(g);
 +					const slideOffset = g.playtabSlideAnnotation === true ? this._getPlaytabSlideAnnotationOffset(g) : 0;
-+					g.paint(cx + this.x, cy + this.y - sectionOffset - slideOffset, canvas);
++					g.paint(cx + this.x, cy + this.y - sectionOffset - slideOffset + (g.playtabSectionAnnotation === true ? 4 : 0), canvas);
  				} finally {
  					_?.[Symbol.dispose]?.();
  				}
