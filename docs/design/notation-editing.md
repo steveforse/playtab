@@ -180,11 +180,13 @@ Decisions made without asking, in order. Each is easy to reverse.
 22. **Marks, spelling and a slur on grace notes**: articulations, ornaments, the sharp/flat/natural spellings and a slur to the note the grace leads to are allowed on a selected grace note (its own notes, every staff lane); everything else still needs an ordinary beat.
 23. **No drag between beats.** A horizontal drag from a notehead already extends the range, and a note moved to another beat is a remove plus an add, so the staff offers the existing Move, copy/paste and delete commands instead; vertical drag changes pitch (decision 21).
 
+24. **Dynamics, hairpins and octave lines stay on ordinary beats.** A grace note has no time of its own, so these marks belong to the note it leads to (MuseScore, Sibelius and Dorico treat them the same way); select that note. Slurs and glissandi are allowed from a grace note because they are drawn from the grace itself.
+
 ## Not done, and where to pick it up
 
 - Note input does not yet carry a duration forward to the beats it enters (each beat keeps its own rhythm); the digits 1–7 and . set the selected beat's.
 - Cue notes and courtesy accidentals (alphaTab draws neither from MusicXML).
-- Dynamics, hairpins, octave lines and the other notation edits on a grace note (articulations, ornaments, spelling, and a slur or glissando to its note are allowed; the rest still need an ordinary beat).
+- Stems, noteheads, beams and clef/key changes on a grace note (articulations, ornaments, spelling, and a slur or glissando to its note are allowed; dynamics, hairpins and octave lines are for the ordinary beat, decision 24).
 - Mixed-voice ranges: a range applies to the selection's voice only.
 - Drum notation (a drum part keeps its tab); the percussion clef is available as a clef change but draws pitched notes on its single line.
 - `<print new-system>` line breaks and page breaks (alphaTab's layout ignores them).
