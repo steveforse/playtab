@@ -138,6 +138,33 @@ test('moves a note by semitones and spells it with a flat', async ({ page }) => 
   await expect(status).toContainText('fret 2');
 });
 
+test('adds a note by clicking a pitch on the staff', async ({ page }) => {
+  await showNotation(page);
+  const notation = page.getByTestId('notation');
+  const heads = notation.locator('svg text').filter({ hasText: NOTEHEAD });
+  const status = page.getByRole('status', { name: 'Editor status' });
+  const before = await heads.count();
+  // A click on the staff well below the third beat's notehead names a lower pitch: an empty position.
+  const point = await heads.nth(2).evaluate(element => {
+    const text = element as unknown as SVGTextElement;
+    const x = Number(text.getAttribute('x')) + text.getBBox().width / 2;
+    const y = Number(text.getAttribute('y'));
+    const matrix = text.getScreenCTM()!;
+    return { x: matrix.a * x + matrix.c * y + matrix.e, y: matrix.b * x + matrix.d * y + matrix.f };
+  });
+  await page.mouse.click(point.x, point.y + 25);
+  await expect(status).toContainText('M1 B3');
+  await expect(status).not.toContainText('fret');
+  const add = page.getByRole('button', { name: /^Add [A-G]\d · fret \d+$/ });
+  await expect(add).toBeVisible();
+  await add.click();
+  // The beat now holds a second note, a chord on the staff.
+  await expect(status).toContainText('fret');
+  await expect(async () => expect(await heads.count()).toBe(before + 1)).toPass();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(async () => expect(await heads.count()).toBe(before)).toPass();
+});
+
 test('marks a note with an articulation from the Notation menu and takes it off again', async ({ page }) => {
   await showNotation(page);
   const notation = page.getByTestId('notation');

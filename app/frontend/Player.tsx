@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { AlphaTabApi, NotationElement, PlayerOutputMode, model } from '@coderline/alphatab';
 import { toAlphaTab } from './music/alphatab';
 import type { ClefId, ClefStaff } from './music/clefChanges';
+import { pitchOfStep, stepAtHeight, stepOf, writtenShift, type StaffSample } from './editor/staffPitch';
 import { applyColorMode, applyScoreColours, applyScoreFace, applyScoreScale, defaultAppearance, isolateScoreFonts, type AppearanceSettings } from './appearance';
 import { exportAscii } from './music/ascii';
 import type { Score } from './music/score';
@@ -91,6 +92,9 @@ export type ScoreSelection = {
   graceIndex: number | null;
   graceGroupId: string | null;
   mappingReason?: string;
+  // A click on the standard-notation staff on no note: the sounding pitch of
+  // the line or space clicked, for entering a note there.
+  staffPitch?: number;
   sourceId?: string;
   sourceBeatId?: string;
   sourceMeasureId?: string;
@@ -374,14 +378,16 @@ function editingStringRows(lookup: NonNullable<AlphaTabApi['boundsLookup']>, bea
     // containing this beat can supply its string coordinates.
     if (!system.bars.some(masterBar => masterBar.bars.some(bar => bar.beats.some(bounds => bounds.beat === beat)))) continue;
     for (const masterBar of system.bars) {
-      for (const bar of masterBar.bars) {
-        for (const beatBounds of bar.beats) {
-          if (beatBounds.beat.voice.bar.staff !== staff || !beatBounds.notes) continue;
-          for (const noteBounds of beatBounds.notes) {
-            const string = playerString(noteBounds.note);
-            if (string === null) continue;
-            samples.push({ string, y: noteBounds.noteHeadBounds.y + noteBounds.noteHeadBounds.h / 2 });
-          }
+      // With standard notation shown the staff is drawn twice; its string rows
+      // are those of the tablature, the lower of its rows.
+      const own = masterBar.bars.filter(bar => bar.beats.some(bounds => bounds.beat.voice.bar.staff === staff));
+      const tabRow = own.sort((left, right) => right.realBounds.y - left.realBounds.y)[0];
+      for (const beatBounds of tabRow?.beats ?? []) {
+        if (beatBounds.beat.voice.bar.staff !== staff || !beatBounds.notes) continue;
+        for (const noteBounds of beatBounds.notes) {
+          const string = playerString(noteBounds.note);
+          if (string === null) continue;
+          samples.push({ string, y: noteBounds.noteHeadBounds.y + noteBounds.noteHeadBounds.h / 2 });
         }
       }
     }
@@ -402,11 +408,11 @@ function editingStringRows(lookup: NonNullable<AlphaTabApi['boundsLookup']>, bea
     // A single visible note still gives us a useful row origin. AlphaTab's
     // tab staff uses a stable line spacing, so extrapolate the other strings.
     const row = rowCenters[0];
-    const beatBounds = lookup.findBeat(beat);
+    const beatBounds = tabRowBounds(lookup, beat);
     const spacing = beatBounds && beatBounds.visualBounds.h > 0 ? beatBounds.visualBounds.h / lineGaps : 14;
     return { top: row.y - (row.string - 1) * spacing, spacing };
   }
-  const beatBounds = lookup.findBeat(beat);
+  const beatBounds = tabRowBounds(lookup, beat);
   if (beatBounds && beatBounds.visualBounds.h > 0) {
     const spacing = beatBounds.visualBounds.h / lineGaps;
     return { top: beatBounds.visualBounds.y, spacing };
@@ -414,10 +420,57 @@ function editingStringRows(lookup: NonNullable<AlphaTabApi['boundsLookup']>, bea
   return { top: 0, spacing: 14 };
 }
 
+// The bounds of a beat on its tablature row: the lower of its rows when the
+// standard notation is shown above it.
+function tabRowBounds(lookup: NonNullable<AlphaTabApi['boundsLookup']>, beat: model.Beat) {
+  return allBeatBounds(lookup, beat).sort((left, right) => right.barBounds.realBounds.y - left.barBounds.realBounds.y)[0] ?? lookup.findBeat(beat);
+}
+
 // Every bounds entry of a beat: one per staff row it is drawn on (the
 // standard-notation row and the tablature row).
 function allBeatBounds(lookup: NonNullable<AlphaTabApi['boundsLookup']>, beat: model.Beat) {
   return lookup.staffSystems.flatMap(system => system.bars.flatMap(masterBar => masterBar.bars.flatMap(bar => bar.beats.filter(bounds => bounds.beat === beat))));
+}
+
+const OTTAVA_NAMES = { [model.Ottavia.Regular]: 'regular', [model.Ottavia._8va]: '8va', [model.Ottavia._8vb]: '8vb', [model.Ottavia._15ma]: '15ma', [model.Ottavia._15mb]: '15mb' } as const;
+const FORCED_SPELLING: Partial<Record<model.NoteAccidentalMode, 'sharp' | 'flat' | 'natural'>> = {
+  [model.NoteAccidentalMode.ForceSharp]: 'sharp', [model.NoteAccidentalMode.ForceDoubleSharp]: 'sharp',
+  [model.NoteAccidentalMode.ForceFlat]: 'flat', [model.NoteAccidentalMode.ForceDoubleFlat]: 'flat', [model.NoteAccidentalMode.ForceNatural]: 'natural',
+};
+
+// The sounding pitch of the staff position clicked in the standard-notation
+// row of a beat, read from the noteheads already drawn in that row of the
+// system (the staff's own geometry is not exposed), with how far the click is
+// from the beat's nearest notehead. Null when the click is not on that row or
+// there is no notehead to measure from.
+function notationPitchAt(lookup: NonNullable<AlphaTabApi['boundsLookup']>, beat: model.Beat, y: number): { pitch: number; space: number; distance: number } | null {
+  const entries = allBeatBounds(lookup, beat).sort((a, b) => a.barBounds.realBounds.y - b.barBounds.realBounds.y);
+  if (entries.length < 2) return null;
+  const [row, below] = [entries[0].barBounds, entries[1].barBounds];
+  if (y >= below.realBounds.y - 2) return null;
+  const bar = beat.voice.bar;
+  const samples: StaffSample[] = [];
+  let space = 0;
+  for (const system of lookup.staffSystems) {
+    if (!system.bars.some(masterBar => masterBar.bars.some(candidate => candidate === row))) continue;
+    for (const masterBar of system.bars) for (const candidate of masterBar.bars) {
+      // The bar a bounds entry is of (the entry's own bar field is not filled in).
+      const other = candidate.beats[0]?.beat.voice.bar;
+      if (!other || Math.abs(candidate.realBounds.y - row.realBounds.y) > 3 || other.clef !== bar.clef || other.clefOttava !== bar.clefOttava) continue;
+      const shift = writtenShift(OTTAVA_NAMES[other.clefOttava]);
+      for (const beatBounds of candidate.beats) for (const noteBounds of beatBounds.notes ?? []) {
+        const note = noteBounds.note;
+        samples.push({ y: noteBounds.noteHeadBounds.y + noteBounds.noteHeadBounds.h / 2,
+          step: stepOf(note.realValue + shift, other.masterBar.keySignature, FORCED_SPELLING[note.accidentalMode]) });
+        space = space || noteBounds.noteHeadBounds.h;
+      }
+    }
+  }
+  const step = stepAtHeight(samples, space || 9)?.(y);
+  if (step === undefined) return null;
+  const heads = (entries[0].notes ?? []).map(noteBounds => noteBounds.noteHeadBounds.y + noteBounds.noteHeadBounds.h / 2);
+  return { pitch: pitchOfStep(step, bar.masterBar.keySignature) - writtenShift(OTTAVA_NAMES[bar.clefOttava]), space: space || 9,
+    distance: heads.length ? Math.min(...heads.map(centre => Math.abs(centre - y))) : Infinity };
 }
 
 function editingStringAtY(lookup: NonNullable<AlphaTabApi['boundsLookup']>, beat: model.Beat, y: number) {
@@ -496,8 +549,15 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
     const note = lookup.getNoteAtPos(beat, point.x, point.y);
     if (above && !note) return onEditedPart(beat) ? { selection: selectionFromBeat(beat, beat.isRest ? 'rest' : 'empty', null), scope: 'measure' } : null;
     const source = note as (model.Note & { playtabMappingReason?: string }) | null;
-    const selection = note ? selectionFromNote(note, source?.playtabMappingReason)
-      : selectionFromBeat(beat, beat.isRest ? 'rest' : 'empty', editingStringAtY(lookup, beat, point.y));
+    // A click on the notation staff names a pitch, which the editor turns
+    // into the string and fret that play it; on the tab it names a string.
+    // A click well away from a beat's notehead (more than a staff space and a
+    // half) is an empty position at that pitch, so a chord can take another note.
+    const clicked = onEditedPart(beat) ? notationPitchAt(lookup, beat, point.y) : null;
+    const onNote = note && !(clicked && clicked.distance > clicked.space * 1.5);
+    const selection = onNote ? selectionFromNote(note, source?.playtabMappingReason)
+      : clicked ? { ...selectionFromBeat(beat, beat.isRest ? 'rest' : 'empty', null), staffPitch: clicked.pitch }
+        : selectionFromBeat(beat, beat.isRest ? 'rest' : 'empty', editingStringAtY(lookup, beat, point.y));
     // A point on another part shown with the edited part picks that part.
     if (!onEditedPart(beat)) return { selection, scope: 'beat', otherPart: beat.voice.bar.staff.track.index };
     return { selection, scope: 'beat' };
