@@ -27,7 +27,7 @@ export const RIBBON_GROUPS: ReadonlyArray<{ label: string; items: readonly Ribbo
     { menu: 'Measure', entries: ['select-measure', 'insert-measure-before', 'insert-measure-after', 'duplicate-measure', 'delete-measure', '-', 'time-signature', 'feel', 'repeat', 'pickup', 'second-voice'] },
     { menu: 'Text', entries: ['chord', 'section', 'words', 'lyric', '-', 'lyrics-chords'] },
     { menu: 'Selection', entries: ['select-measure', 'range-start', 'range-end', 'clear-passage', '-', 'copy-passage', 'cut-passage', 'paste-passage', 'clear-range', '-', 'play-from-here', 'play-selection'] },
-    { menu: 'Score', entries: ['score-settings', 'parts', 'lyrics-chords', 'piano-keyboard', 'fingerboard', '-', 'keyboard-help'] },
+    { menu: 'Score', entries: ['score-settings', 'parts', 'lyrics-chords', 'note-input', 'piano-keyboard', 'fingerboard', '-', 'keyboard-help'] },
   ] },
   // Short names keep these distinct from the Properties panel's range actions.
   { label: 'Clipboard', items: [{ command: 'copy-passage', name: 'Copy' }, { command: 'cut-passage', name: 'Cut' }, { command: 'paste-passage', name: 'Paste' }] },

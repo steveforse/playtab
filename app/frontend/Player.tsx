@@ -1542,6 +1542,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     }
     // Alt+letter runs a notation command on the selected beat or range.
     if (event.altKey && !event.ctrlKey && !event.metaKey && /^Key[A-Z]$/.test(event.code ?? "") && notationKeyCallbackRef.current?.(event.code!)) { event.preventDefault(); return; }
+    // A plain letter is offered to the editor (note input mode names notes with them).
+    if (/^[a-z]$/.test(key) && !event.altKey && !event.ctrlKey && !event.metaKey && fretKeyCallbackRef.current?.(current, key)) { event.preventDefault(); return; }
     // Tab leaves the surface normally after committing a buffered fret.
     if (key === 'tab') fretKeyCallbackRef.current?.(current, 'Tab');
   }

@@ -6,10 +6,15 @@ import { parseAscii } from './music/ascii';
 import { createBlankMusicXml, promoteNativeScore, readMusicXml, toImportedScoreDocument, type MusicXmlPreview } from './music/musicxml';
 import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, inspectMusicXmlTransitions, removeMusicXmlTransition, inspectMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo, inspectMusicXmlLyrics, setMusicXmlLyric, setMusicXmlStandaloneLyrics, changeMusicXmlAnchor, chordSpellingName, inspectMusicXmlAnchor, setMusicXmlBend, setMusicXmlHand, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, graceBeatPlacement, addMusicXmlNote, applyMusicXmlEdits, removeMusicXmlGrace, changeMusicXmlDuration, createMusicXmlTriplet, insertMusicXmlBeat,
   addMusicXmlVoice, removeMusicXmlVoice, measureTabVoices, confirmMusicXmlFret, inspectMusicXmlFeel, setMusicXmlFeel, deleteMusicXmlMeasure, duplicateMusicXmlMeasure, inspectMusicXmlRepeatEndings, inspectMusicXmlTie, inspectMusicXmlTriplet, insertMusicXmlMeasure, musicXmlEditorState,
+<<<<<<< HEAD
   removeMusicXmlNotes, removeMusicXmlRepeat, removeMusicXmlTie, removeMusicXmlTriplet, sourceTabNoteRecords, setMusicXmlMarks, setMusicXmlDynamic, addMusicXmlHairpin, removeMusicXmlHairpin, addMusicXmlSlur, removeMusicXmlSlur, addMusicXmlGlissando, removeMusicXmlGlissando, addMusicXmlOttava, removeMusicXmlOttava, setMusicXmlSpelling, transposeMusicXmlBeats, setMusicXmlStems, setMusicXmlNoteheads, setMusicXmlBeams, type BeamMode, setMusicXmlClef, setMusicXmlKey, setMusicXmlNavigation, type NavigationMark, type ClefId, type StemDirection, type Notehead, type Spelling, type OttavaKind, type MarkId, type DynamicId, type HairpinKind,
+=======
+  removeMusicXmlNotes, removeMusicXmlRepeat, removeMusicXmlTie, removeMusicXmlTriplet, sourceTabNoteRecords, setMusicXmlMarks, setMusicXmlDynamic, addMusicXmlHairpin, removeMusicXmlHairpin, addMusicXmlSlur, removeMusicXmlSlur, addMusicXmlGlissando, removeMusicXmlGlissando, addMusicXmlOttava, removeMusicXmlOttava, setMusicXmlSpelling, transposeMusicXmlBeats, setMusicXmlStems, setMusicXmlNoteheads, setMusicXmlClef, setMusicXmlKey, inspectMusicXmlKey, setMusicXmlNavigation, type NavigationMark, type ClefId, type StemDirection, type Notehead, type Spelling, type OttavaKind, type MarkId, type DynamicId, type HairpinKind,
+>>>>>>> 494eaad (Add note input mode: A–G enter notes and R rests from the keyboard)
   type Feel, type MeasureClipboard, type MeasureCut, type NoteTransition, type TransitionKind, type LocalTempoInfo, type ScoreSettingsInfo, type BeatLyric, type LyricSyllabic, type AnchorItem, type AnchorKind, type ChordSpelling, type FrettingHand, type NoteBend, type PickingHand, type GraceBeatSpec, type GracePlacement, type RepeatEndings, type RepeatRegion, type TiePosition } from './music/musicxml-editor';
 import { documentKey, emptyHistory, record, travel, type Snapshot } from './editor/history';
 import { passagePositions, withinPassage } from './editor/passage';
+import { nearestPitch } from './editor/noteInput';
 import type { DurationDenominator } from './editor/rhythm';
 import { addMusicXmlPart, moveMusicXmlPart, partNoteCount, removeMusicXmlPart, setEditedPart, setPartInstrument, type NewPart } from './music/editor/parts';
 import { AddPartDialog, RemovePartDialog, unusedPartName } from './editor/dialogs/AddPartDialog';
@@ -316,6 +321,9 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const [moveString, setMoveString] = useState('');
   const [moveMode, setMoveMode] = useState<'fret' | 'pitch'>('fret');
   const [helpOpen, setHelpOpen] = useState(false);
+  // Note input mode: the letters A–G enter notes at the selected beat, R a rest.
+  const [noteInput, setNoteInput] = useState(false);
+  const lastInputPitch = useRef<number | null>(null);
   const [pendingRemoval, setPendingRemoval] = useState<PendingRemoval | null>(null);
   const [pendingDuplication, setPendingDuplication] = useState<PendingDuplication | null>(null);
   const [pendingMeasureDeletion, setPendingMeasureDeletion] = useState<PendingMeasureDeletion | null>(null);
@@ -489,7 +497,26 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     window.clearTimeout(typingTimer.current);
     setTypedFret(null);
   }
+  // Note input: enters the letter's note at the beat, nearest the last one, and moves on.
+  function enterLetter(target: ScoreSelection, key: string): boolean {
+    if (target.graceIndex !== null) { setError('Select an ordinary beat to enter a note.'); return true; }
+    if (key === 'r') {
+      if (target.kind === 'note') requestRemoval(target, 'rest');
+      else navigateInspector({ beat: target.beat + 1 });
+      return true;
+    }
+    if (target.kind === 'note') { setError('This beat already has a note. Select an empty beat to enter one, or turn off Note input to edit it.'); return true; }
+    const fifths = preview ? inspectMusicXmlKey(preview.source, target.measure - 1).effective : 0;
+    const pitch = nearestPitch(key, fifths, lastInputPitch.current ?? selectedDetails?.pitchValue ?? 67);
+    const found = staffSuggestion(pitch, preview, score);
+    if (!found) { setError(`No string plays ${midiName(pitch)}.`); return true; }
+    lastInputPitch.current = pitch;
+    updateSelectionFret({ ...target, string: found.string }, found.fret);
+    navigateInspector({ beat: target.beat + 1 });
+    return true;
+  }
   function handleFretKey(target: ScoreSelection, key: string): boolean {
+    if (/^[a-z]$/.test(key)) return noteInput && /^[a-gr]$/.test(key) ? enterLetter(target, key) : false;
     if (/^[0-9]$/.test(key)) {
       if (target.string === null) return false;
       const now = Date.now();
@@ -2020,8 +2047,13 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
+<<<<<<< HEAD
     selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleMark, toggleSecondVoice, toggleEntryPanel, entryPanel, tupletReason, updateSelectionFret
+=======
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    setHelpOpen, setPassage, toggleMark, toggleSecondVoice, toggleEntryPanel, entryPanel, noteInput, toggleNoteInput: () => { setNoteInput(on => !on); setError(''); setMessage(noteInput ? 'Note input off.' : 'Note input on: type A–G to enter a note, R for a rest.'); }, tupletReason, updateSelectionFret
+>>>>>>> 494eaad (Add note input mode: A–G enter notes and R rests from the keyboard)
   });
   const contextEntries = CONTEXT_ENTRIES[contextTarget(contextMenu?.scope, selection)];
   // A band score's parts stay in a column beside the score while editing
