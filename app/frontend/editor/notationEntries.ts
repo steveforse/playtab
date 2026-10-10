@@ -5,6 +5,7 @@ import { MARKS, type MarkGroup, type MarkId } from '../music/editor/notation';
 import { DYNAMICS, type DynamicId } from '../music/editor/dynamics';
 import { OTTAVA_KINDS, type OttavaKind } from '../music/editor/spanners';
 import { SPELLINGS, type Spelling } from '../music/editor/pitchSpelling';
+import { NOTEHEADS, STEMS, type Notehead, type StemDirection } from '../music/editor/noteStyle';
 
 export const markCommandId = (mark: MarkId) => `mark-${mark}`;
 export const dynamicCommandId = (dynamic: DynamicId) => `dynamic-${dynamic}`;
@@ -49,12 +50,26 @@ export const PITCH_MOVES = [
   { id: 'octave-up', label: 'Raise an octave', semitones: 12, glyph: '↑12' }, { id: 'octave-down', label: 'Lower an octave', semitones: -12, glyph: '↓12' },
 ] as const;
 
+export const STEM_NAMES: Record<StemDirection, string> = { auto: 'Automatic stem', up: 'Stem up', down: 'Stem down' };
+
+const STEM_GLYPHS: Record<StemDirection, string> = { auto: 'auto', up: '↑', down: '↓' };
+
+export const notehead = (shape: Notehead) => shape.replace(' ', '-');
+
+export const NOTEHEAD_NAMES: Record<Notehead, string> = { normal: 'Normal notehead', x: 'X notehead', diamond: 'Diamond notehead', triangle: 'Triangle notehead',
+  'inverted triangle': 'Inverted triangle notehead', square: 'Square notehead', slash: 'Slash notehead', 'circle-x': 'Circled X notehead', cross: 'Plus notehead' };
+
+const NOTEHEAD_GLYPHS: Record<Notehead, string> = { normal: '', x: '', diamond: '', triangle: '', 'inverted triangle': '',
+  square: '', slash: '', 'circle-x': '', cross: '' };
+
 export type PaletteGroup = { label: string; commands: { id: string; glyph: string }[] };
 
 export const NOTATION_GROUPS: PaletteGroup[] = [
   ...MARK_GROUPS.slice(0, 1).map(([group, label]) => ({ label, commands: marksOf(group).map(mark => ({ id: markCommandId(mark), glyph: MARK_GLYPHS[mark] })) })),
   { label: 'Accidental', commands: SPELLINGS.map(spelling => ({ id: `spell-${spelling}`, glyph: SPELLING_GLYPHS[spelling] })) },
   { label: 'Pitch', commands: PITCH_MOVES.map(move => ({ id: move.id, glyph: move.glyph })) },
+  { label: 'Stem', commands: STEMS.map(stem => ({ id: `stem-${stem}`, glyph: STEM_GLYPHS[stem] })) },
+  { label: 'Notehead', commands: NOTEHEADS.map(shape => ({ id: `notehead-${notehead(shape)}`, glyph: NOTEHEAD_GLYPHS[shape] })) },
   { label: 'Dynamics', commands: DYNAMICS.map(dynamic => ({ id: dynamicCommandId(dynamic), glyph: dynamicGlyph(dynamic) })) },
   { label: 'Hairpin', commands: [{ id: 'hairpin-crescendo', glyph: '' }, { id: 'hairpin-diminuendo', glyph: '' }] },
   { label: 'Lines', commands: [{ id: 'slur', glyph: '⌒' }, { id: 'glissando', glyph: '' }] },

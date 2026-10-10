@@ -33,6 +33,7 @@ const notationMocks = vi.hoisted(() => {
     addMusicXmlSlur: edit('slur'), removeMusicXmlSlur: edit('no-slur'), addMusicXmlGlissando: edit('glissando'), removeMusicXmlGlissando: edit('no-glissando'),
     addMusicXmlOttava: edit('ottava'), removeMusicXmlOttava: edit('no-ottava'),
     inspectMusicXmlSpelling: vi.fn(() => ({ spelling: 'auto', available: ['auto', 'sharp', 'flat'] })), setMusicXmlSpelling: edit('spelling'), transposeMusicXmlBeats: edit('moved'),
+    inspectMusicXmlNoteStyle: vi.fn(() => ({ stem: 'auto', notehead: 'normal', rest: false })), setMusicXmlStems: edit('stems'), setMusicXmlNoteheads: edit('noteheads'),
   };
 });
 vi.mock('../../app/frontend/Player', () => ({
@@ -1569,6 +1570,22 @@ describe('workspace application', () => {
       expect(mocks.transposeMusicXmlBeats).toHaveBeenLastCalledWith(source, expect.anything(), [at], -12);
       undo();
 
+      // Stem direction and notehead shape.
+      press('Stem down');
+      expect(mocks.setMusicXmlStems).toHaveBeenLastCalledWith(source, expect.anything(), [at], 'down');
+      expect(screen.getByText('Stem down set.')).toBeTruthy();
+      undo();
+      expect(pressed('Automatic stem')).toBe('true');
+      press('X notehead');
+      expect(mocks.setMusicXmlNoteheads).toHaveBeenLastCalledWith(source, expect.anything(), [at], 'x');
+      undo();
+      mocks.inspectMusicXmlNoteStyle.mockReturnValue({ stem: 'up', notehead: 'inverted triangle', rest: false });
+      reselect();
+      expect(pressed('Stem up')).toBe('true');
+      expect(pressed('Inverted triangle notehead')).toBe('true');
+      mocks.inspectMusicXmlNoteStyle.mockReturnValue({ stem: 'auto', notehead: 'normal', rest: false });
+      reselect();
+
       // A range takes a mark, a hairpin, a slur, an octave line and a move on every beat.
       fireEvent.click(screen.getByTestId('choose-range'));
       const both = [at, { measure: 0, beat: 1, voice: 0 }];
@@ -1604,6 +1621,7 @@ describe('workspace application', () => {
       mocks.inspectMusicXmlMarks.mockReturnValue({ rest: false, marks: [] });
       mocks.inspectMusicXmlDynamics.mockReturnValue({ dynamic: null, hairpin: null });
       mocks.inspectMusicXmlSpanners.mockReturnValue({ slur: false, glissando: false, ottava: null });
+      mocks.inspectMusicXmlNoteStyle.mockReturnValue({ stem: 'auto', notehead: 'normal', rest: false });
     }
   });
 
