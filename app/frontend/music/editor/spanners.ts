@@ -140,37 +140,38 @@ function graceSlurContext(document: Document, score: model.Score, position: Rhyt
   return { lead, target: target?.find(note => Boolean(child(note, 'pitch'))) };
 }
 
-const slurNumbers = (note: Element, type: string) => markers(note, 'slur').filter(item => item.getAttribute('type') === type).map(item => item.getAttribute('number') ?? '1');
+const slurNumbers = (note: Element, type: string, name: Pair['name'] = 'slur') => markers(note, name).filter(item => item.getAttribute('type') === type).map(item => item.getAttribute('number') ?? '1');
 
-// Slurs the grace note into the note it leads to.
-export function addMusicXmlGraceSlur(source: string, score: model.Score, position: RhythmPosition): string {
+// Slurs (or slides, for a glissando) the grace note into the note it leads to.
+export function addMusicXmlGraceSlur(source: string, score: model.Score, position: RhythmPosition, name: Pair['name'] = 'slur'): string {
   const document = parseDocument(source);
   const { lead, target } = graceSlurContext(document, score, position);
-  if (!target) throw new Error('A grace note needs the note it leads to for a slur.');
-  if (slurNumbers(lead, 'start').length) throw new Error('This grace note already has a slur. Remove it first.');
-  const used = new Set([...slurNumbers(lead, 'stop'), ...slurNumbers(target, 'start'), ...slurNumbers(target, 'stop')]);
+  if (!target) throw new Error(`A grace note needs the note it leads to for a ${name}.`);
+  if (slurNumbers(lead, 'start', name).length) throw new Error(`This grace note already has a ${name}. Remove it first.`);
+  const used = new Set([...slurNumbers(lead, 'stop', name), ...slurNumbers(target, 'start', name), ...slurNumbers(target, 'stop', name)]);
   const number = ['1', '2', '3', '4', '5', '6'].find(candidate => !used.has(candidate));
   if (!number) throw new Error('Too many slurs overlap here.');
-  pairedNotes(document, lead).forEach(note => addMarker(note, 'slur', 'start', number));
-  pairedNotes(document, target).forEach(note => addMarker(note, 'slur', 'stop', number));
+  pairedNotes(document, lead).forEach(note => addMarker(note, name, 'start', number));
+  pairedNotes(document, target).forEach(note => addMarker(note, name, 'stop', number));
   return serializeDocument(document);
 }
 
-// Takes a grace note's slur out.
-export function removeMusicXmlGraceSlur(source: string, score: model.Score, position: RhythmPosition): string {
+// Takes a grace note's slur or glissando out.
+export function removeMusicXmlGraceSlur(source: string, score: model.Score, position: RhythmPosition, name: Pair['name'] = 'slur'): string {
   const document = parseDocument(source);
   const { lead, target } = graceSlurContext(document, score, position);
-  const number = slurNumbers(lead, 'start')[0];
-  if (number === undefined) throw new Error('This grace note has no slur.');
-  pairedNotes(document, lead).forEach(note => removeMarkers(note, 'slur', number, 'start'));
-  if (target) pairedNotes(document, target).forEach(note => removeMarkers(note, 'slur', number, 'stop'));
+  const number = slurNumbers(lead, 'start', name)[0];
+  if (number === undefined) throw new Error(`This grace note has no ${name}.`);
+  pairedNotes(document, lead).forEach(note => removeMarkers(note, name, number, 'start'));
+  if (target) pairedNotes(document, target).forEach(note => removeMarkers(note, name, number, 'stop'));
   return serializeDocument(document);
 }
 
 export function inspectMusicXmlSpanners(source: string, score: model.Score, position: RhythmPosition): SpannerInfo {
   const document = readDocument(source);
   if (score.tracks?.[0]?.staves?.[0]?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat]?.graceType) {
-    return { slur: slurNumbers(graceSlurContext(document, score, position).lead, 'start').length > 0, glissando: false, ottava: null };
+    const { lead } = graceSlurContext(document, score, position);
+    return { slur: slurNumbers(lead, 'start').length > 0, glissando: slurNumbers(lead, 'start', 'glissando').length > 0, ottava: null };
   }
   const { beats, at } = context(document, score, position);
   const under = (name: Pair['name']) => pairs(beats, name).some(pair => pair.startAt <= at && (pair.stopAt === null || at <= pair.stopAt));

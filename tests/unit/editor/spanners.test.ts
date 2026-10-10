@@ -109,5 +109,11 @@ describe('octave lines', () => {
     expect(inspectMusicXmlSpanners(clear, score(clear), grace).slur).toBe(false);
     expect(() => removeMusicXmlGraceSlur(rich, score(), grace)).toThrow('has no slur');
     expect(() => addMusicXmlGraceSlur(rich, score(), d3)).toThrow('Select a grace note');
+    // A glissando goes the same way, and is its own mark.
+    const slid = addMusicXmlGraceSlur(rich, score(), grace, 'glissando');
+    expect(inspectMusicXmlSpanners(slid, score(slid), grace)).toEqual({ slur: false, glissando: true, ottava: null });
+    expect(count(slid, 'glissando', 'start')).toBe(count(rich, 'glissando', 'start') + 2);
+    expect(count(removeMusicXmlGraceSlur(slid, score(slid), grace, 'glissando'), 'glissando')).toBe(count(rich, 'glissando'));
+    expect(() => removeMusicXmlGraceSlur(slid, score(slid), grace)).toThrow('has no slur');
   });
 });
