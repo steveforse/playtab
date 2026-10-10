@@ -685,6 +685,27 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     assert_empty exported[:texts]
   end
 
+  test "says which standard-notation marks the editor writes that TEF does not keep" do
+    notation = "TEF export leaves out dynamics, hairpins, slurs, glissandi, octave lines, stem directions and clef changes, which TablEdit does not keep."
+    plain = Tef2::Exporter.export(imported_document, version: "tef3")
+    refute_includes plain[:warnings], notation
+
+    # A tablature stem that is hidden is not a mark.
+    hidden = imported_document.merge("source" => imported_document["source"].sub("<duration>64</duration><staff>2</staff>", "<duration>64</duration><stem>none</stem><staff>2</staff>"))
+    refute_includes Tef2::Exporter.export(hidden, version: "tef3")[:warnings], notation
+
+    [ "<direction><direction-type><dynamics><mf/></dynamics></direction-type></direction>",
+      '<direction><direction-type><wedge type="crescendo"/></direction-type></direction>',
+      '<direction><direction-type><octave-shift type="up" size="8"/></direction-type></direction>' ].each do |direction|
+      marked = imported_document.merge("source" => imported_document["source"].sub("<forward>", "#{direction}<forward>"))
+      assert_includes Tef2::Exporter.export(marked, version: "tef3")[:warnings], notation, direction
+    end
+    stem = imported_document.merge("source" => imported_document["source"].sub("<duration>64</duration><staff>2</staff>", "<duration>64</duration><stem>up</stem><staff>2</staff>"))
+    assert_includes Tef2::Exporter.export(stem, version: "tef3")[:warnings], notation
+    slur = imported_document.merge("source" => imported_document["source"].sub("<notations><technical>", '<notations><slur type="start" number="1"/><technical>'))
+    assert_includes Tef2::Exporter.export(slur, version: "tef3")[:warnings], notation
+  end
+
   test "reads the capo element, program and graces from MusicXML that did not come from TEF" do
     grace = '<note><grace slash="yes"/><pitch><step>A</step><octave>3</octave></pitch><voice>1</voice><notations><technical><string>3</string><fret>2</fret></technical></notations></note>'
     after = '<note><grace slash="yes" steal-time-previous="25"/><pitch><step>A</step><octave>3</octave></pitch><voice>1</voice><notations><technical><string>1</string><fret>2</fret></technical></notations></note>'
