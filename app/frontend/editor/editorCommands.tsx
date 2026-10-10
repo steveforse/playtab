@@ -64,6 +64,9 @@ export type EditorCommandContext = {
   pendingTie: object | null;
   // The note-entry panel above the status line: one at a time, or none.
   entryPanel: 'piano' | 'fingerboard' | null;
+  // Note input mode: type A–G to enter notes, R for a rest.
+  noteInput: boolean;
+  toggleNoteInput: () => void;
   toggleEntryPanel: (panel: 'piano' | 'fingerboard') => void;
   playReason: "Playback is not ready yet" | undefined;
   playerControls: RefObject<PlayerControls | null>;
@@ -292,6 +295,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     'score-settings': { label: 'Score settings…', run: opener => openSettingsDialog(opener) },
     parts: { label: 'Parts…', icon: 'parts', title: 'Add parts and set each one\'s name, sound, tuning and capo', run: opener => openPartsDialog(opener) },
     'keyboard-help': { label: 'Keyboard help…', shortcut: '?', run: () => setHelpOpen(true) },
+    'note-input': { label: 'Note input', title: 'Type A–G to enter a note at the selected beat and move on; R makes a rest', pressed: context.noteInput, run: () => context.toggleNoteInput() },
     'piano-keyboard': { label: 'Piano keyboard', icon: 'piano', title: 'Show a piano keyboard that enters notes by pitch', pressed: context.entryPanel === 'piano', run: () => context.toggleEntryPanel('piano') },
     fingerboard: { label: 'Fingerboard', icon: 'fretboard', title: 'Show a fingerboard that enters notes by string and fret', pressed: context.entryPanel === 'fingerboard', run: () => context.toggleEntryPanel('fingerboard') },
   };
