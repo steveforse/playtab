@@ -128,6 +128,8 @@ export function setPitch(note: Element, midi: number) {
     pitch.insertBefore(alter, child(pitch, 'octave') ?? null);
   } else removeChildren(pitch, 'alter');
   setText(pitch, 'octave', String(value.octave));
+  // A forced accidental belonged to the pitch it was set on.
+  removeChildren(note, 'accidental');
 }
 
 export const noteTechnical = (note: Element) => child(child(note, 'notations') ?? note, 'technical');

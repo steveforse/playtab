@@ -3,8 +3,8 @@ import { FIFTH_STRING_NUT, pitch as nativePitch, type Score } from '../music/sco
 import { fifthStringNeck, fifthStringNut } from '../music/editor/tuning';
 import { playerString } from '../music/editor/strings';
 import type { MusicXmlPreview } from '../music/musicxml';
-import { graceBeatPlacement, inspectMusicXmlDuration, inspectMusicXmlDynamics, inspectMusicXmlMarks, inspectMusicXmlSpanners, inspectMusicXmlNoteTechniques, inspectMusicXmlTie, inspectMusicXmlTransitions, inspectMusicXmlTriplet,
-  type DynamicsInfo, type MarkState, type SpannerInfo, type NoteTechniqueInfo, type NoteTransition, type TiePosition } from '../music/musicxml-editor';
+import { graceBeatPlacement, inspectMusicXmlDuration, inspectMusicXmlDynamics, inspectMusicXmlMarks, inspectMusicXmlSpanners, inspectMusicXmlSpelling, SPELLINGS, spellPitch, inspectMusicXmlNoteTechniques, inspectMusicXmlTie, inspectMusicXmlTransitions, inspectMusicXmlTriplet,
+  type DynamicsInfo, type MarkState, type SpannerInfo, type SpellingInfo, type NoteTechniqueInfo, type NoteTransition, type TiePosition } from '../music/musicxml-editor';
 import { midiName } from './labels';
 import { drumName } from '../music/drums';
 
@@ -126,6 +126,17 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     try { return inspectMusicXmlSpanners(preview.source, preview.score, { measure: selection.measure - 1, beat: selection.beat - 1, voice: selection.voice - 1 }); }
     catch { return null; }
   })();
+  // How the selected beat's notes are spelled, and how they could be.
+  const selectedSpelling: SpellingInfo | null = (() => {
+    if (!selection || selection.graceIndex !== null) return null;
+    // A native score has no accidentals to read yet: everything is left to the key.
+    if (!preview) {
+      const midi = selection.kind === 'note' ? selectedDetails?.pitchValue ?? null : null;
+      return midi === null ? null : { spelling: 'auto', available: SPELLINGS.filter(option => spellPitch(midi, option) !== null) };
+    }
+    try { return inspectMusicXmlSpelling(preview.source, preview.score, { measure: selection.measure - 1, beat: selection.beat - 1, voice: selection.voice - 1 }); }
+    catch { return null; }
+  })();
   // Grace groups before and after the selected beat (a selected grace note
   // reports the group it belongs to).
   const placementAt = (beat: number) => {
@@ -138,7 +149,7 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     && (!preview || placementAt(selection.beat - 2) === 'before'))));
   const selectedHasAfterGrace = Boolean(selection && selection.graceIndex === null && placementAt(selection.beat) === 'after');
   return { selectedBeats, selectedDetails, moveOutcome, selectedBeatCount, selectedRhythm, selectedTriplet, selectedTupletLocked, selectedTransitions, selectedTie, selectedTechniques,
-    selectedMarks, selectedDynamics, selectedSpanners, selectedHasGrace, selectedHasAfterGrace, selectedGracePlacement };
+    selectedMarks, selectedDynamics, selectedSpanners, selectedSpelling, selectedHasGrace, selectedHasAfterGrace, selectedGracePlacement };
 }
 
 export type SelectionInfo = ReturnType<typeof inspectSelection>;
