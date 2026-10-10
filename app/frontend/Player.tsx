@@ -35,6 +35,7 @@ const CLEF_DRAWING = {
   treble: { clef: model.Clef.G2, ottava: model.Ottavia.Regular }, 'treble-8vb': { clef: model.Clef.G2, ottava: model.Ottavia._8vb },
   'treble-8va': { clef: model.Clef.G2, ottava: model.Ottavia._8va }, bass: { clef: model.Clef.F4, ottava: model.Ottavia.Regular },
   alto: { clef: model.Clef.C3, ottava: model.Ottavia.Regular }, tenor: { clef: model.Clef.C4, ottava: model.Ottavia.Regular },
+  percussion: { clef: model.Clef.Neutral, ottava: model.Ottavia.Regular },
 } as const;
 
 // Standard notation above each part's tablature, written from its frets.

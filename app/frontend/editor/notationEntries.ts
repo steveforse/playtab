@@ -73,9 +73,9 @@ export const NAVIGATION_NAMES: Record<NavigationMark, string> = { segno: 'Segno 
 const NAVIGATION_GLYPHS: Record<NavigationMark, string> = { segno: '', coda: '', 'to-coda': 'To Coda', fine: 'Fine', dacapo: 'D.C.', dalsegno: 'D.S.' };
 
 export const CLEF_NAMES: Record<ClefId | 'auto', string> = { treble: 'Treble clef', 'treble-8vb': 'Treble clef, octave down (8vb)', 'treble-8va': 'Treble clef, octave up (8va)',
-  bass: 'Bass clef', alto: 'Alto clef', tenor: 'Tenor clef', auto: 'Automatic clef (the instrument\'s)' };
+  bass: 'Bass clef', alto: 'Alto clef', tenor: 'Tenor clef', percussion: 'Percussion clef', auto: 'Automatic clef (the instrument\'s)' };
 
-const CLEF_GLYPHS: Record<ClefId | 'auto', string> = { treble: '', 'treble-8vb': '', 'treble-8va': '', bass: '', alto: '', tenor: '', auto: 'auto' };
+const CLEF_GLYPHS: Record<ClefId | 'auto', string> = { treble: '', 'treble-8vb': '', 'treble-8va': '', bass: '', alto: '', tenor: '', percussion: '\uE069', auto: 'auto' };
 
 // A key signature, by its number of sharps (negative: flats), with the major key it names.
 export const KEY_FIFTHS = [-7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7] as const;
