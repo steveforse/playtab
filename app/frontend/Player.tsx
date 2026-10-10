@@ -433,10 +433,13 @@ function allBeatBounds(lookup: NonNullable<AlphaTabApi['boundsLookup']>, beat: m
 }
 
 const OTTAVA_NAMES = { [model.Ottavia.Regular]: 'regular', [model.Ottavia._8va]: '8va', [model.Ottavia._8vb]: '8vb', [model.Ottavia._15ma]: '15ma', [model.Ottavia._15mb]: '15mb' } as const;
-const FORCED_SPELLING: Partial<Record<model.NoteAccidentalMode, 'sharp' | 'flat' | 'natural'>> = {
-  [model.NoteAccidentalMode.ForceSharp]: 'sharp', [model.NoteAccidentalMode.ForceDoubleSharp]: 'sharp',
-  [model.NoteAccidentalMode.ForceFlat]: 'flat', [model.NoteAccidentalMode.ForceDoubleFlat]: 'flat', [model.NoteAccidentalMode.ForceNatural]: 'natural',
-};
+// The spelling an accidental the score forces gives a note, for placing it on the staff.
+function forcedSpelling(mode: model.NoteAccidentalMode): 'sharp' | 'flat' | 'natural' | undefined {
+  const { NoteAccidentalMode } = model;
+  if (mode === NoteAccidentalMode.ForceSharp || mode === NoteAccidentalMode.ForceDoubleSharp) return 'sharp';
+  if (mode === NoteAccidentalMode.ForceFlat || mode === NoteAccidentalMode.ForceDoubleFlat) return 'flat';
+  return mode === NoteAccidentalMode.ForceNatural ? 'natural' : undefined;
+}
 
 // The sounding pitch of the staff position clicked in the standard-notation
 // row of a beat, read from the noteheads already drawn in that row of the
@@ -461,7 +464,7 @@ function notationPitchAt(lookup: NonNullable<AlphaTabApi['boundsLookup']>, beat:
       for (const beatBounds of candidate.beats) for (const noteBounds of beatBounds.notes ?? []) {
         const note = noteBounds.note;
         samples.push({ y: noteBounds.noteHeadBounds.y + noteBounds.noteHeadBounds.h / 2,
-          step: stepOf(note.realValue + shift, other.masterBar.keySignature, FORCED_SPELLING[note.accidentalMode]) });
+          step: stepOf(note.realValue + shift, other.masterBar.keySignature, forcedSpelling(note.accidentalMode)) });
         space = space || noteBounds.noteHeadBounds.h;
       }
     }
