@@ -2126,7 +2126,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       onReload={() => { setConflictOpen(false); askDiscard(() => reloadSavedVersion()); }} />
     <AppearancePanel ref={appearancePanel} appearance={appearance}
       onChange={settings => { setAppearance(settings); writeColourMode(settings.colorMode); }} />
-    <input ref={importInput} className="visually-hidden" aria-label="Choose tablature file" type="file" tabIndex={-1} accept=".txt,.json,.xml,.musicxml,.tef,.pdf" disabled={reading}
+    <input ref={importInput} className="visually-hidden" aria-hidden="true" aria-label="Choose tablature file" type="file" tabIndex={-1} accept=".txt,.json,.xml,.musicxml,.tef,.pdf" disabled={reading}
       onChange={e => { void readFile(e.target.files?.[0]); e.target.value = ''; }} />
   </div>;
 }
