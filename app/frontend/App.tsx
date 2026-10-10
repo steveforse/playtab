@@ -6,7 +6,7 @@ import { parseAscii } from './music/ascii';
 import { createBlankMusicXml, promoteNativeScore, readMusicXml, toImportedScoreDocument, type MusicXmlPreview } from './music/musicxml';
 import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, inspectMusicXmlTransitions, removeMusicXmlTransition, inspectMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo, inspectMusicXmlLyrics, setMusicXmlLyric, setMusicXmlStandaloneLyrics, changeMusicXmlAnchor, chordSpellingName, inspectMusicXmlAnchor, setMusicXmlBend, setMusicXmlHand, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, graceBeatPlacement, addMusicXmlNote, applyMusicXmlEdits, removeMusicXmlGrace, changeMusicXmlDuration, createMusicXmlTriplet, insertMusicXmlBeat,
   addMusicXmlVoice, removeMusicXmlVoice, measureTabVoices, confirmMusicXmlFret, inspectMusicXmlFeel, setMusicXmlFeel, deleteMusicXmlMeasure, duplicateMusicXmlMeasure, inspectMusicXmlRepeatEndings, inspectMusicXmlTie, inspectMusicXmlTriplet, insertMusicXmlMeasure, musicXmlEditorState,
-  removeMusicXmlNotes, removeMusicXmlRepeat, removeMusicXmlTie, removeMusicXmlTriplet, sourceTabNoteRecords, MARKS, setMusicXmlMarks, setMusicXmlDynamic, addMusicXmlHairpin, removeMusicXmlHairpin, addMusicXmlSlur, removeMusicXmlSlur, addMusicXmlGlissando, removeMusicXmlGlissando, addMusicXmlOttava, removeMusicXmlOttava, setMusicXmlSpelling, transposeMusicXmlBeats, type Spelling, type OttavaKind, type MarkId, type DynamicId, type HairpinKind,
+  removeMusicXmlNotes, removeMusicXmlRepeat, removeMusicXmlTie, removeMusicXmlTriplet, sourceTabNoteRecords, setMusicXmlMarks, setMusicXmlDynamic, addMusicXmlHairpin, removeMusicXmlHairpin, addMusicXmlSlur, removeMusicXmlSlur, addMusicXmlGlissando, removeMusicXmlGlissando, addMusicXmlOttava, removeMusicXmlOttava, setMusicXmlSpelling, transposeMusicXmlBeats, type Spelling, type OttavaKind, type MarkId, type DynamicId, type HairpinKind,
   type Feel, type MeasureClipboard, type MeasureCut, type NoteTransition, type TransitionKind, type LocalTempoInfo, type ScoreSettingsInfo, type BeatLyric, type LyricSyllabic, type AnchorItem, type AnchorKind, type ChordSpelling, type FrettingHand, type NoteBend, type PickingHand, type GraceBeatSpec, type GracePlacement, type RepeatEndings, type RepeatRegion, type TiePosition } from './music/musicxml-editor';
 import { documentKey, emptyHistory, record, travel, type Snapshot } from './editor/history';
 import { passagePositions, withinPassage } from './editor/passage';
@@ -90,6 +90,7 @@ import { PianoKeyboard } from './editor/PianoKeyboard';
 import { Fingerboard } from './editor/Fingerboard';
 import { TechniqueTools } from './editor/sidebar/TechniqueTools';
 import { NotationTools } from './editor/sidebar/NotationTools';
+import { MARKS } from './music/editor/notation';
 import { PITCH_MOVES, SPELLING_NAMES } from './editor/notationEntries';
 import { InsertBeatDialog, type InsertBeatDraft } from './editor/dialogs/InsertBeatDialog';
 import { ConflictDialog, DiscardDialog, LeaveDialog, RemovalDialog, SaveCopyDialog } from './editor/dialogs/SessionDialogs';

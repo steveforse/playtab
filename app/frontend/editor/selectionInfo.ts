@@ -2,8 +2,9 @@ import type { ScoreSelection } from '../Player';
 import { FIFTH_STRING_NUT, pitch as nativePitch, type Score } from '../music/score';
 import { fifthStringNeck, fifthStringNut } from '../music/editor/tuning';
 import { playerString } from '../music/editor/strings';
+import { SPELLINGS, spellPitch } from '../music/editor/pitchSpelling';
 import type { MusicXmlPreview } from '../music/musicxml';
-import { graceBeatPlacement, inspectMusicXmlDuration, inspectMusicXmlDynamics, inspectMusicXmlMarks, inspectMusicXmlSpanners, inspectMusicXmlSpelling, SPELLINGS, spellPitch, inspectMusicXmlNoteTechniques, inspectMusicXmlTie, inspectMusicXmlTransitions, inspectMusicXmlTriplet,
+import { graceBeatPlacement, inspectMusicXmlDuration, inspectMusicXmlDynamics, inspectMusicXmlMarks, inspectMusicXmlSpanners, inspectMusicXmlSpelling, inspectMusicXmlNoteTechniques, inspectMusicXmlTie, inspectMusicXmlTransitions, inspectMusicXmlTriplet,
   type DynamicsInfo, type MarkState, type SpannerInfo, type SpellingInfo, type NoteTechniqueInfo, type NoteTransition, type TiePosition } from '../music/musicxml-editor';
 import { midiName } from './labels';
 import { drumName } from '../music/drums';
