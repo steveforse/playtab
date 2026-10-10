@@ -185,7 +185,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     })),
     ...Object.fromEntries((['slur', 'glissando'] as const).map(kind => {
       const on = Boolean(selectedSpanners?.[kind]);
-      const unavailable = !selection ? 'Select a note first' : selection.graceIndex !== null ? 'Not available on a grace note'
+      const unavailable = !selection ? 'Select a note first' : selection.graceIndex !== null && kind !== 'slur' ? 'Not available on a grace note'
         : selection.kind !== 'note' && !on ? 'Select a note, not a rest' : undefined;
       return [kind, { label: capitalized(kind), pressed: on, disabled: Boolean(unavailable), reason: unavailable,
         title: kind === 'slur' ? 'Slur from the selected note to the next note, or over the selected range' : 'Glissando from the selected note to the next note',

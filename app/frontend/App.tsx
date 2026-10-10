@@ -6,7 +6,7 @@ import { parseAscii } from './music/ascii';
 import { createBlankMusicXml, promoteNativeScore, readMusicXml, toImportedScoreDocument, type MusicXmlPreview } from './music/musicxml';
 import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, inspectMusicXmlTransitions, removeMusicXmlTransition, inspectMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo, inspectMusicXmlLyrics, setMusicXmlLyric, setMusicXmlStandaloneLyrics, changeMusicXmlAnchor, chordSpellingName, inspectMusicXmlAnchor, setMusicXmlBend, setMusicXmlHand, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, graceBeatPlacement, addMusicXmlNote, applyMusicXmlEdits, removeMusicXmlGrace, changeMusicXmlDuration, createMusicXmlTriplet, insertMusicXmlBeat,
   addMusicXmlVoice, removeMusicXmlVoice, measureTabVoices, confirmMusicXmlFret, inspectMusicXmlFeel, setMusicXmlFeel, deleteMusicXmlMeasure, duplicateMusicXmlMeasure, inspectMusicXmlRepeatEndings, inspectMusicXmlTie, inspectMusicXmlTriplet, insertMusicXmlMeasure, musicXmlEditorState,
-  removeMusicXmlNotes, removeMusicXmlRepeat, removeMusicXmlTie, removeMusicXmlTriplet, sourceTabNoteRecords, setMusicXmlMarks, setMusicXmlDynamic, addMusicXmlHairpin, removeMusicXmlHairpin, addMusicXmlSlur, removeMusicXmlSlur, addMusicXmlGlissando, removeMusicXmlGlissando, addMusicXmlOttava, removeMusicXmlOttava, setMusicXmlSpelling, transposeMusicXmlBeats, setMusicXmlStems, setMusicXmlNoteheads, setMusicXmlBeams, type BeamMode, setMusicXmlClef, setMusicXmlKey, inspectMusicXmlKey, setMusicXmlNavigation, type NavigationMark, type ClefId, type StemDirection, type Notehead, type Spelling, type OttavaKind, type MarkId, type DynamicId, type HairpinKind,
+  removeMusicXmlNotes, removeMusicXmlRepeat, removeMusicXmlTie, removeMusicXmlTriplet, sourceTabNoteRecords, setMusicXmlMarks, setMusicXmlDynamic, addMusicXmlHairpin, removeMusicXmlHairpin, addMusicXmlSlur, removeMusicXmlSlur, addMusicXmlGraceSlur, removeMusicXmlGraceSlur, addMusicXmlGlissando, removeMusicXmlGlissando, addMusicXmlOttava, removeMusicXmlOttava, setMusicXmlSpelling, transposeMusicXmlBeats, setMusicXmlStems, setMusicXmlNoteheads, setMusicXmlBeams, type BeamMode, setMusicXmlClef, setMusicXmlKey, inspectMusicXmlKey, setMusicXmlNavigation, type NavigationMark, type ClefId, type StemDirection, type Notehead, type Spelling, type OttavaKind, type MarkId, type DynamicId, type HairpinKind,
   type Feel, type MeasureClipboard, type MeasureCut, type NoteTransition, type TransitionKind, type LocalTempoInfo, type ScoreSettingsInfo, type BeatLyric, type LyricSyllabic, type AnchorItem, type AnchorKind, type ChordSpelling, type FrettingHand, type NoteBend, type PickingHand, type GraceBeatSpec, type GracePlacement, type RepeatEndings, type RepeatRegion, type TiePosition } from './music/musicxml-editor';
 import { documentKey, emptyHistory, record, travel, type Snapshot } from './editor/history';
 import { passagePositions, withinPassage } from './editor/passage';
@@ -1216,7 +1216,12 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // glissando (to the next note), or the one the beat is in taken out.
   function changeSpanner(kind: 'slur' | 'glissando', on: boolean) {
     if (!selection) return;
-    if (selection.graceIndex !== null) { setError(`Select an ordinary beat to put a ${kind} on it.`); return; }
+    if (selection.graceIndex !== null) {
+      if (kind !== 'slur') { setError('Select an ordinary beat to put a glissando on it.'); return; }
+      changeNotation(selection, base => on ? addMusicXmlGraceSlur(base.source, base.score, anchorPosition(selection)) : removeMusicXmlGraceSlur(base.source, base.score, anchorPosition(selection)),
+        `${on ? 'Add' : 'Remove'} grace slur at measure ${selection.measure}`, `Slur ${on ? 'added' : 'removed'}.`);
+      return;
+    }
     const range = kind === 'slur' && withinPassage(passage, selection) ? passage : null;
     changeNotation(selection, base => {
       if (!on) return kind === 'slur' ? removeMusicXmlSlur(base.source, base.score, anchorPosition(selection)) : removeMusicXmlGlissando(base.source, base.score, anchorPosition(selection));

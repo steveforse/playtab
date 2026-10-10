@@ -125,8 +125,53 @@ function removeMarkers(note: Element, name: Pair['name'], number: string, type: 
   if (!children(notations).length) note.removeChild(notations);
 }
 
+// A grace note's slur runs to the ordinary note it leads to. The grace group and that
+// note are found in the TAB staff's beats of the measure (rendered beats share the index).
+function graceSlurContext(document: Document, score: model.Score, position: RhythmPosition) {
+  const part = scorePart(document);
+  const rendered = score.tracks?.[0]?.staves?.[0]?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
+  const measure = part && directMeasures(part)[position.measure];
+  if (!measure || !rendered?.graceType) throw new Error('Select a grace note first.');
+  const groups = sourceBeatGroups(measure, sourceTabStaff(document), String(position.voice + 1));
+  const grace = groups[position.beat];
+  const lead = grace?.find(note => Boolean(child(note, 'pitch')));
+  if (!lead || !child(grace[0], 'grace')) throw new Error('The selected grace note cannot be located safely.');
+  const target = groups.slice(position.beat + 1).find(group => !child(group[0], 'grace') && group.some(note => Boolean(child(note, 'pitch'))));
+  return { lead, target: target?.find(note => Boolean(child(note, 'pitch'))) };
+}
+
+const slurNumbers = (note: Element, type: string) => markers(note, 'slur').filter(item => item.getAttribute('type') === type).map(item => item.getAttribute('number') ?? '1');
+
+// Slurs the grace note into the note it leads to.
+export function addMusicXmlGraceSlur(source: string, score: model.Score, position: RhythmPosition): string {
+  const document = parseDocument(source);
+  const { lead, target } = graceSlurContext(document, score, position);
+  if (!target) throw new Error('A grace note needs the note it leads to for a slur.');
+  if (slurNumbers(lead, 'start').length) throw new Error('This grace note already has a slur. Remove it first.');
+  const used = new Set([...slurNumbers(lead, 'stop'), ...slurNumbers(target, 'start'), ...slurNumbers(target, 'stop')]);
+  const number = ['1', '2', '3', '4', '5', '6'].find(candidate => !used.has(candidate));
+  if (!number) throw new Error('Too many slurs overlap here.');
+  pairedNotes(document, lead).forEach(note => addMarker(note, 'slur', 'start', number));
+  pairedNotes(document, target).forEach(note => addMarker(note, 'slur', 'stop', number));
+  return serializeDocument(document);
+}
+
+// Takes a grace note's slur out.
+export function removeMusicXmlGraceSlur(source: string, score: model.Score, position: RhythmPosition): string {
+  const document = parseDocument(source);
+  const { lead, target } = graceSlurContext(document, score, position);
+  const number = slurNumbers(lead, 'start')[0];
+  if (number === undefined) throw new Error('This grace note has no slur.');
+  pairedNotes(document, lead).forEach(note => removeMarkers(note, 'slur', number, 'start'));
+  if (target) pairedNotes(document, target).forEach(note => removeMarkers(note, 'slur', number, 'stop'));
+  return serializeDocument(document);
+}
+
 export function inspectMusicXmlSpanners(source: string, score: model.Score, position: RhythmPosition): SpannerInfo {
   const document = readDocument(source);
+  if (score.tracks?.[0]?.staves?.[0]?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat]?.graceType) {
+    return { slur: slurNumbers(graceSlurContext(document, score, position).lead, 'start').length > 0, glissando: false, ottava: null };
+  }
   const { beats, at } = context(document, score, position);
   const under = (name: Pair['name']) => pairs(beats, name).some(pair => pair.startAt <= at && (pair.stopAt === null || at <= pair.stopAt));
   return { slur: under('slur'), glissando: under('glissando'), ottava: inspectRange(source, score, position, 'octave-shift', classifyOttava) };

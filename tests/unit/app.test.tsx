@@ -30,7 +30,7 @@ const notationMocks = vi.hoisted(() => {
     inspectMusicXmlDynamics: vi.fn(() => ({ dynamic: null as string | null, hairpin: null as string | null })), setMusicXmlDynamic: edit('dynamic'),
     addMusicXmlHairpin: edit('hairpin'), removeMusicXmlHairpin: edit('no-hairpin'),
     inspectMusicXmlSpanners: vi.fn(() => ({ slur: false, glissando: false, ottava: null as string | null })),
-    addMusicXmlSlur: edit('slur'), removeMusicXmlSlur: edit('no-slur'), addMusicXmlGlissando: edit('glissando'), removeMusicXmlGlissando: edit('no-glissando'),
+    addMusicXmlSlur: edit('slur'), removeMusicXmlSlur: edit('no-slur'), addMusicXmlGraceSlur: edit('grace-slur'), removeMusicXmlGraceSlur: edit('no-grace-slur'), addMusicXmlGlissando: edit('glissando'), removeMusicXmlGlissando: edit('no-glissando'),
     addMusicXmlOttava: edit('ottava'), removeMusicXmlOttava: edit('no-ottava'),
     inspectMusicXmlSpelling: vi.fn(() => ({ spelling: 'auto', available: ['auto', 'sharp', 'flat'] })), setMusicXmlSpelling: edit('spelling'), transposeMusicXmlBeats: edit('moved'),
     inspectMusicXmlNoteStyle: vi.fn(() => ({ stem: 'auto', notehead: 'normal', rest: false })), setMusicXmlStems: edit('stems'), setMusicXmlNoteheads: edit('noteheads'), setMusicXmlBeams: edit('beams'),
@@ -1687,10 +1687,13 @@ describe('workspace application', () => {
       expect(screen.getAllByRole('alert').some(alert => alert.textContent?.includes('needs a note'))).toBe(true);
       expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
 
-      // A grace note takes its own marks but not the spans.
+      // A grace note takes its own marks and a slur to its note, but not the other spans.
       fireEvent.click(screen.getByTestId('choose-grace'));
       expect(screen.getByRole('button', { name: 'Staccato', exact: true }).hasAttribute('disabled')).toBe(false);
-      expect(screen.getByRole('button', { name: 'Slur', exact: true }).hasAttribute('disabled')).toBe(true);
+      expect(screen.getByRole('button', { name: 'Glissando', exact: true }).hasAttribute('disabled')).toBe(true);
+      expect(screen.getByRole('button', { name: 'Slur', exact: true }).hasAttribute('disabled')).toBe(false);
+      fireEvent.click(screen.getByRole('button', { name: 'Slur', exact: true }));
+      expect(mocks.addMusicXmlGraceSlur).toHaveBeenCalledTimes(1);
     } finally {
       for (const mock of Object.values(mocks)) mock.mockClear();
       mocks.inspectMusicXmlMarks.mockReturnValue({ rest: false, marks: [] });
