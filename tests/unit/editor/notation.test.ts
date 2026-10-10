@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import { DOMParser } from '@xmldom/xmldom';
+import { model } from '@coderline/alphatab';
+import { readMusicXml } from '../../../app/frontend/music/musicxml';
+import { inspectMusicXmlMarks, setMusicXmlMark, setMusicXmlMarks, MARK_IDS, MARKS } from '../../../app/frontend/music/musicxml-editor';
+import './support';
+import { rich } from './support';
+
+const score = (source = rich) => readMusicXml(source, 'rich.musicxml').score;
+const note = { measure: 0, beat: 1, voice: 1 };
+const next = { measure: 0, beat: 2, voice: 1 };
+const rest = { measure: 1, beat: 2, voice: 1 };
+
+// The note elements of one beat on staff 1 (notation) and staff 2 (TAB), by their elements.
+function carried(source: string, elementName: string) {
+  const xml = new DOMParser().parseFromString(source, 'application/xml');
+  return Array.from(xml.getElementsByTagName(elementName)).map(element => {
+    let owner = element.parentNode as unknown as Element;
+    while (owner && owner.localName !== 'note') owner = owner.parentNode as unknown as Element;
+    return `${owner.getElementsByTagName('staff')[0].textContent}:${owner.getElementsByTagName('step')[0]?.textContent}`;
+  });
+}
+
+describe('standard-notation marks', () => {
+  it('lists the marks of a beat and of a rest', () => {
+    expect(inspectMusicXmlMarks(rich, score(), note)).toEqual({ rest: false, marks: [] });
+    expect(inspectMusicXmlMarks(rich, score(), rest)).toEqual({ rest: true, marks: [] });
+  });
+
+  it('writes a mark on the note in both staves, so the notation draws it', () => {
+    const marked = setMusicXmlMark(rich, score(), note, 'staccato', true);
+    expect(carried(marked, 'staccato')).toEqual(['1:D', '2:D']);
+    expect(inspectMusicXmlMarks(marked, score(marked), note).marks).toEqual(['staccato']);
+    const beat = score(marked).tracks[0].staves[0].bars[0].voices.flatMap(voice => voice.beats).filter(item => item.notes.length)
+      .find(item => item.notes[0].isStaccato);
+    expect(beat).toBeTruthy();
+    // The tab string and fret and the other notes are untouched.
+    expect(marked).toContain('<string>4</string><fret>0</fret>');
+    expect(inspectMusicXmlMarks(marked, score(marked), next).marks).toEqual([]);
+  });
+
+  it('toggles a mark off and removes the containers it leaves empty', () => {
+    const marked = setMusicXmlMark(rich, score(), note, 'accent', true);
+    const cleared = setMusicXmlMark(marked, score(marked), note, 'accent', false);
+    expect(carried(cleared, 'accent')).toEqual([]);
+    expect(carried(cleared, 'articulations')).toEqual([]);
+    expect(setMusicXmlMark(cleared, score(cleared), note, 'accent', false)).toBe(cleared);
+    // Setting a mark that is already there changes nothing.
+    expect(setMusicXmlMark(marked, score(marked), note, 'accent', true)).toBe(marked);
+  });
+
+  it('lets marks that exclude one another replace each other, and the rest combine', () => {
+    let source = setMusicXmlMark(rich, score(), note, 'accent', true);
+    source = setMusicXmlMark(source, score(source), note, 'staccato', true);
+    source = setMusicXmlMark(source, score(source), note, 'tenuto', true);
+    expect(inspectMusicXmlMarks(source, score(source), note).marks.sort()).toEqual(['staccato', 'tenuto']);
+    source = setMusicXmlMark(source, score(source), note, 'turn', true);
+    source = setMusicXmlMark(source, score(source), note, 'trill', true);
+    expect(inspectMusicXmlMarks(source, score(source), note).marks.sort()).toEqual(['staccato', 'tenuto', 'trill']);
+    source = setMusicXmlMark(source, score(source), note, 'tremolo-2', true);
+    source = setMusicXmlMark(source, score(source), note, 'tremolo-3', true);
+    expect(inspectMusicXmlMarks(source, score(source), note).marks.sort()).toEqual(['staccato', 'tenuto', 'tremolo-3', 'trill']);
+    // Turning one off leaves the others.
+    source = setMusicXmlMark(source, score(source), note, 'tremolo-3', false);
+    expect(inspectMusicXmlMarks(source, score(source), note).marks.sort()).toEqual(['staccato', 'tenuto', 'trill']);
+  });
+
+  it('draws every mark in alphaTab', () => {
+    const beatOf = (source: string) => score(source).tracks[0].staves[0].bars[0].voices.flatMap(voice => voice.beats).filter(item => item.notes.length)
+      .find(item => item.notes[0].realValue === 50 && item.duration === model.Duration.Quarter && !item.graceType)!;
+    const mark = (id: Parameters<typeof setMusicXmlMark>[3]) => beatOf(setMusicXmlMark(rich, score(), note, id, true));
+    expect(mark('marcato').notes[0].accentuated).toBe(model.AccentuationType.Heavy);
+    expect(mark('turn').notes[0].ornament).toBe(model.NoteOrnament.Turn);
+    expect(mark('inverted-mordent').notes[0].ornament).toBe(model.NoteOrnament.UpperMordent);
+    expect(mark('fermata-long').fermata?.type).toBe(model.FermataType.Long);
+    expect(mark('arpeggio-down').brushType).toBe(model.BrushType.ArpeggioDown);
+    expect(mark('tremolo-1').tremoloSpeed).toBe(model.Duration.Eighth);
+    expect(mark('up-bow').pickStroke).toBe(model.PickStroke.Up);
+    expect(mark('down-bow').pickStroke).toBe(model.PickStroke.Down);
+  });
+
+  it('puts a fermata on a rest but refuses a note mark there', () => {
+    const marked = setMusicXmlMark(rich, score(), rest, 'fermata', true);
+    expect(inspectMusicXmlMarks(marked, score(marked), rest)).toEqual({ rest: true, marks: ['fermata'] });
+    expect(() => setMusicXmlMark(rich, score(), rest, 'staccato', true)).toThrow('needs a note');
+    expect(() => setMusicXmlMark(rich, score(), { measure: 0, beat: 0, voice: 1 }, 'accent', true)).toThrow('Select an ordinary beat');
+  });
+
+  it('marks several beats in one command, skipping rests for note marks', () => {
+    const span = [note, next, rest];
+    const marked = setMusicXmlMarks(rich, score(), span, 'accent', true);
+    expect(inspectMusicXmlMarks(marked, score(marked), note).marks).toEqual(['accent']);
+    expect(inspectMusicXmlMarks(marked, score(marked), next).marks).toEqual(['accent']);
+    expect(inspectMusicXmlMarks(marked, score(marked), rest).marks).toEqual([]);
+  });
+
+  it('describes every mark', () => {
+    for (const id of MARK_IDS) expect(MARKS[id].label).toBeTruthy();
+  });
+});

@@ -3,6 +3,7 @@
 // also in the ribbon, which holds every command.
 import type { ContextMenuRequest, ScoreSelection } from '../Player';
 import type { MenuEntry } from './ContextMenu';
+import { MARK_MENUS } from './notationEntries';
 import { DURATION_COMMANDS } from './sidebar/RhythmTools';
 
 export type ContextTarget = 'note' | 'grace' | 'position' | 'measure' | 'range';
@@ -10,11 +11,12 @@ export type ContextTarget = 'note' | 'grace' | 'position' | 'measure' | 'range';
 const duration: MenuEntry = { label: 'Duration', items: [...DURATION_COMMANDS, 'dotted', 'split-rest', 'triplet', 'remove-triplet'] };
 const techniques: MenuEntry = { label: 'Techniques', items: ['tie', 'hammer-on', 'pull-off', 'slide', 'bend', 'grace', 'remove-tie'] };
 const text: MenuEntry = { label: 'Text', items: ['chord', 'section', 'words', 'lyric'] };
+const notation: MenuEntry = { label: 'Notation', items: MARK_MENUS };
 
 export const CONTEXT_ENTRIES: Record<ContextTarget, readonly MenuEntry[]> = {
-  note: ['edit-fret', 'confirm-fret', 'remove-note', 'make-rest', '-', duration, techniques, text, '-', 'play-from-here'],
+  note: ['edit-fret', 'confirm-fret', 'remove-note', 'make-rest', '-', duration, techniques, notation, text, '-', 'play-from-here'],
   grace: ['grace', 'remove-grace', '-', techniques],
-  position: ['edit-fret', 'insert-beat', '-', duration, text, '-', 'paste-passage', '-', 'play-from-here'],
+  position: ['edit-fret', 'insert-beat', '-', duration, notation, text, '-', 'paste-passage', '-', 'play-from-here'],
   measure: ['copy-passage', 'cut-passage', 'paste-passage', '-', 'insert-measure-before', 'insert-measure-after', 'duplicate-measure', 'delete-measure', '-',
     'time-signature', 'repeat', { label: 'More', items: ['feel', 'pickup', 'second-voice'] }],
   range: ['copy-passage', 'cut-passage', 'paste-passage', 'clear-range', '-', 'play-selection', 'clear-passage', '-',

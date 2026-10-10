@@ -4,12 +4,14 @@
 import { type PlayerControls, type ScoreSelection } from '../Player';
 import { type MeasureClipboard } from '../music/editor/clipboard';
 import { type MusicXmlDurationInfo, type MusicXmlTripletInfo } from '../music/editor/durations';
+import { MARK_IDS, MARKS, type MarkId, type MarkState } from '../music/editor/notation';
 import { type NoteTechniqueInfo, type TransitionKind } from '../music/editor/techniques';
 import { type AnchorKind } from '../music/editor/text';
 import { type PlaybackEndpoints } from './audition';
 import { type EditorCommand, type EditorCommands } from './commands';
 import { type History } from './history';
 import { ANCHOR_NAMES, TRANSITION_NAMES, capitalized } from './labels';
+import { markCommandId } from './notationEntries';
 import { DURATION_DENOMINATORS, type DurationDenominator } from './rhythm';
 import { TRANSITION_COMMANDS } from './sidebar/TechniqueTools';
 import { type Dispatch, type RefObject, type SetStateAction } from 'react';
@@ -67,6 +69,7 @@ export type EditorCommandContext = {
   selectWholeMeasure: () => void;
   selectedHasAfterGrace: boolean;
   selectedHasGrace: boolean;
+  selectedMarks: MarkState | null;
   selectedRhythm: MusicXmlDurationInfo | null;
   selectedTechniques: NoteTechniqueInfo | null;
   selectedTie: boolean;
@@ -75,6 +78,8 @@ export type EditorCommandContext = {
   selection: ScoreSelection | null;
   setHelpOpen: Dispatch<SetStateAction<boolean>>;
   setPassage: Dispatch<SetStateAction<PlaybackEndpoints | null>>;
+  // Turns a notation mark on or off for the selected beat, or the range.
+  toggleMark: (mark: MarkId, on: boolean) => void;
   toggleSecondVoice: () => void;
   tupletReason: string | undefined;
   updateSelectionFret: (selectionToEdit: ScoreSelection, fret: number, group?: string | undefined) => void;
@@ -86,8 +91,8 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
-    selectedHasAfterGrace, selectedHasGrace, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
-    setHelpOpen, setPassage, toggleSecondVoice, tupletReason, updateSelectionFret } = context;
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    setHelpOpen, setPassage, toggleMark, toggleSecondVoice, tupletReason, updateSelectionFret } = context;
   return {
     undo: { label: 'Undo', shortcut: 'Ctrl+Z', disabled: !history.undo.length,
       title: history.undo.length ? `Undo: ${history.undo.at(-1)!.description}` : 'Nothing to undo', run: () => moveHistory('undo') },
@@ -127,6 +132,14 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     grace: { label: selectedHasGrace || selectedHasAfterGrace ? 'Edit grace…' : 'Add grace…', disabled: !noteSelected, reason: 'Select a note first', run: opener => openGraceDialog(opener) },
     'remove-grace': { label: 'Remove grace', hidden: !noteSelected || selection?.graceIndex === null, run: onSelection(current => requestRemoval(current, 'grace')) },
     bend: { label: 'Bend…', disabled: !selectedTechniques, reason: 'Select a note first', run: opener => openBendDialog(opener) },
+    ...Object.fromEntries(MARK_IDS.map(mark => {
+      const spec: { label: string; onRest?: boolean } = MARKS[mark];
+      const on = Boolean(selectedMarks?.marks.includes(mark));
+      const unavailable = !selection ? 'Select a note first' : selection.graceIndex !== null ? 'Not available on a grace note'
+        : selectedMarks?.rest && !spec.onRest ? 'Select a note, not a rest' : undefined;
+      return [markCommandId(mark), { label: spec.label, pressed: on, disabled: Boolean(unavailable), reason: unavailable,
+        run: () => toggleMark(mark, !on) } satisfies EditorCommand];
+    })),
     ...Object.fromEntries(TRANSITION_COMMANDS.map(kind => [kind, {
       label: capitalized(TRANSITION_NAMES[kind]), disabled: !noteSelected || pendingTie !== null,
       reason: pendingTie ? 'Finish or cancel the pending transition first' : 'Select a note first', run: () => beginTransition(kind),

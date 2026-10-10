@@ -6,9 +6,10 @@ import { parseAscii } from './music/ascii';
 import { createBlankMusicXml, promoteNativeScore, readMusicXml, toImportedScoreDocument, type MusicXmlPreview } from './music/musicxml';
 import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, inspectMusicXmlTransitions, removeMusicXmlTransition, inspectMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo, inspectMusicXmlLyrics, setMusicXmlLyric, setMusicXmlStandaloneLyrics, changeMusicXmlAnchor, chordSpellingName, inspectMusicXmlAnchor, setMusicXmlBend, setMusicXmlHand, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, graceBeatPlacement, addMusicXmlNote, applyMusicXmlEdits, removeMusicXmlGrace, changeMusicXmlDuration, createMusicXmlTriplet, insertMusicXmlBeat,
   addMusicXmlVoice, removeMusicXmlVoice, measureTabVoices, confirmMusicXmlFret, inspectMusicXmlFeel, setMusicXmlFeel, deleteMusicXmlMeasure, duplicateMusicXmlMeasure, inspectMusicXmlRepeatEndings, inspectMusicXmlTie, inspectMusicXmlTriplet, insertMusicXmlMeasure, musicXmlEditorState,
-  removeMusicXmlNotes, removeMusicXmlRepeat, removeMusicXmlTie, removeMusicXmlTriplet, sourceTabNoteRecords,
+  removeMusicXmlNotes, removeMusicXmlRepeat, removeMusicXmlTie, removeMusicXmlTriplet, sourceTabNoteRecords, MARKS, setMusicXmlMarks, type MarkId,
   type Feel, type MeasureClipboard, type MeasureCut, type NoteTransition, type TransitionKind, type LocalTempoInfo, type ScoreSettingsInfo, type BeatLyric, type LyricSyllabic, type AnchorItem, type AnchorKind, type ChordSpelling, type FrettingHand, type NoteBend, type PickingHand, type GraceBeatSpec, type GracePlacement, type RepeatEndings, type RepeatRegion, type TiePosition } from './music/musicxml-editor';
 import { documentKey, emptyHistory, record, travel, type Snapshot } from './editor/history';
+import { passagePositions, withinPassage } from './editor/passage';
 import type { DurationDenominator } from './editor/rhythm';
 import { addMusicXmlPart, moveMusicXmlPart, partNoteCount, removeMusicXmlPart, setEditedPart, setPartInstrument, type NewPart } from './music/editor/parts';
 import { AddPartDialog, RemovePartDialog, unusedPartName } from './editor/dialogs/AddPartDialog';
@@ -88,6 +89,7 @@ import { keyboardPitches, pitchName, placementFor } from './music/editor/pitchEn
 import { PianoKeyboard } from './editor/PianoKeyboard';
 import { Fingerboard } from './editor/Fingerboard';
 import { TechniqueTools } from './editor/sidebar/TechniqueTools';
+import { NotationTools } from './editor/sidebar/NotationTools';
 import { InsertBeatDialog, type InsertBeatDraft } from './editor/dialogs/InsertBeatDialog';
 import { ConflictDialog, DiscardDialog, LeaveDialog, RemovalDialog, SaveCopyDialog } from './editor/dialogs/SessionDialogs';
 import { ANCHOR_NAMES, BEND_LABELS, capitalized, midiName, TRANSITION_NAMES } from './editor/labels';
@@ -1120,6 +1122,35 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       return true;
     } catch (failure) { setError((failure as Error).message); return false; }
   }
+  // An edit of the selected beat's notation (marks, dynamics, …), which is
+  // not about one fretted note: a native score is promoted first.
+  function changeNotation(target: ScoreSelection, change: (base: MusicXmlPreview) => string, description: string, message: string) {
+    if (pendingFret) { setError('Apply the pending fret before changing the notation.'); return false; }
+    try {
+      const base = preview ?? withPreviewTitle(readMusicXml(promoteNativeScore(score), `${score.title.slice(0, 148)}.musicxml`), score.title);
+      const nextSource = change(base);
+      if (nextSource === base.source && preview) return true;
+      const nextPreview = withPreviewTitle(readMusicXml(nextSource, base.filename, base.sourceFormat,
+        base.sourceIdentity ? { source: base.source, map: base.sourceIdentity } : undefined), base.score.title);
+      const after = selectionAtPosition(target, score, nextPreview, {});
+      remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: after, sourceIdentity: nextPreview.sourceIdentity }, description);
+      setPreview(nextPreview); setSelection(after); setError(''); setMessage(message);
+      return true;
+    } catch (failure) { setError((failure as Error).message); return false; }
+  }
+  // A notation mark turns on or off for the selected beat, or for every beat
+  // of the range the beat is in.
+  function toggleMark(mark: MarkId, on: boolean) {
+    if (!selection) return;
+    if (selection.graceIndex !== null) { setError('Select an ordinary beat to mark it.'); return; }
+    const name = MARKS[mark].label;
+    const range = withinPassage(passage, selection) ? passage : null;
+    changeNotation(selection, base => {
+      const positions = range ? passagePositions(base.score, range, selection.voice - 1) : [anchorPosition(selection)];
+      return setMusicXmlMarks(base.source, base.score, positions, mark, on);
+    }, `${on ? 'Add' : 'Remove'} ${name.toLowerCase()} at measure ${selection.measure}`,
+    `${name} ${on ? 'added' : 'removed'}${range ? ' on the range' : ''}.`);
+  }
   function changeHand(hand: 'picking' | 'fretting', value: PickingHand | FrettingHand) {
     if (!selection) return;
     const label = hand === 'picking' ? 'Picking hand' : 'Fretting hand';
@@ -1847,7 +1878,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // Read-only facts about the selected location: exact offset from the bar
   // start, sounding pitch, grace-group navigation, and string-move outcome.
   const { selectedDetails, moveOutcome, selectedBeatCount, selectedRhythm, selectedTriplet, selectedTupletLocked,
-    selectedTransitions, selectedTie, selectedTechniques, selectedHasGrace, selectedHasAfterGrace } = inspectSelection(selection, preview, score, moveString, moveMode);
+    selectedTransitions, selectedTie, selectedTechniques, selectedMarks, selectedHasGrace, selectedHasAfterGrace } = inspectSelection(selection, preview, score, moveString, moveMode);
   const measureCount = preview?.score.masterBars.length ?? score.measures.length;
   const onSelection = (run: (current: ScoreSelection) => void) => (_opener: HTMLElement) => { if (selection) run(selection); };
   const noteSelected = selection?.kind === 'note';
@@ -1880,8 +1911,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
-    selectedHasAfterGrace, selectedHasGrace, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
-    setHelpOpen, setPassage, toggleSecondVoice, toggleEntryPanel, entryPanel, tupletReason, updateSelectionFret
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    setHelpOpen, setPassage, toggleMark, toggleSecondVoice, toggleEntryPanel, entryPanel, tupletReason, updateSelectionFret
   });
   const contextEntries = CONTEXT_ENTRIES[contextTarget(contextMenu?.scope, selection)];
   // A band score's parts stay in a column beside the score while editing
@@ -1943,6 +1974,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
               onRemoveTransition={removeTransition} pendingTransition={pendingTie} onCompleteTransition={() => completeTransition(selection)}
               onCancelTransition={() => { if (!pendingTie) return; const name = TRANSITION_NAMES[pendingTie.kind]; setPendingTie(null); setError(''); setMessage(`${capitalized(name)} cancelled.`); }}
               commands={commands} />
+            <NotationTools commands={commands} />
             {textHere.length > 0 && <div className="properties-section properties-text" aria-label="Text here">
               <span className="properties-field-label">Text here</span>
               {textHere.map((item, index) => <button key={`${item.kind}:${index}`} type="button" className="properties-text-row"
