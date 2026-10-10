@@ -206,6 +206,24 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
     assert_equal %w[B 2], [ tab.at_xpath("pitch/step").text, tab.at_xpath("pitch/octave").text ]
   end
 
+  test "keeps each part's own texts, and prints lyrics below a chord name on the same beat" do
+    note = { index: 0, component_index: 0, measure: 0, position: 0, string: 4, fret: 2, technique: 0, effect1: 0, tef2_duration: 256, is_chord: false, voice: 1 }
+    parsed = {
+      measures: 1, annotations: {}, lyrics_text: "", strings: 5, tempo: 120, chords: [],
+      time_signature: { numerator: 4, denominator: 4 }, tuning: [ 62, 59, 55, 50, 67 ],
+      track_data: [ {} ], notes: [ note ],
+      texts: [ { measure: 0, position: 0, string: 0, text: "G7", below: false }, { measure: 0, position: 0, string: 4, text: "some - where", below: true } ],
+      other_parts: [ { name: "Guitar", strings: 6, tuning: [ 64, 59, 55, 50, 45, 40 ], capo: 0, midi_voice: 25, notes: [ note ],
+                       texts: [ { measure: 0, position: 0, string: 0, text: "Riff", below: false } ] } ]
+    }
+
+    document = Nokogiri::XML(Tef2::FullMusicxmlBuilder.build(parsed))
+    banjo = document.xpath("//part[@id='P1']//direction[direction-type/words]").map { |d| [ d["placement"], d.at_xpath("direction-type/words").text ] }.uniq
+    assert_equal [ [ "above", "G7" ], [ "below", "some - where" ] ], banjo
+    guitar = document.xpath("//part[@id='P2']//direction[direction-type/words]").map { |d| [ d["placement"], d.at_xpath("direction-type/words").text ] }.uniq
+    assert_equal [ [ "above", "Riff" ] ], guitar
+  end
+
   test "writes a percussion part on the drum channel and exports it as a TablEdit drum kit" do
     hit = { index: 0, component_index: 0, measure: 0, position: 0, string: 1, fret: 6, technique: 0, effect1: 0, tef2_duration: 256, is_chord: false, voice: 1 }
     banjo_note = hit.merge(string: 0, fret: 0)

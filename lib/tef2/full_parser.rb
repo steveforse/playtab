@@ -75,15 +75,26 @@ module Tef2
         assign_chord_durations(part_notes)
         infer_annotation_durations(part_notes, signatures)
         tuning = other[:percussion] ? other[:tuning].map { |pitch| pitch - 12 } : other[:tuning]
-        other.merge(strings: other[:tuning].length, tuning: tuning, notes: part_notes, instrument_index: tail[:tracks].index { |candidate| candidate.equal?(other) })
+        other.merge(strings: other[:tuning].length, first_string: start, tuning: tuning, notes: part_notes, instrument_index: tail[:tracks].index { |candidate| candidate.equal?(other) })
       end
 
       text_values = tail[:texts]
       text_markers = components[:texts]
+      # A text or chord marker sits on one of an instrument's strings, in the
+      # shared numbering: it belongs to that instrument's part. One on no
+      # instrument's strings stays with the main part.
+      owner_part = ->(marker) { other_parts.index { |other| (other[:first_string]...(other[:first_string] + other[:strings])).cover?(marker[:string]) } }
+      text_of = ->(marker) { text_values[marker[:text_id]].to_s.delete_prefix("\0").strip }
+      chord_of = lambda do |component, first, count|
+        definition = tail[:chords][component[:chord_id]]
+        next unless definition
+
+        component.merge(name: definition[:name], strings: definition[:strings].drop(first).first(count), first_fret: definition[:first_fret])
+      end
       texts = if text_markers.any?
         text_markers.filter_map do |marker|
-          value = text_values[marker[:text_id]].to_s.delete_prefix("\0").strip
-          next if value.empty?
+          value = text_of.(marker)
+          next if value.empty? || owner_part.(marker)
 
           on_banjo.(marker).merge(text: value, anchored: true)
         end
@@ -96,16 +107,26 @@ module Tef2
         end
       end
       chords = components[:chords].filter_map do |component|
-        definition = tail[:chords][component[:chord_id]]
-        next unless definition
+        next if owner_part.(component)
 
-        on_banjo.(component).merge(
-          name: definition[:name],
-          strings: definition[:strings].drop(first_string).first(strings),
-          first_fret: definition[:first_fret]
-        )
+        chord = chord_of.(component, first_string, strings)
+        chord && on_banjo.(chord)
       end
+      other_parts = other_parts.each_with_index.map do |other, index|
+        other_texts = text_markers.filter_map do |marker|
+          value = text_of.(marker)
+          next if value.empty? || owner_part.(marker) != index
 
+          marker.merge(string: marker[:string] - other[:first_string], text: value, anchored: true)
+        end
+        other_chords = components[:chords].filter_map do |component|
+          next unless owner_part.(component) == index
+
+          chord = chord_of.(component, other[:first_string], other[:strings])
+          chord&.merge(string: chord[:string] - other[:first_string])
+        end
+        other.merge(texts: other_texts, chords: other_chords)
+      end
 
       {
         measures: header[:measures],

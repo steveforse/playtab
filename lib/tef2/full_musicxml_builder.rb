@@ -130,7 +130,7 @@ module Tef2
 
           # The file's other instruments, one part each, after the banjo:
           # their own strings and tuning, the banjo's measures, time and key
-          # changes and barlines, and no texts, chords or tempo marks.
+          # changes and barlines, their own texts and chords, and no tempo marks.
           other_parts.each_with_index do |other, index|
             xml.part(id: "P#{index + 2}") do
               other_pairs = note_pairs(other[:notes])
@@ -144,8 +144,8 @@ module Tef2
                     write_measure_changes(xml, key_change, time_change) if key_change || time_change
                   end
                   guides ? write_reading_guides(xml, guides, m, location: "left") : write_measure_barlines(xml, m, endings, location: "left")
-                  if other[:notes].any? { |note| note[:measure] == m }
-                    write_measure_notes(xml, m, other[:notes], annotations, [], [], [], other[:strings], other[:tuning], measure_time_sig, capo: other_fifth_offset(other), pairs: other_pairs)
+                  if [ other[:notes], other[:texts].to_a, other[:chords].to_a ].any? { |items| items.any? { |item| item[:measure] == m } }
+                    write_measure_notes(xml, m, other[:notes], annotations, other[:texts].to_a, other[:chords].to_a, [], other[:strings], other[:tuning], measure_time_sig, capo: other_fifth_offset(other), pairs: other_pairs)
                   else
                     write_empty_measure(xml, measure_time_sig)
                   end
@@ -556,11 +556,15 @@ module Tef2
 
     def self.write_measure_metadata(xml, texts, chords, tempo_changes, staff:, position: 0)
       tempo_changes.each { |tempo_change| write_tempo_direction(xml, tempo_change[:tempo], position: position, duration: tempo_change[:duration]) }
-      text_values = texts.map { |text| text[:text].to_s.strip }.reject(&:empty?)
-      unless text_values.empty?
-        direction_attributes = { placement: texts.all? { |text| text[:below] } ? "below" : "above" }
-        if texts.length == 1 && texts.first[:string].to_i.between?(0, 4)
-          direction_attributes["data-playtab-string"] = texts.first[:string].to_i
+      # Texts printed above the tablature (chord names, section marks) and
+      # below it (lyrics) on one beat are two directions.
+      texts.partition { |text| text[:below] }.reverse.each do |group|
+        text_values = group.map { |text| text[:text].to_s.strip }.reject(&:empty?)
+        next if text_values.empty?
+
+        direction_attributes = { placement: group.first[:below] ? "below" : "above" }
+        if group.length == 1 && group.first[:string].to_i.between?(0, 4)
+          direction_attributes["data-playtab-string"] = group.first[:string].to_i
         end
         xml.direction(direction_attributes) do
           xml.send("direction-type") { xml.words(text_values.join(" / ")) }

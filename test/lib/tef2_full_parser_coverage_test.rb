@@ -59,7 +59,7 @@ class Tef2FullParserCoverageTest < ActiveSupport::TestCase
       banjo = arguments.last[:banjo]
       assert_equal 6...11, banjo
       kept = notes.select { |note| banjo.cover?(note[:string]) }.map { |note| note.merge(string: note[:string] - banjo.first) }
-      empty_components.merge(notes: kept, other_notes: notes.reject { |note| banjo.cover?(note[:string]) }, texts: [ { text_id: 0, string: 13 } ])
+      empty_components.merge(notes: kept, other_notes: notes.reject { |note| banjo.cover?(note[:string]) }, texts: [ { text_id: 0, string: 8 }, { text_id: 0, string: 13 }, { text_id: 0, string: 30 } ])
     end
     Tef2::FullParser.stub(:parse_components, components) do
       Tef2::FullParser.stub(:parse_tail, empty_tail.merge(texts: [ "Solo" ], tracks: [ guitar, banjo, bass ])) do
@@ -71,7 +71,11 @@ class Tef2FullParserCoverageTest < ActiveSupport::TestCase
         # The guitar's and the bass's notes become their parts, on their own strings.
         assert_equal [ [ "Guitar", [ [ 2, 3 ] ] ], [ "", [ [ 1, 0 ] ] ] ],
           parsed[:other_parts].map { |part| [ part[:name], part[:notes].map { |note| note.values_at(:string, :fret) } ] }
-        assert_equal [ 0 ], parsed[:texts].map { |text| text[:string] }
+        # A text sits on one instrument's strings and belongs to its part; one
+        # on no instrument's strings stays with the main part.
+        assert_equal [ 2, 0 ], parsed[:texts].map { |text| text[:string] }
+        assert_equal [ [ 2 ] ], parsed[:other_parts].last(1).map { |part| part[:texts].map { |text| text[:string] } }
+        assert_equal [ [] ], parsed[:other_parts].first(1).map { |part| part[:texts] }
       end
     end
 
