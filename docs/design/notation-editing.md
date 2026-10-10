@@ -177,7 +177,7 @@ Decisions made without asking, in order. Each is easy to reverse.
 
 21. **Dragging a notehead up or down changes its pitch.** Press a notehead on the notation staff, move mostly vertically and release: the note moves to the pitch under the pointer, by the same transposition as the semitone commands (one undo step). A mostly-sideways drag still selects a range.
 
-22. **Marks on grace notes**: articulations and ornaments are allowed on a selected grace note (its own notes, every staff lane); everything else still needs an ordinary beat.
+22. **Marks and spelling on grace notes**: articulations, ornaments and the sharp/flat/natural spellings are allowed on a selected grace note (its own notes, every staff lane); everything else still needs an ordinary beat.
 23. **No drag between beats.** A horizontal drag from a notehead already extends the range, and a note moved to another beat is a remove plus an add, so the staff offers the existing Move, copy/paste and delete commands instead; vertical drag changes pitch (decision 21).
 
 ## Not done, and where to pick it up
