@@ -1,4 +1,4 @@
-import { openFile } from './support/file';
+import { asciiBars, importAscii, openFile } from './support/file';
 import { expect, test } from '@playwright/test';
 
 async function exportAs(page: import('@playwright/test').Page, format: string) {
@@ -32,11 +32,10 @@ test('renders and plays a banjo score, imports text and exports', async ({ page 
   const viewportLeft = await page.locator('.score-viewport').evaluate(element => element.getBoundingClientRect().left);
   expect(Math.abs(horizontalPageLeft - viewportLeft)).toBeLessThan(1);
   await page.getByLabel('Score view', { exact: true }).selectOption('a4-portrait');
-  await openFile(page, 'Import a tab…');
-  await page.getByLabel('Title', { exact: true }).fill('Browser verification tab');
-  await page.getByRole('button', { name: 'Open in player' }).click();
+  await importAscii(page, 'Browser verification tab', asciiBars(2));
   await expect(page.getByRole('heading', { name: 'Browser verification tab' })).toBeVisible();
-  await page.getByRole('button', { name: 'View', exact: true }).click();
+  // The View popover may still be open from before the import.
+  if (!await page.getByLabel('Score view', { exact: true }).isVisible()) await page.getByRole('button', { name: 'View', exact: true }).click();
   await expect(page.getByLabel('Score view', { exact: true })).toHaveValue('a4-portrait');
   await expect(page.getByLabel('Scroll direction', { exact: true })).toHaveValue('horizontal');
   await page.getByLabel('Score view', { exact: true }).selectOption('continuous');
@@ -65,7 +64,6 @@ test('unsupported uploads give an honest message and mobile layout fits', async 
   await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles({ name: 'test.pdf', mimeType: 'application/pdf', buffer: Buffer.from('PDF') });
   await expect(page.getByRole('alert')).toContainText('This file is not a PDF.');
-  await page.getByRole('button', { name: 'Close import' }).click();
   // On a phone the score starts below the fold and renders once scrolled to.
   await page.getByTestId('notation').scrollIntoViewIfNeeded();
   await expect(page.getByTestId('notation').locator('svg').first()).toBeVisible({ timeout: 45000 });
@@ -75,13 +73,7 @@ test('unsupported uploads give an honest message and mobile layout fits', async 
 
 test('keeps paginated rows and selection coordinates aligned', async ({ page }) => {
   await page.goto('/');
-  await openFile(page, 'Import a tab…');
-  const bar = '0-0-0-0-0-0-0-0';
-  const bars = Array.from({ length: 40 }, () => bar).join('|');
-  const text = ['D', 'B', 'G', 'D', 'g'].map(label => `${label}|${bars}|`).join('\n');
-  await page.getByLabel('Title', { exact: true }).fill('Paginated interaction regression');
-  await page.getByLabel('Plaintext tablature').fill(text);
-  await page.getByRole('button', { name: 'Open in player' }).click();
+  await importAscii(page, 'Paginated interaction regression', asciiBars(40));
   await page.getByRole('button', { name: 'View', exact: true }).click();
   await page.getByLabel('Score view', { exact: true }).selectOption('a4-portrait');
   await page.locator('.score-page').nth(1).waitFor({ state: 'visible', timeout: 45000 });
@@ -116,13 +108,7 @@ test('keeps paginated rows and selection coordinates aligned', async ({ page }) 
 
 test('continuous horizontal playback scrolls its viewport', async ({ page }) => {
   await page.goto('/');
-  await openFile(page, 'Import a tab…');
-  const bar = '0-0-0-0-0-0-0-0';
-  const bars = Array.from({ length: 40 }, () => bar).join('|');
-  const text = ['D', 'B', 'G', 'D', 'g'].map(label => `${label}|${bars}|`).join('\n');
-  await page.getByLabel('Title', { exact: true }).fill('Continuous scroll regression');
-  await page.getByLabel('Plaintext tablature').fill(text);
-  await page.getByRole('button', { name: 'Open in player' }).click();
+  await importAscii(page, 'Continuous scroll regression', asciiBars(40));
   await page.getByRole('button', { name: 'View', exact: true }).click();
   await page.getByLabel('Score view', { exact: true }).selectOption('continuous');
   await page.getByLabel('Scroll direction', { exact: true }).selectOption('horizontal');

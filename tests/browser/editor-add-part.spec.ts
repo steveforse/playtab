@@ -14,13 +14,17 @@ test('adds a mandolin part to a banjo score, enters a note in it, and undoes bot
   await enterEditMode(page);
   await expect(page.locator('.edit-parts')).toHaveCount(0);
 
-  await runCommand(page, 'Add part…');
+  // Parts are added from the Parts dialog.
+  await runCommand(page, 'Parts…');
+  const parts = page.getByRole('dialog', { name: 'Parts' });
+  await parts.getByRole('button', { name: '＋ Add part…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add part' });
   await dialog.getByLabel('Instrument').selectOption('mandolin');
   await expect(dialog.getByLabel('Part name')).toHaveValue('Mandolin');
   await expect(dialog.getByLabel('Tuning preset')).toHaveValue('Mandolin / fiddle (GDAE)');
   await dialog.getByRole('button', { name: 'Add part' }).click();
   await expect(dialog).toBeHidden();
+  await parts.getByRole('button', { name: 'Close' }).click();
 
   // The mandolin is now the edited part, beside the banjo.
   const column = page.locator('.edit-parts');

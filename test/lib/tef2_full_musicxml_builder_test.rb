@@ -145,6 +145,38 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
     assert_equal [ staff_one ], document.xpath("//backup/duration").map { |node| node.text.to_i }
   end
 
+  # Pairs link a note to one up to a few bars on, so they come from all of a
+  # part's notes. They are built once per part: rebuilding them for every
+  # measure made a long five-part file take seconds to convert.
+  test "builds the technique, slide and tie pairs once per part, not once per measure" do
+    note = ->(measure, fret, technique) { { index: measure, component_index: measure, measure: measure, position: 0, string: 4, fret: fret, technique: technique, effect1: 0, tef2_duration: 256, is_chord: false, voice: 1 } }
+    notes = Array.new(12) { |measure| note.(measure, measure.even? ? 0 : 2, measure.even? ? 1 : 0) }
+    parsed = {
+      measures: 12, annotations: {}, texts: [], chords: [], lyrics_text: "", strings: 5, tempo: 120,
+      time_signature: { numerator: 4, denominator: 4 }, tuning: [ 62, 59, 55, 50, 67 ], track_data: [ { capo: 0 } ], notes: notes,
+      other_parts: [ { name: "Guitar", strings: 6, tuning: [ 64, 59, 55, 50, 45, 40 ], capo: 0, midi_voice: 25, notes: notes.map { |item| item.dup } } ]
+    }
+    calls = Hash.new(0)
+    builder = Tef2::FullMusicxmlBuilder
+    names = %i[build_technique_pairs build_slide_pairs build_tie_pairs]
+    originals = names.to_h { |name| [ name, builder.method(name) ] }
+    names.each { |name| builder.define_singleton_method(name) { |*args| calls[name] += 1; originals[name].call(*args) } }
+    musicxml = begin
+      builder.build(parsed)
+    ensure
+      names.each { |name| builder.define_singleton_method(name, originals[name]) }
+    end
+
+    # The banjo and the guitar: two parts, whatever the number of measures.
+    assert_equal({ build_technique_pairs: 2, build_slide_pairs: 2, build_tie_pairs: 2 }, calls)
+    # The pairs still reach across measures: each hammer-on from an even
+    # measure ends on the next one (read on the tab staff).
+    banjo = Nokogiri::XML(musicxml).xpath("//part[@id='P1']/measure")
+    marks = ->(measure) { measure.xpath("./note[staff='2']//technical/*[self::hammer-on or self::pull-off]").map { |node| "#{node.name}:#{node['type']}" } }
+    assert_equal %w[hammer-on:start], marks.(banjo[0])
+    assert_equal %w[hammer-on:stop], marks.(banjo[1])
+  end
+
   test "writes the file's other instruments as parts after the banjo" do
     banjo_note = { index: 0, component_index: 0, measure: 0, position: 0, string: 4, fret: 2, technique: 0, effect1: 0, tef2_duration: 256, is_chord: false, voice: 1 }
     guitar_note = { index: 0, component_index: 0, measure: 1, position: 0, string: 4, fret: 2, technique: 0, effect1: 0, tef2_duration: 256, is_chord: false, voice: 1 }

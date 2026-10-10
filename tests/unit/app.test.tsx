@@ -247,9 +247,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: /Practice demo/ }));
     fireEvent.click(screen.getByTestId('player'));
     fireEvent.click(screen.getByRole('button', { name: /Import a tab/ }));
-    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Morning tune' } });
-    fireEvent.change(screen.getByLabelText('Plaintext tablature'), { target: { value: exportAscii(demo) } });
-    fireEvent.click(screen.getByRole('button', { name: /Open in player/ }));
+    selectFile('Morning tune.txt', exportAscii(demo));
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Morning tune' })).toBeTruthy());
     expect(screen.queryByLabelText('Score editor')).toBeNull();
 
@@ -258,8 +256,6 @@ describe('workspace application', () => {
     expect(fetchMock).toHaveBeenLastCalledWith('/api/songs', expect.objectContaining({ method: 'POST' }));
     expect(screen.queryByRole('button', { name: /Practice demo/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'My banjo tab' }));
-    openImport();
-    fireEvent.click(screen.getByRole('button', { name: 'Close import' }));
   });
 
   it('promotes a high native fret in one undoable command before saving', async () => {
@@ -1166,7 +1162,6 @@ describe('workspace application', () => {
     await waitFor(() => expect(screen.getAllByRole('alert').some(node => node.textContent?.includes('Unsupported score version'))).toBe(true));
     expect(screen.getByText('Unsaved changes')).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Unsaved changes' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Close import' }));
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     await screen.findByRole('dialog', { name: 'Discard unsaved changes' });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -1241,8 +1236,6 @@ describe('workspace application', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('smaller than 8 MB');
 
     selectFile('notes.txt', exportAscii(demo));
-    await waitFor(() => expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('notes'));
-    fireEvent.click(screen.getByRole('button', { name: /Open in player/ }));
     await waitFor(() => expect(screen.getByRole('heading', { name: 'notes' })).toBeTruthy());
 
     openImport();
@@ -1272,12 +1265,9 @@ describe('workspace application', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     openImport();
     fireEvent.change(screen.getByLabelText('Choose tablature file'), { target: { files: [] } });
-    fireEvent.change(screen.getByRole('combobox', { name: 'Assume each note is' }), { target: { value: '4' } });
     selectFile('bad.json', '{}');
     await waitFor(() => expect(screen.getAllByRole('alert').map(alert => alert.textContent).some(text => /Unsupported|version/.test(text ?? ''))).toBe(true));
-    fireEvent.click(screen.getByRole('button', { name: /Import a tab/ }));
-    fireEvent.change(screen.getByLabelText('Plaintext tablature'), { target: { value: 'bad' } });
-    fireEvent.click(screen.getByRole('button', { name: /Open in player/ }));
+    selectFile('bad.txt', 'bad');
     await waitFor(() => expect(screen.getAllByRole('alert').map(alert => alert.textContent).some(text => text?.includes('five tablature lines'))).toBe(true));
     fetchMock.mockResolvedValueOnce({ ok: false, status: 500, json: async () => { throw new Error('not json'); } });
     fireEvent.click(screen.getByRole('button', { name: /Save to library/ }));
@@ -1717,7 +1707,7 @@ describe('workspace application', () => {
     expect(screen.getByRole('alert').textContent).toContain('Apply the pending fret');
   });
 
-  it('applies title, opening tempo and tuning together and undoes them together', async () => {
+  it('applies title, opening tempo, feel, key and credits together and undoes them together', async () => {
     const source = '<score-partwise version="4.0"><part/></score-partwise>';
     readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, title: 'Imported tune',
       tracks: [{ staves: [{ bars: [{ voices: [{ beats: [{ notes: [{ string: 3, fret: 0, id: 1 }], playbackStart: 0, graceType: 0, isRest: false }] }] }] }] }] } }));
@@ -1740,35 +1730,21 @@ describe('workspace application', () => {
     const dialog = screen.getByRole('dialog', { name: 'Score settings' });
     expect(within(dialog).getByLabelText<HTMLInputElement>('Title').value).toBe('Imported tune');
     expect(within(dialog).getByLabelText<HTMLInputElement>('Opening tempo').value).toBe('96');
-    expect(within(dialog).getByLabelText<HTMLSelectElement>('String 5 note').selectedOptions[0].textContent).toBe('G4');
-    expect(dialog.textContent).toContain('A tuning change would apply to measures 1–2.');
+    // The parts' tuning and capo are in the Parts dialog.
+    expect(within(dialog).queryByLabelText('String 5 note')).toBeNull();
+    expect(within(dialog).queryByLabelText('Capo')).toBeNull();
     fireEvent.change(within(dialog).getByLabelText('Opening tempo'), { target: { value: '29' } });
     expect(within(dialog).getByRole('alert').textContent).toContain('30 to 240 BPM');
     expect(within(dialog).getByRole('button', { name: 'Apply settings' }).hasAttribute('disabled')).toBe(true);
     fireEvent.change(within(dialog).getByLabelText('Opening tempo'), { target: { value: '120' } });
     fireEvent.change(within(dialog).getByLabelText('Title'), { target: { value: '  New name ' } });
-    expect(within(dialog).getByLabelText<HTMLSelectElement>('Tuning preset').value).toBe('Open G');
-    fireEvent.change(within(dialog).getByLabelText('String 4 note'), { target: { value: '49' } });
-    expect(within(dialog).getByLabelText<HTMLSelectElement>('Tuning preset').value).toBe('');
-    expect(dialog.textContent).toContain('Custom — gC#GBD');
-    fireEvent.change(within(dialog).getByLabelText('String 4 note'), { target: { value: '48' } });
-    expect(within(dialog).getByLabelText<HTMLSelectElement>('String 4 note').selectedOptions[0].textContent).toBe('C3');
-    expect(within(dialog).getByLabelText<HTMLSelectElement>('Tuning preset').value).toBe('Standard C');
-    fireEvent.change(within(dialog).getByLabelText('Tuning preset'), { target: { value: 'Double C' } });
-    expect(within(dialog).getByLabelText<HTMLSelectElement>('String 2 note').selectedOptions[0].textContent).toBe('C4');
-    fireEvent.change(within(dialog).getByLabelText('Tuning preset'), { target: { value: 'Standard C' } });
-    fireEvent.change(within(dialog).getByLabelText('Capo'), { target: { value: '2' } });
-    expect(within(dialog).getByLabelText<HTMLSelectElement>('5th-string capo').value).toBe('7');
-    fireEvent.change(within(dialog).getByLabelText('5th-string capo'), { target: { value: '' } });
     fireEvent.change(within(dialog).getByLabelText('Feel'), { target: { value: 'swing' } });
     fireEvent.change(within(dialog).getByLabelText('Key signature'), { target: { value: '1' } });
     fireEvent.change(within(dialog).getByLabelText('Composer'), { target: { value: 'Traditional' } });
-    fireEvent.click(within(dialog).getByLabelText('Keep pitches (frets change)'));
-    expect(dialog.textContent).toContain('Tuning applies to measures 1–2.');
-    expect(applyMusicXmlScoreSettings).toHaveBeenLastCalledWith(source, expect.anything(), { title: '  New name ', tempo: 120, tuning: [62, 59, 55, 48, 67], mode: 'pitches',
-      subtitle: '', composer: 'Traditional', arranger: '', feel: 'swing', keyFifths: 1, capo: 2, fifthCapo: null, fifthNut: 5 });
+    expect(applyMusicXmlScoreSettings).toHaveBeenLastCalledWith(source, expect.anything(), { title: '  New name ', tempo: 120, tuning: [62, 59, 55, 50, 67], mode: 'frets',
+      subtitle: '', composer: 'Traditional', arranger: '', feel: 'swing', keyFifths: 1 });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Apply settings' }));
-    expect(screen.getByText('Score settings applied. Tuning changed for measures 1–2. Capo at fret 2.')).toBeTruthy();
+    expect(screen.getByText('Score settings applied.')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'New name' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy();
@@ -1785,6 +1761,54 @@ describe('workspace application', () => {
     inspectMusicXmlScoreSettings.mockImplementationOnce(() => { throw new Error('This score has no part to configure.'); });
     runCommand('Score settings…');
     expect(screen.getByRole('alert').textContent).toContain('no part to configure');
+  });
+
+  it('sets a part\'s tuning and capo in the Parts dialog, which stays open after Apply, and undoes it', async () => {
+    const source = '<score-partwise version="4.0"><part/></score-partwise>';
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, title: 'Imported tune',
+      tracks: [{ staves: [{ bars: [{ voices: [{ beats: [{ notes: [{ string: 3, fret: 0, id: 1 }], playbackStart: 0, graceType: 0, isRest: false }] }] }] }] }] } }));
+    inspectMusicXmlScoreSettings.mockReturnValue({ title: 'Imported tune', tempo: 96, tuning: [62, 59, 55, 50, 67], tuningRange: { first: 1, last: 2 },
+      capo: 0, fifthCapo: null, fifthNut: 5, subtitle: '', composer: '', arranger: '', keyFifths: 0, feel: 'straight' });
+    applyMusicXmlScoreSettings.mockImplementation((_source: string, _score: unknown, settings: { capo?: number }) =>
+      ({ source: `<score-partwise capo="${settings.capo}"/>`, tuningRange: { first: 1, last: 2 } }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('import.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('player'));
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+    runCommand('Parts…');
+    const dialog = screen.getByRole('dialog', { name: 'Parts' });
+    expect(within(dialog).getByLabelText<HTMLSelectElement>('String 5 note').selectedOptions[0].textContent).toBe('G4');
+    expect(dialog.textContent).toContain('A tuning change would apply to measures 1–2.');
+    expect(within(dialog).getByLabelText<HTMLSelectElement>('Tuning preset').value).toBe('Open G');
+    fireEvent.change(within(dialog).getByLabelText('String 4 note'), { target: { value: '49' } });
+    expect(within(dialog).getByLabelText<HTMLSelectElement>('Tuning preset').value).toBe('');
+    expect(dialog.textContent).toContain('Custom — gC#GBD');
+    fireEvent.change(within(dialog).getByLabelText('String 4 note'), { target: { value: '48' } });
+    expect(within(dialog).getByLabelText<HTMLSelectElement>('String 4 note').selectedOptions[0].textContent).toBe('C3');
+    expect(within(dialog).getByLabelText<HTMLSelectElement>('Tuning preset').value).toBe('Standard C');
+    fireEvent.change(within(dialog).getByLabelText('Tuning preset'), { target: { value: 'Double C' } });
+    expect(within(dialog).getByLabelText<HTMLSelectElement>('String 2 note').selectedOptions[0].textContent).toBe('C4');
+    fireEvent.change(within(dialog).getByLabelText('Tuning preset'), { target: { value: 'Standard C' } });
+    fireEvent.change(within(dialog).getByLabelText('Capo'), { target: { value: '2' } });
+    expect(within(dialog).getByLabelText<HTMLSelectElement>('5th-string capo').value).toBe('7');
+    fireEvent.change(within(dialog).getByLabelText('5th-string capo'), { target: { value: '' } });
+    fireEvent.click(within(dialog).getByLabelText('Keep pitches (frets change)'));
+    expect(dialog.textContent).toContain('Tuning applies to measures 1–2.');
+    // Only this part's settings are sent; the score's own are left as they are.
+    expect(applyMusicXmlScoreSettings).toHaveBeenLastCalledWith(source, expect.anything(), { title: 'Imported tune', tempo: 96, tuning: [62, 59, 55, 48, 67], mode: 'pitches',
+      capo: 2, fifthCapo: null, fifthNut: 5 });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply settings' }));
+    // The dialog stays open, with what was done.
+    expect(within(dialog).getByRole('status').textContent).toBe('Banjo updated. Tuning changed for measures 1–2. Capo at fret 2.');
+    expect((dialog as HTMLDialogElement).open).toBe(true);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
   });
 
   it('changes the feel from a measure and adds or removes a second voice', async () => {

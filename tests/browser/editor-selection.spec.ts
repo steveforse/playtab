@@ -1,4 +1,4 @@
-import { openFile } from './support/file';
+import { asciiBars, importAscii, openFile } from './support/file';
 import { openLibrary } from './support/library';
 import { expect, test } from '@playwright/test';
 import { enterEditMode } from './support/edit';
@@ -70,12 +70,8 @@ test('ED-02 edits and deletes the selected fret with keyboard input', async ({ p
 test('editing a fret keeps the rendered score and page position in place', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1050 });
   await page.goto('/');
-  await openFile(page, 'Import a tab…');
   // Long enough to scroll with the edit workspace's wider score.
-  const bars = Array.from({ length: 60 }, () => '0-0-0-0-0-0-0-0').join('|');
-  const text = ['D', 'B', 'G', 'D', 'g'].map(label => `${label}|${bars}|`).join('\n');
-  await page.getByLabel('Plaintext tablature').fill(text);
-  await page.getByRole('button', { name: 'Open in player' }).click();
+  await importAscii(page, 'My banjo tab', asciiBars(60));
   const notation = page.getByTestId('notation');
   const fret = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   await expect(fret).toBeVisible({ timeout: 45000 });

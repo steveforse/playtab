@@ -1561,7 +1561,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   const partsNote = editing
     ? `Editing ${partNames[0]}. To edit another part, click its name or one of its notes.`
     : soundFont.id === preferredSoundFontId ? 'This sound bank has only a banjo. Choose a General MIDI sound bank to hear the other parts.' : undefined;
-  const partsColumn = editing ? editChrome?.parts ?? null : null;
+  const partsColumn = editChrome?.parts ?? null;
   const partsPanel = partNames.length > 1 && <PartsPanel collapsible={Boolean(partsColumn)} order={displayOrder} names={partNames} tracks={preview?.score.tracks ?? []} shown={renderTracks} onShowChange={choosePart}
     mix={mix} onMixChange={setMix} onPartChange={onPartChange} editing={editing} note={partsNote}
     editable={partNames.map((_, index) => !preview?.readOnlyReason && editableTrack(preview?.score.tracks[index]))} onEditPart={onEditPart ? index => onEditPart(index) : undefined}

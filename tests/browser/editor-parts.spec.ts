@@ -8,8 +8,8 @@ test('shows the parts beside the score while editing, with other parts dimmed ar
   await page.goto('/');
   await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-band.musicxml');
-  await page.getByRole('button', { name: 'Playback settings' }).click();
-  await expect(page.getByRole('dialog', { name: 'Playback settings' }).getByRole('region', { name: 'Parts' })).toBeVisible({ timeout: 30000 });
+  // In practice the parts are in the same column.
+  await expect(page.locator('.edit-parts').getByRole('region', { name: 'Parts' })).toBeVisible({ timeout: 30000 });
   await enterEditMode(page);
 
   const column = page.locator('.edit-parts');
@@ -38,10 +38,36 @@ test('shows the parts beside the score while editing, with other parts dimmed ar
 
   // The parts shown and the mix carry over to viewing.
   await page.getByRole('button', { name: 'Practice', exact: true }).click();
-  await page.getByRole('button', { name: 'Playback settings' }).click();
-  const viewParts = page.getByRole('dialog', { name: 'Playback settings' }).getByRole('region', { name: 'Parts' });
+  const viewParts = page.locator('.edit-parts').getByRole('region', { name: 'Parts' });
   await expect(viewParts.getByLabel('Show Guitar')).toBeChecked();
   await expect(viewParts.getByRole('button', { name: 'Mute Guitar' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(viewParts.getByText('Editing')).toHaveCount(0);
+});
+
+// Practice has the same column, to choose which parts are shown.
+test('chooses the parts shown from the column in practice', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto('/');
+  await openFile(page, 'Import a tab…');
+  await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-band.musicxml');
+  const parts = page.locator('.edit-parts').getByRole('region', { name: 'Parts' });
+  await expect(parts).toBeVisible({ timeout: 30000 });
+  await expect(parts.getByLabel('Show Banjo')).toBeChecked();
+  await expect(parts.getByLabel('Show Guitar')).not.toBeChecked();
+  // Clicking a part's name shows that part alone.
+  await parts.locator('.part-name', { hasText: 'Guitar' }).click();
+  await expect(parts.getByLabel('Show Guitar')).toBeChecked();
+  await expect(parts.getByLabel('Show Banjo')).not.toBeChecked();
+  // Show all shows every part, and an eye hides one again.
+  await parts.getByRole('button', { name: 'Show all' }).click();
+  await expect(parts.getByLabel('Show Banjo')).toBeChecked();
+  await expect(parts.getByRole('button', { name: 'Show all' })).toBeDisabled();
+  await parts.getByLabel('Show Banjo').uncheck({ force: true });
+  await expect(parts.getByLabel('Show Banjo')).not.toBeChecked();
+  await expect(parts.getByLabel('Show Guitar')).toBeChecked();
+  // Not repeated in the playback settings.
+  await page.getByRole('button', { name: 'Playback settings' }).click();
+  await expect(page.getByRole('dialog', { name: 'Playback settings' }).getByRole('region', { name: 'Parts' })).toHaveCount(0);
 });
 
 test('keeps the parts in the playback settings on a narrow screen', async ({ page }) => {

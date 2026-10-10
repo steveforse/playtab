@@ -9,13 +9,15 @@ test('adds drums, enters a snare hit from the Drum list, and changes a lane', as
   await page.goto('/');
   await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-band.musicxml');
-  await page.getByRole('button', { name: 'Playback settings' }).click();
-  await expect(page.getByRole('dialog', { name: 'Playback settings' }).getByRole('region', { name: 'Parts' })).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('.edit-parts').getByRole('region', { name: 'Parts' })).toBeVisible({ timeout: 30000 });
   await enterEditMode(page);
-  await runCommand(page, 'Add part…');
+  await runCommand(page, 'Parts…');
+  const partsList = page.getByRole('dialog', { name: 'Parts' });
+  await partsList.getByRole('button', { name: '＋ Add part…' }).click();
   const add = page.getByRole('dialog', { name: 'Add part' });
   await add.getByLabel('Instrument').selectOption('drums');
   await add.getByRole('button', { name: 'Add part' }).click();
+  await partsList.getByRole('button', { name: 'Close' }).click();
   await expect(page.locator('.edit-parts [aria-current="true"]')).toContainText('Drums');
 
   const notation = page.getByTestId('notation');
@@ -31,12 +33,15 @@ test('adds drums, enters a snare hit from the Drum list, and changes a lane', as
   await expect(status).toContainText('fret 2 · Electric Snare');
   await expect(page.getByRole('alert')).toHaveCount(0);
 
-  await runCommand(page, 'Score settings…');
-  const settings = page.getByRole('dialog', { name: 'Score settings' });
+  await runCommand(page, 'Parts…');
+  const settings = page.getByRole('dialog', { name: 'Parts' });
   await expect(settings.getByLabel('Lane 1 drum')).toHaveValue('42');
   await expect(settings.getByLabel('Capo')).toHaveCount(0);
   await settings.getByLabel('Lane 1 drum').selectOption({ label: 'Ride Cymbal 1' });
   await settings.getByRole('button', { name: 'Apply settings' }).click();
+  // The dialog stays open, saying what changed.
+  await expect(settings.getByRole('status')).toContainText('updated');
+  await settings.getByRole('button', { name: 'Close' }).click();
   await expect(settings).toBeHidden();
   await expect(page.getByRole('alert')).toHaveCount(0);
 });

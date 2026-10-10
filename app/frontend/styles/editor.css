@@ -535,6 +535,32 @@
   gap: 12px;
   align-items: end;
 }
+/* The Parts dialog: Add part at the top, then the dropdown that chooses the part. */
+.parts-dialog-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+/* The dialog's labels carry a 12px margin, which would lift the select above the
+   button; the row carries the spacing instead. */
+.parts-dialog .parts-dialog-head .anchor-text {
+  flex: 1;
+  margin: 0;
+}
+.parts-dialog-add,
+.parts-dialog-remove {
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+/* What an Apply did, shown while the dialog stays open for the next part. */
+.settings-notice {
+  margin: 0;
+  color: var(--accent);
+  font-size: 12px;
+}
 /* The typeface the score would use, shown under the Score typeface dropdown. */
 .settings-face-sample {
   margin: 0;

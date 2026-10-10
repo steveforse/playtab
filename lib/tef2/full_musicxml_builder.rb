@@ -101,6 +101,7 @@ module Tef2
           end
 
           xml.part(id: "P1") do
+            pairs = note_pairs(notes)
             measures.times do |m|
               xml.measure(number: m + 1) do
                 measure_time_sig = measure_signatures&.fetch(m, time_sig) || time_sig
@@ -121,7 +122,7 @@ module Tef2
                 tempo_changes.select { |change| change[:measure] == m }.each do |change|
                   write_tempo_direction(xml, change[:tempo], position: change[:position], duration: change[:duration])
                 end
-                write_measure_notes(xml, m, notes, annotations, texts, chords, [], strings, tuning, measure_time_sig, capo: fifth_offset)
+                write_measure_notes(xml, m, notes, annotations, texts, chords, [], strings, tuning, measure_time_sig, capo: fifth_offset, pairs: pairs)
                 guides ? write_reading_guides(xml, guides, m, location: "right") : write_measure_barlines(xml, m, endings, location: "right")
               end
             end
@@ -132,6 +133,7 @@ module Tef2
           # changes and barlines, and no texts, chords or tempo marks.
           other_parts.each_with_index do |other, index|
             xml.part(id: "P#{index + 2}") do
+              other_pairs = note_pairs(other[:notes])
               measures.times do |m|
                 xml.measure(number: m + 1) do
                   measure_time_sig = measure_signatures&.fetch(m, time_sig) || time_sig
@@ -143,7 +145,7 @@ module Tef2
                   end
                   guides ? write_reading_guides(xml, guides, m, location: "left") : write_measure_barlines(xml, m, endings, location: "left")
                   if other[:notes].any? { |note| note[:measure] == m }
-                    write_measure_notes(xml, m, other[:notes], annotations, [], [], [], other[:strings], other[:tuning], measure_time_sig, capo: other_fifth_offset(other))
+                    write_measure_notes(xml, m, other[:notes], annotations, [], [], [], other[:strings], other[:tuning], measure_time_sig, capo: other_fifth_offset(other), pairs: other_pairs)
                   else
                     write_empty_measure(xml, measure_time_sig)
                   end
@@ -391,7 +393,16 @@ module Tef2
       end
     end
 
-    def self.write_measure_notes(xml, measure_index, notes, annotations, texts, chords, tempo_changes, strings, tuning, time_sig, capo: 0)
+    # Hammer-ons, pull-offs, slides and ties pair a note with one up to a few
+    # bars on, so they come from all of a part's notes, not one measure's. They
+    # do not depend on the measure being written, so a part builds them once
+    # (a long part rebuilt them for every measure, which made big files slow).
+    def self.note_pairs(notes)
+      by_string = notes.group_by { |n| n[:string] }
+      { technique: build_technique_pairs(by_string), slide: build_slide_pairs(by_string), tie: build_tie_pairs(by_string) }
+    end
+
+    def self.write_measure_notes(xml, measure_index, notes, annotations, texts, chords, tempo_changes, strings, tuning, time_sig, capo: 0, pairs: nil)
       # Filter notes for this measure
       measure_notes = notes.select { |n| n[:measure] == measure_index }
       measure_texts = texts.select { |text| text[:measure] == measure_index }
@@ -399,11 +410,8 @@ module Tef2
       measure_tempos = tempo_changes.select { |change| change[:measure] == measure_index }
       return if measure_notes.empty? && measure_texts.empty? && measure_chords.empty? && measure_tempos.empty?
 
-      # Build technique pairs from ALL notes (techniques can span measures)
-      all_notes_by_string = notes.group_by { |n| n[:string] }
-      technique_pairs = build_technique_pairs(all_notes_by_string)
-      slide_pairs = build_slide_pairs(all_notes_by_string)
-      tie_pairs = build_tie_pairs(all_notes_by_string)
+      # Technique pairs come from ALL notes (techniques can span measures).
+      technique_pairs, slide_pairs, tie_pairs = (pairs || note_pairs(notes)).values_at(:technique, :slide, :tie)
 
       # Sort notes by position. A note held past the next note's start is
       # written up to that start: MusicXML cannot overlap notes in one voice

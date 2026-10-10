@@ -9,8 +9,7 @@ test('copies a measure of the banjo and guitar and inserts it in both', async ({
   await page.goto('/');
   await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-band.musicxml');
-  await page.getByRole('button', { name: 'Playback settings' }).click();
-  await expect(page.getByRole('dialog', { name: 'Playback settings' }).getByRole('region', { name: 'Parts' })).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('.edit-parts').getByRole('region', { name: 'Parts' })).toBeVisible({ timeout: 30000 });
   await enterEditMode(page);
   const column = page.locator('.edit-parts');
   await column.getByLabel('Show Guitar').check({ force: true });

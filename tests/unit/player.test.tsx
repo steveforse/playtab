@@ -293,7 +293,15 @@ describe('notation player', () => {
     rerender(<Player controlsRef={exportControls} score={demo} preview={band} editChrome={hosts} />);
     expect(api.renderScore).toHaveBeenLastCalledWith(band.score, [0, 2]);
     expect(dimming.dimOtherParts).toHaveBeenLastCalledWith(band.score, false);
-    expect(within(hosts.parts).queryByRole('region', { name: 'Parts' })).toBeNull();
+    // The parts list stays in the column in practice, so a part can be chosen
+    // there too: clicking a name shows that part alone.
+    expect(within(hosts.parts).getByRole('region', { name: 'Parts' })).toBeTruthy();
+    expect(within(hosts.parts).queryByText('Editing')).toBeNull();
+    fireEvent.click(within(hosts.parts).getByRole('button', { name: 'Guitar' }));
+    expect(api.renderScore).toHaveBeenLastCalledWith(band.score, [1]);
+    // It is not repeated in the playback settings.
+    fireEvent.click(within(hosts.transport).getByRole('button', { name: 'Playback settings' }));
+    expect(within(hosts.transport).queryByRole('region', { name: 'Parts' })).toBeNull();
     Object.values(hosts).forEach(host => host.remove());
   });
 
