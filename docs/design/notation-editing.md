@@ -182,6 +182,8 @@ Decisions made without asking, in order. Each is easy to reverse.
 
 24. **Dynamics, hairpins and octave lines stay on ordinary beats.** A grace note has no time of its own, so these marks belong to the note it leads to (MuseScore, Sibelius and Dorico treat them the same way); select that note. Slurs and glissandi are allowed from a grace note because they are drawn from the grace itself.
 
+25. **No duration carry-forward in note input; no drum notation.** Changing a beat's duration reshapes the beats after it, so a "next beat takes the last duration" rule cannot be told apart from the editor's own rest rebalancing, and two attempts (one unit-tested, one in the browser) could not verify it; each beat keeps its own rhythm and the digits set it. Drum parts keep their tab because their lanes are drums, not pitches: staff notation for them needs a percussion-map model (lane to staff line and notehead) that does not exist yet.
+
 ## Not done, and where to pick it up
 
 - Note input does not yet carry a duration forward to the beats it enters (each beat keeps its own rhythm); the digits 1–7 and . set the selected beat's.
