@@ -31,8 +31,8 @@ const spanCache = new WeakMap<Document, Map<string, RangeSpan<string>[]>>();
 
 // Every span of the part: a start paired with the next stop in its staff. A
 // shared read-only document keeps its spans, which every selection asks for.
-export function rangeSpans<K extends string>(part: Element, element: string, classify: RangeClassifier<K>): RangeSpan<K>[] {
-  const known = derived(spanCache, part.ownerDocument!, () => new Map<string, RangeSpan<string>[]>());
+export function rangeSpans<K extends string>(document: Document, part: Element, element: string, classify: RangeClassifier<K>): RangeSpan<K>[] {
+  const known = derived(spanCache, document, () => new Map<string, RangeSpan<string>[]>());
   if (!known.has(element)) known.set(element, scanSpans(part, element, classify));
   return known.get(element) as RangeSpan<K>[];
 }
@@ -91,7 +91,7 @@ export function makeDirection(document: Document, staff: number, marking: Elemen
 export function inspectRange<K extends string>(source: string, score: model.Score, position: RhythmPosition, element: string, classify: RangeClassifier<K>): K | null {
   const document = readDocument(source);
   const here = beatOnset(document, score, position);
-  return rangeSpans(here.part!, element, classify).find(span => span.staff === here.tabStaff && covers(span, here.moment))?.kind ?? null;
+  return rangeSpans(document, here.part!, element, classify).find(span => span.staff === here.tabStaff && covers(span, here.moment))?.kind ?? null;
 }
 
 // A span from one beat through another of the same voice (in either order).
@@ -104,7 +104,7 @@ export function addRange<K extends string>(source: string, score: model.Score, f
   const document = parseDocument(source);
   const start = beatOnset(document, score, first);
   const end = beatOnset(document, score, last);
-  const clash = rangeSpans(start.part!, element, classify).find(span => span.staff === start.tabStaff
+  const clash = rangeSpans(document, start.part!, element, classify).find(span => span.staff === start.tabStaff
     && !before(end.moment, span.startAt) && (!span.stopAt || before(start.moment, span.stopAt)));
   if (clash) throw new Error(`${name} already covers part of this range. Remove it first.`);
   for (const lane of start.lanes) {
@@ -122,7 +122,7 @@ export function removeRange<K extends string>(source: string, score: model.Score
   classify: RangeClassifier<K>, name: string): string {
   const document = parseDocument(source);
   const here = beatOnset(document, score, position);
-  const spans = rangeSpans(here.part!, element, classify);
+  const spans = rangeSpans(document, here.part!, element, classify);
   const target = spans.find(span => span.staff === here.tabStaff && covers(span, here.moment));
   if (!target) throw new Error(`This beat is not under ${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name.toLowerCase()}.`);
   for (const span of spans.filter(item => item.kind === target.kind && sameMoment(item.startAt, target.startAt))) {

@@ -39,9 +39,9 @@ type VoiceBeat = { measure: number; index: number; group: Element[] };
 const beatsCache = new WeakMap<Document, Map<string, VoiceBeat[]>>();
 const pairsCache = new WeakMap<VoiceBeat[], Map<string, Pair[]>>();
 
-function voiceBeats(part: Element, tabStaff: number, voice: string): VoiceBeat[] {
+function voiceBeats(document: Document, part: Element, tabStaff: number, voice: string): VoiceBeat[] {
   // A shared read-only document keeps them: every selection asks.
-  const known = derived(beatsCache, part.ownerDocument!, () => new Map<string, VoiceBeat[]>());
+  const known = derived(beatsCache, document, () => new Map<string, VoiceBeat[]>());
   if (!known.has(voice)) known.set(voice, scanVoiceBeats(part, tabStaff, voice));
   return known.get(voice)!;
 }
@@ -59,7 +59,7 @@ function context(document: Document, score: model.Score, position: RhythmPositio
   const rendered = score.tracks?.[0]?.staves?.[0]?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
   if (!part || !rendered || rendered.graceType) throw new Error('Select an ordinary beat first.');
   const tabStaff = sourceTabStaff(document);
-  const beats = voiceBeats(part, tabStaff, String(position.voice + 1));
+  const beats = voiceBeats(document, part, tabStaff, String(position.voice + 1));
   const at = beats.findIndex(beat => beat.measure === position.measure && beat.index === position.beat);
   if (at < 0) throw new Error('The selected beat cannot be located safely.');
   return { part, tabStaff, beats, at };
