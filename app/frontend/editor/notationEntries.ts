@@ -3,6 +3,7 @@
 import type { MenuEntry } from './ContextMenu';
 import { MARKS, type MarkGroup, type MarkId } from '../music/editor/notation';
 import { DYNAMICS, type DynamicId } from '../music/editor/dynamics';
+import { OTTAVA_KINDS, type OttavaKind } from '../music/editor/spanners';
 
 export const markCommandId = (mark: MarkId) => `mark-${mark}`;
 export const dynamicCommandId = (dynamic: DynamicId) => `dynamic-${dynamic}`;
@@ -32,12 +33,18 @@ const MARK_GLYPHS: Record<MarkId, string> = {
   'up-bow': '', 'down-bow': '',
 };
 
+export const OTTAVA_NAMES: Record<OttavaKind, string> = { '8va': '8va (octave higher)', '8vb': '8vb (octave lower)', '15ma': '15ma (two octaves higher)', '15mb': '15mb (two octaves lower)' };
+
+const OTTAVA_GLYPHS: Record<OttavaKind, string> = { '8va': '', '8vb': '', '15ma': '', '15mb': '' };
+
 export type PaletteGroup = { label: string; commands: { id: string; glyph: string }[] };
 
 export const NOTATION_GROUPS: PaletteGroup[] = [
   ...MARK_GROUPS.slice(0, 1).map(([group, label]) => ({ label, commands: marksOf(group).map(mark => ({ id: markCommandId(mark), glyph: MARK_GLYPHS[mark] })) })),
   { label: 'Dynamics', commands: DYNAMICS.map(dynamic => ({ id: dynamicCommandId(dynamic), glyph: dynamicGlyph(dynamic) })) },
   { label: 'Hairpin', commands: [{ id: 'hairpin-crescendo', glyph: '' }, { id: 'hairpin-diminuendo', glyph: '' }] },
+  { label: 'Lines', commands: [{ id: 'slur', glyph: '⌒' }, { id: 'glissando', glyph: '' }] },
+  { label: 'Octave line', commands: OTTAVA_KINDS.map(kind => ({ id: `ottava-${kind}`, glyph: OTTAVA_GLYPHS[kind] })) },
   ...MARK_GROUPS.slice(1).map(([group, label]) => ({ label, commands: marksOf(group).map(mark => ({ id: markCommandId(mark), glyph: MARK_GLYPHS[mark] })) })),
 ];
 
