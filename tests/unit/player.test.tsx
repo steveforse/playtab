@@ -1131,7 +1131,7 @@ describe('notation player', () => {
     expect(font('effectFont').families).toEqual(scoreFontFamilies('arimo'));
     // Bravura's letterforms are serif; naming it made the sans faces show serifs.
     expect(font('tablatureFont').families).not.toContain('Bravura');
-    expect(font('tablatureFont').size).toBe(13);
+    expect(font('tablatureFont').size).toBe(12.5);
     expect(colour('mainGlyphColor').rgba).toBe('rgba(0,0,0,255)');
     cleanup();
     render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} preview={null} appearance={{ scoreFace: 'tinos', scoreScale: 1.5, colorMode: 'dark' }} />);
@@ -1139,8 +1139,8 @@ describe('notation player', () => {
     openControls();
     expect(font('tablatureFont').families).toEqual(scoreFontFamilies('tinos'));
     expect(font('numberedNotationFont').families).toEqual(scoreFontFamilies('tinos'));
-    expect(font('tablatureFont').size).toBe(19);
-    expect(font('effectFont').size).toBe(16);
+    expect(font('tablatureFont').size).toBe(18.75);
+    expect(font('effectFont').size).toBeCloseTo(15.75);
     // The dark mode repaints the score's ink, not just the interface.
     expect(colour('mainGlyphColor').rgba).toBe('rgba(232,239,236,255)');
     expect(colour('staffLineColor').rgba).toBe('rgba(95,111,106,255)');
