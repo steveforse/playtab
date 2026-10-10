@@ -79,7 +79,7 @@ import { Icon } from './ui/icons';
 import { CONTEXT_ENTRIES, contextTarget } from './editor/contextEntries';
 import { buildEditorCommands, type RemovalMode } from './editor/editorCommands';
 import { SelectionInspector } from './editor/sidebar/SelectionInspector';
-import { inspectSelection, tiePosition } from './editor/selectionInfo';
+import { inspectSelection, staffSuggestion, tiePosition } from './editor/selectionInfo';
 import { useEditorShortcuts } from './editor/useEditorShortcuts';
 import { ContextMenu } from './editor/ContextMenu';
 import { EditorToolbar } from './editor/EditorToolbar';
@@ -1980,7 +1980,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // Read-only facts about the selected location: exact offset from the bar
   // start, sounding pitch, grace-group navigation, and string-move outcome.
   const { selectedDetails, moveOutcome, selectedBeatCount, selectedRhythm, selectedTriplet, selectedTupletLocked,
-    selectedTransitions, selectedTie, selectedTechniques, selectedMarks, selectedDynamics, selectedSpanners, selectedNavigation, selectedClef, selectedKey, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace } = inspectSelection(selection, preview, score, moveString, moveMode);
+    selectedTransitions, selectedTie, selectedTechniques, staffNote, selectedMarks, selectedDynamics, selectedSpanners, selectedNavigation, selectedClef, selectedKey, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace } = inspectSelection(selection, preview, score, moveString, moveMode);
   const measureCount = preview?.score.masterBars.length ?? score.measures.length;
   const onSelection = (run: (current: ScoreSelection) => void) => (_opener: HTMLElement) => { if (selection) run(selection); };
   const noteSelected = selection?.kind === 'note';
@@ -2070,7 +2070,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
               if (open !== undefined) updateSelectionFret(selection, key - open);
             }} selection={selection} details={selectedDetails} measureCount={measureCount} beatCount={selectedBeatCount}
               onNavigate={navigateInspector} fretDraft={fretDraft} onFretDraft={setFretDraft}
-              onMoveTo={moveSelectedString} moveMode={moveMode} onMoveMode={setMoveMode} commands={commands} />
+              onMoveTo={moveSelectedString} moveMode={moveMode} onMoveMode={setMoveMode} commands={commands}
+              staffNote={staffNote} onAddStaffNote={() => { if (staffNote) updateSelectionFret(selection, staffNote.fret); }} />
             {selectedRhythm && <DurationSummary rhythm={selectedRhythm} triplet={selectedTriplet} />}
             <TechniqueTools selection={selection} techniques={selectedTechniques} onHand={changeHand} transitions={selectedTransitions}
               onRemoveTransition={removeTransition} pendingTransition={pendingTie} onCompleteTransition={() => completeTransition(selection)}
@@ -2172,7 +2173,9 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
             // Moving to another location commits a valid buffered fret once;
             // an invalid one keeps the current selection and its error.
             if (addressed && pendingFretRef.current && !commitPendingFret()) return;
-            setSelection(addressed);
+            // A click on the notation staff names a pitch: the selection takes the string that plays it.
+            const played = addressed && addressed.staffPitch !== undefined && addressed.kind !== 'note' ? staffSuggestion(addressed.staffPitch, preview, score) : null;
+            setSelection(played && addressed ? { ...addressed, string: played.string } : addressed);
             if (pendingTie && addressed) completeTransition(addressed);
           }}
           onPassageChange={setPassage}

@@ -1082,6 +1082,21 @@ html:has(.shell.workbench) {
   /* Bravura's tall font box would reach over the buttons around it and take their clicks. */
   pointer-events: none;
 }
+/* The note a click on the notation staff offers to add. */
+.properties-staff-note {
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--wb-accent);
+  border-radius: 6px;
+  background: var(--wb-accent-soft);
+  color: var(--wb-ink);
+  font-weight: 600;
+}
+.properties-staff-note:hover {
+  background: var(--wb-accent);
+  color: var(--ink-on-accent);
+}
 /* A command with no symbol of its own is named in the interface type. */
 .notation-glyph-text {
   font-family: var(--font-ui, system-ui, sans-serif);

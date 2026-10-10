@@ -751,6 +751,10 @@ module Tef2
         unsupported_technical = xml.xpath("//notations/articulations/*[not(self::staccato)] | //notations/ornaments/*[not(self::wavy-line or self::tremolo)]").to_a
         unsupported_technical.concat(xml.xpath("//notations/technical/other-technical").reject { |node| node.text.strip.match?(CONSUMED_METADATA) })
         warnings << "Some MusicXML techniques are not represented in the selected TEF export." if unsupported_technical.any?
+        # What the editor's Notation menu writes and TablEdit has no place for.
+        notation_only = xml.xpath("//notations/slur | //notations/glissando | //notations/dynamics | //direction/direction-type/dynamics | " \
+                                  "//direction/direction-type/wedge | //direction/direction-type/octave-shift | //note/stem[. = 'up' or . = 'down'] | //clef[@data-playtab-clef]")
+        warnings << "TEF export leaves out dynamics, hairpins, slurs, glissandi, octave lines, stem directions and clef changes, which TablEdit does not keep." if notation_only.any?
         warnings << "MusicXML contains rests; TEF export keeps note positions but not the rests." if xml.xpath("//rest").any?
         tab_voices = target_staff ? "./note[staff='#{target_staff}']/voice" : "./note/voice"
         if xml.xpath("//part[1]/measure").any? { |measure| measure.xpath(tab_voices).map(&:text).uniq.length > 2 }

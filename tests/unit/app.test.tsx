@@ -64,6 +64,8 @@ vi.mock('../../app/frontend/Player', () => ({
       <button type="button" data-testid="choose-grace" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 2, kind: 'note', noteId: 5, graceIndex: 0, graceGroupId: 'g1' })}>Choose grace</button>
       <button type="button" data-testid="choose-next-note" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 2, beat: 1, voice: 1, string: 3, fret: 0, kind: 'note', noteId: 2, graceIndex: null, graceGroupId: null })}>Choose next note</button>
       <button type="button" data-testid="choose-empty" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 2, voice: 1, string: 2, fret: null, kind: 'empty', noteId: null, graceIndex: null, graceGroupId: null })}>Choose empty</button>
+      <button type="button" data-testid="choose-staff-pitch" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 2, voice: 1, string: null, fret: null, kind: 'empty', noteId: null, graceIndex: null, graceGroupId: null, staffPitch: 55 })}>Choose staff pitch</button>
+      <button type="button" data-testid="choose-staff-nowhere" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 2, voice: 1, string: null, fret: null, kind: 'empty', noteId: null, graceIndex: null, graceGroupId: null, staffPitch: 10 })}>Choose staff nowhere</button>
       <button type="button" data-testid="delete-empty" onClick={() => onSelectionDelete?.({ track: 1, staff: 1, measure: 1, beat: 2, voice: 1, string: 2, fret: null, kind: 'empty', noteId: null, graceIndex: null, graceGroupId: null })}>Delete empty</button>
     </>}
   </>,
@@ -1387,6 +1389,22 @@ describe('workspace application', () => {
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
     expect(screen.getByText('Fret 2')).toBeTruthy();
+  });
+
+  it('turns a click on the notation staff into the string and fret that play the pitch', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    // A pitch no string plays leaves the position without a string, and offers nothing.
+    fireEvent.click(screen.getByTestId('choose-staff-nowhere'));
+    expect(screen.queryByRole('button', { name: /^Add .* · fret/ })).toBeNull();
+    // G3 (55) is the open third string: the selection takes that string and offers the note.
+    fireEvent.click(screen.getByTestId('choose-staff-pitch'));
+    expect(screen.getByRole('option', { name: '3', selected: true })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Add G3 · fret 0' }));
+    expect(screen.getByText('Fret 0')).toBeTruthy();
+    expect(screen.getByText('Unsaved changes')).toBeTruthy();
   });
 
   it('removes native notes, makes rests, and ignores Delete on an empty selection', async () => {

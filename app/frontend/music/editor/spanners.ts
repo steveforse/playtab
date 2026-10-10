@@ -4,6 +4,7 @@
 import type { model } from '@coderline/alphatab';
 import { child, children, directMeasures, ensureNotations, parseDocument, readDocument, scorePart, sourceTabStaff, serializeDocument } from './xml';
 import { linkedStaffNotes, sourceBeatGroups } from './records';
+import { derived } from '../xml-cache';
 import type { RhythmPosition } from './time';
 import { addRange, inspectRange, removeRange, type RangeClassifier } from './rangeDirections';
 
@@ -35,7 +36,17 @@ type VoiceBeat = { measure: number; index: number; group: Element[] };
 
 // The beats of one voice of the TAB staff in order, across measures, without
 // grace notes: what a slur or glissando runs along.
-function voiceBeats(part: Element, tabStaff: number, voice: string): VoiceBeat[] {
+const beatsCache = new WeakMap<Document, Map<string, VoiceBeat[]>>();
+const pairsCache = new WeakMap<VoiceBeat[], Map<string, Pair[]>>();
+
+function voiceBeats(document: Document, part: Element, tabStaff: number, voice: string): VoiceBeat[] {
+  // A shared read-only document keeps them: every selection asks.
+  const known = derived(beatsCache, document, () => new Map<string, VoiceBeat[]>());
+  if (!known.has(voice)) known.set(voice, scanVoiceBeats(part, tabStaff, voice));
+  return known.get(voice)!;
+}
+
+function scanVoiceBeats(part: Element, tabStaff: number, voice: string): VoiceBeat[] {
   return directMeasures(part).flatMap((measure, measureIndex) => sourceBeatGroups(measure, tabStaff, voice)
     .map((group, index) => ({ measure: measureIndex, index, group })).filter(beat => !child(beat.group[0], 'grace')));
 }
@@ -48,7 +59,7 @@ function context(document: Document, score: model.Score, position: RhythmPositio
   const rendered = score.tracks?.[0]?.staves?.[0]?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
   if (!part || !rendered || rendered.graceType) throw new Error('Select an ordinary beat first.');
   const tabStaff = sourceTabStaff(document);
-  const beats = voiceBeats(part, tabStaff, String(position.voice + 1));
+  const beats = voiceBeats(document, part, tabStaff, String(position.voice + 1));
   const at = beats.findIndex(beat => beat.measure === position.measure && beat.index === position.beat);
   if (at < 0) throw new Error('The selected beat cannot be located safely.');
   return { part, tabStaff, beats, at };
@@ -63,6 +74,14 @@ function markers(note: Element, name: Pair['name']) {
 
 // Every pair of one name in the voice: a start paired with the next stop of its number.
 function pairs(beats: VoiceBeat[], name: Pair['name']): Pair[] {
+  // A read-only document hands out one array per voice, so its pairs are found once.
+  const known = pairsCache.get(beats) ?? new Map<string, Pair[]>();
+  pairsCache.set(beats, known);
+  if (!known.has(name)) known.set(name, scanPairs(beats, name));
+  return known.get(name)!;
+}
+
+function scanPairs(beats: VoiceBeat[], name: Pair['name']): Pair[] {
   const found: Pair[] = [];
   const open = new Map<string, Pair>();
   beats.forEach((beat, at) => {

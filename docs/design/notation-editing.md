@@ -43,8 +43,8 @@ Probed by importing MusicXML and reading the alphaTab model.
 | Segno / coda | `<segno/>`, `<coda/>` | yes (masterBar directions) |
 | Rehearsal, words, tempo | `<rehearsal>`, `<words>`, `<sound tempo>` | yes (already edited) |
 | Stem up/down | `<stem>` | yes (`preferredBeamDirection`) |
-| Fine, D.C., D.S., To Coda | words | **text only**; no jump parsing (patched in, see branch 9) |
-| Clef change | `<clef>` | read, but `showNotation` overwrites every bar's clef from the tuning (branch 7) |
+| Fine, D.C., D.S., To Coda | measure-level `<sound fine/dacapo/dalsegno/tocoda>` | yes, drawn and played (words in a direction are only text) |
+| Clef change | `<clef>` | read, but `showNotation` overwrites every bar's clef from the tuning (see Decision 10) |
 | Marks on the notation-staff note only | | **dropped** (staff is discarded) |
 
 ## Features to support (survey of Dorico, Sibelius, MuseScore, TablEdit)
@@ -75,61 +75,105 @@ Grouped by what they attach to.
     figured bass, multi-measure rests, cross-staff beaming, orchestral
     divisi, tablature-less staves, system/page breaks, MIDI controllers.
 
+## What was built
+
+| Branch | PR | Adds |
+| --- | --- | --- |
+| `notation/edit-mode-toggle` | #226 | The Notation toggle works while editing; a notehead click selects the note; selection outlines the notehead and the fret number |
+| `notation/note-marks` | #227 | Marks catalog: staccato, accent, marcato, tenuto; trill, turn, inverted turn, mordent, inverted mordent; tremolo 1–3; fermata (normal, short, long); arpeggio up/down; up bow, down bow. Ribbon Notation menu, right-click submenu, palette |
+| `notation/dynamics` | #228 | ppp–fff, fp, sf, sfz, sffz, rfz; crescendo and diminuendo hairpins |
+| `notation/spanners` + `notation/pitch-spelling` | #230 (#229 closed) | Slur, glissando, 8va/8vb/15ma/15mb lines; accidental spelling (sharp, flat, natural, double sharp/flat, automatic); raise/lower by semitone or octave |
+| `notation/stems-noteheads` | #231 | Stem up/down/auto; nine notehead shapes |
+| `notation/clef-key` | #232 | Clef changes (treble, 8vb, 8va, bass, alto, tenor) and key signature changes at any measure |
+| `notation/navigation` | #233 | Segno, coda, To Coda, Fine, D.C., D.S., with a guard against jumps that never end |
+| `notation/staff-entry` | #234 | Click a pitch on the staff to be offered the note on the string and fret that play it |
+
 ## Design
 
-- **Notation edit mode.** The Notation toggle becomes available while
-  editing. Clicking a notehead on the standard-notation staff selects the same
-  note a click on its tab number would (they are one model note); selection,
-  inspector and commands do not change.
-- **Marks catalog.** `music/editor/notation.ts` holds a data-driven catalog of
-  note/beat marks. One generic `setMusicXmlMark(source, score, position, markId,
-  on)` writes the mark on the beat's notes **in every staff lane** (TAB staff for
-  rendering, notation staff for other apps) using `rhythmLanes`, the same way
-  anchored text works. A single `readMusicXmlMarks` reports which marks a beat
-  carries so toggles show their pressed state.
-- **Directions at a beat** (dynamics, hairpins, ottava, navigation words) are
-  `<direction>` elements written per staff lane at the beat's onset, like
-  chords and words.
-- **Spanners** (slur, glissando, hairpin, ottava) take a start and an end: the
-  selected note and the range end (set with Set range end), or the next note
-  when no range is set.
-- **Palette + ribbon.** All commands live in the command table, so they appear in
-  the ribbon, the context menu and (for the common ones) the Properties panel.
-  A "Notation palette" panel groups the buttons as MuseScore's palettes do.
-- **Range application.** A mark applied with a passage selected applies to every
-  beat in the passage.
-
-## Branches (each lands on `main` through its own PR)
-
-1. `notation/edit-mode-toggle` — design note, enable the Notation toggle while
-   editing, selection from the notation staff, regression tests.
-2. `notation/note-marks` — marks catalog; articulations, ornaments, tremolo,
-   fermata, arpeggio, bowing; ribbon menu, palette, context menu, shortcuts.
-3. `notation/dynamics` — dynamics, hairpins, text dynamics.
-4. `notation/spanners` — slur, glissando, ottava.
-5. `notation/pitch-spelling` — accidentals, enharmonics, transposition.
-6. `notation/stems-noteheads` — stem direction, notehead shapes.
-7. `notation/clef-key` — clefs (per-measure), key signature changes.
-8. `notation/navigation` — Fine, D.C., D.S., Segno, Coda, To Coda, with playback.
-9. `notation/staff-entry` — add/move notes by clicking the staff.
+- **The TAB staff's note is the source of truth.** The preview keeps only that
+  staff, so every mark is written on the beat's notes in every staff lane (the
+  TAB staff, which alphaTab draws the notation from, and the notation staff, for
+  other MusicXML programs) with `rhythmLanes`, the way anchored text is.
+- **One engine module per family** under `music/editor/`: `notation.ts` (marks),
+  `dynamics.ts`, `rangeDirections.ts` (hairpins and octave lines share it),
+  `spanners.ts`, `pitchSpelling.ts`, `noteStyle.ts`, `clefs.ts`, `navigation.ts`.
+  Each takes the source, the rendered score and a position and returns a new
+  source, like the older commands; each has unit tests against the rich fixture.
+- **One palette, three surfaces.** `editor/notationEntries.ts` lists every
+  notation command with its name and SMuFL glyph. The command table
+  (`editorCommands.tsx`) builds a toggle for each (pressed from the selection),
+  the ribbon's Notation menu and the right-click menu offer them as submenus,
+  and the Properties panel draws them as folding groups of Bravura buttons.
+- **Range application.** With a range selected and the selection inside it, a
+  command covers every beat of the range (`editor/passage.ts`); otherwise just
+  the selected beat (a slur: to the next note).
+- **Clicks on the staff.** A notehead selects its note. A click on the staff
+  more than a staff space and a half from a notehead names a pitch, read from the
+  noteheads already drawn in that row (alphaTab does not expose the staff's own
+  geometry): `editor/staffPitch.ts`.
 
 ## Decision log
 
-Decisions made alone, in order. Each is easy to reverse.
+Decisions made without asking, in order. Each is easy to reverse.
 
-1. **Branch per feature group, off `main`, merged one at a time** rather than one
-   long branch. Each PR is small and testable. (The owner asked for multiple
-   branches.)
-2. **The TAB note stays the source of truth** and notation marks are written to
-   both staves. Rationale: the model drops the notation staff, so marks only
-   render from the TAB note, but other MusicXML tools read the notation staff.
-3. **A generic mark catalog** instead of one command per mark in `App.tsx`
+1. **Branch per feature group, stacked and merged one at a time.** Each PR is
+   small and testable; I merged each once CI was green (per the earlier
+   "merge when green" pattern) and rebased the next branch onto `main`. #229 failed the
+   coverage gate alone and was closed; #230 carries it together with the pitch work.
+2. **The TAB note stays the source of truth**; marks go on both staves (see Design).
+3. **A data-driven mark catalog and one palette**, not a command per mark in `App.tsx`
    (already 2,100 lines).
-4. **Only marks alphaTab can draw** are offered. A mark the preview can't show
-   would look like a bug. Staccatissimo, stress/unstress and breath marks
-   are left out until alphaTab draws them.
-5. **Dynamics as `<direction>` elements**, not note-level `<dynamics>`: this is
-   what MuseScore and Dorico write, and alphaTab applies them to every beat
-   after it, which is also what playing back does.
-6. **Merging**: PRs are merged by me once CI is green, per the earlier "merge
-   when green" pattern, so each later branch starts from an up-to-date `main`.
+4. **Only marks alphaTab can draw are offered.** A mark the preview can't show
+   would look like a bug. Left out: staccatissimo, stress/unstress, breath mark,
+   caesura, harmonics (alphaTab imports none of them), pedal (no banjo use).
+5. **Dynamics are `<direction>` elements**, not note-level `<dynamics>`: this is
+   what MuseScore and Dorico write, and alphaTab applies them to every beat after.
+6. **Without a range, a hairpin or an octave line covers the selected beat, and a
+   slur runs to the next note.** A glissando always runs to the next note.
+7. **Glissando is separate from the existing Slide.** Slide is a legato slide
+   between frets; glissando is a shift slide (`<glissando>`), drawn as a line.
+8. **Sharp/flat/natural are spellings, not pitch changes.** Pitch comes from the
+   string and fret, so "sharp" re-spells the same sound (and fails where no
+   letter takes it, e.g. a natural on a black key); "Raise/Lower a semitone or
+   octave" moves the fret. Ties are re-spelled and moved as a chain, a hammer-on,
+   pull-off or slide moves only with both ends, and a move off the neck is refused.
+   A new fret clears a forced accidental, which belonged to the old pitch.
+9. **Stem direction and notehead shape are children of the note** in MusicXML's order.
+10. **Clefs live in a score-level field (`playtab-clefs`).** The importer's notation
+    staff always carries a banjo treble-8vb clef (alphaTab draws the clef from the
+    tuning), so the notation staff's clef cannot be trusted as the user's choice.
+    The field says which measures change clef; the importer hands it to the staff
+    and `showNotation` applies it. A real `<clef>` is also written on the notation
+    staff for other programs. Clefs apply to the edited part only. Key changes are
+    ordinary MusicXML; the opening key stays in Score settings.
+11. **Navigation marks are validated by simulating alphaTab's jumps.** A Coda placed
+    before the D.C./D.S. that leads to it, or in its own measure, sends alphaTab's
+    audio generation round forever and froze the page. Adding such a mark is refused
+    with an explanation. A D.C./D.S. is "al Coda" or "al Fine" when the score has a
+    To Coda or a Fine, as alphaTab and the TEF import already read it.
+12. **Staff entry offers rather than adds.** A click that names a pitch selects the
+    position on the string that plays it (lowest fret, an open string first, the
+    higher string on a tie) and shows an "Add G3 · fret 0" button; it does not add
+    on the click, because a stray click should not edit the score.
+13. **A click directly on a notehead above the top line selects the note** (it used
+    to select the measure), and the hidden import file input is `aria-hidden`
+    (the a11y audit flagged it after the import dialog was removed).
+14. **The ribbon menu is called Notation, like the display toggle**, which keeps its
+    visible name. Two buttons share a name; their roles differ (menu button / toggle).
+15. **No new keyboard shortcuts.** Letters and digits are fret entry; a notation
+    shortcut scheme is a separate design (see below).
+16. **The 90% coverage gate** drove an App-level palette test (`app.test.tsx`) that
+    drives every command through the real command table with the engine mocked.
+
+## Not done, and where to pick it up
+
+- Keyboard shortcuts and a note-input mode for the notation staff (letter names,
+  Up/Down for pitch), like MuseScore's N.
+- Dragging a note to a new pitch or beat; entering rests from the staff.
+- Beam grouping (join/break beams), cue notes, courtesy accidentals.
+- Marks on grace notes (the commands are disabled there).
+- Mixed-voice ranges: a range applies to the selection's voice only.
+- Percussion clef and drum notation (a drum part keeps its tab).
+- `<print new-system>` line breaks and page breaks (alphaTab's layout ignores them).
+- Palette customisation, and a visual check of the SMuFL code points for the less
+  common glyphs (alto vs tenor clef share one glyph).

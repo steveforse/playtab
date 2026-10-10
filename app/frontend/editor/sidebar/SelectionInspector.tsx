@@ -13,13 +13,15 @@ type Navigation = Partial<Pick<ScoreSelection, 'measure' | 'beat' | 'voice' | 's
 // fields), the fret, the string it is on, and for drums the drum. Other
 // commands are in the ribbon and the right-click menu.
 export function SelectionInspector({ selection, details, measureCount, beatCount, onNavigate, fretDraft, onFretDraft,
-  onMoveTo, moveMode, onMoveMode, commands, strings = 5, onDrum }: {
+  onMoveTo, moveMode, onMoveMode, commands, strings = 5, onDrum, staffNote, onAddStaffNote }: {
   selection: ScoreSelection; details: SelectionDetails | null; measureCount: number; beatCount: number; onNavigate: (changes: Navigation) => void;
   fretDraft: string; onFretDraft: (value: string) => void;
   // The edited part's string count.
   strings?: number;
   // A drum part: writes a hit of the chosen General MIDI drum.
   onDrum?: (key: number) => void;
+  // The note a click on the notation staff offers, and adding it.
+  staffNote?: { string: number; fret: number; pitch: string } | null; onAddStaffNote?: () => void;
   onMoveTo: (string: number) => void; moveMode: 'fret' | 'pitch'; onMoveMode: (value: 'fret' | 'pitch') => void;
   commands: EditorCommands;
 }) {
@@ -61,6 +63,8 @@ export function SelectionInspector({ selection, details, measureCount, beatCount
         {selection.kind !== 'note' && <option value="">Choose a drum…</option>}
         {drumKeys.map(key => <option key={key} value={key}>{drumName(key)}</option>)}
       </select></label>}
+      {staffNote && selection.kind !== 'note' && onAddStaffNote && <button type="button" className="properties-staff-note" onClick={onAddStaffNote}
+        title={`Add the note clicked on the staff: ${staffNote.pitch} on string ${staffNote.string}, fret ${staffNote.fret}`}>Add {staffNote.pitch} · fret {staffNote.fret}</button>}
       <div className="properties-fret"><label className="properties-field-label" htmlFor={fretId}>{selection.kind === 'note' ? 'Fret' : 'Add fret'}</label><span className="properties-stepper">
         <CommandButton id="fret-lower" command={commands['fret-lower']} />
         <input id={fretId} aria-label="Fret" inputMode="numeric" min={0} max={36} value={fretDraft} onChange={event => onFretDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); commands['apply-fret'].run(event.currentTarget); } }} />

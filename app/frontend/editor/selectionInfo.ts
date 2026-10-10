@@ -1,6 +1,6 @@
 import type { ScoreSelection } from '../Player';
 import { FIFTH_STRING_NUT, pitch as nativePitch, type Score } from '../music/score';
-import { fifthStringNeck, fifthStringNut } from '../music/editor/tuning';
+import { fifthStringNeck, fifthStringNut, neckFretError, writtenFret } from '../music/editor/tuning';
 import { playerString } from '../music/editor/strings';
 import { SPELLINGS, spellPitch } from '../music/editor/pitchSpelling';
 import type { MusicXmlPreview } from '../music/musicxml';
@@ -12,6 +12,31 @@ import { drumName } from '../music/drums';
 export function tiePosition(selection: ScoreSelection): TiePosition {
   return { measure: selection.measure - 1, beat: selection.beat - 1, voice: selection.voice,
     string: selection.string!, fret: selection.fret! };
+}
+
+// The string and fret that play a pitch most easily: the lowest fret, an open
+// string first (the higher string when two tie).
+export function suggestFret(pitch: number, tuning: number[], neck: boolean, nut: number): { string: number; fret: number } | null {
+  let best: { string: number; fret: number } | null = null;
+  tuning.forEach((open, index) => {
+    const string = index + 1;
+    const above = pitch - open;
+    if (above < 0 || above > 24) return;
+    const fret = writtenFret(string, above, neck, nut);
+    if (neckFretError(string, fret, neck, nut)) return;
+    if (!best || fret < best.fret || (fret === best.fret && string > best.string)) best = { string, fret };
+  });
+  return best;
+}
+
+// The string and fret for a pitch clicked on the notation staff of this score.
+export function staffSuggestion(pitch: number, preview: MusicXmlPreview | null, score: Score) {
+  const staff = preview?.score.tracks?.[0]?.staves?.[0];
+  const tuning = preview ? (staff?.tuning ?? []).map(value => value + (staff?.capo ?? 0)) : score.tuning;
+  if (!tuning.length || preview?.score.tracks?.[0]?.playbackInfo?.primaryChannel === 9) return null;
+  const neck = tuning.length === 5 && (preview ? fifthStringNeck(preview.score) : true);
+  const nut = preview ? fifthStringNut(preview.score) : FIFTH_STRING_NUT;
+  return suggestFret(pitch, tuning, neck, nut);
 }
 
 // Everything the inspector, toolbar, menus and status bar show about the
@@ -127,6 +152,12 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     try { return inspectMusicXmlSpanners(preview.source, preview.score, { measure: selection.measure - 1, beat: selection.beat - 1, voice: selection.voice - 1 }); }
     catch { return null; }
   })();
+  // A note offered where the notation staff was clicked on no note.
+  const staffNote = (() => {
+    if (!selection || selection.staffPitch === undefined || selection.kind === 'note') return null;
+    const found = staffSuggestion(selection.staffPitch, preview, score);
+    return found && { ...found, pitch: noteName(selection.staffPitch) };
+  })();
   // The navigation marks on the selected measure.
   const selectedNavigation: NavigationMark[] | null = (() => {
     if (!selection) return null;
@@ -172,7 +203,7 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     && (!preview || placementAt(selection.beat - 2) === 'before'))));
   const selectedHasAfterGrace = Boolean(selection && selection.graceIndex === null && placementAt(selection.beat) === 'after');
   return { selectedBeats, selectedDetails, moveOutcome, selectedBeatCount, selectedRhythm, selectedTriplet, selectedTupletLocked, selectedTransitions, selectedTie, selectedTechniques,
-    selectedMarks, selectedDynamics, selectedSpanners, selectedNavigation, selectedClef, selectedKey, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace, selectedGracePlacement };
+    staffNote, selectedMarks, selectedDynamics, selectedSpanners, selectedNavigation, selectedClef, selectedKey, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace, selectedGracePlacement };
 }
 
 export type SelectionInfo = ReturnType<typeof inspectSelection>;
