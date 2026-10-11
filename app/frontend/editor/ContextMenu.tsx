@@ -32,7 +32,18 @@ function rows(entries: readonly MenuEntry[], commands: EditorCommands): Array<Ro
 function place(menu: HTMLElement, x: number, y: number) {
   const { width, height } = menu.getBoundingClientRect();
   const left = Math.max(4, Math.min(x, window.innerWidth - width - 4));
-  const top = y + height > window.innerHeight - 4 ? Math.max(4, y - height) : y;
+  const below = window.innerHeight - y - 4;
+  const above = y - 4;
+  let top = y;
+  menu.style.maxHeight = '';
+  if (height > below && height <= above) top = y - height;
+  else if (height > below) {
+    // It fits on neither side: it opens on the side with more room and scrolls there, instead of
+    // being pinned to the top of the window under the page's own controls.
+    const onBelow = below >= above;
+    menu.style.maxHeight = `${Math.max(120, onBelow ? below : above)}px`;
+    top = onBelow ? y : 4;
+  }
   menu.style.left = `${left}px`;
   menu.style.top = `${top}px`;
 }

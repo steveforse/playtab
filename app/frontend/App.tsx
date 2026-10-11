@@ -315,6 +315,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   }, []);
   const [editMode, setEditMode] = useState(false);
   const [selection, setSelection] = useState<ScoreSelection | null>(null);
+  // Runs a handler on the selection, and does nothing without one (its commands are disabled then).
+  const whenSelected = <Args extends unknown[]>(handler: (selection: ScoreSelection, ...args: Args) => void) => (...args: Args) => { if (selection) handler(selection, ...args); };
   const [passage, setPassage] = useState<PlaybackEndpoints | null>(null);
   // A fret draft belongs to the selection it was typed for. Keying it this
   // way means a new selection never inherits the previous note's draft, even
@@ -843,8 +845,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       return true;
     } catch (error) { setError((error as Error).message); return false; }
   }
-  function changeSelectedDuration(denominator: DurationDenominator, dotted: boolean) {
-    if (!selection) return;
+  const changeSelectedDuration = whenSelected((selection, denominator: DurationDenominator, dotted: boolean) => {
     if (pendingFret) { setError('Apply the pending fret before changing this beat.'); return; }
     try {
       const base = preview ?? withPreviewTitle(readMusicXml(promoteNativeScore(score), `${score.title.slice(0, 148)}.musicxml`), score.title);
@@ -859,9 +860,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
         sourceIdentity: nextPreview.sourceIdentity }, `${dotted ? 'Dotted ' : ''}${denominator === 1 ? 'whole' : `1/${denominator}`} duration`);
       setPreview(nextPreview); setSelection(after); setError('');
     } catch (failure) { setError((failure as Error).message); }
-  }
-  function changeSelectedTriplet(remove: boolean, size: TupletSize = 3) {
-    if (!selection) return;
+  });
+  const changeSelectedTriplet = whenSelected((selection, remove: boolean, size: TupletSize = 3) => {
     if (pendingFret) { setError('Apply the pending fret before changing this beat.'); return; }
     try {
       const base = preview ?? withPreviewTitle(readMusicXml(promoteNativeScore(score), `${score.title.slice(0, 148)}.musicxml`), score.title);
@@ -880,16 +880,14 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
         sourceIdentity: nextPreview.sourceIdentity }, remove ? 'Remove tuplet' : `Create ${tupletName(size)}`);
       setPreview(nextPreview); setSelection(after); setError('');
     } catch (failure) { setError((failure as Error).message); }
-  }
-  function openInsertBeat(opener: HTMLElement) {
-    if (!selection) return;
+  });
+  const openInsertBeat = whenSelected((selection, opener: HTMLElement) => {
     if (pendingFret) { setError('Apply the pending fret before inserting a beat.'); return; }
     insertOpener.current = opener;
     setError('');
     setInsertOpen(true);
-  }
-  function confirmInsertBeat(insertDraft: InsertBeatDraft) {
-    if (!selection) return;
+  });
+  const confirmInsertBeat = whenSelected((selection, insertDraft: InsertBeatDraft) => {
     try {
       const base = preview ?? withPreviewTitle(readMusicXml(promoteNativeScore(score), `${score.title.slice(0, 148)}.musicxml`), score.title);
       const position = { measure: selection.measure - 1, beat: selection.beat - 1, voice: selection.voice - 1 };
@@ -909,9 +907,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
         sourceIdentity: nextPreview.sourceIdentity }, `Insert ${insertDraft.kind} ${insertDraft.placement} beat`);
       setPreview(nextPreview); setSelection(after); setInsertOpen(false); setError('');
     } catch (failure) { setError((failure as Error).message); }
-  }
-  function insertSelectedMeasure(placement: 'before' | 'after') {
-    if (!selection) return;
+  });
+  const insertSelectedMeasure = whenSelected((selection, placement: 'before' | 'after') => {
     if (pendingFret) { setError('Apply the pending fret before inserting a measure.'); return; }
     try {
       const base = preview ?? withPreviewTitle(readMusicXml(promoteNativeScore(score), `${score.title.slice(0, 148)}.musicxml`), score.title);
@@ -929,7 +926,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       if (passage) { setPassage(null); setMessage('Playback selection cleared after inserting a measure.'); }
       setError('');
     } catch (failure) { setError((failure as Error).message); }
-  }
+  });
   function confirmSelectedFret() {
     if (!selection || selection.noteId === null || !preview) return;
     try {
@@ -937,8 +934,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       commitText(preview, selection, nextSource, `Confirm fret at measure ${selection.measure}, beat ${selection.beat}`, `Fret ${selection.fret} confirmed.`);
     } catch (failure) { setError((failure as Error).message); }
   }
-  function toggleSecondVoice() {
-    if (!selection) return;
+  const toggleSecondVoice = whenSelected((selection) => {
     if (pendingFret) { setError('Apply the pending fret before changing voices.'); return; }
     try {
       const base = preview ?? withPreviewTitle(readMusicXml(promoteNativeScore(score), `${score.title.slice(0, 148)}.musicxml`), score.title);
@@ -956,9 +952,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       setPreview(nextPreview); setSelection(after); setError('');
       setMessage(adding ? `Measure ${selection.measure} has a second voice; its rests are selected.` : `Removed the second voice from measure ${selection.measure}.`);
     } catch (failure) { setError((failure as Error).message); }
-  }
-  function previewDuplicateMeasure(opener: HTMLElement) {
-    if (!selection) return;
+  });
+  const previewDuplicateMeasure = whenSelected((selection, opener: HTMLElement) => {
     if (pendingFret) { setError('Apply the pending fret before duplicating a measure.'); return; }
     try {
       const base = preview ?? withPreviewTitle(readMusicXml(promoteNativeScore(score), `${score.title.slice(0, 148)}.musicxml`), score.title);
@@ -975,7 +970,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
         restCount: notes.filter(note => Array.from(note.children).some(element => element.localName === 'rest')).length });
       setError('');
     } catch (failure) { setError((failure as Error).message); }
-  }
+  });
   function confirmDuplicateMeasure() {
     if (!pendingDuplication || !selection) return;
     if (pendingDuplication.originalKey !== documentKey(currentDocument)) {
@@ -994,8 +989,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       setError('');
     } catch (failure) { setError((failure as Error).message); }
   }
-  function previewDeleteMeasure(opener: HTMLElement) {
-    if (!selection) return;
+  const previewDeleteMeasure = whenSelected((selection, opener: HTMLElement) => {
     if (pendingFret) { setError('Apply the pending fret before deleting a measure.'); return; }
     try {
       const base = preview ?? withPreviewTitle(readMusicXml(promoteNativeScore(score), `${score.title.slice(0, 148)}.musicxml`), score.title);
@@ -1006,7 +1000,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
         measureIndex, noteCount: candidate.noteCount, restCount: candidate.restCount, labelCount: candidate.labelCount });
       setError('');
     } catch (failure) { setError((failure as Error).message); }
-  }
+  });
   function confirmDeleteMeasure() {
     if (!pendingMeasureDeletion || !selection) return;
     if (pendingMeasureDeletion.originalKey !== documentKey(currentDocument)) {
@@ -1033,8 +1027,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       setError('');
     } catch (failure) { setError((failure as Error).message); }
   }
-  function openMeterDialog(opener: HTMLElement) {
-    if (!selection) return;
+  const openMeterDialog = whenSelected((selection, opener: HTMLElement) => {
     if (pendingFret) { setError('Apply the pending fret before changing the time signature.'); return; }
     try {
       const base = preview ?? withPreviewTitle(readMusicXml(promoteNativeScore(score), `${score.title.slice(0, 148)}.musicxml`), score.title);
@@ -1045,7 +1038,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       setMeterTarget({ originalKey: documentKey(currentDocument), base, measureIndex });
       setError('');
     } catch (failure) { setError((failure as Error).message); }
-  }
+  });
   function confirmMeterChange(candidate: MeterCandidate): string | null {
     if (!meterTarget || !selection) return null;
     if (meterTarget.originalKey !== documentKey(currentDocument)) {
@@ -1063,15 +1056,14 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       return null;
     } catch (failure) { return (failure as Error).message; }
   }
-  function openRepeatDialog(opener: HTMLElement) {
-    if (!selection) return;
+  const openRepeatDialog = whenSelected((selection, opener: HTMLElement) => {
     if (pendingFret) { setError('Apply the pending fret before editing repeats.'); return; }
     try {
       const base = preview ?? withPreviewTitle(readMusicXml(promoteNativeScore(score), `${score.title.slice(0, 148)}.musicxml`), score.title);
       repeatOpener.current = opener;
       setRepeatTarget({ originalKey: documentKey(currentDocument), base, measure: selection.measure }); setError('');
     } catch (failure) { setError((failure as Error).message); }
-  }
+  });
   function commitRepeatChange(target: RepeatTarget, candidate: string, description: string, status: string): string | null {
     if (target.originalKey !== documentKey(currentDocument)) {
       setRepeatTarget(null); setRepeatRemoval(null);
@@ -1218,8 +1210,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   }
   // A notation mark turns on or off for the selected beat, or for every beat
   // of the range the beat is in.
-  function toggleMark(mark: MarkId, on: boolean) {
-    if (!selection) return;
+  const toggleMark = whenSelected((selection, mark: MarkId, on: boolean) => {
     const name = MARKS[mark].label;
     const range = withinPassage(passage, selection) ? passage : null;
     changeNotation(selection, base => {
@@ -1227,18 +1218,16 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       return setMusicXmlMarks(base.source, base.score, positions, mark, on);
     }, `${on ? 'Add' : 'Remove'} ${name.toLowerCase()} at measure ${selection.measure}`,
     `${name} ${on ? 'added' : 'removed'}${range ? ' on the range' : ''}.`);
-  }
+  });
   // The dynamic written at the selected beat (null takes it out).
-  function changeDynamic(dynamic: DynamicId | null) {
-    if (!selection) return;
+  const changeDynamic = whenSelected((selection, dynamic: DynamicId | null) => {
     changeNotation(selection, base => setMusicXmlDynamic(base.source, base.score, principalPosition(base, selection), dynamic),
       dynamic ? `Dynamic ${dynamic} at measure ${selection.measure}` : `Remove dynamic at measure ${selection.measure}`,
       dynamic ? `Dynamic ${dynamic} set.` : 'Dynamic removed.');
-  }
+  });
   // A hairpin over the selected beat, or the range it is in; or the one the
   // beat is under taken out.
-  function changeHairpin(kind: HairpinKind, on: boolean) {
-    if (!selection) return;
+  const changeHairpin = whenSelected((selection, kind: HairpinKind, on: boolean) => {
     const range = withinPassage(passage, selection) ? passage : null;
     changeNotation(selection, base => {
       if (!on) return removeMusicXmlHairpin(base.source, base.score, principalPosition(base, selection));
@@ -1246,41 +1235,36 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       if (!positions.length) throw new Error('Select the notes the hairpin covers.');
       return addMusicXmlHairpin(base.source, base.score, positions[0], positions[positions.length - 1], kind);
     }, `${on ? 'Add' : 'Remove'} ${kind} at measure ${selection.measure}`, `${capitalized(kind)} ${on ? 'added' : 'removed'}.`);
-  }
+  });
   // The selected measure starts a new system (a new line of the score), or no longer does.
-  function changeSystemBreak(on: boolean) {
-    if (!selection) return;
+  const changeSystemBreak = whenSelected((selection, on: boolean) => {
     changeNotation(selection, base => setMusicXmlSystemBreak(base.source, selection.measure - 1, on),
       `${on ? 'Start a system' : 'Join the system'} at measure ${selection.measure}`, on ? 'System break added.' : 'System break removed.');
-  }
+  });
   // The closing barline of the selected measure (or of every measure of the range).
-  function changeBarline(style: BarlineStyle) {
-    if (!selection) return;
+  const changeBarline = whenSelected((selection, style: BarlineStyle) => {
     const first = withinPassage(passage, selection) && passage ? passage.start.measure : selection.measure;
     const last = withinPassage(passage, selection) && passage ? passage.end.measure : selection.measure;
     const measures = Array.from({ length: last - first + 1 }, (_, index) => first - 1 + index);
     changeNotation(selection, base => setMusicXmlBarlines(base.source, measures, style),
       `${BARLINE_NAMES[style]} barline at measure ${first}${last > first ? `–${last}` : ''}`, `${BARLINE_NAMES[style]} barline set.`);
-  }
+  });
   // The selected measure (or every measure of the range) written as a "%" repeat of the one before it, or back.
-  function changeMeasureRepeat(on: boolean) {
-    if (!selection) return;
+  const changeMeasureRepeat = whenSelected((selection, on: boolean) => {
     const first = withinPassage(passage, selection) && passage ? passage.start.measure : selection.measure;
     const last = withinPassage(passage, selection) && passage ? passage.end.measure : selection.measure;
     const measures = Array.from({ length: last - first + 1 }, (_, index) => first - 1 + index);
     changeNotation(selection, base => setMusicXmlMeasureRepeat(base.source, measures, on),
       `${on ? 'Repeat' : 'Unrepeat'} measure ${first}${last > first ? `–${last}` : ''}`, on ? 'Measure repeat added.' : 'Measure repeat removed.');
-  }
+  });
   // A tremolo between the selected note and the next (alternating notes), or the pair taken out.
-  function changeTwoNoteTremolo(strokes: TwoNoteTremoloStrokes | null) {
-    if (!selection) return;
+  const changeTwoNoteTremolo = whenSelected((selection, strokes: TwoNoteTremoloStrokes | null) => {
     changeNotation(selection, base => setMusicXmlTwoNoteTremolo(base.source, base.score, anchorPosition(selection), strokes),
       strokes === null ? `Remove two-note tremolo at measure ${selection.measure}` : `Two-note tremolo (${strokes}) at measure ${selection.measure}`,
       strokes === null ? 'Two-note tremolo removed.' : `Two-note tremolo with ${strokes} stroke${strokes === 1 ? '' : 's'} added.`);
-  }
+  });
   // A trill line (tr and a wavy line) over the selected range, or the one the beat is under taken out.
-  function changeTrillLine(on: boolean) {
-    if (!selection) return;
+  const changeTrillLine = whenSelected((selection, on: boolean) => {
     const range = withinPassage(passage, selection) ? passage : null;
     changeNotation(selection, base => {
       if (!on) {
@@ -1291,11 +1275,10 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       const positions = range ? passagePositions(base.score, range, selection.voice - 1) : [];
       return setMusicXmlTrillLine(base.source, base.score, positions, true);
     }, `${on ? 'Add' : 'Remove'} trill line at measure ${selection.measure}`, `Trill line ${on ? 'added' : 'removed'}.`);
-  }
+  });
   // A pedal mark over the selected range, or from the selected beat to the end of its measure;
   // or the one the beat is under taken out.
-  function changePedal(on: boolean) {
-    if (!selection) return;
+  const changePedal = whenSelected((selection, on: boolean) => {
     const range = withinPassage(passage, selection) ? passage : null;
     changeNotation(selection, base => {
       if (!on) return removeMusicXmlPedal(base.source, base.score, anchorPosition(selection));
@@ -1305,11 +1288,10 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       if (positions.length < 2) throw new Error('A pedal mark needs at least two beats: select the range it covers.');
       return addMusicXmlPedal(base.source, base.score, positions[0], positions[positions.length - 1]);
     }, `${on ? 'Add' : 'Remove'} pedal at measure ${selection.measure}`, `Pedal ${on ? 'added' : 'removed'}.`);
-  }
+  });
   // A slur (from the selected note to the next, or over the range) or a
   // glissando (to the next note), or the one the beat is in taken out.
-  function changeSpanner(kind: 'slur' | 'glissando', on: boolean) {
-    if (!selection) return;
+  const changeSpanner = whenSelected((selection, kind: 'slur' | 'glissando', on: boolean) => {
     if (selection.graceIndex !== null) {
       changeNotation(selection, base => on ? addMusicXmlGraceSlur(base.source, base.score, anchorPosition(selection), kind) : removeMusicXmlGraceSlur(base.source, base.score, anchorPosition(selection), kind),
         `${on ? 'Add' : 'Remove'} grace ${kind} at measure ${selection.measure}`, `${capitalized(kind)} ${on ? 'added' : 'removed'}.`);
@@ -1323,11 +1305,10 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       if (!positions.length) throw new Error('Select the notes the slur covers.');
       return addMusicXmlSlur(base.source, base.score, positions[0], range ? positions[positions.length - 1] : null);
     }, `${on ? 'Add' : 'Remove'} ${kind} at measure ${selection.measure}`, `${capitalized(kind)} ${on ? 'added' : 'removed'}.`);
-  }
+  });
   // An octave line over the selected beat or range, or the one the beat is
   // under taken out.
-  function changeOttava(kind: OttavaKind, on: boolean) {
-    if (!selection) return;
+  const changeOttava = whenSelected((selection, kind: OttavaKind, on: boolean) => {
     const range = withinPassage(passage, selection) ? passage : null;
     changeNotation(selection, base => {
       if (!on) return removeMusicXmlOttava(base.source, base.score, principalPosition(base, selection));
@@ -1335,98 +1316,84 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       if (!positions.length) throw new Error('Select the notes the octave line covers.');
       return addMusicXmlOttava(base.source, base.score, positions[0], positions[positions.length - 1], kind);
     }, `${on ? 'Add' : 'Remove'} ${kind} line at measure ${selection.measure}`, `${kind} line ${on ? 'added' : 'removed'}.`);
-  }
+  });
   // The beats a pitch command applies to: the range the selection is in, or the selected beat.
   function pitchPositions(base: MusicXmlPreview) {
     if (!selection) return [];
     return withinPassage(passage, selection) && passage ? passagePositionsAllVoices(base.score, passage, selection.voice - 1) : [anchorPosition(selection)];
   }
   // A segno, coda, To Coda, Fine, D.C. or D.S. on the selected measure.
-  function changeNavigation(mark: NavigationMark, on: boolean) {
-    if (!selection) return;
+  const changeNavigation = whenSelected((selection, mark: NavigationMark, on: boolean) => {
     changeNotation(selection, base => setMusicXmlNavigation(base.source, selection.measure - 1, mark, on),
       `${on ? 'Add' : 'Remove'} ${NAVIGATION_NAMES[mark]} at measure ${selection.measure}`, `${NAVIGATION_NAMES[mark]} ${on ? 'added to' : 'removed from'} measure ${selection.measure}.`);
-  }
+  });
   // A clef or a key signature from the selected measure on.
-  function changeClef(clef: ClefId | 'auto') {
-    if (!selection) return;
+  const changeClef = whenSelected((selection, clef: ClefId | 'auto') => {
     changeNotation(selection, base => setMusicXmlClef(base.source, selection.measure - 1, clef),
       `${CLEF_NAMES[clef]} at measure ${selection.measure}`, `${CLEF_NAMES[clef]} from measure ${selection.measure}.`);
-  }
-  function changeKey(fifths: number | null) {
-    if (!selection) return;
+  });
+  const changeKey = whenSelected((selection, fifths: number | null) => {
     changeNotation(selection, base => setMusicXmlKey(base.source, selection.measure - 1, fifths),
       fifths === null ? `Remove key change at measure ${selection.measure}` : `${keyName(fifths)} at measure ${selection.measure}`,
       fifths === null ? 'Key change removed.' : `${keyName(fifths)} from measure ${selection.measure}.`);
-  }
+  });
   // The stem direction and the notehead shape of the selected notes (or the range's).
-  function changeStem(stem: StemDirection) {
-    if (!selection) return;
+  const changeStem = whenSelected((selection, stem: StemDirection) => {
     changeNotation(selection, base => setMusicXmlStems(base.source, base.score, pitchPositions(base), stem),
       `${STEM_NAMES[stem]} at measure ${selection.measure}`, `${STEM_NAMES[stem]} set.`);
-  }
+  });
   // Moves the selected notes' stem ends (a manual stem length, or a beam's slant by its last beat).
-  function changeStemShift(move: StemShiftMove) {
-    if (!selection) return;
+  const changeStemShift = whenSelected((selection, move: StemShiftMove) => {
     const names = { up: 'Stem end raised', down: 'Stem end lowered', longer: 'Stem lengthened', shorter: 'Stem shortened', reset: 'Stem length reset' } as const;
     changeNotation(selection, base => setMusicXmlStemShift(base.source, base.score, pitchPositions(base), move),
       `${names[move]} at measure ${selection.measure}`, `${names[move]}.`);
-  }
-  function changeBeam(beam: BeamMode) {
-    if (!selection) return;
+  });
+  const changeBeam = whenSelected((selection, beam: BeamMode) => {
     changeNotation(selection, base => setMusicXmlBeams(base.source, base.score, pitchPositions(base), beam),
       `${BEAM_NAMES[beam]} at measure ${selection.measure}`, `${BEAM_NAMES[beam]}: done.`);
-  }
+  });
   // R or L over the selected drum hit's beat (the same hand again takes it off).
-  function changeSticking(hand: Sticking) {
-    if (!selection) return;
+  const changeSticking = whenSelected((selection, hand: Sticking) => {
     changeNotation(selection, base => toggleSticking(base.source, base.score, principalPosition(base, selection), hand),
       `Sticking ${hand} at measure ${selection.measure}`, `Sticking ${hand} set.`);
-  }
+  });
   // The accidental drawn in parentheses (a courtesy accidental), or without.
-  function changeCourtesy(courtesy: boolean) {
-    if (!selection) return;
+  const changeCourtesy = whenSelected((selection, courtesy: boolean) => {
     changeNotation(selection, base => setMusicXmlCourtesy(base.source, base.score, pitchPositions(base), courtesy),
       `${courtesy ? 'Parenthesise' : 'Unparenthesise'} accidental at measure ${selection.measure}`, courtesy ? 'Courtesy accidental set.' : 'Parentheses removed.');
-  }
+  });
   // The selected notes' colour (a MusicXML colour on the note; auto takes it away).
-  function changeColor(color: NoteColor) {
-    if (!selection) return;
+  const changeColor = whenSelected((selection, color: NoteColor) => {
     changeNotation(selection, base => setMusicXmlColors(base.source, base.score, pitchPositions(base), color),
       `${color === 'auto' ? 'Clear' : 'Set'} note colour at measure ${selection.measure}`, color === 'auto' ? 'Colour cleared.' : `Colour ${color} set.`);
-  }
+  });
   // A cue note is drawn small and stays silent.
-  function changeCue(cue: boolean) {
-    if (!selection) return;
+  const changeCue = whenSelected((selection, cue: boolean) => {
     changeNotation(selection, base => setMusicXmlCues(base.source, base.score, pitchPositions(base), cue),
       `${cue ? 'Make' : 'Unmake'} cue note at measure ${selection.measure}`, cue ? 'Cue note set.' : 'Cue note cleared.');
-  }
-  function changeNotehead(shape: Notehead) {
-    if (!selection) return;
+  });
+  const changeNotehead = whenSelected((selection, shape: Notehead) => {
     changeNotation(selection, base => setMusicXmlNoteheads(base.source, base.score, pitchPositions(base), shape),
       `${NOTEHEAD_NAMES[shape]} at measure ${selection.measure}`, `${NOTEHEAD_NAMES[shape]} set.`);
-  }
+  });
   // A quarter-tone accidental on the selected notes (or the range's); null takes it away.
-  function changeQuarterTone(quarter: QuarterTone | null) {
-    if (!selection) return;
+  const changeQuarterTone = whenSelected((selection, quarter: QuarterTone | null) => {
     changeNotation(selection, base => setMusicXmlQuarterTone(base.source, base.score, pitchPositions(base), quarter),
       `${quarter === null ? 'Remove' : 'Set'} quarter tone at measure ${selection.measure}`, quarter === null ? 'Quarter tone removed.' : 'Quarter tone set.');
-  }
+  });
   // How the staff spells the selected notes (or the range's): only the
   // accidental drawn changes, not the sound.
-  function changeSpelling(spelling: Spelling) {
-    if (!selection) return;
+  const changeSpelling = whenSelected((selection, spelling: Spelling) => {
     changeNotation(selection, base => setMusicXmlSpelling(base.source, base.score, pitchPositions(base), spelling),
       `Spell as ${SPELLING_NAMES[spelling].toLowerCase()} at measure ${selection.measure}`, `Spelled as ${SPELLING_NAMES[spelling].toLowerCase()}.`);
-  }
+  });
   // Moves the selected notes (or the range's) along their strings.
-  function movePitch(semitones: number) {
-    if (!selection) return;
+  const movePitch = whenSelected((selection, semitones: number) => {
     if (selection.graceIndex !== null) { setError('Select an ordinary beat to move its notes.'); return; }
     const name = PITCH_MOVES.find(move => move.semitones === semitones)?.label ?? `Move by ${semitones}`;
     changeNotation(selection, base => transposeMusicXmlBeats(base.source, base.score, pitchPositions(base), semitones),
       `${name} at measure ${selection.measure}`, `${name}: done.`);
-  }
+  });
   // A notehead dragged on the staff: the selected note moves to that pitch.
   // A drum hit dragged on the percussion staff to another drum's line: it moves to the lane
   // that plays that drum, on the same beat, as one undo step.
@@ -1462,13 +1429,12 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       return removed.source;
     }, `Move note to measure ${to.measure} beat ${to.beat}`, 'Note moved.');
   }
-  function changeHand(hand: 'picking' | 'fretting', value: PickingHand | FrettingHand) {
-    if (!selection) return;
+  const changeHand = whenSelected((selection, hand: 'picking' | 'fretting', value: PickingHand | FrettingHand) => {
     const label = hand === 'picking' ? 'Picking hand' : 'Fretting hand';
     const shown = value === 'none' ? 'None' : value === 'T' ? 'Thumb' : value;
     changeNoteTechnique(selection, (base, position) => setMusicXmlHand(base.source, base.score, position, hand, value),
       `${label}: ${shown}`, `${label} set to ${shown}.`);
-  }
+  });
   function openBendDialog(opener: HTMLElement) {
     if (!selection || selection.kind !== 'note') return;
     if (pendingFret) { setError('Apply the pending fret before changing this note’s techniques.'); return; }
@@ -1705,8 +1671,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       return null;
     } catch (failure) { return (failure as Error).message; }
   }
-  function openFeelDialog(opener: HTMLElement) {
-    if (!selection) return;
+  const openFeelDialog = whenSelected((selection, opener: HTMLElement) => {
     if (pendingFret) { setError('Apply the pending fret before changing the feel.'); return; }
     try {
       const base = textBase();
@@ -1714,7 +1679,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       setFeelTarget({ originalKey: documentKey(currentDocument), base, selection, measure: selection.measure, info: inspectMusicXmlFeel(base.source, selection.measure - 1) });
       setError('');
     } catch (failure) { setError((failure as Error).message); }
-  }
+  });
   function applyFeel(feel: Feel | null): string | null {
     if (!feelTarget) return null;
     const { base, selection: target, measure } = feelTarget;
@@ -1757,12 +1722,11 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     return preview ? tabStaffOf(preview.score.tracks?.[0])?.bars?.[measure - 1]?.voices?.[voice - 1]?.beats?.length ?? 0
       : score.measures[measure - 1]?.beats.length ?? 0;
   }
-  function selectWholeMeasure() {
-    if (!selection) return;
+  const selectWholeMeasure = whenSelected((selection) => {
     const last = measureBeatCount(selection.measure, selection.voice);
     setPassage({ start: selectionAtPosition(selection, score, preview, { beat: 1 }), end: selectionAtPosition(selection, score, preview, { beat: Math.max(1, last) }) });
     setMessage(`Measure ${selection.measure} selected as a passage.`); setError('');
-  }
+  });
   function wholeMeasurePassage() {
     if (!passage) return null;
     const { start, end } = passage;
