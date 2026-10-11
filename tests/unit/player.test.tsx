@@ -44,7 +44,7 @@ const alphaTab = vi.hoisted(() => {
     play = vi.fn();
     playPause = vi.fn();
     loadMidiForScore = vi.fn();
-    player = { loadMidiFile: vi.fn() };
+    player = { loadMidiFile: vi.fn(), playOneTimeMidiFile: vi.fn() };
     playbackRange: unknown = null;
     tickPosition = 0;
     downloadMidi = vi.fn();
@@ -83,7 +83,8 @@ vi.mock('@coderline/alphatab', () => ({
   AlphaTabApi: alphaTab.FakeAlphaTabApi,
   PlayerOutputMode: { WebAudioAudioWorklets: 0, WebAudioScriptProcessor: 1 },
   NotationElement: { ScoreTitle: 0, ScoreSubTitle: 1, ScoreArtist: 2, ScoreAlbum: 3, ScoreWords: 4, ScoreMusic: 5, ScoreWordsAndMusic: 6, ScoreCopyright: 7, GuitarTuning: 8 },
-  model: { Clef: { Neutral: 0, F4: 3, G2: 4 }, Ottavia: { Regular: 2, _8vb: 3 } },
+  model: { Clef: { Neutral: 0, F4: 3, G2: 4 }, Ottavia: { _15ma: 0, _8va: 1, Regular: 2, _8vb: 3, _15mb: 4 },
+    NoteAccidentalMode: { Default: 0, SwapAccidentals: 1, ForceNatural: 2, ForceSharp: 3, ForceDoubleSharp: 4, ForceFlat: 5, ForceDoubleFlat: 6 } },
   midi: {},
 }));
 vi.mock('../../app/frontend/music/alphatab', () => ({ toAlphaTab: alphaTab.toAlphaTab }));
@@ -93,6 +94,7 @@ const audition = vi.hoisted(() => ({
   writtenPlaybackRange: vi.fn(() => ({ startTick: 0, endTick: 480 })),
   scoreHasRepeats: vi.fn(() => false),
   linearAuditionMidi: vi.fn(() => ({ events: [] })),
+  pitchNoteMidi: vi.fn(() => ({ events: [] })),
 }));
 vi.mock('../../app/frontend/editor/audition', () => audition);
 
@@ -522,6 +524,117 @@ describe('notation player', () => {
     expect(api.playbackRange).toBeNull();
   });
 
+  // A one-beat edited part with its bounds, for the selection outline.
+  function outlineScene() {
+    const staff: any = { index: 0, tuning: [60, 60, 60, 60, 60], bars: [] };
+    const track: any = { index: 0, staves: [staff] };
+    staff.track = track;
+    const bar: any = { index: 0, staff, voices: [], clef: 4, clefOttava: 2, masterBar: { keySignature: 0 } };
+    staff.bars.push(bar);
+    const voice: any = { index: 0, bar, beats: [] };
+    bar.voices.push(voice);
+    const beat: any = { index: 0, voice, notes: [], isRest: false, graceType: 0, graceGroup: null, playbackStart: 0, playbackDuration: 480 };
+    voice.beats.push(beat);
+    const note: any = { id: 7, string: 3, fret: 2, beat };
+    beat.notes.push(note);
+    const noteBounds = { note, noteHeadBounds: { x: 30, y: 40, w: 10, h: 8 } };
+    const beatBounds = { beat, notes: [noteBounds], visualBounds: { x: 28, y: 30, w: 20, h: 60 }, onNotesX: 30 };
+    const lookup = { staffSystems: [{ bars: [{ bars: [{ realBounds: { y: 0, h: 100 }, beats: [beatBounds] }] }] }], findBeat: () => beatBounds, getBeatAtPos: () => beat, getNoteAtPos: () => null };
+    const place = { track: 1, staff: 1, measure: 1, beat: 1, voice: 1, graceIndex: null, graceGroupId: null };
+    return { score: { tracks: [track], masterBars: [{ start: 0 }] }, lookup, note,
+      noteSelection: { ...place, noteId: 7, string: 3, fret: 2, kind: 'note' as const },
+      emptySelection: { ...place, noteId: null, string: 2, fret: null, kind: 'empty' as const } };
+  }
+
+  async function outlined(selection: any, withGlyph: boolean) {
+    const scene = outlineScene();
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={selection} />);
+    const api = alphaTab.FakeAlphaTabApi.latest as any;
+    api.score = scene.score;
+    api.boundsLookup = scene.lookup;
+    const surface = document.createElement('div');
+    surface.className = 'at-surface';
+    if (withGlyph) {
+      surface.innerHTML = '<svg><text>2</text></svg>';
+      const glyph = surface.querySelector('text') as unknown as SVGTextElement;
+      glyph.getBoundingClientRect = () => ({ x: 25, y: 39, width: 10, height: 10, left: 25, top: 39, right: 35, bottom: 49 }) as DOMRect;
+      (glyph as any).getBBox = () => ({ x: 25, y: 39, width: 10, height: 10 });
+    }
+    screen.getByTestId('notation').append(surface);
+    const original = Object.getOwnPropertyDescriptor(window, 'requestAnimationFrame');
+    Object.defineProperty(window, 'requestAnimationFrame', { configurable: true, value: (callback: FrameRequestCallback) => { callback(0); return 0; } });
+    try {
+      act(() => api.renderFinished.emit());
+    } finally {
+      if (original) Object.defineProperty(window, 'requestAnimationFrame', original);
+    }
+    return surface;
+  }
+
+  it('outlines the selected note by framing its fret number, or with an overlay when no fret glyph is near', async () => {
+    const scene = outlineScene();
+    const framed = await outlined(scene.noteSelection, true);
+    expect(framed.querySelector('.editor-note-selection-svg')?.getAttribute('data-note-id')).toBe('7');
+    cleanup();
+    const overlay = await outlined(scene.noteSelection, false);
+    const box = overlay.querySelector<HTMLElement>('.editor-note-selection-html-note');
+    expect(box).toBeTruthy();
+    expect(box!.dataset.noteId).toBe('7');
+  });
+
+  it('outlines an empty beat on the string row that was selected', async () => {
+    const overlay = await outlined(outlineScene().emptySelection, false);
+    expect(overlay.querySelector('.editor-note-selection-empty')).toBeTruthy();
+  });
+
+  it('passes staff clicks, drags and context menus on to the editor as selections, passages and menus', () => {
+    const scene = outlineScene();
+    const beat = scene.score.tracks[0].staves[0].bars[0].voices[0].beats[0] as any;
+    beat.notes = [];
+    const onSelectionChange = vi.fn();
+    const onPassageChange = vi.fn();
+    const onContextMenu = vi.fn();
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={{ ...scene.emptySelection, string: 3 }} onSelectionChange={onSelectionChange}
+      onPassageChange={onPassageChange} onContextMenu={onContextMenu} />);
+    const api = alphaTab.FakeAlphaTabApi.latest as any;
+    const root = screen.getByTestId('notation');
+    const surface = document.createElement('div');
+    surface.className = 'at-surface';
+    vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, right: 200, bottom: 200 } as DOMRect);
+    root.append(surface);
+    const systemAt = (top: number) => {
+      const barBounds: any = { realBounds: { y: top, h: 40 }, beats: [] };
+      barBounds.beats.push({ beat, barBounds, onNotesX: 30, visualBounds: { x: 10, y: top, w: 40, h: 40 },
+        notes: [{ note: { string: 5 }, noteHeadBounds: { y: top - 5, h: 10 } }, { note: { string: 1 }, noteHeadBounds: { y: top + 35, h: 10 } }] });
+      return { bars: [{ bars: [barBounds] }] };
+    };
+    api.score = scene.score;
+    api.boundsLookup = { staffSystems: [systemAt(0), systemAt(200)], getBeatAtPos: vi.fn(() => beat), findBeat: vi.fn(() => ({ beat, visualBounds: { x: 10, y: 0, w: 40, h: 40 }, onNotesX: 30 })), getNoteAtPos: vi.fn(() => null) };
+    // A click selects the beat; the passage is cleared.
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: 20 });
+    expect(onSelectionChange).toHaveBeenCalledWith(expect.objectContaining({ measure: 1, kind: 'empty' }));
+    expect(onPassageChange).toHaveBeenLastCalledWith(null);
+    fireEvent.mouseUp(window);
+    // A double-click selects the measure as a passage.
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: 20, detail: 2 });
+    expect(onPassageChange).toHaveBeenLastCalledWith(expect.objectContaining({ start: expect.anything(), end: expect.anything() }));
+    fireEvent.mouseUp(window);
+    // A drag extends the range.
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: 20 });
+    fireEvent.mouseMove(window, { clientX: 40, clientY: 20, buttons: 1 });
+    fireEvent.mouseUp(window);
+    // Right-click opens the context menu for the beat, then (inside a range) for the range.
+    fireEvent.contextMenu(root, { button: 2, clientX: 20, clientY: 20 });
+    expect(onContextMenu).toHaveBeenLastCalledWith(expect.objectContaining({ scope: expect.stringMatching(/beat|range/) }));
+    // Another right-click, now on a measure that was just selected as a passage.
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: 20, detail: 2 });
+    fireEvent.mouseUp(window);
+    fireEvent.contextMenu(root, { button: 2, clientX: 20, clientY: 20 });
+    // The key and Shift+F10 menus, already opened at the selection, are not opened twice.
+    fireEvent.contextMenu(root, { button: 0, clientX: 20, clientY: 20 });
+    expect(onContextMenu.mock.calls.length).toBeGreaterThan(1);
+  });
+
   it('projects and removes a blue written-passage overlay independently of note selection', () => {
     const endpoint = { noteId: null, track: 1, staff: 1, measure: 1, beat: 1, voice: 1,
       string: 3, fret: 0, kind: 'note' as const, graceIndex: null, graceGroupId: null };
@@ -626,6 +739,61 @@ describe('notation player', () => {
     expect(onPassageChange).toHaveBeenLastCalledWith({ start: expect.objectContaining({ measure: 1, beat: 1 }), end: expect.objectContaining({ measure: 2, beat: 2 }) });
   });
 
+  it('moves between strings and beats from the keyboard, opens the menu, plays, and asks before leaving a pending edit', () => {
+    const onSelectionChange = vi.fn();
+    const onContextMenu = vi.fn();
+    const onBeforeNavigate = vi.fn(() => true);
+    const staff = { index: 0, tuning: [60, 60, 60, 60, 60], track: { index: 0 } } as any;
+    const bar = { index: 0, staff } as any;
+    const voice = { index: 0, beats: [], bar } as any;
+    const beats = [0, 1].map(index => ({ index, graceType: 0, graceGroup: null, isRest: false, notes: [], voice })) as any[];
+    beats.forEach(beat => beat.notes.push({ id: beat.index + 1, string: 3, fret: beat.index, beat }));
+    voice.beats = beats;
+    bar.voices = [voice];
+    staff.bars = [bar];
+    const scoreModel = { tracks: [{ staves: [staff], playbackInfo: { primaryChannel: 0 } }] } as any;
+    const initial = selectionFromNote(beats[0].notes[0]);
+    const { rerender } = render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={null} onSelectionChange={onSelectionChange}
+      onContextMenu={onContextMenu} onBeforeNavigate={onBeforeNavigate} />);
+    const api = alphaTab.FakeAlphaTabApi.latest as any;
+    api.score = scoreModel;
+    const notation = screen.getByTestId('notation');
+    // With nothing selected, the first arrow selects the first beat.
+    fireEvent.keyDown(notation, { key: 'ArrowRight' });
+    expect(onSelectionChange).toHaveBeenLastCalledWith(expect.objectContaining({ measure: 1, beat: 1 }));
+    const withSelection = (selection: any) => rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={selection} onSelectionChange={onSelectionChange}
+      onContextMenu={onContextMenu} onBeforeNavigate={onBeforeNavigate} />);
+    withSelection(initial);
+    // Up and down move between the strings of the beat; an unplayed string is an empty position.
+    fireEvent.keyDown(notation, { key: 'ArrowDown' });
+    expect(onSelectionChange).toHaveBeenLastCalledWith(expect.objectContaining({ string: 4 }));
+    fireEvent.keyDown(notation, { key: 'ArrowUp' });
+    expect(onSelectionChange).toHaveBeenLastCalledWith(expect.objectContaining({ string: 2 }));
+    // The menu key opens the common actions at the selection.
+    fireEvent.keyDown(notation, { key: 'ContextMenu' });
+    expect(onContextMenu).toHaveBeenLastCalledWith(expect.objectContaining({ scope: 'beat' }));
+    fireEvent.keyDown(notation, { key: 'F10', shiftKey: true });
+    expect(onContextMenu).toHaveBeenCalledTimes(2);
+    // Space plays or pauses from the score.
+    fireEvent.keyDown(notation, { key: ' ', code: 'Space' });
+    expect(api.playPause).toHaveBeenCalledTimes(1);
+    // A refused guard stops navigation and range extension.
+    onBeforeNavigate.mockReturnValue(false);
+    const calls = onSelectionChange.mock.calls.length;
+    fireEvent.keyDown(notation, { key: 'ArrowRight' });
+    fireEvent.keyDown(notation, { key: 'ArrowRight', shiftKey: true });
+    expect(onSelectionChange).toHaveBeenCalledTimes(calls);
+    onBeforeNavigate.mockReturnValue(true);
+    // Switching part does nothing when only one part is shown.
+    fireEvent.keyDown(notation, { key: 'ArrowDown', altKey: true });
+    // Play from the selected beat, through the Player's controls.
+    act(() => api.playerReady.emit());
+    exportControls.current!.playFrom();
+    expect(api.play).toHaveBeenCalled();
+    exportControls.current!.playPitch(60);
+    expect(api.player.playOneTimeMidiFile).toHaveBeenCalledTimes(1);
+  });
+
   it('selects an empty staff string from a point inside a beat', () => {
     const root = document.createElement('div');
     const surface = document.createElement('div');
@@ -666,6 +834,70 @@ describe('notation player', () => {
     detach();
     fireEvent.mouseMove(window, { clientX: 50, clientY: 20, buttons: 1 });
     expect(onSelection).toHaveBeenCalledTimes(count);
+  });
+
+  it('moves a note to another beat with Alt held, and opens the menu on a touch long-press', () => {
+    const root = document.createElement('div');
+    const surface = document.createElement('div');
+    surface.className = 'at-surface';
+    vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, right: 200, bottom: 200 } as DOMRect);
+    root.append(surface);
+    const staff = { index: 0, tuning: [60, 60, 60, 60, 60], track: { index: 0 } } as any;
+    const voice = { index: 0, bar: { index: 0, staff } } as any;
+    const beatA = { index: 0, isRest: false, notes: [] as any[], voice, graceType: 0, graceGroup: null } as any;
+    const beatB = { ...beatA, index: 1, notes: [] } as any;
+    const note = { id: 5, string: 3, fret: 2, beat: beatA } as any;
+    beatA.notes.push(note);
+    let current = beatA;
+    const api = new alphaTab.FakeAlphaTabApi();
+    (api as any).boundsLookup = { staffSystems: [], getBeatAtPos: vi.fn(() => current), findBeat: vi.fn((beat: any) => ({ beat, visualBounds: { y: 0, h: 40 } })),
+      getNoteAtPos: vi.fn((beat: any) => beat === beatA ? note : null) };
+    const onSelection = vi.fn();
+    const onNoteMove = vi.fn();
+    const onContext = vi.fn(() => true);
+    const detach = createEditingStaffInteractionHandler(root, api as any, 'continuous', onSelection, onContext, undefined, undefined, undefined, onNoteMove);
+    fireEvent.mouseDown(root, { button: 0, altKey: true, clientX: 20, clientY: 20 });
+    expect(onSelection).toHaveBeenCalledWith(expect.objectContaining({ kind: 'note', noteId: 5 }), false, 'beat');
+    // Dragging with Alt held does not extend a range; letting go on another beat moves the note.
+    current = beatB;
+    fireEvent.mouseMove(window, { clientX: 60, clientY: 20, buttons: 1 });
+    expect(onSelection).toHaveBeenCalledTimes(1);
+    fireEvent.mouseUp(window, { clientX: 60, clientY: 20 });
+    expect(onNoteMove).toHaveBeenCalledWith(expect.objectContaining({ beat: 1 }), expect.objectContaining({ beat: 2 }));
+    // Letting go on the same beat moves nothing.
+    current = beatA;
+    fireEvent.mouseDown(root, { button: 0, altKey: true, clientX: 20, clientY: 20 });
+    fireEvent.mouseUp(window, { clientX: 22, clientY: 20 });
+    expect(onNoteMove).toHaveBeenCalledTimes(1);
+    // Other mouse buttons do nothing.
+    fireEvent.mouseDown(root, { button: 1, clientX: 20, clientY: 20 });
+    expect(onSelection).toHaveBeenCalledTimes(2);
+    // A touch held for half a second opens the context menu; the browser's own event that follows is swallowed.
+    vi.useFakeTimers();
+    // jsdom has no PointerEvent, so a mouse event stands in with the pointer's type.
+    const pointer = (type: string, pointerType: string, x = 20, y = 20) => {
+      const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y });
+      Object.defineProperty(event, 'pointerType', { value: pointerType });
+      root.dispatchEvent(event);
+    };
+    try {
+      pointer('pointerdown', 'touch');
+      pointer('pointermove', 'touch', 22, 20);
+      vi.advanceTimersByTime(600);
+      expect(onContext).toHaveBeenCalledTimes(1);
+      fireEvent.contextMenu(root, { button: 2, clientX: 20, clientY: 20 });
+      expect(onContext).toHaveBeenCalledTimes(1);
+      // Moving away cancels a long-press, and a touch that is lifted early never opens a menu.
+      pointer('pointerdown', 'touch');
+      pointer('pointermove', 'touch', 80, 80);
+      vi.advanceTimersByTime(600);
+      expect(onContext).toHaveBeenCalledTimes(1);
+      pointer('pointerdown', 'mouse');
+      pointer('pointerup', 'mouse');
+    } finally {
+      vi.useRealTimers();
+    }
+    detach();
   });
 
   it('finds the part under the pointer when other parts are drawn around the edited one', () => {

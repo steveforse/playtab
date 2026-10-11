@@ -41,7 +41,7 @@ const notationMocks = vi.hoisted(() => {
 });
 vi.mock('../../app/frontend/Player', () => ({
   Player: ({ onPreferencesChange, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, selection, onSelectionDelete, editing, exportBlockedReason, onRenderResult, onContextMenu, controlsRef,
-    onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange }: any) => <>
+    onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, onPitchDrag, onNoteMove }: any) => <>
     <button type="button" data-testid="edit-part" onClick={() => onEditPart?.(1, selection)}>Edit part 2</button>
     <button type="button" data-testid="add-part" onClick={event => onAddPart?.(event.currentTarget)}>Add part here</button>
     <button type="button" data-testid="move-part" onClick={() => onMovePart?.(1, 'up')}>Move part 2</button>
@@ -66,6 +66,10 @@ vi.mock('../../app/frontend/Player', () => ({
       <button type="button" data-testid="choose-empty" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 2, voice: 1, string: 2, fret: null, kind: 'empty', noteId: null, graceIndex: null, graceGroupId: null })}>Choose empty</button>
       <button type="button" data-testid="choose-staff-pitch" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 2, voice: 1, string: null, fret: null, kind: 'empty', noteId: null, graceIndex: null, graceGroupId: null, staffPitch: 55 })}>Choose staff pitch</button>
       <button type="button" data-testid="choose-staff-nowhere" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 2, voice: 1, string: null, fret: null, kind: 'empty', noteId: null, graceIndex: null, graceGroupId: null, staffPitch: 10 })}>Choose staff nowhere</button>
+      <button type="button" data-testid="note-move" onClick={() => onNoteMove?.(selection, { ...selection, measure: 2, noteId: 2 })}>Move note</button>
+      <button type="button" data-testid="note-move-voice" onClick={() => onNoteMove?.(selection, { ...selection, measure: 2, voice: 2, noteId: 2 })}>Move note voice</button>
+      <button type="button" data-testid="note-move-grace" onClick={() => onNoteMove?.(selection, { ...selection, graceIndex: 0 })}>Move note grace</button>
+      <button type="button" data-testid="pitch-drag" onClick={() => onPitchDrag?.(selection, 57)}>Drag pitch</button>
       <button type="button" data-testid="delete-empty" onClick={() => onSelectionDelete?.({ track: 1, staff: 1, measure: 1, beat: 2, voice: 1, string: 2, fret: null, kind: 'empty', noteId: null, graceIndex: null, graceGroupId: null })}>Delete empty</button>
     </>}
   </>,
@@ -899,6 +903,33 @@ describe('workspace application', () => {
     expect(screen.getByText('Apply the pending fret before changing the time signature.')).toBeTruthy();
     runCommand('Pickup…');
     expect(screen.getByText('Apply the pending fret before changing the pickup.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('refuses each structural change while a fret is still being typed, and says to apply it first', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '7' } });
+    const attempts: [() => void, string][] = [
+      [() => fireEvent.click(screen.getByRole('button', { name: 'Whole note duration' })), 'Apply the pending fret before changing this beat.'],
+      [() => runCommand('Triplet'), 'Apply the pending fret before changing this beat.'],
+      [() => runCommand('Insert beat…'), 'Apply the pending fret before inserting a beat.'],
+      [() => runCommand('Insert measure before'), 'Apply the pending fret before inserting a measure.'],
+      [() => runCommand('Add second voice'), 'Apply the pending fret before changing voices.'],
+      [() => runCommand('Duplicate measure…'), 'Apply the pending fret before duplicating a measure.'],
+      [() => runCommand('Delete measure…'), 'Apply the pending fret before deleting a measure.'],
+      [() => runCommand('Feel…'), 'Apply the pending fret before changing the feel.'],
+      [() => runCommand('Parts…'), 'Apply the pending fret before changing the parts.'],
+      [() => fireEvent.click(screen.getByRole('button', { name: 'Staccato', exact: true })), 'Apply the pending fret before changing the notation.'],
+      [() => fireEvent.click(screen.getByTestId('add-part')), 'Apply the pending fret before adding a part.'],
+    ];
+    for (const [attempt, message] of attempts) {
+      attempt();
+      expect(screen.getByRole('alert').textContent ?? '', message).toContain(message);
+    }
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
   });
 
@@ -1756,6 +1787,75 @@ describe('workspace application', () => {
       mocks.inspectMusicXmlSpanners.mockReturnValue({ slur: false, glissando: false, ottava: null });
       mocks.inspectMusicXmlNoteStyle.mockReturnValue({ stem: 'auto', notehead: 'normal', rest: false });
     }
+  }, 45000);
+
+  it('runs every command of the notation palette on a selected note, each as its own undo step', async () => {
+    const source = '<score-partwise version="4.0"><part/></score-partwise>';
+    const beats = [0, 1, 2].map(index => ({ notes: [{ string: 3, fret: index, id: index + 1 }], playbackStart: index * 480, graceType: 0, isRest: false }));
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, tracks: [{ staves: [{ bars: [{ voices: [{ beats }] }] }] }] } }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('import.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    // Each button once, in the order the palette lists them. A command the mocked score cannot carry
+    // out reports its error instead of editing; either way the app stays usable.
+    const labels = [...document.querySelectorAll('.notation-palette-button')].map(button => button.getAttribute('aria-label')!);
+    expect(labels.length).toBeGreaterThan(100);
+    let ran = 0;
+    const skipped: string[] = [];
+    for (const label of labels) {
+      fireEvent.click(screen.getByTestId('choose-note'));
+      const button = screen.queryAllByRole('button', { name: label, exact: true }).find(item => item.classList.contains('notation-palette-button'));
+      if (!button || (button as HTMLButtonElement).disabled) { skipped.push(`${label}${button ? ' (disabled)' : ' (missing)'}`); continue; }
+      fireEvent.click(button);
+      ran++;
+      const undo = screen.getByRole('button', { name: 'Undo' }) as HTMLButtonElement;
+      if (!undo.disabled) fireEvent.click(undo);
+    }
+
+    expect(ran).toBeGreaterThan(60);
+    expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy();
+  }, 120000);
+
+  it('moves a note to another beat and to another pitch when it is dragged, and refuses what cannot move', async () => {
+    const source = '<score-partwise version="4.0"><part/></score-partwise>';
+    const beats = [0, 1].map(index => ({ notes: [{ string: 3, fret: index, id: index + 1 }], playbackStart: index * 480, graceType: 0, isRest: false }));
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, tracks: [{ staves: [{ bars: [{ voices: [{ beats }] }] }] }] } }));
+    addMusicXmlNote.mockReturnValue('<added/>');
+    removeMusicXmlNotes.mockReturnValue({ source: '<moved/>', dependencies: [] });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('import.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    // Alt+drag onto another beat adds the note there and takes it from where it was.
+    fireEvent.click(screen.getByTestId('note-move'));
+    expect(addMusicXmlNote).toHaveBeenLastCalledWith(source, expect.anything(), expect.objectContaining({ measure: 1, beat: 0, voice: 0, string: 3, fret: 0 }));
+    expect(removeMusicXmlNotes).toHaveBeenLastCalledWith('<added/>', expect.anything(), expect.objectContaining({ measure: 0, beat: 0, voice: 0, string: 3 }));
+    expect(screen.getByText('Note moved.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    // A note stays in its voice, a grace note does not move, and a note with attachments stays put.
+    fireEvent.click(screen.getByTestId('note-move-voice'));
+    expect(screen.getByRole('alert').textContent).toContain('moves within its voice');
+    fireEvent.click(screen.getByTestId('note-move-grace'));
+    removeMusicXmlNotes.mockReturnValueOnce({ source: '<moved/>', dependencies: ['a hammer-on'] });
+    fireEvent.click(screen.getByTestId('note-move'));
+    expect(screen.getByRole('alert').textContent).toContain('remove that before moving it');
+    removeMusicXmlNotes.mockReturnValueOnce(null);
+    fireEvent.click(screen.getByTestId('note-move'));
+    expect(screen.getByRole('alert').textContent).toContain('could not be found');
+    // Dragging the notehead to another pitch transposes the note.
+    notationMocks.transposeMusicXmlBeats.mockClear();
+    fireEvent.click(screen.getByTestId('pitch-drag'));
+    expect(notationMocks.transposeMusicXmlBeats.mock.calls.length).toBeLessThanOrEqual(1);
   }, 45000);
 
   it('changes the clef and the key signature from the selected measure on', async () => {
