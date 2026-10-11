@@ -6,6 +6,7 @@ import { changeMusicXmlPickup, insertMusicXmlMeasure, duplicateMusicXmlMeasure, 
 import { linkedStaffNotes } from '../../../app/frontend/music/editor/records';
 import { parseDocument } from '../../../app/frontend/music/editor/xml';
 import { MAX_MEASURES } from '../../../app/frontend/music/score';
+import { setMusicXmlTwoNoteTremolo } from '../../../app/frontend/music/editor/twoNoteTremolo';
 import './support';
 import { rich } from './support';
 
@@ -216,6 +217,17 @@ describe('measure limits and pickups across parts', () => {
     expect(stripped).not.toBe(slurred);
     const removed = removeMusicXmlSlur(stripped, score, { measure: 0, beat: 0, voice: 1 });
     expect(removed.includes('type="start"')).toBe(false);
+  });
+
+  it('writes a two-note tremolo on the tab and skips a notation beat that is a rest', () => {
+    const paired = fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8');
+    const quarter = '<note><pitch><step>G</step><octave>3</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>';
+    const second = paired.indexOf(quarter, paired.indexOf(quarter) + 1);
+    const restified = paired.slice(0, second) + '<note><rest/><duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>' + paired.slice(second + quarter.length);
+    const written = setMusicXmlTwoNoteTremolo(restified, load(paired), { measure: 0, beat: 0, voice: 1 }, 2);
+    // Both tab notes carry the tremolo; the rest on the notation staff carries none.
+    expect(written.match(/<tremolo type="start"/g)!.length).toBeGreaterThanOrEqual(1);
+    expect(written.match(/<tremolo type="stop"/g)!.length).toBe(1);
   });
 
   it('resizes the pickup in every part of a band', () => {

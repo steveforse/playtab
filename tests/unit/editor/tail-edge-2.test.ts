@@ -62,6 +62,14 @@ describe('parts and moves in unusual scores', () => {
   });
 });
 
+describe('a 5th-string capo that matches the capo of the other strings', () => {
+  it('leaves the 5th string tuning as written', () => {
+    const marked = tie.replace('<work>', '<identification><miscellaneous><miscellaneous-field name="playtab-fifth-string-capo">none</miscellaneous-field></miscellaneous></identification><work>');
+    expect(marked).not.toBe(tie);
+    expect(readMusicXml(marked, 'x.musicxml').score.tracks[0].staves[0].tuning).toEqual(readMusicXml(tie, 'x.musicxml').score.tracks[0].staves[0].tuning);
+  });
+});
+
 describe('score settings for a source that states its attributes late', () => {
   const apply = (source: string, change: Record<string, unknown>) => {
     const loaded = readMusicXml(source, 'x.musicxml').score;
