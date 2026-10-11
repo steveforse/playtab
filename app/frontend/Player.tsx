@@ -1292,8 +1292,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   }, [score, currentPreview, showChordDiagrams, hideTabClef]);
 
   useEffect(() => {
-    const instance = api.current;
-    if (!instance) return;
+    // The renderer is created by the effect before this one.
+    const instance = api.current!;
     instance.settings.player.enableUserInteraction = !editing;
     const shown = instance.settings.notation.elements.get(NotationElement.ScoreTitle) !== false;
     if (shown === !editing) return;
@@ -1308,8 +1308,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   useEffect(() => {
     // Playback scrolls the current system to the top of the window; in the
     // edit workspace that top is covered by the sticky title bar and ribbon.
-    const instance = api.current;
-    if (!instance) return;
+    const instance = api.current!;
     const chrome = editChrome ? queryShown<HTMLElement>(".edit-chrome") : null;
     const update = () => { instance.settings.player.scrollOffsetY = chrome ? -Math.ceil(chrome.getBoundingClientRect().height + 12) : 0; };
     if (!chrome || typeof ResizeObserver !== 'function') {
@@ -1326,8 +1325,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   // Draws a range as one band per system row spanning the staff height,
   // like alphaTab's playback highlight, and outlines its first and last beats.
   function renderRangeOverlay(endpoints: PlaybackEndpoints | null, className: string, endpointClass?: string) {
-    const root = element.current;
-    if (!root) return;
+    const root = element.current!;
     root.querySelectorAll(`.${className}${endpointClass ? `, .${endpointClass}` : ''}`).forEach(node => node.remove());
     const instance = api.current;
     if (!editingRef.current || !instance?.score || !endpoints || !instance.boundsLookup) return;
@@ -1400,6 +1398,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
       .flatMap(beatBounds => (beatBounds.notes ?? []).filter(item => item.note === twin.note).map(noteBounds => ({ beatBounds, noteBounds })))) : [];
     for (const { beatBounds, noteBounds } of matches.length ? [...matches, ...twinMatches] : [{ beatBounds: firstBounds, noteBounds: undefined }]) outlineSelection(beatBounds, noteBounds);
     function outlineSelection(beatBounds: NonNullable<typeof firstBounds>, noteBounds: (typeof matches)[number]['noteBounds'] | undefined) {
+    // outlineSelection is only called once the target and root have been found above.
     if (!target || !root) return;
     const bounds = noteBounds?.noteHeadBounds ?? { ...beatBounds.visualBounds };
     if (!noteBounds && currentSelection!.string !== null && lookup) {
@@ -1526,7 +1525,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   }
 
   function navigateSelection(direction: 'left' | 'right' | 'up' | 'down') {
-    if (!editingRef.current) return;
     // A valid buffered fret is committed once before moving; an invalid one
     // keeps the selection so the error can be corrected.
     if (beforeNavigateRef.current && !beforeNavigateRef.current()) return;
@@ -1560,7 +1558,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   }
 
   function handleEditorKeyDown(event: { key: string; preventDefault: () => void; target?: EventTarget | null; shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; code?: string }) {
-    if (!editingRef.current) return;
     const key = event.key.toLowerCase();
     const binding = bindingOf(event);
     if (binding?.id === 'select-all') {
@@ -1717,8 +1714,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     setPlaybackEndpoints(null);
   }
   function restartPlayback() {
-    const instance = api.current;
-    if (!instance) return;
+    const instance = api.current!;
     instance.stop();
     const ticks = playbackEndpoints && instance.score ? writtenPlaybackRange(instance.score, playbackEndpoints) : null;
     instance.tickPosition = ticks?.startTick ?? 0;

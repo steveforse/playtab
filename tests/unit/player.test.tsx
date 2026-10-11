@@ -1154,6 +1154,15 @@ describe('notation player', () => {
     rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={null} onSelectionChange={onSelectionChange} onContextMenu={onContextMenu} />);
     fireEvent.keyDown(notation, { key: 'ContextMenu' });
     expect(onContextMenu).not.toHaveBeenCalled();
+    // Delete with nothing selected has nothing to act on.
+    const onSelectionDelete = vi.fn();
+    rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={null} onSelectionDelete={onSelectionDelete} onSelectionChange={onSelectionChange} onContextMenu={onContextMenu} />);
+    fireEvent.keyDown(notation, { key: 'Delete' });
+    expect(onSelectionDelete).not.toHaveBeenCalled();
+    // Playing from the selection or sounding a pitch waits for the player to be ready.
+    exportControls.current!.playFrom();
+    exportControls.current!.playPitch(60);
+    expect((alphaTab.FakeAlphaTabApi.latest as any).play).not.toHaveBeenCalled();
   });
 
   it('reports a selection that cannot be played, and stops the player before it starts another passage', () => {
