@@ -2337,7 +2337,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
           onContextMenu={request => setContextMenu(request)} controlsRef={playerControls}
           onSelectionDelete={current => { if (passage) openClearRange(document.activeElement instanceof HTMLElement ? document.activeElement : null); else requestRemoval(current); }}
           exportBlockedReason={pendingFret ? 'Apply or clear the pending fret before exporting.' : null}
-          historyRevision={historyRevision}
           editChrome={{ transport: transportHost, view: viewHost, parts: bandColumn ? partsHost : null }}
           onRenderResult={handleRenderResult}
           sessionKey={session.current}

@@ -899,7 +899,7 @@ function applyMix(instance: AlphaTabApi, mix: PartMix[]) {
   });
 }
 
-export function Player({ score, preview, preferences, appearance = defaultAppearance, colorModeRevision = 0, onPreferencesChange, onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, editing = false, active = true, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onNotationKey, onPitchDrag, onNoteMove, onBeforeNavigate, onSelectionDelete, historyRevision = 0, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, controlsRef }: {
+export function Player({ score, preview, preferences, appearance = defaultAppearance, colorModeRevision = 0, onPreferencesChange, onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, editing = false, active = true, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onNotationKey, onPitchDrag, onNoteMove, onBeforeNavigate, onSelectionDelete, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, controlsRef }: {
   score: Score;
   preview?: MusicXmlPreview | null;
   preferences?: PlayerPreferences;
@@ -939,7 +939,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   onContextMenu?: (request: ContextMenuRequest) => void;
   controlsRef?: MutableRefObject<PlayerControls | null>;
   onSelectionDelete?: (selection: ScoreSelection) => void;
-  historyRevision?: number;
   sessionKey?: number;
   // Bumped when the colour mode resolves differently (the OS flips while the
   // page is set to match system), so the score re-renders in the new ink.
@@ -971,7 +970,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   const notationKeyCallbackRef = useRef(onNotationKey);
   const beforeNavigateRef = useRef(onBeforeNavigate);
   const selectionDeleteCallbackRef = useRef(onSelectionDelete);
-  const previousHistoryRevision = useRef(historyRevision);
   const previousSessionKey = useRef(sessionKey);
   const [playbackEndpoints, setPlaybackEndpoints] = useState<PlaybackEndpoints | null>(null);
   const playbackEndpointsRef = useRef<PlaybackEndpoints | null>(null);
@@ -999,7 +997,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   updatingScoreRef.current = updatingScore;
   const [playbackMessage, setPlaybackMessage] = useState('');
   playbackEndpointsRef.current = playbackEndpoints;
-  if (previousHistoryRevision.current !== historyRevision) previousHistoryRevision.current = historyRevision;
   editingRef.current = editing;
   selectionRef.current = selection;
   passageRef.current = passage;
