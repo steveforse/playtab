@@ -323,6 +323,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Export…' }));
     expect((window as any).__exported).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
+    fireEvent.click(screen.getByLabelText('Dark', { selector: 'input', exact: false }));
     // Two scores open (the first has changes, so it stays): each can be switched to by its tab.
     fireEvent.click(screen.getByRole('button', { name: 'Staccato', exact: true }));
     createBlankMusicXml.mockReturnValue('<score-partwise blank="yes"/>');
@@ -1648,6 +1649,11 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
     expect(screen.getByText('Fret 4')).toBeTruthy();
     expect(screen.getByText('Changed in another tab')).toBeTruthy();
+    // Saving a copy from the conflict opens the copy dialog (and a typed fret would hold it back).
+    fireEvent.click(screen.getByRole('button', { name: 'Resolve conflict…' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Score changed in another tab' })).getByRole('button', { name: 'Save as copy…' }));
+    await waitFor(() => expect(screen.getByRole('dialog', { name: /Save a copy/, hidden: true })).toBeTruthy());
+    fireEvent.click(within(screen.getByRole('dialog', { name: /Save a copy/, hidden: true })).getByRole('button', { name: 'Cancel', hidden: true }));
     fireEvent.click(screen.getByRole('button', { name: 'Resolve conflict…' }));
     fireEvent.click(screen.getByRole('button', { name: 'Reload saved version…' }));
     await screen.findByRole('dialog', { name: 'Discard unsaved changes' });
