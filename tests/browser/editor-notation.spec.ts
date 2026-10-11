@@ -290,3 +290,20 @@ test('note input keeps the typed duration for the notes entered after it', async
   await expect(status).toContainText('1/16');
   await expect(status).not.toContainText('rest');
 });
+
+test('adds a pedal mark under the staff and takes it out', async ({ page }) => {
+  await showNotation(page);
+  const notation = page.getByTestId('notation');
+  // alphaTab draws a pedal-down mark with SMuFL's pedal glyph (E650) and the line to its end.
+  const pedal = notation.locator('svg text').filter({ hasText: new RegExp(String.fromCodePoint(0xE650)) });
+  await expect(pedal).toHaveCount(0);
+  await clickNotehead(page, 0);
+  await page.getByRole('button', { name: 'Pedal mark', exact: true }).click();
+  await expect(page.getByText('Pedal added.')).toBeVisible();
+  await expect(pedal.first()).toBeVisible({ timeout: 10000 });
+  await expect(page.getByRole('button', { name: 'Pedal mark', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Pedal mark', exact: true }).click();
+  await expect(page.getByText('Pedal removed.')).toBeVisible();
+  await expect(pedal).toHaveCount(0);
+});
+
