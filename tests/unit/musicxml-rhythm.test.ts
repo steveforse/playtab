@@ -279,3 +279,25 @@ describe('duplets and quadruplets in compound time', () => {
     expect(() => createMusicXmlTuplet(base, read(base).score, at, 3)).toThrow('undotted');
   });
 });
+
+describe('tuplet refusals', () => {
+  const at = { measure: 0, beat: 0, voice: 1 };
+  const read = (source: string) => readMusicXml(source, 'paired.musicxml');
+
+  it('will not nest a tuplet, or split a beat whose children would be shorter than 1/64', () => {
+    const made = createMusicXmlTuplet(paired, read(paired).score, at, 5);
+    expect(() => createMusicXmlTuplet(made, read(made).score, at, 3)).toThrow('as a group');
+    const short = changeMusicXmlDuration(paired, read(paired).score, at, 32, false);
+    expect(() => createMusicXmlTuplet(short, read(short).score, at, 5)).toThrow('1/64');
+    expect(() => createMusicXmlTuplet(short, read(short).score, at, 2)).toThrow('dotted');
+  });
+
+  it('refuses to remove a beat that is no tuplet, or a tuplet with a note on a later child', () => {
+    expect(() => removeMusicXmlTriplet(paired, read(paired).score, at)).toThrow('not a supported tuplet');
+    const made = createMusicXmlTuplet(paired, read(paired).score, at, 6);
+    const filled = addMusicXmlNote(made, read(made).score, { ...at, beat: 3, string: 3, fret: 2 });
+    expect(inspectMusicXmlTriplet(filled, { ...at, beat: 0 })).toMatchObject({ triplet: true, canRemove: false, size: 6, reason: expect.stringContaining('sextuplet') });
+    expect(() => removeMusicXmlTriplet(filled, read(filled).score, { ...at, beat: 0 })).toThrow('sextuplet');
+  });
+});
+
