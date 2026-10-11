@@ -186,6 +186,9 @@ Decisions made without asking, in order. Each is easy to reverse.
 
 26. **A range edit reaches every voice.** Marks, stems, noteheads, spelling and pitch moves over a selected range apply to the beats of all voices that sound inside it, matched by time rather than beat number (the voices' numbering differs). Slurs and octave lines stay in the selection's voice because they run along one.
 
+27. **One keyboard registry.** `editor/keymap.ts` lists every binding with its scope; the help dialog, the Alt+letter lookup and the ribbon hints read it, and a unit test fails if two bindings share a chord (a note-input chord may shadow a score chord only when marked). The key handlers still do the matching by hand; making them dispatch from the table is a TODO.
+28. **Review answers (2026-10-11).** The drum staff is its own project (`drum-notation.md`), not a follow-up here. Cue notes and courtesy accidentals: patch alphaTab, since the project expects to replace it and should not be limited by it. Duration carry-forward is a standard note-input feature and will be built. Decision 24 (dynamics on grace notes) is to be re-checked against real scores rather than assumed. A flaky test is tracked in `TODO.md` item 34.
+
 ## Not done, and where to pick it up
 
 - Note input does not yet carry a duration forward to the beats it enters (each beat keeps its own rhythm); the digits 1–7 and . set the selected beat's.

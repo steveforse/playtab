@@ -108,9 +108,3 @@ export const NOTATION_MENUS: readonly MenuEntry[] = NOTATION_GROUPS.map(group =>
   items: [...group.commands.map(command => command.id), ...(group.label === 'Hairpin' ? ['remove-hairpin'] : [])],
 }));
 
-// Alt+letter shortcuts, by the key's code, for the marks used most.
-export const NOTATION_SHORTCUTS: Record<string, string> = {
-  KeyS: 'mark-staccato', KeyA: 'mark-accent', KeyM: 'mark-marcato', KeyT: 'mark-tenuto', KeyR: 'mark-trill', KeyF: 'mark-fermata',
-  KeyU: 'mark-up-bow', KeyD: 'mark-down-bow', KeyL: 'slur', KeyG: 'glissando', KeyH: 'hairpin-crescendo', KeyJ: 'hairpin-diminuendo',
-};
-export const shortcutOf = (id: string) => { const code = Object.keys(NOTATION_SHORTCUTS).find(key => NOTATION_SHORTCUTS[key] === id); return code ? `Alt+${code.slice(3)}` : undefined; };
