@@ -9,7 +9,7 @@ import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, i
   removeMusicXmlNotes, removeMusicXmlRepeat, removeMusicXmlTie, removeMusicXmlTriplet, sourceTabNoteRecords, setMusicXmlMarks, setMusicXmlDynamic, addMusicXmlHairpin, removeMusicXmlHairpin, addMusicXmlSlur, removeMusicXmlSlur, addMusicXmlGraceSlur, removeMusicXmlGraceSlur, addMusicXmlGlissando, removeMusicXmlGlissando, addMusicXmlOttava, removeMusicXmlOttava, setMusicXmlSpelling, transposeMusicXmlBeats, setMusicXmlStems, setMusicXmlNoteheads, setMusicXmlBeams, type BeamMode, setMusicXmlClef, setMusicXmlKey, inspectMusicXmlKey, setMusicXmlNavigation, type NavigationMark, type ClefId, type StemDirection, type Notehead, type Spelling, type OttavaKind, type MarkId, type DynamicId, type HairpinKind,
   type Feel, type MeasureClipboard, type MeasureCut, type NoteTransition, type TransitionKind, type LocalTempoInfo, type ScoreSettingsInfo, type BeatLyric, type LyricSyllabic, type AnchorItem, type AnchorKind, type ChordSpelling, type FrettingHand, type NoteBend, type PickingHand, type GraceBeatSpec, type GracePlacement, type RepeatEndings, type RepeatRegion, type TiePosition } from './music/musicxml-editor';
 import { documentKey, emptyHistory, record, travel, type Snapshot } from './editor/history';
-import { passagePositions, withinPassage } from './editor/passage';
+import { passagePositions, passagePositionsAllVoices, withinPassage } from './editor/passage';
 import { INPUT_DURATIONS, INPUT_SHIFTS, nearestPitch } from './editor/noteInput';
 import type { DurationDenominator } from './editor/rhythm';
 import { addMusicXmlPart, moveMusicXmlPart, partNoteCount, removeMusicXmlPart, setEditedPart, setPartInstrument, type NewPart } from './music/editor/parts';
@@ -1186,7 +1186,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     const name = MARKS[mark].label;
     const range = withinPassage(passage, selection) ? passage : null;
     changeNotation(selection, base => {
-      const positions = range ? passagePositions(base.score, range, selection.voice - 1) : [anchorPosition(selection)];
+      const positions = range ? passagePositionsAllVoices(base.score, range, selection.voice - 1) : [anchorPosition(selection)];
       return setMusicXmlMarks(base.source, base.score, positions, mark, on);
     }, `${on ? 'Add' : 'Remove'} ${name.toLowerCase()} at measure ${selection.measure}`,
     `${name} ${on ? 'added' : 'removed'}${range ? ' on the range' : ''}.`);
@@ -1246,7 +1246,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // The beats a pitch command applies to: the range the selection is in, or the selected beat.
   function pitchPositions(base: MusicXmlPreview) {
     if (!selection) return [];
-    return withinPassage(passage, selection) && passage ? passagePositions(base.score, passage, selection.voice - 1) : [anchorPosition(selection)];
+    return withinPassage(passage, selection) && passage ? passagePositionsAllVoices(base.score, passage, selection.voice - 1) : [anchorPosition(selection)];
   }
   // A segno, coda, To Coda, Fine, D.C. or D.S. on the selected measure.
   function changeNavigation(mark: NavigationMark, on: boolean) {

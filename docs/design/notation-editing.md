@@ -184,12 +184,14 @@ Decisions made without asking, in order. Each is easy to reverse.
 
 25. **No duration carry-forward in note input; no drum notation.** Changing a beat's duration reshapes the beats after it, so a "next beat takes the last duration" rule cannot be told apart from the editor's own rest rebalancing, and two attempts (one unit-tested, one in the browser) could not verify it; each beat keeps its own rhythm and the digits set it. Drum parts keep their tab because their lanes are drums, not pitches: staff notation for them needs a percussion-map model (lane to staff line and notehead) that does not exist yet.
 
+26. **A range edit reaches every voice.** Marks, stems, noteheads, spelling and pitch moves over a selected range apply to the beats of all voices that sound inside it, matched by time rather than beat number (the voices' numbering differs). Slurs and octave lines stay in the selection's voice because they run along one.
+
 ## Not done, and where to pick it up
 
 - Note input does not yet carry a duration forward to the beats it enters (each beat keeps its own rhythm); the digits 1–7 and . set the selected beat's.
 - Cue notes and courtesy accidentals (alphaTab draws neither from MusicXML).
 - Beams on a grace note (alphaTab groups grace notes itself). Stems and noteheads are allowed on a grace note; clef and key changes are per measure, so they never needed the grace note. Dynamics, hairpins and octave lines are for the ordinary beat (decision 24).
-- Mixed-voice ranges: a range applies to the selection's voice only.
+- Mixed-voice ranges for slurs and octave lines (they run along one voice). Marks, stems, noteheads, spelling and pitch moves over a range reach every voice's beats that sound inside it (matched by time, decision 26).
 - Drum notation (a drum part keeps its tab); the percussion clef is available as a clef change but draws pitched notes on its single line.
 - `<print new-system>` line breaks and page breaks (alphaTab's layout ignores them).
 - Palette customisation, and a visual check of the SMuFL code points for the less
