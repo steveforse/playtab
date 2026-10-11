@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import { createBlankMusicXml, OPEN_G_TUNING, readMusicXml } from '../../../app/frontend/music/musicxml';
 import { addMusicXmlPart } from '../../../app/frontend/music/editor/parts';
-import { changeMusicXmlPickup, insertMusicXmlMeasure, duplicateMusicXmlMeasure, inspectMusicXmlDynamics, removeMusicXmlHairpin, removeMusicXmlSlur, applyMusicXmlGraceGroup, inspectMusicXmlGraceGroup, removeMusicXmlGrace, removeMusicXmlGraceGroup, changeMusicXmlDuration, addMusicXmlNote, addMusicXmlGraceGroup, removeMusicXmlTie, addMusicXmlHairpin, addMusicXmlSlur, insertMusicXmlBeat, changeMusicXmlAnchor, createMusicXmlTriplet, removeMusicXmlNotes, removeMusicXmlTriplet, setMusicXmlBend, connectMusicXmlTie, connectMusicXmlTransition } from '../../../app/frontend/music/musicxml-editor';
+import { changeMusicXmlPickup, insertMusicXmlMeasure, duplicateMusicXmlMeasure, addMusicXmlGraceSlur, addMusicXmlVoice, inspectMusicXmlDynamics, removeMusicXmlHairpin, removeMusicXmlSlur, applyMusicXmlGraceGroup, inspectMusicXmlGraceGroup, removeMusicXmlGrace, removeMusicXmlGraceGroup, changeMusicXmlDuration, addMusicXmlNote, addMusicXmlGraceGroup, removeMusicXmlTie, addMusicXmlHairpin, addMusicXmlSlur, insertMusicXmlBeat, changeMusicXmlAnchor, createMusicXmlTriplet, removeMusicXmlNotes, removeMusicXmlTriplet, setMusicXmlBend, connectMusicXmlTie, connectMusicXmlTransition } from '../../../app/frontend/music/musicxml-editor';
 import { linkedStaffNotes } from '../../../app/frontend/music/editor/records';
 import { parseDocument } from '../../../app/frontend/music/editor/xml';
 import { MAX_MEASURES } from '../../../app/frontend/music/score';
@@ -244,6 +244,29 @@ describe('measure limits and pickups across parts', () => {
     const removed = removeMusicXmlHairpin(shared, load(paired), from);
     expect(removed).toContain('cresc.');
     expect(removed).not.toContain('type="crescendo"');
+  });
+
+  it('refuses a second voice in a measure whose rests need finer divisions than the source has', () => {
+    const tie = fs.readFileSync('tests/fixtures/editor-tie.musicxml', 'utf8');
+    const eighths = tie.replace('<beats>4</beats><beat-type>4</beat-type>', '<beats>5</beats><beat-type>8</beat-type>');
+    expect(eighths).not.toBe(tie);
+    expect(() => addMusicXmlVoice(eighths, load(eighths), 0)).toThrow('needs finer MusicXML timing to hold a second voice');
+  });
+
+  it('refuses a grace slur when the source no longer has the grace note the score shows', () => {
+    const tie = fs.readFileSync('tests/fixtures/editor-tie.musicxml', 'utf8');
+    const graced = addMusicXmlGraceGroup(tie, load(tie), { measure: 0, beat: 0, voice: 0 }, [{ string: 2, fret: 2, from: 'none' } as never], 16);
+    const silent = graced.replace(/(<note><grace[^>]*\/>)<pitch>[\s\S]*?<\/pitch>/, '$1<rest/>');
+    expect(silent).not.toBe(graced);
+    expect(() => addMusicXmlGraceSlur(silent, load(graced), { measure: 0, beat: 0, voice: 0 })).toThrow('grace note cannot be located safely');
+  });
+
+  it('refuses to anchor text on a beat that the source holds only as grace notes', () => {
+    const tie = fs.readFileSync('tests/fixtures/editor-tie.musicxml', 'utf8');
+    const graced = addMusicXmlGraceGroup(tie, load(tie), { measure: 0, beat: 0, voice: 0 }, [{ string: 2, fret: 2, from: 'none' } as never], 16);
+    // The score still shows the ordinary beat at index 0 that the grace group has taken in the source.
+    expect(() => changeMusicXmlAnchor(graced, load(tie), { measure: 0, beat: 0, voice: 0 }, 'words' as never, null, 'a note'))
+      .toThrow('selected beat cannot be anchored safely');
   });
 
   it('resizes the pickup in every part of a band', () => {
