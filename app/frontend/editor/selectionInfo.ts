@@ -170,6 +170,11 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     const found = staffSuggestion(selection.staffPitch, preview, score);
     return found && { ...found, pitch: noteName(selection.staffPitch) };
   })();
+  // The other drums on the clicked line of a percussion staff, each with the lane and fret that play it.
+  const staffAlternatives = (selection?.staffAlternatives ?? []).flatMap(key => {
+    const found = selection?.kind === 'note' ? null : staffSuggestion(key, preview, score);
+    return found ? [{ ...found, pitch: noteName(key) }] : [];
+  });
   // The navigation marks on the selected measure.
   const selectedNavigation: NavigationMark[] | null = (() => {
     if (!selection) return null;
@@ -215,7 +220,7 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     && (!preview || placementAt(selection.beat - 2) === 'before'))));
   const selectedHasAfterGrace = Boolean(selection && selection.graceIndex === null && placementAt(selection.beat) === 'after');
   return { selectedBeats, selectedDetails, moveOutcome, selectedBeatCount, selectedRhythm, selectedTriplet, selectedTupletLocked, selectedTransitions, selectedTie, selectedTechniques,
-    staffNote, selectedMarks, selectedDynamics, selectedSpanners, selectedNavigation, selectedClef, selectedKey, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace, selectedGracePlacement };
+    staffNote, staffAlternatives, selectedMarks, selectedDynamics, selectedSpanners, selectedNavigation, selectedClef, selectedKey, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace, selectedGracePlacement };
 }
 
 export type SelectionInfo = ReturnType<typeof inspectSelection>;

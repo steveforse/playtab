@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DRUM_KEYS } from '../../app/frontend/music/drums';
-import { PERCUSSION_HEADS, PERCUSSION_MAP, keyAt, placementOf } from '../../app/frontend/music/percussionMap';
+import { PERCUSSION_HEADS, PERCUSSION_MAP, keyAt, keysAt, placementOf } from '../../app/frontend/music/percussionMap';
 
 describe('percussion map', () => {
   it('places every General MIDI drum, with a known notehead', () => {
@@ -30,5 +30,12 @@ describe('percussion map', () => {
     expect(keyAt(5, [37, 38], 'x')).toBe(37);
     expect(keyAt(5, [38, 37], 'x')).toBe(37);
     expect(keyAt(3, [38, 42])).toBeNull();
+  });
+
+  it('lists every drum on a line, plain heads first', () => {
+    // Closed and open hi-hat share a line; a snare and a side stick share another.
+    expect(keysAt(9, [42, 46, 38])).toEqual([42, 46]);
+    expect(keysAt(5, [37, 38])).toEqual([38, 37]);
+    expect(keysAt(3, [38, 42])).toEqual([]);
   });
 });

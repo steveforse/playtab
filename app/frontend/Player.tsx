@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
 import { isPercussionStaff, percussionTwins, tabBeatOf, tabNoteOf } from './music/percussionStaff';
 import { bindingOf } from './editor/keymap';
-import { keyAt } from './music/percussionMap';
+import { keysAt } from './music/percussionMap';
 import { createPortal } from 'react-dom';
 import { AlphaTabApi, NotationElement, PlayerOutputMode, model } from '@coderline/alphatab';
 import { toAlphaTab } from './music/alphatab';
@@ -101,6 +101,8 @@ export type ScoreSelection = {
   // A click on the standard-notation staff on no note: the sounding pitch of
   // the line or space clicked, for entering a note there.
   staffPitch?: number;
+  // On a drum part, the other drums written on the clicked line (an open hi-hat beside a closed one).
+  staffAlternatives?: number[];
   sourceId?: string;
   sourceBeatId?: string;
   sourceMeasureId?: string;
@@ -567,13 +569,14 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
       // run from its top edge to its bottom.
       const lines = bar?.realBounds;
       const lanes = origin.voice.bar.staff.tuning.map(value => value + origin.voice.bar.staff.capo);
-      const drumAt = (y: number) => lines ? keyAt(Math.round((lines.y + lines.h - y) / (lines.h / 8)), lanes) : null;
+      const drumsAt = (y: number) => lines ? keysAt(Math.round((lines.y + lines.h - y) / (lines.h / 8)), lanes) : [];
+      const drumAt = (y: number) => drumsAt(y)[0] ?? null;
       // A hit can be dragged up or down to another drum.
       if (tabNote) return { selection: selectionFromNote(tabNote), scope: 'beat', pitchAt: drumAt };
       // An empty spot on the staff names the drum written at that line, which the editor turns
       // into the lane and fret that play it.
-      const key = drumAt(point.y);
-      return { selection: { ...selectionFromBeat(origin, origin.isRest ? 'rest' : 'empty', null), ...(key === null ? {} : { staffPitch: key }) }, scope: 'beat' };
+      const [key, ...others] = drumsAt(point.y);
+      return { selection: { ...selectionFromBeat(origin, origin.isRest ? 'rest' : 'empty', null), ...(key === undefined ? {} : { staffPitch: key, ...(others.length ? { staffAlternatives: others } : {}) }) }, scope: 'beat' };
     }
     // A notehead above the top line (a high note, or one lifted by a mark) is
     // still a note: only empty space above the staff selects the measure.

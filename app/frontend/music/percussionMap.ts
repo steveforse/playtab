@@ -72,3 +72,9 @@ export function keyAt(line: number, keys: readonly number[], head?: PercussionHe
   const here = keys.filter(key => placementOf(key).line === line);
   return (head ? here.find(key => placementOf(key).head === head) : undefined) ?? here[0] ?? null;
 }
+
+// Every drum written at a staff position, among the drums a part uses, first the ones with the
+// plain notehead (a closed and an open hi-hat share a line).
+export function keysAt(line: number, keys: readonly number[]): number[] {
+  return keys.filter(key => placementOf(key).line === line).sort((a, b) => Number(placementOf(a).head !== 'normal') - Number(placementOf(b).head !== 'normal'));
+}
