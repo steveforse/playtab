@@ -99,6 +99,7 @@ export const NOTATION_GROUPS: PaletteGroup[] = [
   { label: 'Navigation', commands: NAVIGATION.map(mark => ({ id: `nav-${mark}`, glyph: NAVIGATION_GLYPHS[mark] })) },
   { label: 'Stem', commands: STEMS.map(stem => ({ id: `stem-${stem}`, glyph: STEM_GLYPHS[stem] })) },
   { label: 'Beam', commands: BEAMS.map(beam => ({ id: `beam-${beam}`, glyph: BEAM_GLYPHS[beam] })) },
+  { label: 'Layout', commands: [{ id: 'system-break', glyph: '\u21B5' }] },
   { label: 'Barline', commands: BARLINE_STYLES.map(style => ({ id: `barline-${style}`, glyph: BARLINE_GLYPHS[style] })) },
   { label: 'Measure repeat', commands: [{ id: 'measure-repeat', glyph: '\uE500' }] },
   { label: 'Pedal', commands: [{ id: 'pedal', glyph: '\uE650' }] },

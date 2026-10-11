@@ -1,4 +1,5 @@
 import type { ScoreSelection } from '../Player';
+import { inspectMusicXmlSystemBreak } from '../music/editor/systemBreaks';
 import { inspectMusicXmlBarline, type BarlineStyle } from '../music/editor/barlines';
 import { inspectMusicXmlMeasureRepeat } from '../music/editor/measureRepeat';
 import { principalBeat } from './passage';
@@ -162,6 +163,11 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     }
     catch { return null; }
   })();
+  // Whether the selected measure starts a new system.
+  const selectedSystemBreak: boolean = (() => {
+    if (!selection || !preview) return false;
+    try { return inspectMusicXmlSystemBreak(preview.source, selection.measure - 1); } catch { return false; }
+  })();
   // The style of the selected measure's closing barline.
   const selectedBarline: BarlineStyle = (() => {
     if (!selection || !preview) return 'regular';
@@ -240,7 +246,7 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     && (!preview || placementAt(selection.beat - 2) === 'before'))));
   const selectedHasAfterGrace = Boolean(selection && selection.graceIndex === null && placementAt(selection.beat) === 'after');
   return { selectedBeats, selectedDetails, moveOutcome, selectedBeatCount, selectedRhythm, selectedTriplet, selectedTupletLocked, selectedTransitions, selectedTie, selectedTechniques,
-    staffNote, staffAlternatives, selectedPedal, selectedMeasureRepeat, selectedBarline, selectedMarks, selectedDynamics, selectedSpanners, selectedNavigation, selectedClef, selectedKey, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace, selectedGracePlacement };
+    staffNote, staffAlternatives, selectedPedal, selectedMeasureRepeat, selectedBarline, selectedSystemBreak, selectedMarks, selectedDynamics, selectedSpanners, selectedNavigation, selectedClef, selectedKey, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace, selectedGracePlacement };
 }
 
 export type SelectionInfo = ReturnType<typeof inspectSelection>;

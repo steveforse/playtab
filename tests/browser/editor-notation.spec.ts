@@ -385,3 +385,20 @@ test('gives a measure a double barline and takes it off again', async ({ page })
   await expect(pressed('Single barline')).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('starts a new system at a measure', async ({ page }) => {
+  await showNotation(page);
+  await clickNotehead(page, 17);
+  await expect(page.getByRole('status', { name: 'Editor status' })).toContainText('M3');
+  const selected = async () => (await page.locator('.editor-note-selection').first().boundingBox())!;
+  const before = await selected();
+  await page.getByRole('button', { name: 'System break', exact: true }).click();
+  await expect(page.getByText('System break added.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'System break', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  // Measure 3 now opens a new row: it sits lower, and further left.
+  await expect.poll(async () => (await selected()).y, { timeout: 10000 }).toBeGreaterThan(before.y + 40);
+  expect((await selected()).x).toBeLessThan(before.x);
+  await page.getByRole('button', { name: 'System break', exact: true }).click();
+  await expect(page.getByText('System break removed.')).toBeVisible();
+  // Back in the first row, at the same place along it.
+  await expect.poll(async () => Math.abs((await selected()).x - before.x), { timeout: 10000 }).toBeLessThan(5);
+});

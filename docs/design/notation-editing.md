@@ -102,7 +102,8 @@ at in the real app). Where something is not offered the reason is given, so each
 | Staff | barline styles (single, double, final, dashed, dotted, heavy) | built |
 | Staff | repeats, voltas (endings), D.S., D.C., Fine, To Coda, segno, coda | built |
 | Staff | measure repeat (%) | built (alphaTab patch) |
-| Staff | multi-measure rests, system and page breaks, staff size | out of scope: alphaTab does not draw them from MusicXML and the layout is automatic |
+| Staff | system breaks (a new line at a chosen measure) | built; `<print new-system>`, honoured by the paginated and vertical views (alphaTab reads it; an earlier note here said it ignored it, which was wrong) |
+| Staff | multi-measure rests, page breaks, staff size | see the notes below |
 | Stems | stem up/down/auto, beam split/join, cue notes (small, silent), grace-note stems, noteheads and beams | built |
 | Stems | manual stem length, beam slant | out of scope: alphaTab lays beams out itself |
 | Noteheads | normal, x, diamond, triangle, inverted triangle, square, slash, circle-x, plus | built |
@@ -255,6 +256,8 @@ Decisions made without asking, in order. Each is easy to reverse.
 38. **Tuplets beyond the triplet.** The editor only made 3:2 triplets. A `Quintuplet`, `Sextuplet`, `Septuplet` and `Nonuplet` command (Note menu, beside Triplet) now split a beat into 5 in the time of 4, 6 in 4, 7 in 4 or 9 in 8, as one undo step; `Remove tuplet` takes any of them out again. The code is the triplet code made general (`TUPLET_RATIOS` in `time.ts`, `createMusicXmlTuplet`, `tupletStart`), the written child note is the parent shortened by the normal count (a quarter beat's quintuplet is sixteenths) and may not be shorter than 1/64. Notes can be put on and taken off a quintuplet child without moving anything (tested). A ratio outside this set (4:3 for instance) is still preserved read-only. Duplets and quadruplets (compound-time ratios) are not offered.
 
 39. **Barline styles.** A `Barline` palette group (single, double, final, dashed, dotted, heavy) sets the closing barline of the selected measure, or of every measure of a selected range, as `<bar-style>` in the measure's right `<barline>`; single takes it off again. alphaTab already reads and draws all of them (looked at in a browser: double, dashed and final). A measure that ends in a repeat sign keeps it and refuses the change, since the barline then belongs to the repeat. It applies to the edited part's measures.
+
+40. **System breaks.** `System break` (a `Layout` palette group) writes `<print new-system="yes"/>` at the selected measure so it opens a new line; pressing it again joins the system. I had listed this as out of scope on the belief that alphaTab ignores the element; reading its page layout showed it honours line breaks (`_needsLineBreak`), so it needed only the command. Browser-verified: the measure moves to a new row, further left, and returns when the break is removed. Horizontal (continuous) view has no systems, so it ignores breaks.
 
 ## Not done, and where to pick it up
 
