@@ -2,6 +2,7 @@
 import type { model } from '@coderline/alphatab';
 import { derived, isReadOnlyDocument, originDocument, readSourceDocument } from '../xml-cache';
 import { child, children, directMeasures, scorePart, sourceTabStaff, text } from './xml';
+import { tabStaffOf } from '../percussionStaff';
 
 export const recordCache = new WeakMap<Document, ReturnType<typeof computeTabNoteRecords>>();
 
@@ -177,7 +178,7 @@ function measureLinks(document: Document) {
 }
 
 export function modelNotes(score: model.Score) {
-  const tab = score.tracks?.[0]?.staves?.[0];
+  const tab = tabStaffOf(score.tracks?.[0]);
   return tab?.bars?.flatMap((bar, measure) => bar.voices.flatMap((voice, voiceIndex) => voice.beats.flatMap((beat, beatIndex) => beat.notes.map(note => ({ note, measure, beat: beatIndex, voice: voiceIndex }))))) ?? [];
 }
 

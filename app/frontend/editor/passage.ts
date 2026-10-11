@@ -1,6 +1,7 @@
 import type { model } from '@coderline/alphatab';
 import type { RhythmPosition } from '../music/editor/time';
 import type { PlaybackEndpoints } from './audition';
+import { tabStaffOf } from '../music/percussionStaff';
 
 // Whether a beat lies inside the passage, whichever string was clicked.
 export function withinPassage(passage: PlaybackEndpoints | null, selection: { measure: number; beat: number }) {
@@ -13,7 +14,7 @@ export function withinPassage(passage: PlaybackEndpoints | null, selection: { me
 // for a command that applies to every beat of a range (grace notes are not
 // beats a mark applies to).
 export function passagePositions(score: model.Score, passage: PlaybackEndpoints, voice: number): RhythmPosition[] {
-  const bars = score.tracks?.[0]?.staves?.[0]?.bars ?? [];
+  const bars = tabStaffOf(score.tracks?.[0])?.bars ?? [];
   const positions: RhythmPosition[] = [];
   for (let measure = passage.start.measure - 1; measure <= passage.end.measure - 1; measure++) {
     const beats = bars[measure]?.voices?.[voice]?.beats ?? [];
@@ -31,7 +32,7 @@ export function passagePositions(score: model.Score, passage: PlaybackEndpoints,
 // voice's own beats come first.
 export function passagePositionsAllVoices(score: model.Score, passage: PlaybackEndpoints, voice: number): RhythmPosition[] {
   const own = passagePositions(score, passage, voice);
-  const bars = score.tracks?.[0]?.staves?.[0]?.bars ?? [];
+  const bars = tabStaffOf(score.tracks?.[0])?.bars ?? [];
   const ownBeats = (position: RhythmPosition) => bars[position.measure]?.voices?.[voice]?.beats?.[position.beat];
   const first = own[0] && ownBeats(own[0]);
   const last = own[own.length - 1] && ownBeats(own[own.length - 1]);
@@ -56,7 +57,7 @@ export function passagePositionsAllVoices(score: model.Score, passage: PlaybackE
 // not itself a grace note. A dynamic, hairpin or octave line set on a grace note belongs there
 // (they are placed in time, and a grace note has none of its own).
 export function principalBeat(score: model.Score, position: RhythmPosition): RhythmPosition | null {
-  const beats = score.tracks?.[0]?.staves?.[0]?.bars?.[position.measure]?.voices?.[position.voice]?.beats ?? [];
+  const beats = tabStaffOf(score.tracks?.[0])?.bars?.[position.measure]?.voices?.[position.voice]?.beats ?? [];
   for (let beat = position.beat + 1; beat < beats.length; beat++) if (!beats[beat].graceType) return { ...position, beat };
   return null;
 }

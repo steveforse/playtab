@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
-import { isPercussionStaff, percussionTwins, tabBeatOf, tabNoteOf } from './music/percussionStaff';
+import { isPercussionStaff, percussionTwins, tabBeatOf, tabNoteOf, tabStaffOf } from './music/percussionStaff';
 import { bindingOf } from './editor/keymap';
 import { keysAt } from './music/percussionMap';
 import { createPortal } from 'react-dom';
@@ -1325,7 +1325,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     let first: { start: number; bounds: Box; line: Box } | null = null;
     let last: { start: number; bounds: Box; line: Box } | null = null;
     const seen = new Set<number>();
-    for (const bar of instance.score.tracks[0]?.staves[0]?.bars ?? []) {
+    for (const bar of tabStaffOf(instance.score.tracks[0])?.bars ?? []) {
       for (const voice of bar.voices) for (const beat of voice.beats) {
         if (seen.has(beat.id)) continue;
         seen.add(beat.id);
@@ -1524,7 +1524,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     const sameBeat = (target: SelectionTarget) => sameLocation(target.selection, current);
     if (direction === 'up' || direction === 'down') {
       const currentString = current.string ?? 1;
-      const strings = staffStrings(api.current?.score?.tracks?.[0]?.staves?.[0]);
+      const strings = staffStrings(tabStaffOf(api.current?.score?.tracks?.[0]));
       const nextString = Math.max(1, Math.min(strings, currentString + (direction === 'up' ? -1 : 1)));
       const candidates = targets.filter(target => sameBeat(target) && target.selection.string === nextString);
       const nearest = candidates[0] ?? targets.filter(target => sameBeat(target) && target.selection.string !== null)

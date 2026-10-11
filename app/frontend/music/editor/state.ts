@@ -8,6 +8,7 @@ import { deleteSourceNotes } from './notes';
 import { otherParts } from './parts';
 import { noteMember, playerString } from './strings';
 import { documentFifthStringNeck, documentFifthStringNut, neckFretError, writtenFretPitch } from './tuning';
+import { tabStaffOf } from '../percussionStaff';
 
 export type TechniqueChoice = 'keep' | 'none' | 'thumb' | 'finger-1' | 'finger-2' | 'finger-3' | 'finger-4' |
   'hammer-on-start' | 'hammer-on-stop' | 'pull-off-start' | 'pull-off-stop' | 'slide' | 'bend';
@@ -108,7 +109,7 @@ export function musicXmlEditorState(source: string, score: model.Score, sourceId
 function computeEditorState(source: string, score: model.Score, sourceIdentity?: SourceIdentityMap): MusicXmlEditorState {
   const document = readDocument(source);
   const part = scorePart(document);
-  const tab = score.tracks?.[0]?.staves?.[0];
+  const tab = tabStaffOf(score.tracks?.[0]);
   const sourceNotes = sourceTabNoteRecords(document);
   if (sourceIdentity && sourceIdentity.noteIds.length !== sourceNotes.length) throw new Error('Source identity map no longer matches this score. Reopen it before editing.');
   const renderedNotes = modelNotes(score);

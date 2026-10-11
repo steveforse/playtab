@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import type { model } from '@coderline/alphatab';
 import { COMMON_BAND_SOUNDS, GENERAL_MIDI_FAMILIES, GENERAL_MIDI_SOUNDS } from './music/general-midi';
 import { Icon, type IconName } from './ui/icons';
+import { tabStaffOf } from './music/percussionStaff';
 
 export type PartMix = { mute: boolean; solo: boolean; volume: number };
 export type PartChange = { name?: string; program?: number };
@@ -80,7 +81,7 @@ export function partInstrument(track: Partial<model.Track> | undefined, index: n
   if (program !== undefined && program >= 32 && program <= 39) return 'instrument-bass';
   if (program !== undefined && program >= 40 && program <= 43) return 'instrument-fiddle';
   if (program !== undefined && program >= 24 && program <= 31) return 'instrument-guitar';
-  if (index === 0 || (track.staves?.[0]?.tuning?.length ?? 0) === 5) return 'instrument-banjo';
+  if (index === 0 || (tabStaffOf(track)?.tuning?.length ?? 0) === 5) return 'instrument-banjo';
   return 'instrument-other';
 }
 

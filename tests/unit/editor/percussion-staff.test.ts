@@ -28,14 +28,15 @@ describe('a drum part’s percussion staff', () => {
 
   it('follows the tab as a second, derived, percussion staff', () => {
     expect(track.staves).toHaveLength(2);
-    const [tab, perc] = track.staves;
+    const [perc, tab] = track.staves;
     expect(isPercussionStaff(tab)).toBe(false);
     expect(isPercussionStaff(perc)).toBe(true);
     expect(tab.showTablature).toBe(true);
     expect(perc.showTablature).toBe(false);
     expect(perc.showStandardNotation).toBe(false);
     expect(perc.isPercussion).toBe(true);
-    expect(perc.index).toBe(1);
+    expect(perc.index).toBe(0);
+    expect(tab.index).toBe(1);
     expect(perc.standardNotationLineCount).toBe(5);
     expect(perc.bars[0].clef).toBe(model.Clef.Neutral);
     expect(perc.bars).toHaveLength(tab.bars.length);
@@ -43,7 +44,7 @@ describe('a drum part’s percussion staff', () => {
   });
 
   it('writes each hit as a percussion note of the drum the lane plays', () => {
-    const [, perc] = track.staves;
+    const [perc] = track.staves;
     const note = (bar: number) => perc.bars[bar].voices[0].beats[0].notes.map(item => ({ perc: item.isPercussion, stringed: item.isStringed, drum: item.percussionArticulation }));
     expect(note(0)).toEqual([{ perc: true, stringed: false, drum: 38 }, { perc: true, stringed: false, drum: 36 }]);
     expect(note(1)).toEqual([{ perc: true, stringed: false, drum: 42 }]);
@@ -51,7 +52,7 @@ describe('a drum part’s percussion staff', () => {
 
   it('draws a key outside General MIDI as a snare', () => {
     const lowFloorTom = drums.replace(/<fret>0<\/fret>/, '<fret>5</fret>');
-    const perc = score(lowFloorTom).tracks[0].staves[1];
+    const perc = score(lowFloorTom).tracks[0].staves[0];
     const articulations = perc.bars.flatMap(bar => bar.voices[0].beats.flatMap(beat => beat.notes.map(item => item.percussionArticulation)));
     expect(articulations.every(id => id >= 0)).toBe(true);
   });
@@ -64,7 +65,7 @@ describe('a drum part’s percussion staff', () => {
     };
     const withStaff = noteOns(loaded);
     const tabOnly = score(drums);
-    tabOnly.tracks[0].staves = [tabOnly.tracks[0].staves[0]];
+    tabOnly.tracks[0].staves = [tabOnly.tracks[0].staves[1]];
     expect(withStaff).toBe(noteOns(tabOnly));
     expect(withStaff).toBeGreaterThan(0);
   });
@@ -74,7 +75,7 @@ describe('a drum part’s percussion staff', () => {
   });
 
   it('maps a percussion beat and note back to the tab, and a tab hit to its percussion twin', () => {
-    const [tab, perc] = track.staves;
+    const [perc, tab] = track.staves;
     const percBeat = perc.bars[0].voices[0].beats[0];
     const tabBeat = tab.bars[0].voices[0].beats[0];
     expect(tabBeatOf(percBeat)).toBe(tabBeat);

@@ -8,6 +8,7 @@ import { linkedStaffNotes, sourceBeatGroups } from './records';
 import { derived } from '../xml-cache';
 import type { RhythmPosition } from './time';
 import { addRange, inspectRange, removeRange, type RangeClassifier } from './rangeDirections';
+import { tabStaffOf } from '../percussionStaff';
 
 export type OttavaKind = '8va' | '8vb' | '15ma' | '15mb';
 
@@ -57,7 +58,7 @@ const firstPitched = (beat: VoiceBeat) => beat.group.find(note => Boolean(child(
 
 function context(document: Document, score: model.Score, position: RhythmPosition) {
   const part = scorePart(document);
-  const rendered = score.tracks?.[0]?.staves?.[0]?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
+  const rendered = tabStaffOf(score.tracks?.[0])?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
   if (!part || !rendered || rendered.graceType) throw new Error('Select an ordinary beat first.');
   const tabStaff = sourceTabStaff(document);
   const beats = voiceBeats(document, part, tabStaff, String(position.voice + 1));
@@ -130,7 +131,7 @@ function removeMarkers(note: Element, name: Pair['name'], number: string, type: 
 // note are found in the TAB staff's beats of the measure (rendered beats share the index).
 function graceSlurContext(document: Document, score: model.Score, position: RhythmPosition) {
   const part = scorePart(document);
-  const rendered = score.tracks?.[0]?.staves?.[0]?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
+  const rendered = tabStaffOf(score.tracks?.[0])?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
   const measure = part && directMeasures(part)[position.measure];
   if (!measure || !rendered?.graceType) throw new Error('Select a grace note first.');
   const groups = sourceBeatGroups(measure, sourceTabStaff(document), String(position.voice + 1));
@@ -170,7 +171,7 @@ export function removeMusicXmlGraceSlur(source: string, score: model.Score, posi
 
 export function inspectMusicXmlSpanners(source: string, score: model.Score, position: RhythmPosition): SpannerInfo {
   const document = readDocument(source);
-  if (score.tracks?.[0]?.staves?.[0]?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat]?.graceType) {
+  if (tabStaffOf(score.tracks?.[0])?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat]?.graceType) {
     const { lead } = graceSlurContext(document, score, position);
     // The octave line is the one over the note the grace leads to.
     const principal = principalBeat(score, position);

@@ -1,6 +1,7 @@
 // Open-string tuning and capo arithmetic shared by import and editing.
 import type { model } from '@coderline/alphatab';
 import { descendants, drumPart, scorePart, text } from './xml';
+import { tabStaffOf } from '../percussionStaff';
 
 // The neck fret at the 5th string's nut: 5 on a standard banjo, 8 on a
 // long-neck banjo (three frets longer, so its 5th-string peg is three frets
@@ -77,7 +78,7 @@ export const fifthStringNut = (score: model.Score) => (score as OffsetScore).pla
 
 // The written open-string tuning (strings 1–5), without any playback offset.
 export function openTabTuning(score: model.Score): number[] {
-  const tuning = [...(score.tracks?.[0]?.staves?.[0]?.tuning ?? [])];
+  const tuning = [...(tabStaffOf(score.tracks?.[0])?.tuning ?? [])];
   const offset = (score as OffsetScore).playtabFifthStringOffset ?? 0;
   if (offset && tuning.length === 5) tuning[4] -= offset;
   return tuning;

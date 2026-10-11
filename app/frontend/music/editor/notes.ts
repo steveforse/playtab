@@ -6,6 +6,7 @@ import { linkedStaffNotes, sourceBeatGroups } from './records';
 import { timingBoundary } from './time';
 import { documentFifthStringNeck, documentFifthStringNut, neckFretError, openTabTuning, writtenFretPitch } from './tuning';
 import { staffVoices } from './voices';
+import { tabStaffOf } from '../percussionStaff';
 
 export type NotePosition = { measure: number; beat: number; voice: number; string: number; fret: number };
 
@@ -103,7 +104,7 @@ export function removeMusicXmlNotes(source: string, score: model.Score, position
   const document = parseDocument(source);
   const part = scorePart(document);
   const measure = part && directMeasures(part)[position.measure];
-  const voice = score.tracks?.[0]?.staves?.[0]?.bars?.[position.measure]?.voices?.[position.voice];
+  const voice = tabStaffOf(score.tracks?.[0])?.bars?.[position.measure]?.voices?.[position.voice];
   const beat = voice?.beats?.[position.beat];
   if (!measure || !beat || beat.isRest || beat.notes.length === 0 || beat.graceType) return null;
   const tabStaff = sourceTabStaff(document);
@@ -207,7 +208,7 @@ export function addMusicXmlNote(source: string, score: model.Score, position: No
   const document = parseDocument(source);
   const part = scorePart(document);
   const measure = part && directMeasures(part)[position.measure];
-  const beat = score.tracks?.[0]?.staves?.[0]?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
+  const beat = tabStaffOf(score.tracks?.[0])?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
   if (!measure || !beat || beat.graceType) throw new Error('This source beat cannot be mapped safely for note insertion.');
   if (beat.notes.some(note => playerString(note) === position.string)) throw new Error('This string already has a note at this beat.');
   const tabStaff = sourceTabStaff(document);
