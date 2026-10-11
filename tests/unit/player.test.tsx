@@ -1486,7 +1486,7 @@ describe('notation player', () => {
   });
 
   it('places a click on an empty tablature beat from the beat’s own bounds, or by default when there are none', () => {
-    const run = (barHeight: number) => {
+    const run = (barHeight: number, notes: (beat: any) => any = () => []) => {
       const root = document.createElement('div');
       const surface = document.createElement('div');
       surface.className = 'at-surface';
@@ -1502,7 +1502,7 @@ describe('notation player', () => {
       const beat: any = { index: 0, voice, notes: [], isRest: false, graceType: 0, graceGroup: null };
       voice.beats.push(beat);
       const tabBar: any = { realBounds: { y: 0, h: barHeight }, visualBounds: { y: 0, h: barHeight }, beats: [] };
-      tabBar.beats.push({ beat, barBounds: tabBar, onNotesX: 30, visualBounds: { x: 20, y: 0, w: 30, h: barHeight }, notes: [] });
+      tabBar.beats.push({ beat, barBounds: tabBar, onNotesX: 30, visualBounds: { x: 20, y: 0, w: 30, h: barHeight }, notes: notes(beat) });
       const api = new alphaTab.FakeAlphaTabApi() as any;
       api.boundsLookup = { staffSystems: [{ bars: [{ bars: [tabBar] }] }], getBeatAtPos: vi.fn(() => beat), findBeat: vi.fn(() => tabBar.beats[0]), getNoteAtPos: vi.fn(() => null) };
       const onSelection = vi.fn();
@@ -1516,6 +1516,9 @@ describe('notation player', () => {
     expect(run(80)).toMatchObject({ kind: 'empty', string: 4 });
     // With none the strings sit 14 px apart from the top: 50 px rounds to the fifth.
     expect(run(0)).toMatchObject({ kind: 'empty', string: 5 });
+    // A beat drawn without a notes list, and a note that is on none of the part's strings, give no row to measure from.
+    expect(run(80, () => undefined)).toMatchObject({ kind: 'empty', string: 4 });
+    expect(run(80, beat => [{ note: { string: 0, fret: 0, beat }, noteHeadBounds: { x: 30, y: 10, w: 10, h: 8 } }])).toMatchObject({ kind: 'empty', string: 4 });
   });
 
   it('finds the part under the pointer when other parts are drawn around the edited one', () => {
