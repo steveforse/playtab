@@ -33,7 +33,7 @@ const notationMocks = vi.hoisted(() => {
     addMusicXmlSlur: edit('slur'), removeMusicXmlSlur: edit('no-slur'), addMusicXmlGraceSlur: edit('grace-slur'), removeMusicXmlGraceSlur: edit('no-grace-slur'), addMusicXmlGlissando: edit('glissando'), removeMusicXmlGlissando: edit('no-glissando'),
     addMusicXmlOttava: edit('ottava'), removeMusicXmlOttava: edit('no-ottava'),
     inspectMusicXmlSpelling: vi.fn(() => ({ spelling: 'auto', available: ['auto', 'sharp', 'flat'] })), setMusicXmlSpelling: edit('spelling'), transposeMusicXmlBeats: edit('moved'),
-    inspectMusicXmlNoteStyle: vi.fn(() => ({ stem: 'auto', notehead: 'normal', cue: false, rest: false })), setMusicXmlStems: edit('stems'), setMusicXmlNoteheads: edit('noteheads'), setMusicXmlBeams: edit('beams'), setMusicXmlCues: edit('cues'), setMusicXmlCourtesy: edit('courtesy'), inspectSticking: vi.fn(() => null), inspectMusicXmlPedal: vi.fn(() => false), addMusicXmlPedal: edit('pedal'), removeMusicXmlPedal: edit('no-pedal'), toggleSticking: edit('sticking'),
+    inspectMusicXmlNoteStyle: vi.fn(() => ({ stem: 'auto', notehead: 'normal', cue: false, rest: false })), setMusicXmlStems: edit('stems'), setMusicXmlNoteheads: edit('noteheads'), setMusicXmlBeams: edit('beams'), setMusicXmlCues: edit('cues'), setMusicXmlColors: edit('colors'), setMusicXmlCourtesy: edit('courtesy'), inspectSticking: vi.fn(() => null), inspectMusicXmlPedal: vi.fn(() => false), addMusicXmlPedal: edit('pedal'), removeMusicXmlPedal: edit('no-pedal'), toggleSticking: edit('sticking'),
     inspectMusicXmlClef: vi.fn(() => ({ here: null as string | null, effective: null as string | null })), setMusicXmlClef: edit('clef'),
     inspectMusicXmlKey: vi.fn(() => ({ here: null as number | null, effective: 0 })), setMusicXmlKey: edit('key'),
     inspectMusicXmlNavigation: vi.fn(() => [] as string[]), setMusicXmlNavigation: edit('navigation'),
@@ -1713,6 +1713,29 @@ describe('workspace application', () => {
       press('Staccato');
       expect(screen.getAllByRole('alert').some(alert => alert.textContent?.includes('needs a note'))).toBe(true);
       expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+
+      // Colour, courtesy accidental, cue note, pedal and sticking go through the same single-step path.
+      press('Red notes');
+      expect(mocks.setMusicXmlColors).toHaveBeenLastCalledWith(source, expect.anything(), both, 'red');
+      expect(screen.getByText('Colour red set.')).toBeTruthy();
+      undo();
+      press('Automatic colour');
+      expect(screen.getByText('Colour cleared.')).toBeTruthy();
+      undo();
+      press('Courtesy accidental (in parentheses)');
+      expect(mocks.setMusicXmlCourtesy).toHaveBeenCalled();
+      undo();
+      press('Cue note');
+      expect(mocks.setMusicXmlCues).toHaveBeenLastCalledWith(source, expect.anything(), both, true);
+      undo();
+      press('Pedal mark');
+      expect(screen.getByText(/Pedal added\.|A pedal mark needs at least two beats/)).toBeTruthy();
+      // The measure-level commands run the engines that read the real source, so a fake source is refused.
+      for (const name of ['Measure repeat (%)', 'Double barline', 'System break']) {
+        press(name);
+        expect(screen.getAllByRole('alert').length).toBeGreaterThan(0);
+      }
+      press('Trill line');
 
       // A grace note takes its own marks and a slur to its note; its dynamics go on that note.
       fireEvent.click(screen.getByTestId('choose-grace'));
