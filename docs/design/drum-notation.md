@@ -1,6 +1,6 @@
 # Drum staff notation: plan
 
-Status: **proposal, not started.** Agreed (2026-10-11) as its own project, to begin after the other notation follow-ups in `TODO.md` item 34. Decision 25 of `notation-editing.md` left drum parts as tab-only. This is the plan for changing that, for review before any code.
+Status: **step 1 done (the map); the rest is proposal.** Agreed (2026-10-11) as its own project, to begin after the other notation follow-ups in `TODO.md` item 34. Decision 25 of `notation-editing.md` left drum parts as tab-only. This is the plan for changing that, for review before any code.
 
 ## The problem
 
@@ -20,7 +20,7 @@ Give the render model a second, cloned staff for a drum track:
 
 | # | Branch | Result |
 |---|---|---|
-| 1 | `drums/percussion-map` | The map and its tests, nothing visible |
+| 1 | `drums/percussion-map` | **Done.** `music/percussionMap.ts` places every General MIDI key (35–81) on a five-line staff with a notehead and stem direction, plus `keyAt` for the reverse lookup; nothing draws from it yet. The layout is a proposal (kick first space, snare third space, toms between, hi-hat x above the staff, cymbals on and above the top line) to be reviewed |
 | 2 | `drums/render-staff` | The cloned percussion staff draws under the tab |
 | 3 | `drums/select-and-mark` | Clicks on the drum staff select lanes; marks, dynamics and durations work |
 | 4 | `drums/enter-and-move` | Click to add or remove a hit; move a hit to another drum |
