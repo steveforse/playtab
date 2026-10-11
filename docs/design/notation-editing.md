@@ -109,7 +109,7 @@ at in the real app). Where something is not offered the reason is given, so each
 | Stems | manual stem length, beam slant | out of scope: alphaTab lays beams out itself |
 | Noteheads | normal, x, diamond, triangle, inverted triangle, square, slash, circle-x, plus | built |
 | Rhythm | durations 1/1 to 1/64, dots, rests, ties, voices | built before this work |
-| Rhythm | triplets, quintuplets, sextuplets, septuplets, nonuplets | built; duplets and quadruplets (compound-time ratios) not offered |
+| Rhythm | duplets, triplets, quadruplets, quintuplets, sextuplets, septuplets, nonuplets | built (duplet and quadruplet split a dotted beat, in compound time) |
 | Rhythm | grace notes (before/after, slash), grace chords | built before this work, extended (marks, spelling, slurs, stems, noteheads, beams) |
 | Entry | click a staff position; letter-name note input with accidentals, octaves, durations and carry-forward; pitch drag; Alt+drag to move; keyboard shortcuts for common marks | built |
 | Text | chord symbols, lyrics, tempo, words, sections (rehearsal marks), sticking | built (sticking via anchored words) |
@@ -264,6 +264,8 @@ Decisions made without asking, in order. Each is easy to reverse.
 41. **Multi-measure rests.** `Combine empty measures` (View panel in practice) turns on alphaTab's multi-bar rest stylesheet option, so a run of empty measures draws as one bar with a count. I had listed it as out of scope because MusicXML does not carry it; alphaTab has it as a render option, so it is a reading preference, not a score edit, and is applied only outside edit mode (merged bars would break measure selection). Browser-verified.
 
 42. **Note colours.** A `Colour` palette group (automatic, red, orange, gold, green, blue, purple, grey) sets `color="#RRGGBB"` on the selected notes in every lane, as one undo step. Upstream's importer ignores the attribute, so the patch reads it onto the note's style, merged with a notehead shape chosen for the same note. Looked at in the real app: the head is drawn in the colour. Cosmetic, but Sibelius, MuseScore and Dorico all offer it, and the attribute is standard MusicXML.
+
+43. **Duplets and quadruplets.** `Duplet` (2 in the time of 3) and `Quadruplet` (4 in 3) split a *dotted* beat into children written one step shorter (a dotted quarter becomes two or four eighths), the compound-time counterparts of the triplet family; they are offered only on a dotted beat, and the simple tuplets only on a plain one. `Remove duplet/quadruplet` restores the dotted beat. Engine tests create and remove both, and a browser spec covers them and the nonuplet (which had been engine-tested only).
 
 ## Not done, and where to pick it up
 

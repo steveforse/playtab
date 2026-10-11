@@ -399,14 +399,14 @@ describe('MusicXML score editing', () => {
 
   it('reports an unsupported tuplet boundary without preventing a local fret correction', () => {
     const source = fs.readFileSync('tests/fixtures/techniques.musicxml', 'utf8')
-      .replace('<type>quarter</type><notations>', '<type>quarter</type><time-modification><actual-notes>4</actual-notes><normal-notes>3</normal-notes></time-modification><notations>');
+      .replace('<type>quarter</type><notations>', '<type>quarter</type><time-modification><actual-notes>5</actual-notes><normal-notes>3</normal-notes></time-modification><notations>');
     expect(musicXmlTimingBoundary(source, { measure: 0, staff: 1, voice: '1', beat: 0 })).toContain('unsupported tuplet');
     const preview = readMusicXml(source, 'tuplet.xml');
     const state = musicXmlEditorState(source, preview.score);
     const first = state.notes.find(note => note.string === 4 && note.beat === 0)!;
     first.fret = 1;
     const edited = applyMusicXmlEdits(source, state, [first.index]);
-    expect(edited).toContain('<actual-notes>4</actual-notes><normal-notes>3</normal-notes>');
+    expect(edited).toContain('<actual-notes>5</actual-notes><normal-notes>3</normal-notes>');
     expect(() => removeMusicXmlNotes(source, preview.score, { measure: 0, beat: 0, voice: 0, string: 4 })).toThrow('unsupported tuplet');
     expect(() => addMusicXmlNote(source, preview.score, { measure: 0, beat: 0, voice: 0, string: 2, fret: 0 })).toThrow('unsupported tuplet');
   });

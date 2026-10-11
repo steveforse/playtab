@@ -19,8 +19,9 @@ export const subtractTime = (left: Rational, right: Rational): Rational => ratio
 export const timeGreater = (left: Rational, right: Rational) => left[0] * right[1] > right[0] * left[1];
 
 // The tuplets the editor makes and removes, by how many notes they hold, with the notes they replace:
-// 3 in the time of 2 (triplet), 5 in 4, 6 in 4, 7 in 4 and 9 in 8.
-export const TUPLET_RATIOS = { 3: 2, 5: 4, 6: 4, 7: 4, 9: 8 } as const;
+// 3 in the time of 2 (triplet), 5 in 4, 6 in 4, 7 in 4 and 9 in 8; and, in compound time, 2 in the time
+// of 3 (duplet) and 4 in 3 (quadruplet), which split a dotted beat.
+export const TUPLET_RATIOS = { 2: 3, 3: 2, 4: 3, 5: 4, 6: 4, 7: 4, 9: 8 } as const;
 
 export function timingBoundary(document: Document, measureIndex: number, staff: number, voice: string, beatNotes?: Element[]): string | null {
   const part = scorePart(document);
