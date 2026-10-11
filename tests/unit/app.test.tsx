@@ -924,8 +924,8 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-staff-alternatives'));
     const offered = screen.getAllByRole('button', { name: /^Add .* · fret \d+$/ });
-    expect(offered.length).toBeGreaterThan(0);
-    fireEvent.click(offered[0]);
+    expect(offered.length).toBeGreaterThan(1);
+    fireEvent.click(offered[1]);
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
   });
 
@@ -971,6 +971,29 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('pitch-drag'));
     fireEvent.click(screen.getByTestId('choose-grace'));
     fireEvent.click(screen.getByTestId('pitch-drag'));
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('reports a grace removal whose result cannot be drawn, and keeps the grace note', async () => {
+    const source = '<score-partwise version="4.0"><part/></score-partwise>';
+    const grace = { notes: [{ string: 3, fret: 2, id: 5 }], playbackStart: 0, graceType: 1, graceIndex: 0, graceGroup: { id: 'g1' }, isRest: false };
+    const main = { notes: [{ string: 3, fret: 0, id: 1 }], playbackStart: 0, graceType: 0, isRest: false };
+    readMusicXml.mockImplementation((value: string) => {
+      if (value.includes('broken')) throw new Error('The result could not be drawn.');
+      return { ...preview, source: value, score: { ...preview.score, tracks: [{ staves: [{ bars: [{ voices: [{ beats: [grace, main] }] }] }] }] } };
+    });
+    removeMusicXmlGrace.mockReturnValue({ source: '<score-partwise broken="true"/>', dependencies: [], groupRemoved: false });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('import.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    fireEvent.click(screen.getByTestId('choose-grace'));
+    runCommand('Remove grace');
+    expect(screen.getByRole('alert').textContent).toContain('could not be drawn');
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
   });
 
