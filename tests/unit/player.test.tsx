@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { demo } from '../../app/frontend/music/score';
+import { keysAt } from '../../app/frontend/music/percussionMap';
 import { scoreFontFamilies } from '../../app/frontend/appearance';
 import soundFontBanks from 'playtab:soundfonts';
 
@@ -110,6 +111,8 @@ import {
   downloadMixedMidi,
   mapPaginatedSelection,
   paginateAlphaTabSurface,
+  playbackOnlyScrollHandler,
+  resolveSelectionTarget,
   paginatedCursorPosition,
   paginatedPageForY,
   paginatedPoint,
@@ -219,6 +222,88 @@ describe('notation player', () => {
     openControls();
     expect(api.renderScore).toHaveBeenLastCalledWith(band.score, [0, 1]);
     expect((screen.getByRole('button', { name: 'Show all' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('reads the parts remembered by id, by older index, and falls back to the first part', () => {
+    const show = (stored: string | null, name: string) => {
+      const values = memoryStorage();
+      const band = { ...preview, id: name, filename: `${name}-${Date.now()}.musicxml`, partIds: ['P1', 'P2', 'P3'], score: { ...preview.score, tracks: [{ name: 'Banjo' }, { name: 'Guitar' }, { name: 'Bass' }] } };
+      if (stored !== null) values.set(`playtab.parts.${band.filename}`, stored);
+      const api = readyPlayer(band);
+      const shown = (api.renderScore as any).mock.lastCall[1];
+      cleanup();
+      return shown;
+    };
+    expect(show('P3,P1', 'ids')).toEqual([0, 2]);
+    // Older entries counted from zero; ones that match nothing are dropped.
+    expect(show('1,7,P9', 'indexes')).toEqual([1]);
+    expect(show('7,P9', 'nothing')).toEqual([0]);
+    expect(show(null, 'unset')).toEqual([0]);
+  });
+
+  it('follows playback only while it plays, through the handler it gives alphaTab', () => {
+    const custom = { [Symbol.dispose]: () => {}, forceScrollTo: vi.fn(), onBeatCursorUpdating: vi.fn() };
+    let playing = false;
+    const handler = playbackOnlyScrollHandler({} as any, custom as any, () => playing);
+    handler.forceScrollTo({} as any);
+    handler.onBeatCursorUpdating({} as any, {} as any, true, 0 as any, false as any);
+    expect(custom.forceScrollTo).not.toHaveBeenCalled();
+    playing = true;
+    handler.forceScrollTo({} as any);
+    handler.onBeatCursorUpdating({} as any, {} as any, true, 0 as any, false as any);
+    expect(custom.forceScrollTo).toHaveBeenCalledTimes(1);
+    expect(custom.onBeatCursorUpdating).toHaveBeenCalledTimes(1);
+    // With no handler of its own it uses alphaTab's default.
+    const fallback = { forceScrollTo: vi.fn(), onBeatCursorUpdating: vi.fn() };
+    playbackOnlyScrollHandler({ _defaultScrollHandler: fallback } as any, null, () => true).forceScrollTo({} as any);
+    expect(fallback.forceScrollTo).toHaveBeenCalledTimes(1);
+    handler[Symbol.dispose]();
+  });
+
+  it('finds a selection\'s place in the score, by exact match or just by location, and none for no selection', () => {
+    const scene = outlineScene();
+    expect(resolveSelectionTarget(scene.score as any, null)).toBeNull();
+    const exact = resolveSelectionTarget(scene.score as any, scene.noteSelection);
+    expect(exact?.note?.id).toBe(7);
+    // A position that is empty but whose beat is there: the beat, with no note.
+    const empty = resolveSelectionTarget(scene.score as any, scene.emptySelection);
+    expect(empty).toMatchObject({ note: null, selection: { kind: 'empty', string: 2 } });
+    // Another string than the beat has: it resolves to the location, an empty one.
+    const elsewhere = resolveSelectionTarget(scene.score as any, { ...scene.emptySelection, string: null });
+    expect(elsewhere).not.toBeNull();
+    expect(resolveSelectionTarget(scene.score as any, { ...scene.noteSelection, measure: 9 })).toBeNull();
+    // A note selection with a missing note falls back to the beat's location.
+    expect(resolveSelectionTarget(scene.score as any, { ...scene.noteSelection, kind: 'rest' as const, string: null })).not.toBeNull();
+  });
+
+  it('forgets the playback range when the session changes, and pauses when it is switched away from', () => {
+    const { rerender } = render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} sessionKey={1} active />);
+    const api = alphaTab.FakeAlphaTabApi.latest as any;
+    rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} sessionKey={2} active />);
+    rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} sessionKey={2} active={false} />);
+    expect(api.pause).toHaveBeenCalled();
+  });
+
+  it('opens the range menu for a right-click inside the range, and not for one outside it', () => {
+    const scene = outlineScene();
+    const beat = scene.score.tracks[0].staves[0].bars[0].voices[0].beats[0] as any;
+    beat.notes = [];
+    const onContextMenu = vi.fn();
+    const here = { ...scene.emptySelection, string: 3 };
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={here} passage={{ start: here, end: here }} onContextMenu={onContextMenu} />);
+    const api = alphaTab.FakeAlphaTabApi.latest as any;
+    const root = screen.getByTestId('notation');
+    const surface = document.createElement('div');
+    surface.className = 'at-surface';
+    vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, right: 200, bottom: 200 } as DOMRect);
+    root.append(surface);
+    const barBounds: any = { realBounds: { y: 0, h: 40 }, beats: [] };
+    barBounds.beats.push({ beat, barBounds, onNotesX: 30, visualBounds: { x: 10, y: 0, w: 40, h: 40 },
+      notes: [{ note: { string: 5 }, noteHeadBounds: { y: -5, h: 10 } }, { note: { string: 1 }, noteHeadBounds: { y: 35, h: 10 } }] });
+    api.score = scene.score;
+    api.boundsLookup = { staffSystems: [{ bars: [{ bars: [barBounds] }] }], getBeatAtPos: vi.fn(() => beat), findBeat: vi.fn(() => barBounds.beats[0]), getNoteAtPos: vi.fn(() => null) };
+    fireEvent.contextMenu(root, { button: 2, clientX: 20, clientY: 20 });
+    expect(onContextMenu).toHaveBeenLastCalledWith(expect.objectContaining({ scope: 'range' }));
   });
 
   it('renames a part and chooses its sound, but not the sound of a drum part', () => {
@@ -924,6 +1009,133 @@ describe('notation player', () => {
     detach();
   });
 
+  it('selects a drum hit or an empty spot on the percussion staff through the tab it comes from, and drags a hit to another drum', () => {
+    const root = document.createElement('div');
+    const surface = document.createElement('div');
+    surface.className = 'at-surface';
+    vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, right: 300, bottom: 300 } as DOMRect);
+    root.append(surface);
+    const lanes = [36, 38, 42];
+    // A tab staff for the drum part, and the percussion staff drawn from it.
+    const track: any = { index: 0, staves: [] };
+    const tabStaff: any = { index: 0, tuning: lanes, capo: 0, track, bars: [] };
+    const drumStaff: any = { index: 1, tuning: lanes, capo: 0, track, playtabPercussionOf: tabStaff, bars: [] };
+    track.staves.push(tabStaff, drumStaff);
+    const build = (staff: any) => {
+      const bar: any = { index: 0, staff, voices: [], clef: 4, clefOttava: 2, masterBar: { keySignature: 0 } };
+      staff.bars.push(bar);
+      const voice: any = { index: 0, bar, beats: [] };
+      bar.voices.push(voice);
+      const beat: any = { index: 0, voice, notes: [], isRest: false, graceType: 0, graceGroup: null };
+      voice.beats.push(beat);
+      const note: any = { id: staff.index + 20, string: 2, fret: 0, beat, realValue: 38 };
+      beat.notes.push(note);
+      return { beat, note };
+    };
+    const tab = build(tabStaff);
+    const drum = build(drumStaff);
+    const line = [...Array(11).keys()].find(candidate => keysAt(candidate, lanes).length > 0)!;
+    const barBounds = (y: number, beat: any): any => ({ realBounds: { y, h: 80 }, visualBounds: { y, h: 80 }, findBeatAtPos: () => ({ beat }), beats: [{ beat, notes: [], barBounds: null }] });
+    const percussionBar = barBounds(0, drum.beat);
+    const tabBar = barBounds(120, tab.beat);
+    const found = { beat: drum.beat, visualBounds: { y: 0, h: 80 }, barBounds: { masterBarBounds: { bars: [percussionBar, tabBar] } }, notes: [] };
+    const api = new alphaTab.FakeAlphaTabApi() as any;
+    let noteAt: any = drum.note;
+    api.boundsLookup = { staffSystems: [], getBeatAtPos: vi.fn(() => drum.beat), findBeat: vi.fn(() => found), getNoteAtPos: vi.fn(() => noteAt) };
+    const onSelection = vi.fn();
+    const onPitchDrag = vi.fn();
+    const detach = createEditingStaffInteractionHandler(root, api, 'continuous', onSelection, undefined, undefined, undefined, onPitchDrag);
+    // A hit selects the tab note it was drawn from, and can be dragged to the drum written at the height it is let go.
+    const y = 80 - line * 10;
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: y });
+    expect(onSelection).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'note', noteId: 20 }), false, 'beat');
+    fireEvent.mouseMove(window, { clientX: 20, clientY: y + 40, buttons: 1 });
+    fireEvent.mouseUp(window, { clientX: 20, clientY: y });
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: y + 30 });
+    fireEvent.mouseUp(window, { clientX: 20, clientY: y });
+    expect(onPitchDrag).toHaveBeenCalledWith(expect.objectContaining({ noteId: 20 }), expect.any(Number));
+    // An empty spot names the drum written there.
+    noteAt = null;
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: y });
+    expect(onSelection).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'empty' }), false, 'beat');
+    fireEvent.mouseUp(window);
+    // A spot above the staff (the measure number) is the measure.
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: -20 });
+    detach();
+  });
+
+  it('hands a click on another part, an Alt-drag and a drum drag to the editor, and follows playback only when playing', () => {
+    const lanes = [36, 38, 42];
+    const banjo: any = { index: 0, staves: [] };
+    const guitar: any = { index: 1, staves: [] };
+    const tabStaff: any = { index: 0, tuning: lanes, capo: 0, track: banjo, bars: [] };
+    const drumStaff: any = { index: 1, tuning: lanes, capo: 0, track: banjo, playtabPercussionOf: tabStaff, bars: [] };
+    const guitarStaff: any = { index: 0, tuning: [64, 59, 55, 50, 45, 40], capo: 0, track: guitar, bars: [] };
+    banjo.staves.push(tabStaff, drumStaff);
+    guitar.staves.push(guitarStaff);
+    const build = (staff: any, notes = 1) => {
+      const bar: any = { index: 0, staff, voices: [], clef: 4, clefOttava: 2, masterBar: { keySignature: 0 } };
+      staff.bars.push(bar);
+      const voice: any = { index: 0, bar, beats: [] };
+      bar.voices.push(voice);
+      const beats = [0, 1].map(index => ({ index, voice, notes: [] as any[], isRest: false, graceType: 0, graceGroup: null })) as any[];
+      voice.beats.push(...beats);
+      beats.slice(0, notes).forEach(beat => beat.notes.push({ id: staff.index * 10 + staff.track.index * 100 + 1, string: 2, fret: 0, beat, realValue: 38 }));
+      return beats;
+    };
+    const [tabBeat, tabSecond] = build(tabStaff);
+    const [drumBeat] = build(drumStaff);
+    const [guitarBeat] = build(guitarStaff);
+    const onEditPart = vi.fn();
+    const onPitchDrag = vi.fn();
+    const onNoteMove = vi.fn();
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing onEditPart={onEditPart} onPitchDrag={onPitchDrag} onNoteMove={onNoteMove} onSelectionChange={vi.fn()} />);
+    const api = alphaTab.FakeAlphaTabApi.latest as any;
+    api.score = { tracks: [banjo, guitar], masterBars: [{ start: 0 }] };
+    const root = screen.getByTestId('notation');
+    const surface = document.createElement('div');
+    surface.className = 'at-surface';
+    vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, right: 300, bottom: 300 } as DOMRect);
+    root.append(surface);
+    const bars = (beat: any): any => ({ realBounds: { y: 0, h: 80 }, visualBounds: { y: 0, h: 80 }, findBeatAtPos: () => ({ beat }), beats: [{ beat, notes: [], barBounds: null }] });
+    let current: any = guitarBeat;
+    let noteAt: any = null;
+    api.boundsLookup = {
+      staffSystems: [],
+      getBeatAtPos: vi.fn(() => current),
+      findBeat: vi.fn((beat: any) => ({ beat, visualBounds: { y: 0, h: 80 }, barBounds: { masterBarBounds: { bars: [bars(beat), bars(tabBeat)] } }, notes: [] })),
+      getNoteAtPos: vi.fn(() => noteAt),
+    };
+    // A click on another part's staff asks the editor to edit that part.
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: 20 });
+    expect(onEditPart).toHaveBeenCalledWith(1, expect.objectContaining({ track: 2 }));
+    fireEvent.mouseUp(window);
+    // A drum hit dragged to another height hands over its new drum.
+    current = drumBeat;
+    noteAt = drumBeat.notes[0];
+    const line = [...Array(11).keys()].find(candidate => keysAt(candidate, lanes).length > 0)!;
+    const y = 80 - line * 10;
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: y + 30 });
+    fireEvent.mouseUp(window, { clientX: 20, clientY: y });
+    expect(onPitchDrag).toHaveBeenCalled();
+    // Alt-drag a note to another beat.
+    current = tabBeat;
+    noteAt = tabBeat.notes[0];
+    fireEvent.mouseDown(root, { button: 0, altKey: true, clientX: 20, clientY: 20 });
+    current = tabSecond;
+    noteAt = null;
+    fireEvent.mouseUp(window, { clientX: 80, clientY: 20 });
+    expect(onNoteMove).toHaveBeenCalledWith(expect.objectContaining({ beat: 1 }), expect.objectContaining({ beat: 2 }));
+    // Playback scrolling follows the music only once it plays.
+    const follow = vi.fn();
+    api._defaultScrollHandler = { forceScrollTo: follow, onBeatCursorUpdating: follow };
+    api.customScrollHandler.forceScrollTo({});
+    expect(follow).not.toHaveBeenCalled();
+    act(() => api.playerStateChanged.emit({ state: 1 }));
+    api.customScrollHandler.forceScrollTo({});
+    expect(follow).toHaveBeenCalledTimes(1);
+  });
+
   it('finds the part under the pointer when other parts are drawn around the edited one', () => {
     const root = document.createElement('div');
     const surface = document.createElement('div');
@@ -1256,6 +1468,61 @@ describe('notation player', () => {
     detach();
     fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: 20 });
     expect((api.highlightPlaybackRange as any).mock.calls.length).toBe(callCount);
+  });
+
+  it('leaves a click to the editor while editing, instead of starting a playback range', () => {
+    const root = document.createElement('div');
+    const surface = document.createElement('div');
+    surface.className = 'at-surface';
+    surface.dataset.playtabOriginalPageTops = JSON.stringify([0]);
+    const page = document.createElement('div');
+    page.className = 'score-page';
+    vi.spyOn(page, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 200, top: 0, bottom: 200 } as DOMRect);
+    surface.append(page);
+    root.append(surface);
+    const api = new alphaTab.FakeAlphaTabApi();
+    (api as any).boundsLookup = { getBeatAtPos: vi.fn(() => ({})) };
+    const detach = createPaginatedInteractionHandlers(root, api as any, () => true);
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: 20 });
+    expect(api.highlightPlaybackRange).not.toHaveBeenCalled();
+    detach();
+  });
+
+  it('finds nothing to select when there is no drawn score, no bounds, or no beat under the pointer', () => {
+    const makeRoot = (withSurface: boolean) => {
+      const root = document.createElement('div');
+      if (withSurface) {
+        const surface = document.createElement('div');
+        surface.className = 'at-surface';
+        vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, right: 200, bottom: 200 } as DOMRect);
+        root.append(surface);
+      }
+      return root;
+    };
+    const api = new alphaTab.FakeAlphaTabApi() as any;
+    const onSelection = vi.fn();
+    const press = (root: HTMLElement) => fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: 20 });
+    // No drawn score yet.
+    let root = makeRoot(false);
+    let detach = createEditingStaffInteractionHandler(root, api, 'continuous', onSelection);
+    press(root);
+    detach();
+    // A score with no bounds, then bounds with no beat there, then a beat that has no bounds.
+    root = makeRoot(true);
+    detach = createEditingStaffInteractionHandler(root, api, 'continuous', onSelection);
+    api.boundsLookup = null;
+    press(root);
+    api.boundsLookup = { staffSystems: [], getBeatAtPos: vi.fn(() => null), findBeat: vi.fn(() => null), getNoteAtPos: vi.fn(() => null) };
+    press(root);
+    api.boundsLookup.getBeatAtPos = vi.fn(() => ({ index: 0 }));
+    press(root);
+    detach();
+    // In a paginated view the point is found through the page the pointer is on.
+    root = makeRoot(false);
+    detach = createEditingStaffInteractionHandler(root, api, 'a4-portrait' as never, onSelection);
+    press(root);
+    detach();
+    expect(onSelection).not.toHaveBeenCalled();
   });
 
   it('paginates after render and maps playback highlight callbacks', () => {

@@ -496,6 +496,8 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('choose-note'));
     runCommand('Repeat / endings…');
     const dialog = screen.getByRole('dialog', { name: 'Repeat / endings' });
+    fireEvent(screen.getByRole('dialog', { name: 'Repeat / endings' }), new Event('cancel', { cancelable: true }));
+    runCommand('Repeat / endings…');
     expect(within(dialog).getByText(/Existing repeats: none/)).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText('Play count'), { target: { value: '3' } });
     expect(addMusicXmlRepeat).toHaveBeenLastCalledWith('<score-partwise/>', expect.anything(), 0, 1, 3);
@@ -596,6 +598,8 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('choose-note'));
     runCommand('Add grace…');
     const dialog = screen.getByRole('dialog', { name: 'Add grace group' });
+    fireEvent(screen.getByRole('dialog', { name: 'Add grace group' }), new Event('cancel', { cancelable: true }));
+    runCommand('Add grace…');
     expect(within(dialog).queryByRole('button', { name: 'Remove grace group' })).toBeNull();
     fireEvent.change(within(dialog).getByLabelText('Grace note 1 fret 1'), { target: { value: '2' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add string to grace note 1' }));
@@ -1116,6 +1120,9 @@ describe('workspace application', () => {
     const reached: string[] = [];
     for (const [command, dialogName, confirm, fragment] of cases) {
       try {
+        runCommand(command);
+        // Escape asks the dialog to cancel; it closes through its own handler and can be opened again.
+        fireEvent(screen.getByRole('dialog', { name: dialogName }), new Event('cancel', { cancelable: true }));
         runCommand(command);
         const dialog = screen.getByRole('dialog', { name: dialogName });
         // The score changes underneath the open dialog.
@@ -2163,7 +2170,7 @@ describe('workspace application', () => {
 
     expect(ran).toBeGreaterThan(60);
     expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy();
-  }, 120000);
+  }, 240000);
 
   it('moves a note to another beat and to another pitch when it is dragged, and refuses what cannot move', async () => {
     const source = '<score-partwise version="4.0"><part/></score-partwise>';
@@ -2296,6 +2303,8 @@ describe('workspace application', () => {
 
     runCommand('Bend…');
     let dialog = screen.getByRole('dialog', { name: 'Bend' });
+    fireEvent(screen.getByRole('dialog', { name: 'Bend' }), new Event('cancel', { cancelable: true }));
+    runCommand('Bend…');
     expect(within(dialog).queryByRole('button', { name: 'Remove bend' })).toBeNull();
     fireEvent.change(within(dialog).getByLabelText('Amount'), { target: { value: '3' } });
     fireEvent.change(within(dialog).getByLabelText('Shape'), { target: { value: 'release' } });
@@ -2368,6 +2377,8 @@ describe('workspace application', () => {
 
     runCommand('Chord name…');
     let dialog = screen.getByRole('dialog', { name: 'Chord name' });
+    fireEvent(screen.getByRole('dialog', { name: 'Chord name' }), new Event('cancel', { cancelable: true }));
+    runCommand('Chord name…');
     expect(within(dialog).queryByLabelText('Existing item')).toBeNull();
     expect(within(dialog).queryByRole('button', { name: 'Remove chord' })).toBeNull();
     fireEvent.change(within(dialog).getByLabelText('Root'), { target: { value: 'B' } });

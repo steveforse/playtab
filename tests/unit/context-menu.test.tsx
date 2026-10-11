@@ -123,3 +123,28 @@ describe('context menu placement', () => {
     expect(nearBottom.style.maxHeight).toBe('696px');
   });
 });
+
+describe('context menu keys it does not handle', () => {
+  it('leaves keys that mean nothing here to the page, and keeps the browser\'s own menu away', () => {
+    setup();
+    const menu = screen.getByRole('menu', { name: 'Score actions' });
+    const items = screen.getAllByRole('menuitem');
+    // Left means "back", which a top-level menu has nowhere to go; right means a submenu, which these have not.
+    expect(fireEvent.keyDown(items[0], { key: 'ArrowLeft' })).toBe(true);
+    expect(fireEvent.keyDown(items[0], { key: 'ArrowRight' })).toBe(true);
+    // A key with no meaning here is not swallowed, in the menu or one opened from it.
+    expect(fireEvent.keyDown(items[0], { key: 'F5' })).toBe(true);
+    fireEvent.keyDown(items[2], { key: 'ArrowRight' });
+    expect(fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Tie' }), { key: 'F5' })).toBe(true);
+    // The right-click inside the menu does not open the browser's menu.
+    expect(fireEvent.contextMenu(menu)).toBe(false);
+  });
+
+  it('does nothing on an arrow key when it has no items to move between', () => {
+    const commands: EditorCommands = { hidden: { label: 'Hidden', hidden: true, run: vi.fn() } };
+    render(<ContextMenu at={{ x: 10, y: 10 }} entries={['hidden']} commands={commands} label="Empty" onClose={vi.fn()} />);
+    const menu = screen.getByRole('menu', { name: 'Empty' });
+    expect(fireEvent.keyDown(menu, { key: 'ArrowDown' })).toBe(false);
+    expect(screen.queryAllByRole('menuitem')).toHaveLength(0);
+  });
+});
