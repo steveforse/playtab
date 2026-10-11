@@ -9,6 +9,7 @@ import { graceBeatPlacement, inspectMusicXmlDuration, inspectMusicXmlDynamics, i
   type DynamicsInfo, type ClefInfo, type KeyInfo, type NavigationMark, type MarkState, type NoteStyleInfo, type SpannerInfo, type SpellingInfo, type NoteTechniqueInfo, type NoteTransition, type TiePosition } from '../music/musicxml-editor';
 import { midiName } from './labels';
 import { drumName } from '../music/drums';
+import { tabStaffOf } from '../music/percussionStaff';
 
 export function tiePosition(selection: ScoreSelection): TiePosition {
   return { measure: selection.measure - 1, beat: selection.beat - 1, voice: selection.voice,
@@ -32,7 +33,7 @@ export function suggestFret(pitch: number, tuning: number[], neck: boolean, nut:
 
 // The string and fret for a pitch clicked on the notation staff of this score.
 export function staffSuggestion(pitch: number, preview: MusicXmlPreview | null, score: Score) {
-  const staff = preview?.score.tracks?.[0]?.staves?.[0];
+  const staff = tabStaffOf(preview?.score.tracks?.[0]);
   const tuning = preview ? (staff?.tuning ?? []).map(value => value + (staff?.capo ?? 0)) : score.tuning;
   if (!tuning.length) return null;
   // A drum part's click on the percussion staff names a drum (its General MIDI key): the lane
@@ -50,14 +51,14 @@ export function staffSuggestion(pitch: number, preview: MusicXmlPreview | null, 
 // current selection, derived from the score without side effects.
 export function inspectSelection(selection: ScoreSelection | null, preview: MusicXmlPreview | null, score: Score,
   moveString: string, moveMode: 'fret' | 'pitch') {
-  const selectedBeats = selection ? preview?.score.tracks?.[0]?.staves?.[0]?.bars?.[selection.measure - 1]?.voices?.[selection.voice - 1]?.beats : undefined;
+  const selectedBeats = selection ? tabStaffOf(preview?.score.tracks?.[0])?.bars?.[selection.measure - 1]?.voices?.[selection.voice - 1]?.beats : undefined;
   // A drum part's notes are drums, named rather than pitched.
   const drums = preview?.score.tracks?.[0]?.playbackInfo?.primaryChannel === 9;
   const noteName = (key: number) => drums ? drumName(key) : midiName(key);
   const selectedDetails = (() => {
     if (!selection) return null;
     const gcd = (left: number, right: number): number => right ? gcd(right, left % right) : left;
-    let numerator = 0; let denominator = 1; let pitch: number | null = null; const staff = preview?.score.tracks?.[0]?.staves?.[0];
+    let numerator = 0; let denominator = 1; let pitch: number | null = null; const staff = tabStaffOf(preview?.score.tracks?.[0]);
     // Sounding open strings: pitches below come from sounding note values.
     const tuning = preview ? (staff?.tuning ?? []).map(value => value + (staff?.capo ?? 0)) : score.tuning;
     if (preview) {
@@ -111,7 +112,7 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     return { destination, fret, pitch: noteName(selectedDetails.tuning[destination - 1] + sounding(fret)), reason };
   })();
   const selectedBeatCount = selection ? (preview
-    ? preview.score.tracks?.[0]?.staves?.[0]?.bars?.[selection.measure - 1]?.voices?.[selection.voice - 1]?.beats.length ?? 1
+    ? tabStaffOf(preview.score.tracks?.[0])?.bars?.[selection.measure - 1]?.voices?.[selection.voice - 1]?.beats.length ?? 1
     : score.measures[selection.measure - 1]?.beats.length ?? 1) : 1;
   const selectedRhythm = selection ? preview
     ? inspectMusicXmlDuration(preview.source, { measure: selection.measure - 1, beat: selection.beat - 1,

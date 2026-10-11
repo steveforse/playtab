@@ -3,6 +3,7 @@ import type { model } from '@coderline/alphatab';
 import { child, children, descendants, directMeasures, ensure, parseDocument, placeLyric, readDocument, scorePart, setText, sourceTabStaff, text, serializeDocument } from './xml';
 import { measureTimeline, rhythmLanes, sameTime, type Rational, type RhythmPosition } from './time';
 import { setLyrics } from './state';
+import { tabStaffOf } from '../percussionStaff';
 
 export type ChordQuality = 'major' | 'minor' | 'dominant' | 'major-seventh' | 'minor-seventh' | 'diminished' | 'augmented' | 'suspended-fourth';
 
@@ -79,7 +80,7 @@ export function anchorGroups(part: Element, measureIndex: number, onset: Rationa
 export function anchorBeat(document: Document, score: model.Score, position: RhythmPosition) {
   const part = scorePart(document);
   const measure = part && directMeasures(part)[position.measure];
-  const rendered = score.tracks?.[0]?.staves?.[0]?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
+  const rendered = tabStaffOf(score.tracks?.[0])?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
   if (!measure || !rendered || rendered.graceType) throw new Error('Select an ordinary beat to anchor text to it.');
   const tabStaff = sourceTabStaff(document);
   const lanes = rhythmLanes(document, measure, tabStaff, String(position.voice + 1), position.beat);
@@ -200,7 +201,7 @@ export const SYLLABIC: LyricSyllabic[] = ['single', 'begin', 'middle', 'end'];
 export function lyricBeat(document: Document, score: model.Score, position: RhythmPosition) {
   const part = scorePart(document);
   const measure = part && directMeasures(part)[position.measure];
-  const rendered = score.tracks?.[0]?.staves?.[0]?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
+  const rendered = tabStaffOf(score.tracks?.[0])?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
   if (!measure || !rendered || rendered.graceType) throw new Error('Select an ordinary beat to edit its lyric.');
   const lanes = rhythmLanes(document, measure, sourceTabStaff(document), String(position.voice + 1), position.beat);
   return lanes.map(lane => lane.groups[position.beat]);

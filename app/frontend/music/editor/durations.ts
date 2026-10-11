@@ -7,6 +7,7 @@ import { sourceBeatGroups } from './records';
 import { addTime, beatTime, makeRest, rescaleDivisions, rhythmLanes, simpleRest, sourceDivisions, subtractTime, timingBoundary, type RhythmPosition, writeDuration } from './time';
 import { protectedNoteAttachment, replaceRestWithNote } from './notes';
 import { documentFifthStringNeck, documentFifthStringNut, neckFretError, openTabTuning, writtenFretPitch } from './tuning';
+import { tabStaffOf } from '../percussionStaff';
 
 export type MusicXmlDurationInfo = { denominator: DurationDenominator | null; dots: number; rest: boolean; reason?: string };
 
@@ -32,7 +33,7 @@ export function inspectMusicXmlDuration(source: string, position: RhythmPosition
 export function changeMusicXmlDuration(source: string, score: model.Score, position: RhythmPosition,
   denominator: DurationDenominator, dotted = false): string {
   if (!DURATION_DENOMINATORS.includes(denominator)) throw new Error('Unsupported note duration.');
-  const rendered = score.tracks?.[0]?.staves?.[0]?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
+  const rendered = tabStaffOf(score.tracks?.[0])?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
   if (!rendered || rendered.graceType) throw new Error('Select an ordinary beat to change its duration.');
   const document = parseDocument(source);
   const part = scorePart(document);
@@ -125,9 +126,9 @@ export function insertMusicXmlBeat(source: string, score: model.Score, options: 
   const { measure: measureIndex, beat: beatIndex, voice: voiceIndex, placement, kind, denominator, dotted } = options;
   if (!DURATION_DENOMINATORS.includes(denominator)) throw new Error('Unsupported note duration.');
   if (placement !== 'before' && placement !== 'after' || kind !== 'note' && kind !== 'rest') throw new Error('Invalid beat insertion choice.');
-  if (kind === 'note' && (!Number.isInteger(options.string) || options.string! < 1 || options.string! > staffStrings(score.tracks?.[0]?.staves?.[0])
+  if (kind === 'note' && (!Number.isInteger(options.string) || options.string! < 1 || options.string! > staffStrings(tabStaffOf(score.tracks?.[0]))
     || !Number.isInteger(options.fret) || options.fret! < 0 || options.fret! > 36)) throw new Error('Choose a valid string and fret for the new note.');
-  const rendered = score.tracks?.[0]?.staves?.[0]?.bars?.[measureIndex]?.voices?.[voiceIndex]?.beats?.[beatIndex];
+  const rendered = tabStaffOf(score.tracks?.[0])?.bars?.[measureIndex]?.voices?.[voiceIndex]?.beats?.[beatIndex];
   if (!rendered || rendered.graceType) throw new Error('Select an ordinary beat before inserting another beat.');
   const document = parseDocument(source);
   const part = scorePart(document);
@@ -242,7 +243,7 @@ export function setTupletMarker(note: Element, type: 'start' | 'stop') {
 }
 
 export function createMusicXmlTriplet(source: string, score: model.Score, position: RhythmPosition): string {
-  const rendered = score.tracks?.[0]?.staves?.[0]?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
+  const rendered = tabStaffOf(score.tracks?.[0])?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
   if (!rendered || rendered.graceType) throw new Error('Select an ordinary beat to make a triplet.');
   const document = parseDocument(source);
   const part = scorePart(document);
@@ -354,7 +355,7 @@ export function inspectMusicXmlTriplet(source: string, position: RhythmPosition)
 }
 
 export function removeMusicXmlTriplet(source: string, score: model.Score, position: RhythmPosition): string {
-  const rendered = score.tracks?.[0]?.staves?.[0]?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
+  const rendered = tabStaffOf(score.tracks?.[0])?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
   if (!rendered || rendered.graceType) throw new Error('Select a triplet child to remove its group.');
   const document = parseDocument(source);
   const part = scorePart(document);

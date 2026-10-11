@@ -7,6 +7,7 @@ import { rhythmLanes, type RhythmPosition } from './time';
 import { attachedDependencies, protectedNoteAttachment, repairAndDeleteNotes, type RemovalPosition } from './notes';
 import { TRANSITION_LABELS, addTransitionMarker, transitionMarkersOf, type GraceTransition } from './techniques';
 import { documentFifthStringNeck, documentFifthStringNut, neckFretError, openTabTuning, writtenFretPitch } from './tuning';
+import { tabStaffOf } from '../percussionStaff';
 
 export type GraceRemoval = { source: string; dependencies: string[]; groupRemoved: boolean };
 
@@ -17,7 +18,7 @@ export function removeMusicXmlGrace(source: string, score: model.Score, position
   const document = parseDocument(source);
   const part = scorePart(document);
   const measure = part && directMeasures(part)[position.measure];
-  const rendered = score.tracks?.[0]?.staves?.[0]?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
+  const rendered = tabStaffOf(score.tracks?.[0])?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
   if (!measure || !rendered?.graceType) throw new Error('Select a grace note to remove it.');
   const tabStaff = sourceTabStaff(document);
   const lanes = rhythmLanes(document, measure, tabStaff, String(position.voice + 1), position.beat);
@@ -89,7 +90,7 @@ export function locateGraceGroup(source: string, score: model.Score, position: R
   const document = readOnly ? readDocument(source) : parseDocument(source);
   const part = scorePart(document);
   const measure = part && directMeasures(part)[position.measure];
-  const beats = score.tracks?.[0]?.staves?.[0]?.bars?.[position.measure]?.voices?.[position.voice]?.beats;
+  const beats = tabStaffOf(score.tracks?.[0])?.bars?.[position.measure]?.voices?.[position.voice]?.beats;
   // A selected grace note leads to the ordinary beat its group belongs to.
   let destination = position.beat;
   if (placement === 'before') while (beats?.[destination]?.graceType) destination++;
@@ -284,7 +285,7 @@ export function validateGraceBeats(graceBeats: GraceBeatSpec[], strings = DEFAUL
 // transition leaves the source untouched.
 export function applyMusicXmlGraceGroup(source: string, score: model.Score, position: RhythmPosition, graceBeats: GraceBeatSpec[],
   placement: GracePlacement = 'before'): string {
-  validateGraceBeats(graceBeats, staffStrings(score.tracks?.[0]?.staves?.[0]));
+  validateGraceBeats(graceBeats, staffStrings(tabStaffOf(score.tracks?.[0])));
   const located = locateGraceGroup(source, score, position, false, placement);
   const { document, part, measure, tabStaff, lanes, first, end, destination } = located;
   const current = readGraceBeats(located);
@@ -398,7 +399,7 @@ export function applyMusicXmlGraceGroup(source: string, score: model.Score, posi
 
 export function addMusicXmlGraceGroup(source: string, score: model.Score, position: RhythmPosition,
   members: GraceMember[], denominator: 8 | 16): string {
-  const rendered = score.tracks?.[0]?.staves?.[0]?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
+  const rendered = tabStaffOf(score.tracks?.[0])?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
   if (!rendered || rendered.graceType || rendered.isRest) throw new Error('Select an ordinary sounding beat as the grace destination.');
   if (denominator !== 8 && denominator !== 16) throw new Error('Grace display duration must be 1/8 or 1/16.');
   const located = locateGraceGroup(source, score, position);

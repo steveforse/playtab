@@ -31,13 +31,17 @@ async function drumPartWithSnare(page: Page) {
   return { notation, status: page.getByRole('status', { name: 'Editor status' }) };
 }
 
-test('draws a drum part on a percussion staff under its tab while Notation is on', async ({ page }) => {
+test('draws a drum part on a percussion staff above its tab while Notation is on', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
   const { notation, status } = await drumPartWithSnare(page);
   const before = await notation.locator('svg').first().evaluate(svg => svg.getBoundingClientRect().height);
   await page.locator('.edit-notation').click();
   await expect(page.locator('.edit-notation')).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(async () => notation.locator('svg').first().evaluate(svg => svg.getBoundingClientRect().height)).toBeGreaterThan(before * 1.5);
+  // Notation above tab: the snare's notehead sits higher on the page than the tab's fret number.
+  const clefTop = (await notation.locator('svg text').filter({ hasText: /^[\uE0A2-\uE0A4]$/ }).first().boundingBox())!.y;
+  const tabTop = (await notation.locator('svg text').filter({ hasText: /^0$/ }).first().boundingBox())!.y;
+  expect(clefTop).toBeLessThan(tabTop);
   // A click on a hit on the percussion staff selects it, outlined on both staves.
   await notation.press('ArrowRight');
   await expect(status).toContainText('M2 B1');

@@ -56,8 +56,12 @@ export function addPercussionStaves(score: model.Score): void {
     const derived = JsonConverter.jsObjectToScore(json, new Settings());
     for (const track of drumTracks) {
       const staff = derived.tracks[score.tracks.indexOf(track)].staves[1] as PercussionStaff;
+      const tab = track.staves[0];
       track.addStaff(staff);
-      staff.playtabPercussionOf = track.staves[0];
+      staff.playtabPercussionOf = tab;
+      // Notation above tab: the percussion staff leads, and the tab keeps its own bars.
+      track.staves = [staff, tab];
+      track.staves.forEach((item, index) => { item.index = index; });
       for (const bar of staff.bars) {
         bar.clef = model.Clef.Neutral;
         for (const voice of bar.voices) for (const beat of voice.beats) for (const note of beat.notes) (note as model.Note & { playtabSilent?: boolean }).playtabSilent = true;
@@ -90,4 +94,10 @@ export function percussionTwins(beat: model.Beat, note: model.Note | null): { be
     const twin = staff.bars[bar.index]?.voices[beat.voice.index]?.beats[beat.index];
     return twin ? [{ beat: twin, note: note ? twin.notes[beat.notes.indexOf(note)] ?? null : null }] : [];
   });
+}
+
+// A part's tablature staff: the staff the editor edits. A drum part's percussion staff comes
+// first (notation above tab), so the tab is not always `staves[0]`.
+export function tabStaffOf(track: Partial<model.Track> | undefined): model.Staff | undefined {
+  return track?.staves?.find(staff => !isPercussionStaff(staff)) ?? track?.staves?.[0];
 }

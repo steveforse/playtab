@@ -6,6 +6,7 @@ import type { model } from '@coderline/alphatab';
 import { child, children, directMeasures, ensureNotations, parseDocument, readDocument, scorePart, sourceTabStaff, text, serializeDocument } from './xml';
 import { rhythmLanes, type RhythmPosition } from './time';
 import { sourceBeatGroups } from './records';
+import { tabStaffOf } from '../percussionStaff';
 
 export type MarkGroup = 'articulation' | 'ornament' | 'tremolo' | 'fermata' | 'arpeggio' | 'bowing' | 'breath' | 'harmonic';
 
@@ -132,7 +133,7 @@ function addMark(note: Element, mark: MarkSpec) {
 export function beatLaneGroups(document: Document, score: model.Score, position: RhythmPosition, allowGrace = false) {
   const part = scorePart(document);
   const measure = part && directMeasures(part)[position.measure];
-  const rendered = score.tracks?.[0]?.staves?.[0]?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
+  const rendered = tabStaffOf(score.tracks?.[0])?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
   if (!measure || !rendered || (rendered.graceType && !allowGrace)) throw new Error('Select an ordinary beat to mark it.');
   const tabStaff = sourceTabStaff(document);
   const voice = String(position.voice + 1);

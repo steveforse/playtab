@@ -50,7 +50,7 @@ describe('drum parts', () => {
     // Lane 4 becomes the side stick (37); its hit keeps playing key 40.
     const changed = applyMusicXmlScoreSettings(snare, score(snare), { title: info.title, tempo: info.tempo, tuning: [49, 46, 42, 37, 36], mode: 'pitches' }).source;
     expect(changed).not.toContain('playtab-fifth-string-capo');
-    const hit = score(changed).tracks[0].staves[0].bars[0].voices[0].beats[0].notes[0];
+    const hit = score(changed).tracks[0].staves.find(staff => staff.tuning.length)!.bars[0].voices[0].beats[0].notes[0];
     expect([hit.fret, hit.realValue]).toEqual([3, 40]);
   });
 });

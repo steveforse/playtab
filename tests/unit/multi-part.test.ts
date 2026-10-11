@@ -26,7 +26,7 @@ describe('multi-part MusicXML', () => {
   it('opens a score with no five-string part for editing its first fretted part', () => {
     const guitarOnly = source.replace(/<score-part id="P2">[\s\S]*?<\/score-part>/, '').replace(/<part id="P2">[\s\S]*?<\/part>/, '');
     const preview = readMusicXml(guitarOnly, 'guitar.musicxml');
-    expect(preview.score.tracks.map(track => track.staves[0].tuning.length)).toEqual([6]);
+    expect(preview.score.tracks.map(track => track.staves.find(staff => staff.tuning.length)!.tuning.length)).toEqual([6]);
     expect(preview.readOnlyReason).toBeUndefined();
     expect(readMusicXml(source, 'two.musicxml').readOnlyReason).toBeUndefined();
   });
@@ -38,7 +38,7 @@ describe('multi-part MusicXML', () => {
       .replace('</score-partwise>', `<part id="P3"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>TAB</sign><line>5</line></clef><staff-details><staff-lines>2</staff-lines><staff-tuning line="1"><tuning-step>G</tuning-step><tuning-octave>2</tuning-octave></staff-tuning><staff-tuning line="2"><tuning-step>C</tuning-step><tuning-alter>1</tuning-alter><tuning-octave>4</tuning-octave></staff-tuning></staff-details></attributes><note><pitch><step>G</step><octave>2</octave></pitch><duration>4</duration><voice>1</voice><type>whole</type><notations><technical><string>2</string><fret>0</fret></technical></notations></note></measure></part></score-partwise>`);
     const { score } = readMusicXml(drums, 'drums.musicxml');
     // A drum part is edited only when chosen, or when it is the only part.
-    expect(score.tracks.map(track => track.staves[0].tuning.length)).toEqual([5, 6, 2]);
+    expect(score.tracks.map(track => track.staves.find(staff => staff.tuning.length)!.tuning.length)).toEqual([5, 6, 2]);
     const drumsOnly = drums.replace(/<score-part id="P[12]">[\s\S]*?<\/score-part>/g, '').replace(/<part id="P[12]">[\s\S]*?<\/part>/g, '');
     const drumsAlone = readMusicXml(drumsOnly, 'drums.musicxml');
     expect([drumsAlone.readOnlyReason, drumsAlone.partIds]).toEqual([undefined, ['P3']]);

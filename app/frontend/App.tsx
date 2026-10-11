@@ -100,6 +100,7 @@ import { ConflictDialog, DiscardDialog, LeaveDialog, RemovalDialog, SaveCopyDial
 import { ANCHOR_NAMES, BEND_LABELS, capitalized, midiName, TRANSITION_NAMES } from './editor/labels';
 import { applyColorMode, defaultScoreDisplay, readAppearance, scoreDisplayOf, writeColourMode, type AppearanceSettings, type ScoreDisplay } from './appearance';
 import { AppearancePanel, type AppearancePanelHandle } from './AppearancePanel';
+import { tabStaffOf } from './music/percussionStaff';
 const userEmail = () => document.getElementById('playtab-root')?.dataset.userEmail ?? '';
 function structuralCarries(preview: MusicXmlPreview, selection: ScoreSelection, carryBeat = true): IdentityCarry[] {
   const measure = selection.measure - 1;
@@ -144,7 +145,7 @@ function selectionAtPosition(current: ScoreSelection, score: Score, preview: Mus
   changes: Partial<Pick<ScoreSelection, 'measure' | 'beat' | 'voice' | 'string'>>): ScoreSelection {
   const measure = Math.max(1, Math.min(changes.measure ?? current.measure, preview?.score.masterBars.length ?? score.measures.length));
   const voice = changes.voice ?? current.voice;
-  const importedBeats = preview?.score.tracks?.[0]?.staves?.[0]?.bars?.[measure - 1]?.voices?.[voice - 1]?.beats;
+  const importedBeats = tabStaffOf(preview?.score.tracks?.[0])?.bars?.[measure - 1]?.voices?.[voice - 1]?.beats;
   const nativeBeats = preview ? undefined : score.measures[measure - 1]?.beats;
   const beatNumber = Math.max(1, Math.min(changes.beat ?? current.beat, importedBeats?.length ?? nativeBeats?.length ?? 1));
   const string = changes.string === undefined ? current.string : changes.string;
@@ -280,7 +281,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const [score, setScore] = useState<Score>(demo);
   const [preview, setPreview] = useState<MusicXmlPreview | null>(null);
   // The edited part's strings: a banjo's five, a guitar's six, a bass's four.
-  const editedStrings = preview ? staffStrings(preview.score.tracks?.[0]?.staves?.[0]) : 5;
+  const editedStrings = preview ? staffStrings(tabStaffOf(preview.score.tracks?.[0])) : 5;
   const [source, setSource] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -804,7 +805,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       if (trackIndex > 0) {
         const nextSource = setEditedPart(preview.source, preview.partIds[trackIndex]);
         const nextPreview = withPreviewTitle(readMusicXml(nextSource, preview.filename, preview.sourceFormat), preview.score.title);
-        const voice = Math.min(at?.voice ?? 1, nextPreview.score.tracks[0]?.staves[0]?.bars[(at?.measure ?? 1) - 1]?.voices.length ?? 1);
+        const voice = Math.min(at?.voice ?? 1, tabStaffOf(nextPreview.score.tracks[0])?.bars[(at?.measure ?? 1) - 1]?.voices.length ?? 1);
         const after = at ? selectionAtPosition({ ...at, track: 1, staff: 1, voice }, score, nextPreview, {}) : null;
         remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: after, sourceIdentity: nextPreview.sourceIdentity },
           `Edit ${nextPreview.score.tracks[0]?.name.replaceAll('\u00a0', ' ') || 'another part'}`);
@@ -1245,7 +1246,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     const range = withinPassage(passage, selection) ? passage : null;
     changeNotation(selection, base => {
       if (!on) return removeMusicXmlPedal(base.source, base.score, anchorPosition(selection));
-      const beats = base.score.tracks?.[0]?.staves?.[0]?.bars?.[selection.measure - 1]?.voices?.[selection.voice - 1]?.beats ?? [];
+      const beats = tabStaffOf(base.score.tracks?.[0])?.bars?.[selection.measure - 1]?.voices?.[selection.voice - 1]?.beats ?? [];
       const toEnd = passagePositions(base.score, { start: selection, end: { ...selection, beat: beats.length } } as never, selection.voice - 1);
       const positions = range ? passagePositions(base.score, range, selection.voice - 1) : toEnd;
       if (positions.length < 2) throw new Error('A pedal mark needs at least two beats: select the range it covers.');
@@ -1681,7 +1682,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { return (failure as Error).message; }
   }
   function measureBeatCount(measure: number, voice: number) {
-    return preview ? preview.score.tracks?.[0]?.staves?.[0]?.bars?.[measure - 1]?.voices?.[voice - 1]?.beats?.length ?? 0
+    return preview ? tabStaffOf(preview.score.tracks?.[0])?.bars?.[measure - 1]?.voices?.[voice - 1]?.beats?.length ?? 0
       : score.measures[measure - 1]?.beats.length ?? 0;
   }
   function selectWholeMeasure() {
@@ -1726,10 +1727,10 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       let notes = 0;
       const dependencies = new Set<string>();
       for (let measure = start.measure; measure <= end.measure; measure++) {
-        const count = current.score.tracks[0]?.staves[0]?.bars[measure - 1]?.voices[start.voice - 1]?.beats.length ?? 0;
+        const count = tabStaffOf(current.score.tracks[0])?.bars[measure - 1]?.voices[start.voice - 1]?.beats.length ?? 0;
         const last = measure === end.measure ? end.beat : count;
         for (let beatNumber = measure === start.measure ? start.beat : 1; beatNumber <= last; beatNumber++) {
-          const beat = current.score.tracks[0]?.staves[0]?.bars[measure - 1]?.voices[start.voice - 1]?.beats[beatNumber - 1];
+          const beat = tabStaffOf(current.score.tracks[0])?.bars[measure - 1]?.voices[start.voice - 1]?.beats[beatNumber - 1];
           if (!beat || beat.isRest || beat.notes.length === 0 || beat.graceType) continue;
           const result = removeMusicXmlNotes(current.source, current.score, { measure: measure - 1, beat: beatNumber - 1, voice: start.voice - 1 });
           if (!result) continue;
@@ -1963,14 +1964,14 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     if (!preview) return;
     if (selectionToDelete.graceIndex !== null) { commitGraceRemoval(nextSource, selectionToDelete, mode); return; }
     try {
-      const beat = preview.score.tracks[0]?.staves[0]?.bars[selectionToDelete.measure - 1]?.voices[selectionToDelete.voice - 1]?.beats[selectionToDelete.beat - 1];
+      const beat = tabStaffOf(preview.score.tracks[0])?.bars[selectionToDelete.measure - 1]?.voices[selectionToDelete.voice - 1]?.beats[selectionToDelete.beat - 1];
       const lastMember = mode === 'rest' || beat?.notes.length === 1;
       const carryBeat = sourceBeatCount(preview.source, selectionToDelete.measure - 1, selectionToDelete.voice)
         === sourceBeatCount(nextSource, selectionToDelete.measure - 1, selectionToDelete.voice);
       const nextPreview = withPreviewTitle(readMusicXml(nextSource, preview.filename, preview.sourceFormat,
         preview.sourceIdentity ? { source: preview.source, map: preview.sourceIdentity,
           carries: structuralCarries(preview, selectionToDelete, carryBeat) } : undefined), preview.score.title);
-      const nextBeats = nextPreview.score.tracks[0]?.staves[0]?.bars[selectionToDelete.measure - 1]?.voices[selectionToDelete.voice - 1]?.beats ?? [];
+      const nextBeats = tabStaffOf(nextPreview.score.tracks[0])?.bars[selectionToDelete.measure - 1]?.voices[selectionToDelete.voice - 1]?.beats ?? [];
       const matchingBeat = beat ? nextBeats.findIndex(candidate => !candidate.graceType && candidate.playbackStart === beat.playbackStart) : -1;
       const after: ScoreSelection = { ...selectionToDelete, beat: matchingBeat < 0 ? selectionToDelete.beat : matchingBeat + 1,
         kind: lastMember ? 'rest' : 'empty', noteId: null, fret: null, sourceId: undefined };
@@ -2130,7 +2131,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const onSelection = (run: (current: ScoreSelection) => void) => (_opener: HTMLElement) => { if (selection) run(selection); };
   const noteSelected = selection?.kind === 'note';
   // A scanned fret flagged for review (drawn in red).
-  const selectedModelNote = noteSelected && preview ? preview.score.tracks?.[0]?.staves?.[0]?.bars?.flatMap(bar => bar.voices?.flatMap(voice => voice.beats?.flatMap(beat => beat.notes ?? []) ?? []) ?? [])
+  const selectedModelNote = noteSelected && preview ? tabStaffOf(preview.score.tracks?.[0])?.bars?.flatMap(bar => bar.voices?.flatMap(voice => voice.beats?.flatMap(beat => beat.notes ?? []) ?? []) ?? [])
     .find(note => note.id === selection?.noteId) : undefined;
   const checkFret = Boolean((selectedModelNote as { playtabCheckFret?: boolean } | undefined)?.playtabCheckFret);
   const secondVoice = Boolean(preview && selection && measureTabVoices(preview.source, selection.measure - 1).length > 1);
@@ -2190,7 +2191,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   })();
   const scoreSummary = preview ? {
     // From the highest-numbered string, as players name a tuning (gDGBD).
-    tuning: (preview.score.tracks?.[0]?.staves?.[0] ? openTabTuning(preview.score) : []).map(midiName).reverse().join(' '),
+    tuning: (tabStaffOf(preview.score.tracks?.[0]) ? openTabTuning(preview.score) : []).map(midiName).reverse().join(' '),
     tempo: Math.round(preview.score.tempo), meter: preview.score.masterBars?.[0]
       ? `${preview.score.masterBars[0].timeSignatureNumerator}/${preview.score.masterBars[0].timeSignatureDenominator}` : null,
   } : { tuning: score.tuning.map(midiName).reverse().join(' '), tempo: score.tempo, meter: null };

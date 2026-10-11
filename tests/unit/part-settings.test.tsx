@@ -141,7 +141,7 @@ describe('part settings', () => {
     fireEvent.change(within(lanes).getByLabelText('Lane 2 drum'), { target: { value: '40' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Apply settings' }));
     const [candidate] = onApply.mock.calls[0] as unknown as [{ source: string }];
-    expect(readMusicXml(candidate.source, 'band.musicxml').score.tracks[0].staves[0].tuning).toEqual([42, 40, 36]);
+    expect(readMusicXml(candidate.source, 'band.musicxml').score.tracks[0].staves.find(staff => staff.tuning.length)!.tuning).toEqual([42, 40, 36]);
   });
 
   it('names a drum part\'s lanes and hits and chooses a hit by drum', () => {
