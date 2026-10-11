@@ -300,8 +300,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // summary is clicked again. Close it on an outside press, as the toolbar's
   // menus do, and when the window resizes or loses focus.
   useEffect(() => {
-    const menu = fileMenu.current;
-    if (!menu) return;
+    const menu = fileMenu.current!;
     const outside = (event: Event) => { if (menu.open && !menu.contains(event.target as Node)) menu.open = false; };
     const close = () => { menu.open = false; };
     document.addEventListener('pointerdown', outside, true);
