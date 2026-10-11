@@ -148,6 +148,22 @@ describe('ED-19 score settings and local tempo', () => {
       .toThrow('Measure 1, beat 1, string 3: this score changes tuning again at measure 2, and the preview plays one tuning per staff');
   });
 
+  it('writes a title where the source has no work element, and in every movement title', () => {
+    const bare = rich.replace('<work><work-title>Rich editor exercise</work-title></work>', '<movement-title>Old</movement-title>');
+    expect(bare).not.toContain('<work>');
+    const titled = applyMusicXmlScoreSettings(bare, score(bare), { ...base, title: 'Fresh' }).source;
+    expect(titled).toContain('<work><work-title>Fresh</work-title></work>');
+    expect(titled).toContain('<movement-title>Fresh</movement-title>');
+  });
+
+  it('reads an opening tempo from a metronome mark when there is no sound element', () => {
+    const marked = rich.replace('<sound tempo="96"/>', '<direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>96</per-minute></metronome></direction-type>');
+    expect(marked).not.toContain('<sound tempo="96"/>');
+    expect(inspectMusicXmlScoreSettings(marked, score(marked)).tempo).toBe(96);
+    const invalid = rich.replace('<sound tempo="96"/>', '<direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>fast</per-minute></metronome></direction-type>');
+    expect(() => inspectMusicXmlScoreSettings(invalid, score(invalid))).not.toThrow();
+  });
+
   it('sets and removes a local tempo at the selected beat without touching other tempos', () => {
     const m2e2 = { measure: 1, beat: 1, voice: 1 };
     expect(inspectMusicXmlTempo(rich, score(), m2e2)).toEqual({ local: null, inherited: 108, opening: false, duration: 0 });
