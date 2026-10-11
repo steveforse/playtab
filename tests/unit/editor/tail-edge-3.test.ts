@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import { createBlankMusicXml, OPEN_G_TUNING, readMusicXml } from '../../../app/frontend/music/musicxml';
 import { addMusicXmlPart } from '../../../app/frontend/music/editor/parts';
-import { changeMusicXmlPickup, insertMusicXmlMeasure, duplicateMusicXmlMeasure, addMusicXmlGraceGroup, addMusicXmlHairpin, addMusicXmlSlur, insertMusicXmlBeat, changeMusicXmlAnchor, createMusicXmlTriplet, removeMusicXmlNotes, removeMusicXmlTriplet, setMusicXmlBend, connectMusicXmlTie, connectMusicXmlTransition } from '../../../app/frontend/music/musicxml-editor';
+import { changeMusicXmlPickup, insertMusicXmlMeasure, duplicateMusicXmlMeasure, addMusicXmlNote, addMusicXmlGraceGroup, removeMusicXmlTie, addMusicXmlHairpin, addMusicXmlSlur, insertMusicXmlBeat, changeMusicXmlAnchor, createMusicXmlTriplet, removeMusicXmlNotes, removeMusicXmlTriplet, setMusicXmlBend, connectMusicXmlTie, connectMusicXmlTransition } from '../../../app/frontend/music/musicxml-editor';
 import { linkedStaffNotes } from '../../../app/frontend/music/editor/records';
 import { parseDocument } from '../../../app/frontend/music/editor/xml';
 import { MAX_MEASURES } from '../../../app/frontend/music/score';
@@ -112,6 +112,21 @@ describe('measure limits and pickups across parts', () => {
     const restified = paired.replace(notes[6], notes[6].replace(/<pitch>[\s\S]*?<\/pitch>/, '<rest/>').replace(/<notations>[\s\S]*?<\/notations>/, ''));
     expect(restified).not.toBe(paired);
     expect(() => addMusicXmlGraceGroup(restified, score, at(1, 1), [{ string: 2, fret: 2, from: 'none' } as never], 16)).toThrow('grace destination cannot be identified safely');
+  });
+
+  it('refuses a tie removal whose other end is missing, and a note added where a rest is not what the source has', () => {
+    const paired = fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8');
+    const notes = [...paired.matchAll(/<note>[\s\S]*?<\/note>/g)].map(match => match[0]);
+    const score = load(paired);
+    const tabNote = { measure: 0, beat: 0, voice: 2, string: 3, fret: 0 };
+    const half = paired.replace(notes[5], notes[5].replace('<voice>', '<tie type="start"/><voice>'));
+    expect(half).not.toBe(paired);
+    expect(() => removeMusicXmlTie(half, score, tabNote)).toThrow('other tie endpoint cannot be identified safely');
+    // The notation staff has lost its rest, then the tab has lost the note.
+    const noNotationRest = paired.replace(notes[3], '');
+    expect(() => addMusicXmlNote(noNotationRest, score, { measure: 0, beat: 2, voice: 1, string: 2, fret: 2 })).toThrow('paired notation rest cannot be matched safely');
+    const noTabNote = paired.replace(notes[6], '');
+    expect(() => addMusicXmlNote(noTabNote, score, { measure: 0, beat: 1, voice: 1, string: 2, fret: 2 })).toThrow('source rest does not match the selected beat');
   });
 
   it('resizes the pickup in every part of a band', () => {
