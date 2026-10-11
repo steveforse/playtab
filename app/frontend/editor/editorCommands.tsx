@@ -1,6 +1,7 @@
 // The editor command table: every ribbon, context-menu and Properties
 // command with its label, state and action. App supplies the selection
 // state and the handlers the commands run.
+import { TWO_NOTE_TREMOLO_STROKES, type TwoNoteTremoloInfo, type TwoNoteTremoloStrokes } from '../music/editor/twoNoteTremolo';
 import { TUPLET_RATIOS } from '../music/editor/time';
 import { NOTE_COLOR_IDS, NOTE_COLORS, type NoteColor } from '../music/editor/noteStyle';
 import { BARLINE_STYLES, type BarlineStyle } from '../music/editor/barlines';
@@ -108,6 +109,8 @@ export type EditorCommandContext = {
   selectedPedal: boolean;
   changeTrillLine: (on: boolean) => void;
   selectedTrillLine: boolean;
+  changeTwoNoteTremolo: (strokes: TwoNoteTremoloStrokes | null) => void;
+  selectedTwoNoteTremolo: TwoNoteTremoloInfo | null;
   changeMeasureRepeat: (on: boolean) => void;
   selectedMeasureRepeat: boolean;
   changeBarline: (style: BarlineStyle) => void;
@@ -151,7 +154,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
-    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, changeCue, changeColor, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeTrillLine, selectedTrillLine, changeMeasureRepeat, selectedMeasureRepeat, changeBarline, selectedBarline, changeSystemBreak, selectedSystemBreak, drumPart, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, changeCue, changeColor, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeTrillLine, selectedTrillLine, changeTwoNoteTremolo, selectedTwoNoteTremolo, changeMeasureRepeat, selectedMeasureRepeat, changeBarline, selectedBarline, changeSystemBreak, selectedSystemBreak, drumPart, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleMark, toggleSecondVoice, tupletReason, updateSelectionFret } = context;
   const commands: EditorCommands = {
     undo: { label: 'Undo', shortcut: 'Ctrl+Z', disabled: !history.undo.length,
@@ -257,6 +260,13 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     'measure-repeat': { label: 'Measure repeat (%)', pressed: selectedMeasureRepeat, disabled: !selection, reason: 'Select a measure first',
       title: 'Write the selected measure (or range) as a "%" sign that repeats the measure before it; its notes are kept for when it is turned off',
       run: () => changeMeasureRepeat(!selectedMeasureRepeat) } satisfies EditorCommand,
+    ...Object.fromEntries(TWO_NOTE_TREMOLO_STROKES.map(strokes => {
+      const here = selectedTwoNoteTremolo?.strokes === strokes;
+      return [`tremolo-pair-${strokes}`, { label: `Tremolo between notes, ${strokes} stroke${strokes === 1 ? '' : 's'}`, pressed: here, disabled: !selection || selection.graceIndex !== null,
+        reason: !selection ? 'Select a note first' : 'Not available on a grace note',
+        title: 'Alternate the selected note with the next one, with strokes between their stems',
+        run: () => changeTwoNoteTremolo(here ? null : strokes) } satisfies EditorCommand];
+    })),
     'trill-line': { label: 'Trill line', pressed: selectedTrillLine, disabled: !selection || (!selectedTrillLine && !passage),
       reason: !selection ? 'Select a note first' : 'Select the range of notes the trill line covers',
       title: 'tr and a wavy line over the selected range of notes (alphaTab trills them)', run: () => changeTrillLine(!selectedTrillLine) } satisfies EditorCommand,

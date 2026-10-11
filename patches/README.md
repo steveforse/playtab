@@ -20,4 +20,6 @@ Note colours: upstream's MusicXML importer ignores a `<note color="#RRGGBB">` at
 
 Shake: upstream has no shake ornament. The patch adds `NoteOrnament.Shake` (value 5), reads MusicXML's `<shake/>`, draws SMuFL's tremblement sign (E56E, laid out with the mordent's metrics because the loaded metrics omit it), and plays the note plainly (a shake is not synthesised).
 
+Two-note tremolo: MusicXML's `<tremolo type="start|stop">` joins two notes. Upstream reads it as a one-note tremolo on each note (strokes on the stem, each note repeated). The patch keeps it as a pair (`beat.playtabTremoloPair`, `playtabTremoloMarks`, serialized to the worker), paints the strokes between the two stems as extra beams hanging from the stem tips (inset between already-beamed notes so they do not read as shorter values), and makes the MIDI alternate the two pitches over both beats, written with the first note. The pair must be adjacent beats of one voice with the same duration.
+
 The modified alphaTab code remains MPL-2.0. Preserve its original notices and this patch when distributing the application. Upstream source: https://github.com/CoderLine/alphaTab (version 1.8.4).

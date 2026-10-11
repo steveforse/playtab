@@ -87,7 +87,7 @@ at in the real app). Where something is not offered the reason is given, so each
 | Articulation | portato / louré, accent-staccato combinations | staccato and tenuto/accent can be set together; a dedicated portato glyph is not drawn by alphaTab |
 | Ornament | trill, turn, inverted turn, mordent, inverted mordent | built |
 | Ornament | tremolo (1–3 strokes) | built |
-| Ornament | two-note (fingered) tremolo | not built; needs a patch in two places: alphaTab reads `<tremolo type="start/stop">` as a one-note tremolo on each note, so the strokes would have to be drawn between the two stems and the MIDI would have to alternate the two pitches over both beats. Rare in tab music |
+| Ornament | two-note (fingered) tremolo | built (alphaTab patch): strokes between the two stems, and the MIDI alternates the two pitches |
 | Ornament | trill line (tr with a wavy extension over a range) | built: `<trill-mark/>` with `<wavy-line start/continue/stop>`, which alphaTab reads and draws (an earlier note here said it did not) |
 | Ornament | shake | built (alphaTab patch): the tremblement sign over the note; it plays as the plain note |
 | Ornament | schleifer | not built; the same small patch as the shake (an ornament value, an importer case, a glyph) would add it; there is no MusicXML element for it, so it would need a convention |
@@ -273,6 +273,8 @@ Decisions made without asking, in order. Each is easy to reverse.
 44. **Trill lines.** `Trill line` (a palette group of its own) writes `<trill-mark/>` with `<wavy-line type="start">` on the first note of the selected range, `continue` on the notes between, and `stop` on the note after the range (alphaTab trills every note from the start to the stop and the stop note itself is not trilled; with nothing after the range the stop goes on the last note). The line is drawn "tr~~~" over the staff and the tab. Pressing it on any beat of a line takes the whole line out. I had listed trill lines as not drawn; reading alphaTab's ornament parser showed it handles `wavy-line`. Browser-checked.
 
 45. **Shake.** `Shake` joins the ornaments (exclusive with trill, turn and the mordents) and writes `<shake/>` in every lane. Upstream's ornament set stops at the mordents, so the patch adds a Shake value, the importer case and the glyph. It is drawn but not synthesised (it plays as the plain note), which is what the patch states plainly rather than faking a trill.
+
+46. **Two-note (fingered) tremolo.** `Tremolo between notes` (1, 2 or 3 strokes) pairs the selected note with the next one in its voice: `<tremolo type="start">N</tremolo>` on the first and `stop` on the second, in every lane; pressing it again, or on either note of the pair, takes it out, and it replaces a one-note tremolo. Upstream treated start/stop as a one-note tremolo on each note, so the patch keeps the pair, draws the strokes between the stems and alternates the pitches in the MIDI (unit-tested: two keys, alternating). The pair must last the same time. Looked at in the real app on quarter notes (strokes joining the stems) and beamed eighths (short strokes mid-gap).
 
 ## Not done, and where to pick it up
 

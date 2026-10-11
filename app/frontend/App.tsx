@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { setMusicXmlTwoNoteTremolo, type TwoNoteTremoloStrokes } from './music/editor/twoNoteTremolo';
 import { setMusicXmlTrillLine, trillLineExtent } from './music/editor/trillLine';
 import { setMusicXmlSystemBreak } from './music/editor/systemBreaks';
 import { BARLINE_NAMES } from './editor/notationEntries';
@@ -1269,6 +1270,13 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     changeNotation(selection, base => setMusicXmlMeasureRepeat(base.source, measures, on),
       `${on ? 'Repeat' : 'Unrepeat'} measure ${first}${last > first ? `–${last}` : ''}`, on ? 'Measure repeat added.' : 'Measure repeat removed.');
   }
+  // A tremolo between the selected note and the next (alternating notes), or the pair taken out.
+  function changeTwoNoteTremolo(strokes: TwoNoteTremoloStrokes | null) {
+    if (!selection) return;
+    changeNotation(selection, base => setMusicXmlTwoNoteTremolo(base.source, base.score, anchorPosition(selection), strokes),
+      strokes === null ? `Remove two-note tremolo at measure ${selection.measure}` : `Two-note tremolo (${strokes}) at measure ${selection.measure}`,
+      strokes === null ? 'Two-note tremolo removed.' : `Two-note tremolo with ${strokes} stroke${strokes === 1 ? '' : 's'} added.`);
+  }
   // A trill line (tr and a wavy line) over the selected range, or the one the beat is under taken out.
   function changeTrillLine(on: boolean) {
     if (!selection) return;
@@ -2176,7 +2184,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // Read-only facts about the selected location: exact offset from the bar
   // start, sounding pitch, grace-group navigation, and string-move outcome.
   const { selectedDetails, moveOutcome, selectedBeatCount, selectedRhythm, selectedTriplet, selectedTupletLocked,
-    selectedTransitions, selectedTie, selectedTechniques, staffNote, staffAlternatives, selectedPedal, selectedTrillLine, selectedMeasureRepeat, selectedBarline, selectedSystemBreak, selectedMarks, selectedDynamics, selectedSpanners, selectedNavigation, selectedClef, selectedKey, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace } = inspectSelection(selection, preview, score, moveString, moveMode);
+    selectedTransitions, selectedTie, selectedTechniques, staffNote, staffAlternatives, selectedPedal, selectedTrillLine, selectedTwoNoteTremolo, selectedMeasureRepeat, selectedBarline, selectedSystemBreak, selectedMarks, selectedDynamics, selectedSpanners, selectedNavigation, selectedClef, selectedKey, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace } = inspectSelection(selection, preview, score, moveString, moveMode);
   const measureCount = preview?.score.masterBars.length ?? score.measures.length;
   const onSelection = (run: (current: ScoreSelection) => void) => (_opener: HTMLElement) => { if (selection) run(selection); };
   const noteSelected = selection?.kind === 'note';
@@ -2215,7 +2223,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
-    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, changeCue, changeColor, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeTrillLine, selectedTrillLine, changeMeasureRepeat, selectedMeasureRepeat, changeBarline, selectedBarline, changeSystemBreak, selectedSystemBreak, drumPart: preview?.score.tracks?.[0]?.playbackInfo?.primaryChannel === 9, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, changeCue, changeColor, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeTrillLine, selectedTrillLine, changeTwoNoteTremolo, selectedTwoNoteTremolo, changeMeasureRepeat, selectedMeasureRepeat, changeBarline, selectedBarline, changeSystemBreak, selectedSystemBreak, drumPart: preview?.score.tracks?.[0]?.playbackInfo?.primaryChannel === 9, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleMark, toggleSecondVoice, toggleEntryPanel, entryPanel, noteInput, toggleNoteInput: () => { setNoteInput(on => !on); inputDuration.current = null; setError(''); setMessage(noteInput ? 'Note input off.' : 'Note input on: type A–G to enter a note, R for a rest.'); }, tupletReason, updateSelectionFret
   });
   const contextEntries = CONTEXT_ENTRIES[contextTarget(contextMenu?.scope, selection)];

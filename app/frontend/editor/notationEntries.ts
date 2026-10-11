@@ -1,5 +1,6 @@
 // The notation commands, grouped as submenus for the ribbon's Notation menu
 // and the right-click menu, and as a palette in the Properties panel.
+import { TWO_NOTE_TREMOLO_STROKES } from '../music/editor/twoNoteTremolo';
 import { NOTE_COLOR_IDS, NOTE_COLORS } from '../music/editor/noteStyle';
 import { BARLINE_STYLES, type BarlineStyle } from '../music/editor/barlines';
 import type { MenuEntry } from './ContextMenu';
@@ -103,6 +104,7 @@ export const NOTATION_GROUPS: PaletteGroup[] = [
   { label: 'Layout', commands: [{ id: 'system-break', glyph: '\u21B5' }] },
   { label: 'Barline', commands: BARLINE_STYLES.map(style => ({ id: `barline-${style}`, glyph: BARLINE_GLYPHS[style] })) },
   { label: 'Measure repeat', commands: [{ id: 'measure-repeat', glyph: '\uE500' }] },
+  { label: 'Tremolo between notes', commands: TWO_NOTE_TREMOLO_STROKES.map(strokes => ({ id: `tremolo-pair-${strokes}`, glyph: ['\uE220', '\uE221', '\uE222'][strokes - 1] })) },
   { label: 'Trill line', commands: [{ id: 'trill-line', glyph: '\uE566' }] },
   { label: 'Pedal', commands: [{ id: 'pedal', glyph: '\uE650' }] },
   { label: 'Sticking', commands: [{ id: 'sticking-r', glyph: 'R' }, { id: 'sticking-l', glyph: 'L' }] },
