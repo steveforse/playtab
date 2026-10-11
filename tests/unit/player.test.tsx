@@ -783,7 +783,7 @@ describe('notation player', () => {
     const onSelectionChange = vi.fn();
     const onPassageChange = vi.fn();
     const onContextMenu = vi.fn();
-    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={{ ...scene.emptySelection, string: 3 }} onSelectionChange={onSelectionChange}
+    const { rerender } = render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={{ ...scene.emptySelection, string: 3 }} onSelectionChange={onSelectionChange}
       onPassageChange={onPassageChange} onContextMenu={onContextMenu} />);
     const api = alphaTab.FakeAlphaTabApi.latest as any;
     const root = screen.getByTestId('notation');
@@ -836,6 +836,14 @@ describe('notation player', () => {
     onPassageChange.mockClear();
     fireEvent.contextMenu(root, { button: 2, clientX: 20, clientY: -5 });
     expect(onPassageChange).toHaveBeenLastCalledWith(expect.objectContaining({ start: expect.anything() }));
+    // When the selected voice has no beats in that measure there is no measure to take.
+    rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={{ ...scene.emptySelection, string: 3, voice: 4 }} onSelectionChange={onSelectionChange}
+      onPassageChange={onPassageChange} onContextMenu={onContextMenu} />);
+    onPassageChange.mockClear();
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: -5 });
+    fireEvent.mouseUp(window);
+    fireEvent.contextMenu(root, { button: 2, clientX: 20, clientY: -5 });
+    expect(onPassageChange).not.toHaveBeenCalledWith(expect.objectContaining({ start: expect.anything() }));
   });
 
   it('projects and removes a blue written-passage overlay independently of note selection', () => {
