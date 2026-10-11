@@ -808,8 +808,12 @@ describe('notation player', () => {
     fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: 20, detail: 2 });
     expect(onPassageChange).toHaveBeenLastCalledWith(expect.objectContaining({ start: expect.anything(), end: expect.anything() }));
     fireEvent.mouseUp(window);
-    // A drag extends the range.
+    // A drag extends the range, but not over a spot that is on no beat.
     fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: 20 });
+    const calls = onSelectionChange.mock.calls.length;
+    api.boundsLookup.getBeatAtPos.mockReturnValueOnce(null);
+    fireEvent.mouseMove(window, { clientX: 60, clientY: 20, buttons: 1 });
+    expect(onSelectionChange).toHaveBeenCalledTimes(calls);
     fireEvent.mouseMove(window, { clientX: 40, clientY: 20, buttons: 1 });
     fireEvent.mouseUp(window);
     // Right-click opens the context menu for the beat, then (inside a range) for the range.

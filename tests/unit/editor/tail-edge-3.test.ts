@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import { createBlankMusicXml, OPEN_G_TUNING, readMusicXml } from '../../../app/frontend/music/musicxml';
 import { addMusicXmlPart } from '../../../app/frontend/music/editor/parts';
-import { changeMusicXmlPickup, insertMusicXmlMeasure, duplicateMusicXmlMeasure, setMusicXmlBend, connectMusicXmlTie, connectMusicXmlTransition } from '../../../app/frontend/music/musicxml-editor';
+import { changeMusicXmlPickup, insertMusicXmlMeasure, duplicateMusicXmlMeasure, removeMusicXmlNotes, setMusicXmlBend, connectMusicXmlTie, connectMusicXmlTransition } from '../../../app/frontend/music/musicxml-editor';
+import { linkedStaffNotes } from '../../../app/frontend/music/editor/records';
+import { parseDocument } from '../../../app/frontend/music/editor/xml';
 import { MAX_MEASURES } from '../../../app/frontend/music/score';
 import './support';
 
@@ -38,6 +40,27 @@ describe('measure limits and pickups across parts', () => {
     expect(() => connectMusicXmlTie(changed, score, origin, destination)).toThrow('uniquely matched to its paired notation staff');
     expect(() => setMusicXmlBend(changed, score, origin, { amount: 2, shape: 'bend' })).toThrow('uniquely matched to its paired notation staff');
     expect(() => connectMusicXmlTransition(changed, score, 'hammer-on', origin, { ...destination, fret: 2 })).toThrow('cannot be uniquely identified');
+  });
+
+  it('links no notation note to a note of another part or to a rest', () => {
+    const band = fs.readFileSync('tests/fixtures/editor-band.musicxml', 'utf8');
+    const document = parseDocument(band);
+    const link = linkedStaffNotes(document);
+    const second = Array.from(document.getElementsByTagName('part')).find(part => part.getAttribute('id') === 'P2')!;
+    expect(link(second.getElementsByTagName('note')[0])).toEqual([]);
+    const paired = parseDocument(fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8'));
+    const rest = Array.from(paired.getElementsByTagName('note')).find(note => note.getElementsByTagName('rest').length)!;
+    expect(linkedStaffNotes(paired)(rest)).toEqual([]);
+  });
+
+  it('removes a note carrying a tie marker that is neither a start nor a stop, passing over other voices', () => {
+    const tie = fs.readFileSync('tests/fixtures/editor-tie.musicxml', 'utf8');
+    // The whole note ends with a let-ring tie; a note of another voice sits between it and the next measure's notes.
+    const ringing = tie.replace('<string>4</string><fret>0</fret></technical></notations></note>\n    </measure>',
+      '<string>4</string><fret>0</fret></technical><tied type="let-ring"/></notations></note>\n      <note><pitch><step>E</step><octave>3</octave></pitch><duration>4</duration><voice>2</voice><type>whole</type><staff>1</staff><notations><technical><string>3</string><fret>2</fret></technical></notations></note>\n    </measure>');
+    expect(ringing).not.toBe(tie);
+    const score = load(ringing);
+    expect(removeMusicXmlNotes(ringing, score, { measure: 0, beat: 0, voice: 0, string: 4 } as never)).not.toBeNull();
   });
 
   it('resizes the pickup in every part of a band', () => {
