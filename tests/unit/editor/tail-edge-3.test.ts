@@ -180,6 +180,32 @@ describe('measure limits and pickups across parts', () => {
     expect(messages.join(' | ')).toMatch(/cannot be matched safely|cannot be identified safely/);
   });
 
+  it('refuses a new measure when the source divisions are too fine to scale for its rests', () => {
+    const tie = fs.readFileSync('tests/fixtures/editor-tie.musicxml', 'utf8');
+    const fine = 999983;
+    const scaled = tie.replace('<divisions>1</divisions>', `<divisions>${fine}</divisions>`).replace(/<duration>(\d+)<\/duration>/g, (_, ticks) => `<duration>${Number(ticks) * fine}</duration>`)
+      .replace('<beats>4</beats><beat-type>4</beat-type>', '<beats>5</beats><beat-type>8</beat-type>');
+    expect(scaled).not.toBe(tie);
+    expect(() => insertMusicXmlMeasure(scaled, load(scaled), 0, 'after')).toThrow('unsupported MusicXML timing precision');
+  });
+
+  it('gives a part whose measures hold no notes one rest in each new measure', () => {
+    const band = fs.readFileSync('tests/fixtures/editor-band.musicxml', 'utf8');
+    const emptied = band.replace(/<part id="P2">[\s\S]*?<\/part>/, part => part.replace(/<note>[\s\S]*?<\/note>/g, ''));
+    expect(emptied).not.toBe(band);
+    const inserted = insertMusicXmlMeasure(emptied, load(emptied), 0, 'after');
+    const second = inserted.match(/<part id="P2">[\s\S]*?<\/part>/)![0];
+    expect(second.match(/<measure /g)!.length).toBe(4);
+    expect(second.match(/<rest\/>/g)!.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('duplicates a measure holding a tie marker that is neither start nor stop', () => {
+    const tie = fs.readFileSync('tests/fixtures/editor-tie.musicxml', 'utf8');
+    const ringing = tie.replace('<string>4</string><fret>0</fret></technical></notations></note>\n    </measure>', '<string>4</string><fret>0</fret></technical><tied type="let-ring"/></notations></note>\n    </measure>');
+    expect(ringing).not.toBe(tie);
+    expect(typeof duplicateMusicXmlMeasure(ringing, load(ringing), 0).source).toBe('string');
+  });
+
   it('resizes the pickup in every part of a band', () => {
     const pickup = fs.readFileSync('tests/fixtures/editor-pickup.musicxml', 'utf8');
     const { source } = addMusicXmlPart(pickup, load(pickup), { name: 'Mandolin', tuning: [76, 69, 62, 55], program: 25 });
@@ -187,5 +213,8 @@ describe('measure limits and pickups across parts', () => {
     const first = current.masterBars[0].calculateDuration();
     const written = changeMusicXmlPickup(source, current, first > 960 ? 1 : 3, 4);
     expect(written.match(/implicit="yes"/g)!.length).toBeGreaterThanOrEqual(2);
+    // A part added afterwards takes the pickup's short first measure too.
+    const third = addMusicXmlPart(written, readMusicXml(written, 'band.musicxml').score, { name: 'Bass', tuning: [43, 38, 33, 28], program: 33 }).source;
+    expect(third.match(/<part id="P3">[\s\S]*?<\/part>/)![0]).toContain('implicit="yes"');
   });
 });

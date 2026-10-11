@@ -24,8 +24,8 @@ export function insertMusicXmlMeasure(source: string, score: model.Score, measur
     throw new Error('The inherited time signature cannot be used for measure insertion.');
   }
   const capacity = rationalTime(BigInt(numerator) * 4n, BigInt(denominator));
+  // A time signature of at least 1/denominator always leaves some rest to write.
   const restValues = fillRestTime(capacity);
-  if (!restValues.length) throw new Error('The inherited measure has no positive duration.');
   // Every part gets the new measure, filled with rests in its own voices.
   const others = alignedOtherParts(document, measures.length);
   insertRestMeasure(document, part, measureIndex, contextIndex, insertAt, capacity, restValues, false);

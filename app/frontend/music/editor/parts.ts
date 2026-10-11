@@ -200,7 +200,6 @@ export function addMusicXmlPart(source: string, score: model.Score, spec: NewPar
   // Whole measures of rest, in divisions that can hold each measure's rests.
   const lengths = score.masterBars.map(master => rationalTime(BigInt(master.calculateDuration()), 960n));
   const rests = lengths.map(length => fillRestTime(length));
-  if (rests.some(values => !values.length)) throw new Error('A measure has no length to fill with rests.');
   const gcd = (a: bigint, b: bigint): bigint => b ? gcd(b, a % b) : a;
   const divisions = rests.flat().reduce((value, rest) => { const [, denominator] = durationTime(rest); return value / gcd(value, denominator) * denominator; }, 1n);
   const part = document.createElement('part');
