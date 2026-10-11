@@ -36,3 +36,4 @@ Give the render model a second, cloned staff for a drum track:
 
 - Show the drum staff by default, or only when the player turns it on (as with standard notation)? Recommendation: on by default for drum parts.
 - Keep the tab under the drum staff? Recommendation: yes, it is what the editor edits.
+- Put the percussion staff above the tab (the usual convention)? Not done, deliberately. alphaTab draws a track's staves in array order, so it needs the percussion staff at index 0, and 45 places in `app/frontend` read the tab as `track.staves[0]` (the engine modules under `music/editor/`, `Player.tsx`, `App.tsx`, `selectionInfo.ts`, `passage.ts`), while selections number the tab staff from its index. The fix would be a `tabStaffOf(track)` helper replacing all of them, with selection numbering re-checked: a broad refactor for a cosmetic gain. Revisit if the staff order matters to users.
