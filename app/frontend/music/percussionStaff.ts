@@ -69,3 +69,25 @@ export function addPercussionStaves(score: model.Score): void {
 }
 
 export const isPercussionStaff = (staff: model.Staff): boolean => Boolean((staff as PercussionStaff).playtabPercussionOf);
+
+// The tab beat a beat on a percussion staff was derived from, or null for any other beat.
+export function tabBeatOf(beat: model.Beat): model.Beat | null {
+  const staff = beat.voice.bar.staff as PercussionStaff;
+  const tab = staff.playtabPercussionOf;
+  return tab?.bars[beat.voice.bar.index]?.voices[beat.voice.index]?.beats[beat.index] ?? null;
+}
+
+// The tab note a note on a percussion staff was derived from (they sit at the same place in
+// their beats).
+export function tabNoteOf(note: model.Note): model.Note | null {
+  return tabBeatOf(note.beat)?.notes[note.beat.notes.indexOf(note)] ?? null;
+}
+
+// The beat and note on a track's percussion staves that were derived from a tab beat and note.
+export function percussionTwins(beat: model.Beat, note: model.Note | null): { beat: model.Beat; note: model.Note | null }[] {
+  const bar = beat.voice.bar;
+  return bar.staff.track.staves.filter(staff => (staff as PercussionStaff).playtabPercussionOf === bar.staff).flatMap(staff => {
+    const twin = staff.bars[bar.index]?.voices[beat.voice.index]?.beats[beat.index];
+    return twin ? [{ beat: twin, note: note ? twin.notes[beat.notes.indexOf(note)] ?? null : null }] : [];
+  });
+}

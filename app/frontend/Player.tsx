@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
-import { isPercussionStaff } from './music/percussionStaff';
+import { isPercussionStaff, percussionTwins, tabBeatOf, tabNoteOf } from './music/percussionStaff';
 import { bindingOf } from './editor/keymap';
 import { createPortal } from 'react-dom';
 import { AlphaTabApi, NotationElement, PlayerOutputMode, model } from '@coderline/alphatab';
@@ -157,7 +157,8 @@ function uniqueBeats(voice: model.Voice) {
 export function buildSelectionTargets(score: model.Score): SelectionTarget[] {
   const targets: SelectionTarget[] = [];
   // Only the edited part (the first track) is selected and edited.
-  score.tracks.slice(0, 1).forEach(track => track.staves.forEach(staff => staff.bars.forEach(bar => bar.voices.forEach(voice => {
+  // (A drum part's percussion staff is derived from its tab and is selected through it.)
+  score.tracks.slice(0, 1).forEach(track => track.staves.filter(staff => !isPercussionStaff(staff)).forEach(staff => staff.bars.forEach(bar => bar.voices.forEach(voice => {
     uniqueBeats(voice).forEach(beat => {
       const occupiedStrings = new Set<number>();
       beat.notes.forEach(note => {
@@ -556,6 +557,13 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
     const beat = bar?.findBeatAtPos(point.x)?.beat ?? found;
     const beatBounds = beat === found ? foundBounds : lookup.findBeat(beat);
     if (!beatBounds) return null;
+    // A drum part's percussion staff selects what its tab does: the hit clicked, or the beat.
+    const origin = onEditedPart(beat) ? tabBeatOf(beat) : null;
+    if (origin) {
+      const hit = lookup.getNoteAtPos(beat, point.x, point.y);
+      const tabNote = hit ? tabNoteOf(hit) : null;
+      return { selection: tabNote ? selectionFromNote(tabNote) : selectionFromBeat(origin, origin.isRest ? 'rest' : 'empty', null), scope: 'beat' };
+    }
     // A notehead above the top line (a high note, or one lifted by a mark) is
     // still a note: only empty space above the staff selects the measure.
     const note = lookup.getNoteAtPos(beat, point.x, point.y);
@@ -1359,7 +1367,10 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     // staff row: its notehead and its fret number. Both are outlined.
     const sameNote = (item: { note: model.Note }) => item.note === target.note || item.note.id === target.note?.id;
     const matches = target.note ? allBeatBounds(lookup, target.beat).flatMap(beatBounds => (beatBounds.notes ?? []).filter(sameNote).map(noteBounds => ({ beatBounds, noteBounds }))) : [];
-    for (const { beatBounds, noteBounds } of matches.length ? matches : [{ beatBounds: firstBounds, noteBounds: undefined }]) outlineSelection(beatBounds, noteBounds);
+    // A drum part's percussion staff outlines the same hit.
+    const twinMatches = target.note ? percussionTwins(target.beat, target.note).flatMap(twin => allBeatBounds(lookup, twin.beat)
+      .flatMap(beatBounds => (beatBounds.notes ?? []).filter(item => item.note === twin.note).map(noteBounds => ({ beatBounds, noteBounds })))) : [];
+    for (const { beatBounds, noteBounds } of matches.length ? [...matches, ...twinMatches] : [{ beatBounds: firstBounds, noteBounds: undefined }]) outlineSelection(beatBounds, noteBounds);
     function outlineSelection(beatBounds: NonNullable<typeof firstBounds>, noteBounds: (typeof matches)[number]['noteBounds'] | undefined) {
     if (!target || !root) return;
     const bounds = noteBounds?.noteHeadBounds ?? { ...beatBounds.visualBounds };
