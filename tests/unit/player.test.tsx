@@ -1517,6 +1517,25 @@ describe('notation player', () => {
     expect(onSelection).not.toHaveBeenCalled();
   });
 
+  it('offers Alt+letters to notation commands and plain letters to note input, and leaves keys typed into a field alone', () => {
+    const onNotationKey = vi.fn((code: string) => code === 'KeyS');
+    const onFretKey = vi.fn((_: unknown, key: string) => key === 'c');
+    const initial = { track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 0, kind: 'note', noteId: 1, graceIndex: null, graceGroupId: null } as any;
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={initial} onNotationKey={onNotationKey} onFretKey={onFretKey} />);
+    const notation = screen.getByTestId('notation');
+    expect(fireEvent.keyDown(notation, { key: 's', code: 'KeyS', altKey: true })).toBe(false);
+    expect(onNotationKey).toHaveBeenLastCalledWith('KeyS');
+    expect(fireEvent.keyDown(notation, { key: 'c' })).toBe(false);
+    expect(fireEvent.keyDown(notation, { key: 'd' })).toBe(true);
+    // A key typed into a field on the page is not the score's.
+    const field = document.createElement('input');
+    document.body.append(field);
+    onFretKey.mockClear();
+    fireEvent.keyDown(field, { key: 'c' });
+    expect(onFretKey).not.toHaveBeenCalled();
+    field.remove();
+  });
+
   it('initializes alphaTab, drives transport, speed, loop and metronome controls', () => {
     const api = readyPlayer();
     openControls();
