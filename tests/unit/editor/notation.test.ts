@@ -122,3 +122,21 @@ describe('standard-notation marks', () => {
     expect(inspectMusicXmlNoteStyle(stemmed, reread, { ...grace, beat: 1 }).stem).toBe('auto');
   });
 });
+
+describe('staccatissimo', () => {
+  const tabNotes = (source: string) => score(source).tracks[0].staves[0].bars.flatMap(bar => bar.voices.flatMap(voice => voice.beats.flatMap(beat => beat.notes)));
+  it('replaces a staccato, in both staves, and alphaTab reads it as a staccato wedge', () => {
+    const staccato = setMusicXmlMark(rich, score(), note, 'staccato', true);
+    const wedge = setMusicXmlMark(staccato, score(staccato), note, 'staccatissimo', true);
+    expect(inspectMusicXmlMarks(wedge, score(wedge), note).marks).toEqual(['staccatissimo']);
+    expect(wedge.match(/<staccatissimo\/>/g)).toHaveLength(2);
+    expect(wedge).not.toContain('<staccato/>');
+    const notes = tabNotes(wedge) as (model.Note & { playtabStaccatissimo?: boolean })[];
+    expect(notes.filter(item => item.playtabStaccatissimo)).toHaveLength(1);
+    // It still shortens the note, as a staccato does.
+    expect(notes.find(item => item.playtabStaccatissimo)!.isStaccato).toBe(true);
+    const back = setMusicXmlMark(wedge, score(wedge), note, 'staccatissimo', false);
+    expect(inspectMusicXmlMarks(back, score(back), note).marks).toEqual([]);
+  });
+});
+

@@ -8,4 +8,6 @@ Cue notes: upstream's MusicXML importer returns early on a `<cue/>` note, droppi
 
 Courtesy accidentals: a MusicXML `<accidental parentheses="yes">` sets `note.playtabAccidentalParens` (serialized as `playtabaccidentalparens`), and the standard-notation renderer draws that note's accidental with `PlaytabParenAccidentalGlyph`, between SMuFL's accidental parentheses. The font metrics alphaTab loads do not list those glyphs, so each parenthesis is given half a staff space; revisit the width when it can be checked against Bravura's metadata in a browser.
 
+Staccatissimo: MusicXML's `<staccatissimo/>` sets `note.isStaccato` (it shortens playback like a staccato) and `note.playtabStaccatissimo` (serialized as `playtabstaccatissimo`), and the standard-notation renderer draws SMuFL's wedge (E4A6) in the staccato dot's place through `PlaytabStaccatissimoGlyph`. The loaded font metrics omit that glyph, so it takes the dot's width and 2.4 times its height.
+
 The modified alphaTab code remains MPL-2.0. Preserve its original notices and this patch when distributing the application. Upstream source: https://github.com/CoderLine/alphaTab (version 1.8.4).
