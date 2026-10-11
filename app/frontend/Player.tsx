@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
+import { bindingOf } from './editor/keymap';
 import { createPortal } from 'react-dom';
 import { AlphaTabApi, NotationElement, PlayerOutputMode, model } from '@coderline/alphatab';
 import { toAlphaTab } from './music/alphatab';
@@ -1519,8 +1520,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   function handleEditorKeyDown(event: { key: string; preventDefault: () => void; target?: EventTarget | null; shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; code?: string }) {
     if (!editingRef.current) return;
     const key = event.key.toLowerCase();
-    const command = Boolean(event.ctrlKey || event.metaKey);
-    if (command && key === 'a' && !event.shiftKey) {
+    const binding = bindingOf(event);
+    if (binding?.id === 'select-all') {
       event.preventDefault();
       selectAllBeats();
       return;
@@ -1536,9 +1537,9 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
       contextMenuRef.current({ x: anchor ? anchor.left + anchor.width / 2 : 0, y: anchor ? anchor.bottom : 0, scope: withinRange(passage, current) ? 'range' : 'beat' });
       return;
     }
-    if (event.shiftKey && (key === 'arrowleft' || key === 'arrowright')) {
+    if (binding?.id === 'extend-beat' || binding?.id === 'extend-measure') {
       event.preventDefault();
-      extendByKeyboard(key === 'arrowleft' ? 'left' : 'right', command);
+      extendByKeyboard(key === 'arrowleft' ? 'left' : 'right', binding.id === 'extend-measure');
       return;
     }
     if (key === ' ' && event.target instanceof Node && element.current?.contains(event.target)) {

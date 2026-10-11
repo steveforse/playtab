@@ -1,7 +1,8 @@
 // The editor's keyboard bindings, in one place: the help dialog, the Alt+letter lookup and the
 // ribbon's shortcut hints read this table, and a unit test refuses two bindings on one chord.
-// The key handlers (`Player.tsx`'s handleEditorKeyDown, `useEditorShortcuts.ts`) still do the
-// matching; a binding added there must be added here, and the conflict test then guards it.
+// Save, undo, redo, the clipboard, select all and range extension are dispatched from here
+// (`bindingOf`); the plain keys and Alt+letter marks are still matched in `Player.tsx`'s
+// handleEditorKeyDown, so a binding added there must be added here for the conflict test to guard it.
 //
 // Chords are written "Ctrl+Shift+Z", "Alt+S", "ArrowLeft", "A". Ctrl also means Cmd.
 //   global      works anywhere in the workspace
@@ -10,6 +11,9 @@
 export type KeyScope = 'global' | 'score' | 'note-input';
 
 export type KeyBinding = {
+  // What a key handler asks for; bindings that only document a key the browser or a widget
+  // handles have none.
+  id?: string;
   chords: string[];
   scope: KeyScope;
   description: string;
@@ -26,17 +30,17 @@ const ALT_COMMANDS: [string, string, string][] = [
 ];
 
 export const KEY_BINDINGS: KeyBinding[] = [
-  { chords: ['Ctrl+S'], scope: 'global', description: 'Save the score.' },
-  { chords: ['Ctrl+Z'], scope: 'global', description: 'Undo.' },
-  { chords: ['Ctrl+Shift+Z', 'Ctrl+Y'], scope: 'global', description: 'Redo.' },
+  { id: 'save', chords: ['Ctrl+S'], scope: 'global', description: 'Save the score.' },
+  { id: 'undo', chords: ['Ctrl+Z'], scope: 'global', description: 'Undo.' },
+  { id: 'redo', chords: ['Ctrl+Shift+Z', 'Ctrl+Y'], scope: 'global', description: 'Redo.' },
   { chords: ['?'], scope: 'global', description: 'Open this help.' },
   { chords: ['ArrowLeft', 'ArrowRight'], scope: 'score', description: 'Move between beats. The first arrow selects the first beat.' },
   { chords: ['ArrowUp', 'ArrowDown'], scope: 'score', description: 'Move between strings.' },
   { chords: ['Alt+ArrowUp', 'Alt+ArrowDown'], scope: 'score', description: 'Edit the part shown above or below.' },
-  { chords: ['Shift+ArrowLeft', 'Shift+ArrowRight'], scope: 'score', description: 'Extend the range by one beat.' },
-  { chords: ['Ctrl+Shift+ArrowLeft', 'Ctrl+Shift+ArrowRight'], scope: 'score', description: 'Extend the range by a measure.' },
-  { chords: ['Ctrl+A'], scope: 'score', description: 'Select every beat in the voice.' },
-  { chords: ['Ctrl+C', 'Ctrl+X', 'Ctrl+V'], scope: 'score', description: 'Copy, cut or paste whole measures of the selected range.' },
+  { id: 'extend-beat', chords: ['Shift+ArrowLeft', 'Shift+ArrowRight'], scope: 'score', description: 'Extend the range by one beat.' },
+  { id: 'extend-measure', chords: ['Ctrl+Shift+ArrowLeft', 'Ctrl+Shift+ArrowRight'], scope: 'score', description: 'Extend the range by a measure.' },
+  { id: 'select-all', chords: ['Ctrl+A'], scope: 'score', description: 'Select every beat in the voice.' },
+  { id: 'clipboard', chords: ['Ctrl+C', 'Ctrl+X', 'Ctrl+V'], scope: 'score', description: 'Copy, cut or paste whole measures of the selected range.' },
   { chords: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'], scope: 'score', description: 'Replace the fret at once. A second digit typed quickly makes a two-digit fret (up to 36); both digits are one undo step.' },
   { chords: ['Enter'], scope: 'score', description: 'Finish typing a fret, so the next digit starts a new one.' },
   { chords: ['Escape'], scope: 'score', description: 'Finish typing a fret, clear the selected range, or close a dialog.' },
@@ -81,6 +85,19 @@ export function keyConflicts(bindings: KeyBinding[] = KEY_BINDINGS): string[] {
     }
   }
   return conflicts;
+}
+
+// The chord a keyboard event is, in the registry's spelling ("Ctrl+Shift+Z", "ArrowLeft").
+// Cmd counts as Ctrl.
+export function chordOf(event: { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; shiftKey?: boolean }): string {
+  const key = event.key === ' ' ? 'Space' : event.key.length === 1 ? event.key.toUpperCase() : event.key;
+  return [event.ctrlKey || event.metaKey ? 'Ctrl' : '', event.altKey ? 'Alt' : '', event.shiftKey ? 'Shift' : '', key].filter(Boolean).join('+');
+}
+
+// The binding with an id that this event is, if any.
+export function bindingOf(event: Parameters<typeof chordOf>[0]): KeyBinding | undefined {
+  const chord = normalizeChord(chordOf(event));
+  return KEY_BINDINGS.find(binding => binding.id && binding.chords.some(candidate => normalizeChord(candidate) === chord));
 }
 
 // The command an Alt+letter key runs, by the key's code ("KeyS").
