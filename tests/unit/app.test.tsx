@@ -644,6 +644,13 @@ describe('workspace application', () => {
     expect(screen.getByText(/removed with its dependent endings/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByRole('button', { name: 'Redo' }).hasAttribute('disabled')).toBe(false);
+    // A removal that previews fine but is refused when confirmed is reported in the confirmation.
+    runCommand('Repeat / endings…');
+    removeMusicXmlRepeat.mockReturnValueOnce('<score-partwise><cleared/></score-partwise>').mockImplementationOnce(() => { throw new Error('The repeat changed while you looked.'); });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Clear selected repeat/ending…' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Clear repeat and endings' })).getByRole('button', { name: 'Clear repeat and endings' }));
+    expect(within(screen.getByRole('dialog', { name: 'Clear repeat and endings' })).getByRole('alert').textContent).toContain('changed while you looked');
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Clear repeat and endings' })).getByRole('button', { name: 'Cancel' }));
     inspectMusicXmlRepeatEndings.mockImplementation(() => { throw new Error('Unsupported imported endings.'); });
     runCommand('Repeat / endings…');
     expect(within(dialog).getByRole('alert').textContent).toContain('Unsupported imported endings');
@@ -2717,6 +2724,10 @@ describe('workspace application', () => {
     expect(screen.getByText('Fretting hand set to Thumb.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+    // A change that leaves the source as it was is not a step.
+    setMusicXmlHand.mockImplementationOnce((value: string) => value);
+    fireEvent.click(screen.getByRole('button', { name: 'Picking hand: M' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
 
     runCommand('Bend…');
