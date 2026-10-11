@@ -140,3 +140,17 @@ describe('staccatissimo', () => {
   });
 });
 
+describe('breath marks and caesuras', () => {
+  const beatsOf = (source: string) => score(source).tracks[0].staves[0].bars.flatMap(bar => bar.voices.flatMap(voice => voice.beats)) as (model.Beat & { playtabBreath?: string })[];
+  it('writes them in both staves, one at a time, and alphaTab flags the beat', () => {
+    const breath = setMusicXmlMark(rich, score(), note, 'breath-mark', true);
+    expect(breath.match(/<breath-mark\/>/g)).toHaveLength(2);
+    expect(beatsOf(breath).filter(beat => beat.playtabBreath === 'breath')).toHaveLength(1);
+    const caesura = setMusicXmlMark(breath, score(breath), note, 'caesura', true);
+    expect(inspectMusicXmlMarks(caesura, score(caesura), note).marks).toEqual(['caesura']);
+    expect(caesura).not.toContain('<breath-mark/>');
+    expect(beatsOf(caesura).filter(beat => beat.playtabBreath === 'caesura')).toHaveLength(1);
+    expect(beatsOf(caesura).filter(beat => beat.playtabBreath === 'breath')).toHaveLength(0);
+  });
+});
+

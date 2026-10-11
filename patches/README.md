@@ -10,4 +10,6 @@ Courtesy accidentals: a MusicXML `<accidental parentheses="yes">` sets `note.pla
 
 Staccatissimo: MusicXML's `<staccatissimo/>` sets `note.isStaccato` (it shortens playback like a staccato) and `note.playtabStaccatissimo` (serialized as `playtabstaccatissimo`), and the standard-notation renderer draws SMuFL's wedge (E4A6) in the staccato dot's place through `PlaytabStaccatissimoGlyph`. The loaded font metrics omit that glyph, so it takes the dot's width and 2.4 times its height.
 
+Breath marks and caesuras: MusicXML's `<breath-mark/>` and `<caesura/>` (in `<articulations>`) set `beat.playtabBreath` (serialized as `playtabbreath`), and a `PlaytabBreathEffectInfo` registered beside the fermata band in the standard-notation renderer draws SMuFL's breath-mark comma (E4CE) or caesura (E4D1) over the staff just after the note. The loaded font metrics omit both glyphs, so the glyph is given 1.2 by 1.6 staff spaces. They are read only on notes, not rests.
+
 The modified alphaTab code remains MPL-2.0. Preserve its original notices and this patch when distributing the application. Upstream source: https://github.com/CoderLine/alphaTab (version 1.8.4).
