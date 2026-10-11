@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
-import { readMusicXml } from '../../../app/frontend/music/musicxml';
-import { applyMusicXmlEdits, musicXmlEditorState } from '../../../app/frontend/music/musicxml-editor';
+import { createBlankMusicXml, OPEN_G_TUNING, readMusicXml } from '../../../app/frontend/music/musicxml';
+import { addMusicXmlNote, applyMusicXmlEdits, musicXmlEditorState } from '../../../app/frontend/music/musicxml-editor';
+import { rejectIncompatibleTransitions } from '../../../app/frontend/music/editor/state';
+import { parseDocument } from '../../../app/frontend/music/editor/xml';
 import './support';
 
 const tie = fs.readFileSync('tests/fixtures/editor-tie.musicxml', 'utf8');
@@ -32,5 +34,33 @@ describe('a note edit checks the source note it was made against', () => {
     state.notes[0].fret = 3;
     state.origin!.source = moved;
     expect(() => applyMusicXmlEdits(moved, state)).toThrow('no longer matches the selected fret');
+  });
+});
+
+describe('applying an edit to a state with no record of the original', () => {
+  it('writes the string and fret into a note that has no technical element yet', () => {
+    const state = musicXmlEditorState(tie, load(tie));
+    state.origin = undefined;
+    state.notes[0].fret = 3;
+    const bare = tie.replace(/<notations><technical><string>4<\/string><fret>0<\/fret><\/technical><\/notations>/, '');
+    expect(bare).not.toBe(tie);
+    expect(applyMusicXmlEdits(bare, state, [0])).toContain('<fret>3</fret>');
+  });
+
+  it('refuses a fret the 5th string cannot play', () => {
+    const blank = createBlankMusicXml({ title: 'Fifth', tempo: 96, numerator: 4, denominator: 4, measures: 1, tuning: OPEN_G_TUNING });
+    const noted = addMusicXmlNote(blank, load(blank), { measure: 0, beat: 0, voice: 0, string: 3, fret: 0 });
+    const state = musicXmlEditorState(noted, load(noted));
+    state.origin = undefined;
+    state.notes[0].string = 5;
+    state.notes[0].fret = 3;
+    expect(() => applyMusicXmlEdits(noted, state, [0])).toThrow('The 5th string starts at the 5th fret');
+  });
+
+  it('lets a note with no technical element go through the transition check', () => {
+    const document = parseDocument(tie);
+    const plain = document.createElement('note');
+    document.documentElement.appendChild(plain);
+    expect(() => rejectIncompatibleTransitions([plain])).not.toThrow();
   });
 });
