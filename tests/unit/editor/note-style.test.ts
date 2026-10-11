@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DOMParser } from '@xmldom/xmldom';
-import { model } from '@coderline/alphatab';
+import { midi, model, Settings } from '@coderline/alphatab';
 import { readMusicXml } from '../../../app/frontend/music/musicxml';
-import { inspectMusicXmlNoteStyle, setMusicXmlBeams, setMusicXmlNoteheads, setMusicXmlStems } from '../../../app/frontend/music/musicxml-editor';
+import { inspectMusicXmlNoteStyle, setMusicXmlBeams, setMusicXmlCues, setMusicXmlNoteheads, setMusicXmlStems } from '../../../app/frontend/music/musicxml-editor';
 import './support';
 import { rich } from './support';
 
@@ -17,7 +17,7 @@ const noteChildren = (source: string, name: string) => Array.from(new DOMParser(
 
 describe('stem direction', () => {
   it('sets a stem on the beat in both staves, and alphaTab draws it that way', () => {
-    expect(inspectMusicXmlNoteStyle(rich, score(), d3)).toEqual({ stem: 'auto', notehead: 'normal', beam: 'auto', rest: false });
+    expect(inspectMusicXmlNoteStyle(rich, score(), d3)).toEqual({ stem: 'auto', notehead: 'normal', beam: 'auto', cue: false, rest: false });
     const down = setMusicXmlStems(rich, score(), [d3], 'down');
     expect(noteChildren(down, 'stem')).toEqual(['1:down', '2:down']);
     expect(inspectMusicXmlNoteStyle(down, score(down), d3).stem).toBe('down');
@@ -40,7 +40,7 @@ describe('stem direction', () => {
     expect(noteChildren(marked, 'stem')).toHaveLength(4);
     expect(() => setMusicXmlStems(rich, score(), [lastRest], 'up')).toThrow('Select a note');
     expect(() => setMusicXmlStems(rich, score(), [d3], 'sideways' as 'up')).toThrow('Choose automatic');
-    expect(inspectMusicXmlNoteStyle(rich, score(), lastRest)).toEqual({ stem: null, notehead: null, beam: null, rest: true });
+    expect(inspectMusicXmlNoteStyle(rich, score(), lastRest)).toEqual({ stem: null, notehead: null, beam: null, cue: null, rest: true });
   });
 });
 
@@ -79,5 +79,42 @@ describe('beam control', () => {
     expect(noteChildren(auto, 'beam')).toEqual([]);
     expect(() => setMusicXmlBeams(rich, score(), [d3], 'fan' as 'join')).toThrow('Choose automatic');
     expect(() => setMusicXmlBeams(rich, score(), [lastRest], 'split')).toThrow('Select a note');
+  });
+});
+
+describe('cue notes', () => {
+  it('marks the beat in both staves, and alphaTab keeps it as a small, silent beat instead of dropping it', () => {
+    const cued = setMusicXmlCues(rich, score(), [d3], true);
+    expect(noteChildren(cued, 'cue').length).toBe(2);
+    expect(inspectMusicXmlNoteStyle(cued, score(cued), d3).cue).toBe(true);
+    // Upstream alphaTab drops a cue note; the patched importer keeps the beat and flags it.
+    const flagged = tabBeats(cued).filter(beat => (beat as unknown as { playtabCue?: boolean }).playtabCue);
+    expect(flagged).toHaveLength(1);
+    expect(tabBeats(cued)).toHaveLength(tabBeats(rich).length);
+    const plain = setMusicXmlCues(cued, score(cued), [d3], false);
+    expect(noteChildren(plain, 'cue')).toEqual([]);
+    expect(tabBeats(plain).filter(beat => (beat as unknown as { playtabCue?: boolean }).playtabCue)).toHaveLength(0);
+  });
+
+  it('writes <cue/> after <grace/> and before the pitch', () => {
+    const cued = setMusicXmlCues(rich, score(), [d3], true);
+    const note = Array.from(new DOMParser().parseFromString(cued, 'application/xml').getElementsByTagName('cue'))[0].parentNode as unknown as Element;
+    const names = Array.from(note.childNodes).filter(node => node.nodeType === 1).map(node => (node as Element).localName);
+    expect(names.indexOf('cue')).toBeLessThan(names.indexOf('pitch') === -1 ? names.indexOf('unpitched') : names.indexOf('pitch'));
+    expect(names[0]).toBe('cue');
+  });
+
+  it('stays silent when played', () => {
+    const noteOns = (source: string) => {
+      const file = new midi.MidiFile();
+      new midi.MidiFileGenerator(score(source), new Settings(), new midi.AlphaSynthMidiFileHandler(file)).generate();
+      return file.tracks.flatMap(track => track.events).filter(event => /NoteOn/.test(event.constructor.name)).length;
+    };
+    const cued = setMusicXmlCues(rich, score(), [d3], true);
+    expect(noteOns(cued)).toBeLessThan(noteOns(rich));
+  });
+
+  it('refuses a rest', () => {
+    expect(() => setMusicXmlCues(rich, score(), [lastRest], true)).toThrow('rest');
   });
 });

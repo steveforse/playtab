@@ -29,7 +29,7 @@ export { NAVIGATION, inspectMusicXmlNavigation, setMusicXmlNavigation } from './
 export type { NavigationMark } from './editor/navigation';
 export { CLEFS, readClefChanges, inspectMusicXmlClef, setMusicXmlClef, inspectMusicXmlKey, setMusicXmlKey } from './editor/clefs';
 export type { ClefId, ClefInfo, KeyInfo, ClefChange } from './editor/clefs';
-export { STEMS, NOTEHEADS, BEAMS, inspectMusicXmlNoteStyle, setMusicXmlStems, setMusicXmlNoteheads, setMusicXmlBeams } from './editor/noteStyle';
+export { STEMS, NOTEHEADS, BEAMS, inspectMusicXmlNoteStyle, setMusicXmlStems, setMusicXmlNoteheads, setMusicXmlBeams, setMusicXmlCues } from './editor/noteStyle';
 export type { StemDirection, Notehead, BeamMode, NoteStyleInfo } from './editor/noteStyle';
 export { SPELLINGS, spellPitch, inspectMusicXmlSpelling, setMusicXmlSpelling, transposeMusicXmlBeats } from './editor/pitchSpelling';
 export type { Spelling, SpellingInfo } from './editor/pitchSpelling';

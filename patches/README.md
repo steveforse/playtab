@@ -4,4 +4,6 @@
 
 It also turns off alphaTab's hard-coded "rendered by alphaTab" footer, which upstream draws on every score with no setting to hide it. `npm ci` applies it through `patch-package`; failed application fails installation. The frontend Docker build copies patches before installing. Revalidate H/PO curves, label placement, after-grace timing and placement, resizing, and printing when upgrading alphaTab. The unconsumed CommonJS and pre-minified bundles are not patched.
 
+Cue notes: upstream's MusicXML importer returns early on a `<cue/>` note, dropping it. The patch keeps the note, sets `beat.playtabCue` (serialized to the render worker as `playtabcue`), draws its notehead and accidental at the grace scale, and makes `MidiFileGenerator._generateNote` skip it so it stays silent. Stems and flags are still drawn at full size. Revalidate when upgrading alphaTab.
+
 The modified alphaTab code remains MPL-2.0. Preserve its original notices and this patch when distributing the application. Upstream source: https://github.com/CoderLine/alphaTab (version 1.8.4).

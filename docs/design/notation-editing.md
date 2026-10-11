@@ -191,9 +191,12 @@ Decisions made without asking, in order. Each is easy to reverse.
 
 29. **Note input carries the typed duration.** A digit (or dot) typed in note input stays in force until the mode is turned off. When a note is entered on an empty beat of a different length, the beat is resized to that duration and the note goes in as the same undo step, rather than resizing the next beat after the move (two earlier attempts at that could not be told apart from the editor's own rest rebalancing). A duration that does not fit before the barline, or a beat in a tuplet, keeps the beat's own length.
 
+30. **Cue notes: alphaTab patched to keep them.** Upstream's MusicXML importer drops any note with `<cue/>`, so a cue note vanished from the score. The patch keeps the note, flags its beat (`playtabCue`, carried to the render worker with the other Playtab beat fields), draws its notehead and accidental at the grace scale and skips it when generating MIDI (a cue shows another part's line and must not sound). The editor's `Cue note` command writes `<cue/>` on the beat's notes in every staff lane, after any `<grace/>`. A cue note still takes its own time in the voice, as in MusicXML.
+
 ## Not done, and where to pick it up
 
-- Cue notes and courtesy accidentals (alphaTab draws neither from MusicXML).
+- Parenthesised courtesy accidentals (alphaTab does not draw them; the next alphaTab patch).
+- Cue notes: the head, accidental and silence are done; the stem and flag are still full size, and the small head has not been looked at in a browser yet (the dev container's `node_modules` needs rebuilding to carry the patch).
 - Beams on a grace note (alphaTab groups grace notes itself). Stems and noteheads are allowed on a grace note; clef and key changes are per measure, so they never needed the grace note. Dynamics, hairpins and octave lines are for the ordinary beat (decision 24).
 - Mixed-voice ranges for slurs and octave lines (they run along one voice). Marks, stems, noteheads, spelling and pitch moves over a range reach every voice's beats that sound inside it (matched by time, decision 26).
 - Drum notation (a drum part keeps its tab); the percussion clef is available as a clef change but draws pitched notes on its single line.

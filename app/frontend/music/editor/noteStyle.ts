@@ -15,7 +15,7 @@ export type Notehead = (typeof NOTEHEADS)[number];
 
 // MusicXML's order of a note's children: a new one goes before the first
 // existing child that belongs after it.
-const NOTE_ORDER = ['pitch', 'unpitched', 'rest', 'duration', 'tie', 'cue', 'instrument', 'type', 'dot', 'accidental', 'time-modification', 'stem',
+const NOTE_ORDER = ['pitch', 'unpitched', 'rest', 'duration', 'tie', 'instrument', 'type', 'dot', 'accidental', 'time-modification', 'stem',
   'notehead', 'notehead-text', 'staff', 'beam', 'notations', 'lyric', 'play'];
 
 function setNoteChild(note: Element, name: string, value: string | null, attributes: Record<string, string> = {}) {
@@ -44,6 +44,8 @@ export type NoteStyleInfo = {
   // The stem every note of the beat has; null when they differ.
   stem: StemDirection | null;
   notehead: Notehead | null;
+  // Whether every note is a cue note (drawn small, silent); null when they differ.
+  cue: boolean | null;
   // A rest has neither.
   rest: boolean;
 };
@@ -61,9 +63,9 @@ const headOf = (note: Element): Notehead => {
 export function inspectMusicXmlNoteStyle(source: string, score: model.Score, position: RhythmPosition): NoteStyleInfo {
   const { lanes } = beatLaneGroups(readDocument(source), score, position, true);
   const notes = lanes[0].group.filter(note => !child(note, 'rest'));
-  if (!notes.length) return { stem: null, notehead: null, beam: null, rest: true };
+  if (!notes.length) return { stem: null, notehead: null, beam: null, cue: null, rest: true };
   const same = <T,>(values: T[]) => values.every(value => value === values[0]) ? values[0] : null;
-  return { stem: same(notes.map(stemOf)), notehead: same(notes.map(headOf)), beam: same(notes.map(beamOf)), rest: false };
+  return { stem: same(notes.map(stemOf)), notehead: same(notes.map(headOf)), beam: same(notes.map(beamOf)), cue: same(notes.map(note => Boolean(child(note, 'cue')))), rest: false };
 }
 
 function pitchedNotes(document: Document, score: model.Score, positions: RhythmPosition[]) {
@@ -93,5 +95,19 @@ export function setMusicXmlBeams(source: string, score: model.Score, positions: 
   if (!BEAMS.includes(beam)) throw new Error('Choose automatic, split or join.');
   const document = parseDocument(source);
   for (const note of pitchedNotes(document, score, positions)) setNoteChild(note, 'beam', beam === 'auto' ? null : beam === 'split' ? 'end' : 'continue', { number: '1' });
+  return serializeDocument(document);
+}
+
+// Makes each beat's notes cue notes (small, and silent) or ordinary notes again. A note's
+// <cue/> comes after its <grace/> and before everything else.
+export function setMusicXmlCues(source: string, score: model.Score, positions: RhythmPosition[], cue: boolean): string {
+  const document = parseDocument(source);
+  for (const note of pitchedNotes(document, score, positions)) {
+    children(note).filter(item => item.localName === 'cue').forEach(item => note.removeChild(item));
+    if (!cue) continue;
+    const element = document.createElement('cue');
+    const grace = children(note).find(item => item.localName === 'grace');
+    note.insertBefore(element, grace ? grace.nextSibling : note.firstChild);
+  }
   return serializeDocument(document);
 }
