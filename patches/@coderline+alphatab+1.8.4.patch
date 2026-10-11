@@ -1,5 +1,5 @@
 diff --git a/node_modules/@coderline/alphatab/dist/alphaTab.core.mjs b/node_modules/@coderline/alphatab/dist/alphaTab.core.mjs
-index b6203da..8800943 100644
+index b6203da..d30e482 100644
 --- a/node_modules/@coderline/alphatab/dist/alphaTab.core.mjs
 +++ b/node_modules/@coderline/alphatab/dist/alphaTab.core.mjs
 @@ -3162,6 +3162,30 @@ class Voice$1 {
@@ -748,6 +748,44 @@ index b6203da..8800943 100644
  					const label = TieGlyphLabels.build(s, s.toNote.fret >= s.fromNote.fret);
  					if (notationSettings.isNotationElementVisible(label.element)) this._labels.push(label);
  				}
+@@ -59645,8 +59945,8 @@ class ScoreTimeSignatureGlyph extends TimeSignatureGlyph {
+ * @internal
+ */
+ class FlagGlyph extends MusicFontGlyph {
+-	constructor(x, y, duration, direction, isGrace) {
+-		super(x, y, isGrace ? EngravingSettings.GraceScale : 1, FlagGlyph.getSymbol(duration, direction, isGrace));
++	constructor(x, y, duration, direction, isGrace, isCue = false) {
++		super(x, y, isGrace || isCue ? EngravingSettings.GraceScale : 1, FlagGlyph.getSymbol(duration, direction, isGrace));
+ 	}
+ 	paint(cx, cy, canvas) {
+ 		const c = canvas.color;
+@@ -60007,7 +60307,7 @@ class LineBarRenderer extends BarRendererBase {
+ 			try {
+ 				let flagWidth = 0;
+ 				if (h.hasFlag(true, beat)) {
+-					const glyph = new FlagGlyph(cx + this.x + beatLineX, flagY, beat.duration, direction, isGrace);
++					const glyph = new FlagGlyph(cx + this.x + beatLineX, flagY, beat.duration, direction, isGrace, !!beat.playtabCue);
+ 					glyph.renderer = this;
+ 					glyph.doLayout();
+ 					glyph.paint(0, 0, canvas);
+@@ -61288,7 +61588,7 @@ class ScoreNoteChordGlyph extends ScoreNoteChordGlyphBase {
+ 		return this.renderer.hasStem(this.beat);
+ 	}
+ 	get scale() {
+-		return this.beat.graceType !== GraceType.None ? EngravingSettings.GraceScale : 1;
++		return this.beat.graceType !== GraceType.None || this.beat.playtabCue ? EngravingSettings.GraceScale : 1;
+ 	}
+ 	getScoreChordNoteHeadInfo() {
+ 		if (this.beat.graceType !== GraceType.None) return new ScoreChordNoteHeadInfo(this.direction);
+@@ -61334,7 +61634,7 @@ class ScoreNoteChordGlyph extends ScoreNoteChordGlyphBase {
+ 	_internalGetNoteY(n, requestedPosition) {
+ 		let pos = this.y + n.y;
+ 		const sr = this.renderer;
+-		const scale = this.beat.graceType !== GraceType.None ? EngravingSettings.GraceScale : 1;
++		const scale = this.beat.graceType !== GraceType.None || this.beat.playtabCue ? EngravingSettings.GraceScale : 1;
+ 		switch (requestedPosition) {
+ 			case NoteYPosition.TopWithStem:
+ 				pos -= (sr.smuflMetrics.stemUp.has(n.symbol) ? sr.smuflMetrics.stemUp.get(n.symbol).bottomY : 0) * scale;
 @@ -62113,7 +62413,7 @@ class ScoreBeatGlyph extends BeatOnNoteGlyphBase {
  		return g;
  	}
@@ -771,6 +809,15 @@ index b6203da..8800943 100644
  			g.colorOverride = color;
  			g.renderer = this.renderer;
  			accidentals.addGlyph(g);
+@@ -62959,7 +63259,7 @@ class ScoreBeatContainerGlyph extends BeatContainerGlyph {
+ 		const isGrace = beat.graceType !== GraceType.None;
+ 		if (sr.hasFlag(beat)) {
+ 			const direction = sr.getBeatDirection(beat);
+-			const scale = isGrace ? EngravingSettings.GraceScale : 1;
++			const scale = isGrace || beat.playtabCue ? EngravingSettings.GraceScale : 1;
+ 			const symbol = FlagGlyph.getSymbol(beat.duration, direction, isGrace);
+ 			const flagWidth = sr.smuflMetrics.glyphWidths.get(symbol) * scale;
+ 			this._flagStretch = flagWidth;
 @@ -63810,6 +64110,7 @@ class TabNoteChordGlyph extends Glyph {
  	_deadSlapped = null;
  	_isGrace;

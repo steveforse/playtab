@@ -198,7 +198,7 @@ Decisions made without asking, in order. Each is easy to reverse.
 ## Not done, and where to pick it up
 
 - Courtesy accidentals: the parentheses are drawn with an estimated width (half a staff space each) because alphaTab's loaded font metrics omit those two glyphs. Looked at in a browser (2026-10-11, with the patch applied to the served bundle): "(♯)" reads correctly beside its note; refine the width from Bravura's metadata if it ever looks tight.
-- Cue notes: the head, accidental and silence are done and the small head was looked at in a browser (2026-10-11, patch applied to the served bundle); the stem and flag are still full size. The dev container's `node_modules` still needs rebuilding to carry the patch for normal use.
+- Cue notes: the head, accidental and silence are done and the small head was looked at in a browser (2026-10-11, patch applied to the served bundle); the stem offset and flag now follow the cue scale too (checked inside beamed pairs, where nothing broke; a lone flagged cue was not looked at). The dev container's `node_modules` still needs rebuilding to carry the patch for normal use.
 - Beams on a grace note (alphaTab groups grace notes itself). Stems and noteheads are allowed on a grace note; clef and key changes are per measure, so they never needed the grace note. Dynamics, hairpins and octave lines are for the ordinary beat (decision 24).
 - Mixed-voice ranges for slurs and octave lines (they run along one voice). Marks, stems, noteheads, spelling and pitch moves over a range reach every voice's beats that sound inside it (matched by time, decision 26).
 - Drum notation (a drum part keeps its tab); the percussion clef is available as a clef change but draws pitched notes on its single line.
