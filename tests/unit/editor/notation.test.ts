@@ -154,6 +154,26 @@ describe('articulation signs (portato, snap pizzicato, stopped, open)', () => {
   });
 });
 
+describe('soft accent and jazz articulations', () => {
+  const tabNotes = (source: string) => score(source).tracks[0].staves[0].bars.flatMap(bar => bar.voices.flatMap(voice => voice.beats.flatMap(beat => beat.notes))) as (model.Note & { playtabArtic?: number; playtabJazz?: string })[];
+  it('reads a soft accent as the tenuto-accent sign', () => {
+    const marked = setMusicXmlMark(rich, score(), note, 'soft-accent', true);
+    expect(marked.match(/<soft-accent\/>/g)).toHaveLength(2);
+    expect(tabNotes(marked).filter(item => item.playtabArtic === 0xE4B4)).toHaveLength(1);
+  });
+  it.each(['scoop', 'plop', 'doit', 'falloff'] as const)('%s is written in both staves, one jazz mark at a time, and alphaTab reads it', mark => {
+    const first = setMusicXmlMark(rich, score(), note, 'scoop', true);
+    const marked = setMusicXmlMark(first, score(first), note, mark, true);
+    expect(marked.match(new RegExp(`<${mark}/>`, 'g'))).toHaveLength(2);
+    expect(marked.match(/<(scoop|plop|doit|falloff)\/>/g)).toHaveLength(2);
+    expect(tabNotes(marked).filter(item => item.playtabJazz === mark)).toHaveLength(1);
+    // Neither shortens the note or changes the playback.
+    expect(tabNotes(marked).every(item => !item.isStaccato)).toBe(true);
+    const back = setMusicXmlMark(marked, score(marked), note, mark, false);
+    expect(inspectMusicXmlMarks(back, score(back), note).marks).toEqual([]);
+  });
+});
+
 describe('breath marks and caesuras', () => {
   const beatsOf = (source: string) => score(source).tracks[0].staves[0].bars.flatMap(bar => bar.voices.flatMap(voice => voice.beats)) as (model.Beat & { playtabBreath?: string })[];
   it('writes them in both staves, one at a time, and alphaTab flags the beat', () => {

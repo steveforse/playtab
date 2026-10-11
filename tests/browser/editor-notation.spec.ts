@@ -357,16 +357,21 @@ test('draws the marks the alphaTab patch adds: cue note, courtesy accidental, st
   await press('Snap pizzicato');
   await expect(glyph(0xE631)).toHaveCount(1);
 
+  // A scoop: SMuFL's brass sign (E5D0) is drawn beside the note.
+  await clickNotehead(page, 26);
+  await press('Scoop');
+  await expect(glyph(0xE5D0)).toHaveCount(1);
+
   // A quarter tone: the note takes its own accidental (a natural note first), drawn with the SMuFL sign.
   await clickNotehead(page, 22);
   await press('Natural (♮)');
   await press('Quarter sharp (quarter tone)');
   await expect(glyph(0xE282)).toHaveCount(1);
 
-  // A schleifer: the slide ornament (E5E2) over the note.
+  // A schleifer: the slide ornament (E587) over the note.
   await clickNotehead(page, 18);
   await press('Schleifer');
-  await expect(glyph(0xE5E2)).toHaveCount(1);
+  await expect(glyph(0xE587)).toHaveCount(1);
 
   // A colour: the head and the tab's fret number are drawn in it.
   await clickNotehead(page, 14);

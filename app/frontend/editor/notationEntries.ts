@@ -33,7 +33,7 @@ const LETTERS: Record<string, string> = { p: '', m: '', f: '', r: ''
 const dynamicGlyph = (dynamic: DynamicId) => [...dynamic].map(letter => LETTERS[letter]).join('');
 
 const MARK_GLYPHS: Record<MarkId, string> = {
-  staccatissimo: '\uE4A6', portato: '\uE4B2', 'snap-pizzicato': '\uE631', stopped: '\uE633', open: '\uE5E7', shake: '\uE56E', schleifer: '\uE5E2', 'harmonic-natural': '\u25C7', 'harmonic-artificial': '\u25C6', 'breath-mark': '\uE4CE', caesura: '\uE4D1',
+  staccatissimo: '\uE4A6', portato: '\uE4B2', 'soft-accent': '\uE4B4', scoop: '\uE5D0', plop: '\uE5E0', doit: '\uE5D5', falloff: '\uE5D8', 'snap-pizzicato': '\uE631', stopped: '\uE633', open: '\uE5E7', shake: '\uE56E', schleifer: '\uE587', 'harmonic-natural': '\u25C7', 'harmonic-artificial': '\u25C6', 'breath-mark': '\uE4CE', caesura: '\uE4D1',
   staccato: '', accent: '', marcato: '', tenuto: '',
   trill: '', turn: '', 'inverted-turn': '', mordent: '', 'inverted-mordent': '',
   'tremolo-1': '', 'tremolo-2': '', 'tremolo-3': '',
