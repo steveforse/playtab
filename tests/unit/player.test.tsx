@@ -1170,6 +1170,24 @@ describe('notation player', () => {
     expect(onPassageChange).toHaveBeenLastCalledWith(expect.objectContaining({ start: expect.objectContaining({ beat: 1 }) }));
   });
 
+  it('gives the editor the selection the score actually draws when it names a position that now holds a note', () => {
+    const onSelectionChange = vi.fn();
+    const staff = { index: 0, tuning: [60, 60, 60, 60, 60], track: { index: 0 } } as any;
+    const bar = { index: 0, staff } as any;
+    const voice = { index: 0, beats: [], bar } as any;
+    const beat = { index: 0, graceType: 0, graceGroup: null, isRest: false, notes: [], voice } as any;
+    beat.notes.push({ id: 1, string: 3, fret: 0, beat });
+    voice.beats = [beat];
+    bar.voices = [voice];
+    staff.bars = [bar];
+    const scoreModel = { tracks: [{ staves: [staff], playbackInfo: { primaryChannel: 0 } }] } as any;
+    const drawn = selectionFromNote(beat.notes[0]);
+    const { rerender } = render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={null} onSelectionChange={onSelectionChange} />);
+    (alphaTab.FakeAlphaTabApi.latest as any).score = scoreModel;
+    rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={{ ...drawn, kind: 'empty', noteId: null, fret: null }} onSelectionChange={onSelectionChange} />);
+    expect(onSelectionChange).toHaveBeenLastCalledWith(expect.objectContaining({ noteId: 1, kind: 'note' }));
+  });
+
   it('ignores editing keys and the menu key when the score is not being edited or nothing is selected', () => {
     const onSelectionChange = vi.fn();
     const onContextMenu = vi.fn();
