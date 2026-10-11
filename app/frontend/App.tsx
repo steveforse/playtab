@@ -2225,7 +2225,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
             {selectedRhythm && <DurationSummary rhythm={selectedRhythm} triplet={selectedTriplet} />}
             <TechniqueTools selection={selection} techniques={selectedTechniques} onHand={changeHand} transitions={selectedTransitions}
               onRemoveTransition={removeTransition} pendingTransition={pendingTie} onCompleteTransition={() => completeTransition(selection)}
-              onCancelTransition={() => { if (!pendingTie) return; const name = TRANSITION_NAMES[pendingTie.kind]; setPendingTie(null); setError(''); setMessage(`${capitalized(name)} cancelled.`); }}
+              onCancelTransition={() => { const name = TRANSITION_NAMES[pendingTie!.kind]; setPendingTie(null); setError(''); setMessage(`${capitalized(name)} cancelled.`); }}
               commands={commands} />
             <NotationTools commands={commands} />
             {textHere.length > 0 && <div className="properties-section properties-text" aria-label="Text here">
