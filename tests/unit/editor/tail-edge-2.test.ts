@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
-import { readMusicXml } from '../../../app/frontend/music/musicxml';
+import { createBlankMusicXml, OPEN_G_TUNING, readMusicXml } from '../../../app/frontend/music/musicxml';
 import { inspectMusicXmlMeasureRepeat, setMusicXmlMeasureRepeat } from '../../../app/frontend/music/editor/measureRepeat';
 import { applyMusicXmlScoreSettings, inspectMusicXmlScoreSettings } from '../../../app/frontend/music/musicxml-editor';
+import { addMusicXmlRepeat, inspectMusicXmlRepeatEndings, setMusicXmlMark } from '../../../app/frontend/music/musicxml-editor';
 import { addMusicXmlPart } from '../../../app/frontend/music/editor/parts';
 import { transposeMusicXmlBeats } from '../../../app/frontend/music/musicxml-editor';
 import { setMusicXmlTrillLine, inspectMusicXmlTrillLine } from '../../../app/frontend/music/editor/trillLine';
@@ -57,6 +58,27 @@ describe('parts and moves in unusual scores', () => {
     const unfretted = tie.replace(/(<measure number="2">[\s\S]*?)<string>4<\/string><fret>0<\/fret>/, '$1<string>x</string><fret>y</fret>');
     expect(unfretted).not.toBe(tie);
     expect(() => transposeMusicXmlBeats(unfretted, wide, [{ measure: 1, beat: 0, voice: 0 }], 2)).toThrow('no string and fret to move');
+  });
+});
+
+describe('marks and endings in fuller scores', () => {
+  it('takes the last mark off a notation note and removes the notations that held it', () => {
+    const paired = fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8');
+    const score = readMusicXml(paired, 'p.musicxml').score;
+    const at = { measure: 0, beat: 1, voice: 1 };
+    const on = setMusicXmlMark(paired, score, at, 'staccato', true);
+    expect(on).toContain('<staccato');
+    const off = setMusicXmlMark(on, readMusicXml(on, 'p.musicxml').score, at, 'staccato', false);
+    expect(off).not.toContain('<staccato');
+    expect(off).not.toMatch(/<staff>1<\/staff>\s*<notations>\s*<\/notations>/);
+  });
+
+  it('finds the endings of a repeat when several repeats follow it', () => {
+    const blank = createBlankMusicXml({ title: 'Repeats', tempo: 96, numerator: 4, denominator: 4, measures: 12, tuning: OPEN_G_TUNING });
+    const score = (source: string) => readMusicXml(source, 'r.musicxml').score;
+    let source = blank;
+    for (const [start, end] of [[0, 1], [3, 4], [6, 7], [9, 10]]) source = addMusicXmlRepeat(source, score(source), start, end, 2);
+    expect(inspectMusicXmlRepeatEndings(source, 0, 1)).toBeNull();
   });
 });
 

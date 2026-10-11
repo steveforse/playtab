@@ -758,6 +758,16 @@ describe('notation player', () => {
     // The key and Shift+F10 menus, already opened at the selection, are not opened twice.
     fireEvent.contextMenu(root, { button: 0, clientX: 20, clientY: 20 });
     expect(onContextMenu.mock.calls.length).toBeGreaterThan(1);
+    // Space above the staff is the measure: a click selects it as a passage, and so does a right-click.
+    api.boundsLookup.findBeat = vi.fn(() => ({ beat, visualBounds: { x: 10, y: 0, w: 40, h: 40 }, onNotesX: 30,
+      barBounds: { masterBarBounds: { bars: [{ visualBounds: { y: 0 }, beats: [] }] } } }));
+    onPassageChange.mockClear();
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: -5 });
+    fireEvent.mouseUp(window);
+    expect(onPassageChange).toHaveBeenLastCalledWith(expect.objectContaining({ start: expect.anything() }));
+    onPassageChange.mockClear();
+    fireEvent.contextMenu(root, { button: 2, clientX: 20, clientY: -5 });
+    expect(onPassageChange).toHaveBeenLastCalledWith(expect.objectContaining({ start: expect.anything() }));
   });
 
   it('projects and removes a blue written-passage overlay independently of note selection', () => {
@@ -1002,6 +1012,10 @@ describe('notation player', () => {
     const withSelection = (selection: any) => rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={selection} onSelectionChange={onSelectionChange}
       onContextMenu={onContextMenu} onBeforeNavigate={onBeforeNavigate} />);
     withSelection(initial);
+    // Nothing lies before the first beat.
+    const beforeLeft = onSelectionChange.mock.calls.length;
+    fireEvent.keyDown(notation, { key: 'ArrowLeft' });
+    expect(onSelectionChange).toHaveBeenCalledTimes(beforeLeft);
     // Up and down move between the strings of the beat; an unplayed string is an empty position.
     fireEvent.keyDown(notation, { key: 'ArrowDown' });
     expect(onSelectionChange).toHaveBeenLastCalledWith(expect.objectContaining({ string: 4 }));
@@ -1030,6 +1044,19 @@ describe('notation player', () => {
     expect(api.play).toHaveBeenCalled();
     exportControls.current!.playPitch(60);
     expect(api.player.playOneTimeMidiFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores editing keys and the menu key when the score is not being edited or nothing is selected', () => {
+    const onSelectionChange = vi.fn();
+    const onContextMenu = vi.fn();
+    const { rerender } = render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} onSelectionChange={onSelectionChange} onContextMenu={onContextMenu} />);
+    const notation = screen.getByTestId('notation');
+    fireEvent.keyDown(notation, { key: 'ArrowRight' });
+    fireEvent.keyDown(notation, { key: 'a', ctrlKey: true });
+    expect(onSelectionChange).not.toHaveBeenCalled();
+    rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={null} onSelectionChange={onSelectionChange} onContextMenu={onContextMenu} />);
+    fireEvent.keyDown(notation, { key: 'ContextMenu' });
+    expect(onContextMenu).not.toHaveBeenCalled();
   });
 
   it('reports a selection that cannot be played, and stops the player before it starts another passage', () => {
@@ -1488,6 +1515,25 @@ describe('notation player', () => {
     fireEvent.keyDown(notation, { key: 'ArrowRight' });
     expect(onBeforeNavigate).toHaveBeenCalled();
     expect(onSelection).not.toHaveBeenCalled();
+  });
+
+  it('offers Alt+letters to notation commands and plain letters to note input, and leaves keys typed into a field alone', () => {
+    const onNotationKey = vi.fn((code: string) => code === 'KeyS');
+    const onFretKey = vi.fn((_: unknown, key: string) => key === 'c');
+    const initial = { track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 0, kind: 'note', noteId: 1, graceIndex: null, graceGroupId: null } as any;
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={initial} onNotationKey={onNotationKey} onFretKey={onFretKey} />);
+    const notation = screen.getByTestId('notation');
+    expect(fireEvent.keyDown(notation, { key: 's', code: 'KeyS', altKey: true })).toBe(false);
+    expect(onNotationKey).toHaveBeenLastCalledWith('KeyS');
+    expect(fireEvent.keyDown(notation, { key: 'c' })).toBe(false);
+    expect(fireEvent.keyDown(notation, { key: 'd' })).toBe(true);
+    // A key typed into a field on the page is not the score's.
+    const field = document.createElement('input');
+    document.body.append(field);
+    onFretKey.mockClear();
+    fireEvent.keyDown(field, { key: 'c' });
+    expect(onFretKey).not.toHaveBeenCalled();
+    field.remove();
   });
 
   it('initializes alphaTab, drives transport, speed, loop and metronome controls', () => {
