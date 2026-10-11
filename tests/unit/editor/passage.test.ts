@@ -4,7 +4,7 @@ import './support';
 import { readMusicXml } from '../../../app/frontend/music/musicxml';
 import { inspectMusicXmlNoteStyle, setMusicXmlStems } from '../../../app/frontend/music/musicxml-editor';
 import type { PlaybackEndpoints } from '../../../app/frontend/editor/audition';
-import { passagePositions, passagePositionsAllVoices } from '../../../app/frontend/editor/passage';
+import { principalBeat, passagePositions, passagePositionsAllVoices } from '../../../app/frontend/editor/passage';
 
 // Only a beat's measure and number matter to a passage.
 const range = (start: [number, number], end: [number, number]) => ({ start: { measure: start[0], beat: start[1] }, end: { measure: end[0], beat: end[1] } }) as unknown as PlaybackEndpoints;
@@ -38,5 +38,18 @@ describe('passagePositionsAllVoices', () => {
   it('is just the voice itself when the range is empty', () => {
     const passage = range([1, 99], [1, 99]);
     expect(passagePositionsAllVoices(loaded.score, passage, selected)).toEqual([]);
+  });
+});
+
+describe('principalBeat', () => {
+  const beats = [{ graceType: 1 }, { graceType: 1 }, { graceType: 0 }, { graceType: 0 }];
+  const score = { tracks: [{ staves: [{ bars: [{ voices: [{ beats }] }] }] }] } as never;
+  it('is the first ordinary beat after a grace note', () => {
+    expect(principalBeat(score, { measure: 0, beat: 0, voice: 0 })).toEqual({ measure: 0, beat: 2, voice: 0 });
+    expect(principalBeat(score, { measure: 0, beat: 1, voice: 0 })).toEqual({ measure: 0, beat: 2, voice: 0 });
+  });
+  it('is nothing when no ordinary beat follows in the bar', () => {
+    expect(principalBeat(score, { measure: 0, beat: 3, voice: 0 })).toBeNull();
+    expect(principalBeat(score, { measure: 5, beat: 0, voice: 0 })).toBeNull();
   });
 });

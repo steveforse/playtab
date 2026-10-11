@@ -1,4 +1,5 @@
 import type { ScoreSelection } from '../Player';
+import { principalBeat } from './passage';
 import { FIFTH_STRING_NUT, pitch as nativePitch, type Score } from '../music/score';
 import { fifthStringNeck, fifthStringNut, neckFretError, writtenFret } from '../music/editor/tuning';
 import { playerString } from '../music/editor/strings';
@@ -142,8 +143,13 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
   })();
   // The dynamic written at the selected beat and the hairpin it is under.
   const selectedDynamics: DynamicsInfo | null = (() => {
-    if (!selection || !preview || selection.graceIndex !== null) return null;
-    try { return inspectMusicXmlDynamics(preview.source, preview.score, { measure: selection.measure - 1, beat: selection.beat - 1, voice: selection.voice - 1 }); }
+    if (!selection || !preview) return null;
+    try {
+      const at = { measure: selection.measure - 1, beat: selection.beat - 1, voice: selection.voice - 1 };
+      // A grace note shows the dynamic of the note it leads to.
+      const position = selection.graceIndex !== null ? principalBeat(preview.score, at) : at;
+      return position ? inspectMusicXmlDynamics(preview.source, preview.score, position) : null;
+    }
     catch { return null; }
   })();
   // Whether the selected beat is under a slur, has a glissando, or is under an octave line.

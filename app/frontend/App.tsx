@@ -9,7 +9,7 @@ import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, i
   removeMusicXmlNotes, removeMusicXmlRepeat, removeMusicXmlTie, removeMusicXmlTriplet, sourceTabNoteRecords, setMusicXmlMarks, setMusicXmlDynamic, addMusicXmlHairpin, removeMusicXmlHairpin, addMusicXmlSlur, removeMusicXmlSlur, addMusicXmlGraceSlur, removeMusicXmlGraceSlur, addMusicXmlGlissando, removeMusicXmlGlissando, addMusicXmlOttava, removeMusicXmlOttava, setMusicXmlSpelling, transposeMusicXmlBeats, setMusicXmlStems, setMusicXmlNoteheads, setMusicXmlBeams, setMusicXmlCues, type BeamMode, setMusicXmlClef, setMusicXmlKey, inspectMusicXmlKey, setMusicXmlNavigation, type NavigationMark, type ClefId, type StemDirection, type Notehead, type Spelling, type OttavaKind, type MarkId, type DynamicId, type HairpinKind,
   type Feel, type MeasureClipboard, type MeasureCut, type NoteTransition, type TransitionKind, type LocalTempoInfo, type ScoreSettingsInfo, type BeatLyric, type LyricSyllabic, type AnchorItem, type AnchorKind, type ChordSpelling, type FrettingHand, type NoteBend, type PickingHand, type GraceBeatSpec, type GracePlacement, type RepeatEndings, type RepeatRegion, type TiePosition } from './music/musicxml-editor';
 import { documentKey, emptyHistory, record, travel, type Snapshot } from './editor/history';
-import { passagePositions, passagePositionsAllVoices, withinPassage } from './editor/passage';
+import { passagePositions, passagePositionsAllVoices, principalBeat, withinPassage } from './editor/passage';
 import { INPUT_DURATIONS, INPUT_SHIFTS, nearestPitch } from './editor/noteInput';
 import type { DurationDenominator } from './editor/rhythm';
 import { addMusicXmlPart, moveMusicXmlPart, partNoteCount, removeMusicXmlPart, setEditedPart, setPartInstrument, type NewPart } from './music/editor/parts';
@@ -1221,8 +1221,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // The dynamic written at the selected beat (null takes it out).
   function changeDynamic(dynamic: DynamicId | null) {
     if (!selection) return;
-    if (selection.graceIndex !== null) { setError('Select an ordinary beat to give it a dynamic.'); return; }
-    changeNotation(selection, base => setMusicXmlDynamic(base.source, base.score, anchorPosition(selection), dynamic),
+    changeNotation(selection, base => setMusicXmlDynamic(base.source, base.score, principalPosition(base, selection), dynamic),
       dynamic ? `Dynamic ${dynamic} at measure ${selection.measure}` : `Remove dynamic at measure ${selection.measure}`,
       dynamic ? `Dynamic ${dynamic} set.` : 'Dynamic removed.');
   }
@@ -1230,11 +1229,10 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // beat is under taken out.
   function changeHairpin(kind: HairpinKind, on: boolean) {
     if (!selection) return;
-    if (selection.graceIndex !== null) { setError('Select an ordinary beat to put a hairpin on it.'); return; }
     const range = withinPassage(passage, selection) ? passage : null;
     changeNotation(selection, base => {
-      if (!on) return removeMusicXmlHairpin(base.source, base.score, anchorPosition(selection));
-      const positions = range ? passagePositions(base.score, range, selection.voice - 1) : [anchorPosition(selection)];
+      if (!on) return removeMusicXmlHairpin(base.source, base.score, principalPosition(base, selection));
+      const positions = range ? passagePositions(base.score, range, selection.voice - 1) : [principalPosition(base, selection)];
       if (!positions.length) throw new Error('Select the notes the hairpin covers.');
       return addMusicXmlHairpin(base.source, base.score, positions[0], positions[positions.length - 1], kind);
     }, `${on ? 'Add' : 'Remove'} ${kind} at measure ${selection.measure}`, `${capitalized(kind)} ${on ? 'added' : 'removed'}.`);
@@ -1261,11 +1259,10 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // under taken out.
   function changeOttava(kind: OttavaKind, on: boolean) {
     if (!selection) return;
-    if (selection.graceIndex !== null) { setError('Select an ordinary beat to put an octave line on it.'); return; }
     const range = withinPassage(passage, selection) ? passage : null;
     changeNotation(selection, base => {
-      if (!on) return removeMusicXmlOttava(base.source, base.score, anchorPosition(selection));
-      const positions = range ? passagePositions(base.score, range, selection.voice - 1) : [anchorPosition(selection)];
+      if (!on) return removeMusicXmlOttava(base.source, base.score, principalPosition(base, selection));
+      const positions = range ? passagePositions(base.score, range, selection.voice - 1) : [principalPosition(base, selection)];
       if (!positions.length) throw new Error('Select the notes the octave line covers.');
       return addMusicXmlOttava(base.source, base.score, positions[0], positions[positions.length - 1], kind);
     }, `${on ? 'Add' : 'Remove'} ${kind} line at measure ${selection.measure}`, `${kind} line ${on ? 'added' : 'removed'}.`);
@@ -1370,6 +1367,15 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     const shape = bend ? `${bend.shape === 'release' ? 'Bend and release' : 'Bend'} ${BEND_LABELS[bend.amount]}` : '';
     if (changeNoteTechnique(bendTarget.selection, (base, position) => setMusicXmlBend(base.source, base.score, position, bend),
       bend ? shape : 'Remove bend', bend ? `${shape} applied.` : 'Bend removed.')) setBendTarget(null);
+  }
+  // Where a dynamic, hairpin or octave line goes: the selected beat, or for a grace note the
+  // ordinary note it leads to.
+  function principalPosition(base: MusicXmlPreview, target: ScoreSelection) {
+    const position = anchorPosition(target);
+    if (target.graceIndex === null) return position;
+    const principal = principalBeat(base.score, position);
+    if (!principal) throw new Error('This grace note has no note after it to place that on.');
+    return principal;
   }
   function anchorPosition(target: ScoreSelection) {
     return { measure: target.measure - 1, beat: target.beat - 1, voice: target.voice - 1 };

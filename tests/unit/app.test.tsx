@@ -1714,7 +1714,7 @@ describe('workspace application', () => {
       expect(screen.getAllByRole('alert').some(alert => alert.textContent?.includes('needs a note'))).toBe(true);
       expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
 
-      // A grace note takes its own marks and a slur to its note, but not the other spans.
+      // A grace note takes its own marks and a slur to its note; its dynamics go on that note.
       fireEvent.click(screen.getByTestId('choose-grace'));
       expect(screen.getByRole('button', { name: 'Staccato', exact: true }).hasAttribute('disabled')).toBe(false);
       expect(screen.getByRole('button', { name: 'Glissando', exact: true }).hasAttribute('disabled')).toBe(false);
@@ -1722,6 +1722,10 @@ describe('workspace application', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Slur', exact: true }));
       expect(mocks.addMusicXmlGraceSlur).toHaveBeenCalledTimes(1);
       expect(mocks.addMusicXmlGraceSlur).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), expect.anything(), 'slur');
+      // A dynamic, hairpin or octave line set on a grace note goes on the note it leads to.
+      fireEvent.click(screen.getByTestId('choose-grace'));
+      fireEvent.click(screen.getByRole('button', { name: 'Mezzo forte (mf)', exact: true }));
+      expect(mocks.setMusicXmlDynamic).toHaveBeenLastCalledWith(expect.any(String), expect.anything(), { measure: 0, beat: 1, voice: 0 }, 'mf');
     } finally {
       for (const mock of Object.values(mocks)) mock.mockClear();
       mocks.inspectMusicXmlMarks.mockReturnValue({ rest: false, marks: [] });
