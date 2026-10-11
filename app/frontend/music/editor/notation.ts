@@ -7,7 +7,7 @@ import { child, children, directMeasures, ensureNotations, parseDocument, readDo
 import { rhythmLanes, type RhythmPosition } from './time';
 import { sourceBeatGroups } from './records';
 
-export type MarkGroup = 'articulation' | 'ornament' | 'tremolo' | 'fermata' | 'arpeggio' | 'bowing' | 'breath';
+export type MarkGroup = 'articulation' | 'ornament' | 'tremolo' | 'fermata' | 'arpeggio' | 'bowing' | 'breath' | 'harmonic';
 
 type MarkSpec = {
   label: string;
@@ -17,6 +17,8 @@ type MarkSpec = {
   element: string;
   attributes?: Record<string, string>;
   text?: string;
+  // An empty child element the mark holds (<harmonic><natural/></harmonic>).
+  child?: string;
   // Marks sharing an exclusive set replace one another: alphaTab keeps one
   // accent kind, one ornament, one fermata and one bow direction per note.
   exclusive?: string;
@@ -45,6 +47,8 @@ export const MARKS = {
   'arpeggio-down': { label: 'Arpeggio down', group: 'arpeggio', container: null, element: 'arpeggiate', attributes: { direction: 'down' }, exclusive: 'arpeggio' },
   'breath-mark': { label: 'Breath mark', group: 'breath', container: 'articulations', element: 'breath-mark', exclusive: 'breath', onRest: true },
   caesura: { label: 'Caesura', group: 'breath', container: 'articulations', element: 'caesura', exclusive: 'breath', onRest: true },
+  'harmonic-natural': { label: 'Natural harmonic', group: 'harmonic', container: 'technical', element: 'harmonic', child: 'natural', exclusive: 'harmonic' },
+  'harmonic-artificial': { label: 'Artificial harmonic', group: 'harmonic', container: 'technical', element: 'harmonic', child: 'artificial', exclusive: 'harmonic' },
   'up-bow': { label: 'Up bow', group: 'bowing', container: 'technical', element: 'up-bow', exclusive: 'bow' },
   'down-bow': { label: 'Down bow', group: 'bowing', container: 'technical', element: 'down-bow', exclusive: 'bow' },
 } as const satisfies Record<string, MarkSpec>;
@@ -73,6 +77,7 @@ function matching(note: Element, mark: MarkSpec): Element[] {
   if (!parent) return [];
   return children(parent).filter(item => item.localName === mark.element
     && Object.entries(mark.attributes ?? {}).every(([name, value]) => item.getAttribute(name) === value)
+    && (mark.child === undefined || Boolean(child(item, mark.child)))
     && (mark.text === undefined || text(item) === mark.text || (mark.element === 'fermata' && mark.text === 'normal' && !text(item))));
 }
 
@@ -116,6 +121,7 @@ function addMark(note: Element, mark: MarkSpec) {
   const element = document.createElement(mark.element);
   for (const [name, value] of Object.entries(mark.attributes ?? {})) element.setAttribute(name, value);
   if (mark.text !== undefined) element.textContent = mark.text;
+  if (mark.child) element.appendChild(document.createElement(mark.child));
   parent.appendChild(element);
 }
 
