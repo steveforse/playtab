@@ -86,10 +86,11 @@ at in the real app). Where something is not offered the reason is given, so each
 | Articulation | staccato, staccatissimo, accent, marcato, tenuto | built |
 | Articulation | portato / louré, accent-staccato combinations | staccato and tenuto/accent can be set together; a dedicated portato glyph is not drawn by alphaTab |
 | Ornament | trill, turn, inverted turn, mordent, inverted mordent | built |
-| Ornament | tremolo (1–3 strokes) | built; two-note (fingered) tremolo is read by alphaTab as a single-note tremolo on each note, so it would not draw between the two notes |
+| Ornament | tremolo (1–3 strokes) | built |
+| Ornament | two-note (fingered) tremolo | not built; needs a patch in two places: alphaTab reads `<tremolo type="start/stop">` as a one-note tremolo on each note, so the strokes would have to be drawn between the two stems and the MIDI would have to alternate the two pitches over both beats. Rare in tab music |
 | Ornament | trill line (tr with a wavy extension over a range) | built: `<trill-mark/>` with `<wavy-line start/continue/stop>`, which alphaTab reads and draws (an earlier note here said it did not) |
 | Ornament | shake | built (alphaTab patch): the tremblement sign over the note; it plays as the plain note |
-| Ornament | schleifer | not built: no common notation sign for it in the tab music this app is for, and the patch pattern above would cover it if wanted |
+| Ornament | schleifer | not built; the same small patch as the shake (an ornament value, an importer case, a glyph) would add it; there is no MusicXML element for it, so it would need a convention |
 | Pause | fermata (short, normal, long), breath mark, caesura | built (breath and caesura via the alphaTab patch, also on rests) |
 | Dynamics | ppp to fff, fp, sf, sfz, sffz, rfz | built; pppp/ffff, niente and sfp are not in alphaTab's dynamics |
 | Dynamics | crescendo and diminuendo hairpins | built; text forms (cresc., dim.) through Words |
@@ -97,7 +98,7 @@ at in the real app). Where something is not offered the reason is given, so each
 | Spanners | slur above/below placement | not offered; alphaTab places slurs from the stems |
 | Pitch | sharp, flat, natural, double sharp/flat, courtesy accidentals, enharmonic respelling | built (courtesy via the patch) |
 | Pitch | transpose by semitone or octave (selection, range, or Ctrl+A for the whole voice) | built |
-| Pitch | quarter-tone accidentals | not possible with alphaTab: its pitch parser truncates `<alter>` to a whole number of semitones (`semitones \| 0`), so a quarter tone cannot be represented or played |
+| Pitch | quarter-tone accidentals | not built; needs a deep patch, not a small one: alphaTab's pitch model is whole semitones (`<alter>` is truncated with `semitones \| 0`, a note is an octave and a tone), so quarter tones need a fractional pitch through the model, the renderer, the MIDI (pitch bend) and this editor's fret arithmetic. Fretted instruments play them with bends, which are built |
 | Staff | clefs (treble, 8vb/8va treble, bass, alto, tenor, percussion) and mid-score clef changes | built |
 | Staff | key signatures (all 15) and key changes | built |
 | Staff | time signatures, pickup measures | built before this work |
@@ -108,7 +109,7 @@ at in the real app). Where something is not offered the reason is given, so each
 | Staff | multi-measure rests | built as a reading option: `View` > `Combine empty measures` (alphaTab's multi-bar rests; off while editing so every measure stays selectable) |
 | Staff | page breaks, staff size | page breaks are system breaks here (alphaTab maps both to a line break); staff size is not offered |
 | Stems | stem up/down/auto, beam split/join, cue notes (small, silent), grace-note stems, noteheads and beams | built |
-| Stems | manual stem length, beam slant | out of scope: alphaTab lays beams out itself |
+| Stems | manual stem length, beam slant | not built; alphaTab computes beam angles and stem lengths in its renderer, so an override would be a layout patch with per-beam offsets stored in the score; engraving polish, not a notation edit |
 | Noteheads | normal, x, diamond, triangle, inverted triangle, square, slash, circle-x, plus | built |
 | Rhythm | durations 1/1 to 1/64, dots, rests, ties, voices | built before this work |
 | Rhythm | duplets, triplets, quadruplets, quintuplets, sextuplets, septuplets, nonuplets | built (duplet and quadruplet split a dotted beat, in compound time) |
