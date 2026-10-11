@@ -341,6 +341,12 @@ test('draws the marks the alphaTab patch adds: cue note, courtesy accidental, st
     await expect(glyph(code)).toHaveCount(1);
   }
 
+  // A two-note tremolo: the strokes between the stems are drawn, and the command reports the pair.
+  await clickNotehead(page, 20);
+  await press('Tremolo between notes, 2 strokes');
+  await expect(page.getByText('Two-note tremolo with 2 strokes added.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Tremolo between notes, 2 strokes', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
   // A shake: the tremblement sign (E56E) over the note.
   await clickNotehead(page, 16);
   await press('Shake');

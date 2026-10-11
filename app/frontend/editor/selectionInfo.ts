@@ -1,4 +1,5 @@
 import type { ScoreSelection } from '../Player';
+import { inspectMusicXmlTwoNoteTremolo, type TwoNoteTremoloInfo } from '../music/editor/twoNoteTremolo';
 import { inspectMusicXmlTrillLine } from '../music/editor/trillLine';
 import { inspectMusicXmlSystemBreak } from '../music/editor/systemBreaks';
 import { inspectMusicXmlBarline, type BarlineStyle } from '../music/editor/barlines';
@@ -179,6 +180,11 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     if (!selection || !preview) return false;
     try { return inspectMusicXmlMeasureRepeat(preview.source, selection.measure - 1); } catch { return false; }
   })();
+  // The two-note tremolo the selected beat belongs to.
+  const selectedTwoNoteTremolo: TwoNoteTremoloInfo | null = (() => {
+    if (!selection || !preview || selection.graceIndex !== null) return null;
+    try { return inspectMusicXmlTwoNoteTremolo(preview.source, preview.score, { measure: selection.measure - 1, beat: selection.beat - 1, voice: selection.voice - 1 }); } catch { return null; }
+  })();
   // Whether the selected beat is under a trill line.
   const selectedTrillLine: boolean = (() => {
     if (!selection || !preview || selection.graceIndex !== null) return false;
@@ -252,7 +258,7 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     && (!preview || placementAt(selection.beat - 2) === 'before'))));
   const selectedHasAfterGrace = Boolean(selection && selection.graceIndex === null && placementAt(selection.beat) === 'after');
   return { selectedBeats, selectedDetails, moveOutcome, selectedBeatCount, selectedRhythm, selectedTriplet, selectedTupletLocked, selectedTransitions, selectedTie, selectedTechniques,
-    staffNote, staffAlternatives, selectedPedal, selectedTrillLine, selectedMeasureRepeat, selectedBarline, selectedSystemBreak, selectedMarks, selectedDynamics, selectedSpanners, selectedNavigation, selectedClef, selectedKey, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace, selectedGracePlacement };
+    staffNote, staffAlternatives, selectedPedal, selectedTrillLine, selectedTwoNoteTremolo, selectedMeasureRepeat, selectedBarline, selectedSystemBreak, selectedMarks, selectedDynamics, selectedSpanners, selectedNavigation, selectedClef, selectedKey, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace, selectedGracePlacement };
 }
 
 export type SelectionInfo = ReturnType<typeof inspectSelection>;
