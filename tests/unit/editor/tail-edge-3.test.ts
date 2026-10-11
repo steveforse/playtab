@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import { createBlankMusicXml, OPEN_G_TUNING, readMusicXml } from '../../../app/frontend/music/musicxml';
 import { addMusicXmlPart } from '../../../app/frontend/music/editor/parts';
-import { changeMusicXmlPickup, insertMusicXmlMeasure, duplicateMusicXmlMeasure, removeMusicXmlSlur, applyMusicXmlGraceGroup, inspectMusicXmlGraceGroup, removeMusicXmlGrace, removeMusicXmlGraceGroup, changeMusicXmlDuration, addMusicXmlNote, addMusicXmlGraceGroup, removeMusicXmlTie, addMusicXmlHairpin, addMusicXmlSlur, insertMusicXmlBeat, changeMusicXmlAnchor, createMusicXmlTriplet, removeMusicXmlNotes, removeMusicXmlTriplet, setMusicXmlBend, connectMusicXmlTie, connectMusicXmlTransition } from '../../../app/frontend/music/musicxml-editor';
+import { changeMusicXmlPickup, insertMusicXmlMeasure, duplicateMusicXmlMeasure, inspectMusicXmlDynamics, removeMusicXmlHairpin, removeMusicXmlSlur, applyMusicXmlGraceGroup, inspectMusicXmlGraceGroup, removeMusicXmlGrace, removeMusicXmlGraceGroup, changeMusicXmlDuration, addMusicXmlNote, addMusicXmlGraceGroup, removeMusicXmlTie, addMusicXmlHairpin, addMusicXmlSlur, insertMusicXmlBeat, changeMusicXmlAnchor, createMusicXmlTriplet, removeMusicXmlNotes, removeMusicXmlTriplet, setMusicXmlBend, connectMusicXmlTie, connectMusicXmlTransition } from '../../../app/frontend/music/musicxml-editor';
 import { linkedStaffNotes } from '../../../app/frontend/music/editor/records';
 import { parseDocument } from '../../../app/frontend/music/editor/xml';
 import { MAX_MEASURES } from '../../../app/frontend/music/score';
@@ -228,6 +228,22 @@ describe('measure limits and pickups across parts', () => {
     // Both tab notes carry the tremolo; the rest on the notation staff carries none.
     expect(written.match(/<tremolo type="start"/g)!.length).toBeGreaterThanOrEqual(1);
     expect(written.match(/<tremolo type="stop"/g)!.length).toBe(1);
+  });
+
+  it('passes over a continue marking, and keeps a direction’s other contents when a hairpin is removed', () => {
+    const paired = fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8');
+    const from = { measure: 0, beat: 0, voice: 1 };
+    const to = { measure: 0, beat: 1, voice: 1 };
+    const hairpin = addMusicXmlHairpin(paired, load(paired), from, to, 'crescendo');
+    expect(hairpin).toContain('<wedge');
+    // A wedge that only continues a hairpin, then words sharing the hairpin's own direction-type.
+    const continued = hairpin.replace('<measure number="1">', '<measure number="1"><direction><direction-type><wedge type="continue" number="1"/></direction-type><staff>2</staff></direction>');
+    expect(inspectMusicXmlDynamics(continued, load(paired), from).hairpin).toBe('crescendo');
+    const shared = hairpin.replace(/(<direction-type>)(<wedge type="crescendo"[^>]*\/>)/, '$1$2<words>cresc.</words>');
+    expect(shared).not.toBe(hairpin);
+    const removed = removeMusicXmlHairpin(shared, load(paired), from);
+    expect(removed).toContain('cresc.');
+    expect(removed).not.toContain('type="crescendo"');
   });
 
   it('resizes the pickup in every part of a band', () => {
