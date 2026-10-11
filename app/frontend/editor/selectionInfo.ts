@@ -34,7 +34,13 @@ export function suggestFret(pitch: number, tuning: number[], neck: boolean, nut:
 export function staffSuggestion(pitch: number, preview: MusicXmlPreview | null, score: Score) {
   const staff = preview?.score.tracks?.[0]?.staves?.[0];
   const tuning = preview ? (staff?.tuning ?? []).map(value => value + (staff?.capo ?? 0)) : score.tuning;
-  if (!tuning.length || preview?.score.tracks?.[0]?.playbackInfo?.primaryChannel === 9) return null;
+  if (!tuning.length) return null;
+  // A drum part's click on the percussion staff names a drum (its General MIDI key): the lane
+  // that plays it with the lowest fret.
+  if (preview?.score.tracks?.[0]?.playbackInfo?.primaryChannel === 9) {
+    const lanes = tuning.map((value, index) => ({ string: index + 1, fret: pitch - value })).filter(lane => lane.fret >= 0 && lane.fret <= 36);
+    return lanes.sort((a, b) => a.fret - b.fret)[0] ?? null;
+  }
   const neck = tuning.length === 5 && (preview ? fifthStringNeck(preview.score) : true);
   const nut = preview ? fifthStringNut(preview.score) : FIFTH_STRING_NUT;
   return suggestFret(pitch, tuning, neck, nut);

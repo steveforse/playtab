@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
 import { isPercussionStaff, percussionTwins, tabBeatOf, tabNoteOf } from './music/percussionStaff';
 import { bindingOf } from './editor/keymap';
+import { keyAt } from './music/percussionMap';
 import { createPortal } from 'react-dom';
 import { AlphaTabApi, NotationElement, PlayerOutputMode, model } from '@coderline/alphatab';
 import { toAlphaTab } from './music/alphatab';
@@ -562,7 +563,17 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
     if (origin) {
       const hit = lookup.getNoteAtPos(beat, point.x, point.y);
       const tabNote = hit ? tabNoteOf(hit) : null;
-      return { selection: tabNote ? selectionFromNote(tabNote) : selectionFromBeat(origin, origin.isRest ? 'rest' : 'empty', null), scope: 'beat' };
+      // The drum written at a height on the staff, among the part's lanes. The bar's five lines
+      // run from its top edge to its bottom.
+      const lines = bar?.realBounds;
+      const lanes = origin.voice.bar.staff.tuning.map(value => value + origin.voice.bar.staff.capo);
+      const drumAt = (y: number) => lines ? keyAt(Math.round((lines.y + lines.h - y) / (lines.h / 8)), lanes) : null;
+      // A hit can be dragged up or down to another drum.
+      if (tabNote) return { selection: selectionFromNote(tabNote), scope: 'beat', pitchAt: drumAt };
+      // An empty spot on the staff names the drum written at that line, which the editor turns
+      // into the lane and fret that play it.
+      const key = drumAt(point.y);
+      return { selection: { ...selectionFromBeat(origin, origin.isRest ? 'rest' : 'empty', null), ...(key === null ? {} : { staffPitch: key }) }, scope: 'beat' };
     }
     // A notehead above the top line (a high note, or one lifted by a mark) is
     // still a note: only empty space above the staff selects the measure.

@@ -1,11 +1,11 @@
 import { openFile } from './support/file';
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
 
 // Drum staff, step 2 (docs/design/drum-notation.md): a drum part's hits are also drawn on a
 // percussion staff while Notation is on, and the tab stays the staff that is edited.
-test('draws a drum part on a percussion staff under its tab while Notation is on', async ({ page }) => {
+async function drumPartWithSnare(page: Page) {
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto('/');
   await openFile(page, 'Import a tab…');
@@ -28,13 +28,17 @@ test('draws a drum part on a percussion staff under its tab while Notation is on
   const inspector = page.getByLabel('Selection inspector');
   await inspector.getByLabel('Drum').selectOption({ label: 'Acoustic Snare' });
   await expect(page.getByRole('status', { name: 'Editor status' })).toContainText('Acoustic Snare');
+  return { notation, status: page.getByRole('status', { name: 'Editor status' }) };
+}
 
+test('draws a drum part on a percussion staff under its tab while Notation is on', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  const { notation, status } = await drumPartWithSnare(page);
   const before = await notation.locator('svg').first().evaluate(svg => svg.getBoundingClientRect().height);
   await page.locator('.edit-notation').click();
   await expect(page.locator('.edit-notation')).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(async () => notation.locator('svg').first().evaluate(svg => svg.getBoundingClientRect().height)).toBeGreaterThan(before * 1.5);
   // A click on a hit on the percussion staff selects it, outlined on both staves.
-  const status = page.getByRole('status', { name: 'Editor status' });
   await notation.press('ArrowRight');
   await expect(status).toContainText('M2 B1');
   const head = notation.locator('svg text').filter({ hasText: /^[\uE0A2\uE0A3\uE0A4]$/ }).first();
@@ -50,7 +54,32 @@ test('draws a drum part on a percussion staff under its tab while Notation is on
   await page.getByRole('button', { name: 'Accent', exact: true }).click();
   await expect(page.getByText('Accent added.')).toBeVisible();
   await expect(accents).toHaveCount(1);
+  // An empty spot on a line names the drum written there: the snare's line, in the next measure.
+  await page.mouse.click(box!.x + box!.width / 2 + 105, box!.y + box!.height / 2);
+  await expect(status).toContainText('M2 B1');
+  await expect(page.getByLabel('Selection inspector').getByRole('button', { name: /^Add Acoustic Snare/ })).toBeVisible();
+  await page.getByLabel('Selection inspector').getByRole('button', { name: /^Add Acoustic Snare/ }).click();
+  await expect(status).toContainText('Acoustic Snare');
+  await expect(notation.locator('svg text').filter({ hasText: /^[\uE0A2\uE0A3\uE0A4]$/ })).toHaveCount(2);
   // Turning it off takes the staff away again; the tab is untouched throughout.
   await page.locator('.edit-notation').click();
   await expect.poll(async () => notation.locator('svg').first().evaluate(svg => svg.getBoundingClientRect().height)).toBeLessThan(before * 1.2);
+});
+
+test('drags a hit on the percussion staff up to another drum’s line', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  const { notation, status } = await drumPartWithSnare(page);
+  await page.locator('.edit-notation').click();
+  const head = notation.locator('svg text').filter({ hasText: /^[\uE0A2\uE0A3\uE0A4]$/ }).first();
+  await expect(head).toBeVisible();
+  await page.waitForTimeout(1500);
+  const box = (await head.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 8, { steps: 4 });
+  await page.mouse.move(x, y - 16, { steps: 4 });
+  await page.mouse.up();
+  await expect(status).toContainText('Hi-Hat');
 });
