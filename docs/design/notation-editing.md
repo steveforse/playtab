@@ -86,8 +86,9 @@ at in the real app). Where something is not offered the reason is given, so each
 | Articulation | staccato, staccatissimo, accent, marcato, tenuto | built |
 | Articulation | portato / louré, accent-staccato combinations | staccato and tenuto/accent can be set together; a dedicated portato glyph is not drawn by alphaTab |
 | Ornament | trill, turn, inverted turn, mordent, inverted mordent | built |
-| Ornament | tremolo (1–3 strokes) | built; two-note (fingered) tremolo not built, rare in tab |
-| Ornament | shake, schleifer, trill line / extension | not drawn by alphaTab from MusicXML |
+| Ornament | tremolo (1–3 strokes) | built; two-note (fingered) tremolo is read by alphaTab as a single-note tremolo on each note, so it would not draw between the two notes |
+| Ornament | trill line (tr with a wavy extension over a range) | built: `<trill-mark/>` with `<wavy-line start/continue/stop>`, which alphaTab reads and draws (an earlier note here said it did not) |
+| Ornament | shake, schleifer | no alphaTab ornament for them: its importer reads only trill, turn, inverted turn, mordent and inverted mordent |
 | Pause | fermata (short, normal, long), breath mark, caesura | built (breath and caesura via the alphaTab patch, also on rests) |
 | Dynamics | ppp to fff, fp, sf, sfz, sffz, rfz | built; pppp/ffff, niente and sfp are not in alphaTab's dynamics |
 | Dynamics | crescendo and diminuendo hairpins | built; text forms (cresc., dim.) through Words |
@@ -95,7 +96,7 @@ at in the real app). Where something is not offered the reason is given, so each
 | Spanners | slur above/below placement | not offered; alphaTab places slurs from the stems |
 | Pitch | sharp, flat, natural, double sharp/flat, courtesy accidentals, enharmonic respelling | built (courtesy via the patch) |
 | Pitch | transpose by semitone or octave (selection, range, or Ctrl+A for the whole voice) | built |
-| Pitch | quarter-tone accidentals | not offered; tab music does not use them |
+| Pitch | quarter-tone accidentals | not possible with alphaTab: its pitch parser truncates `<alter>` to a whole number of semitones (`semitones \| 0`), so a quarter tone cannot be represented or played |
 | Staff | clefs (treble, 8vb/8va treble, bass, alto, tenor, percussion) and mid-score clef changes | built |
 | Staff | key signatures (all 15) and key changes | built |
 | Staff | time signatures, pickup measures | built before this work |
@@ -266,6 +267,8 @@ Decisions made without asking, in order. Each is easy to reverse.
 42. **Note colours.** A `Colour` palette group (automatic, red, orange, gold, green, blue, purple, grey) sets `color="#RRGGBB"` on the selected notes in every lane, as one undo step. Upstream's importer ignores the attribute, so the patch reads it onto the note's style, merged with a notehead shape chosen for the same note. Looked at in the real app: the head is drawn in the colour. Cosmetic, but Sibelius, MuseScore and Dorico all offer it, and the attribute is standard MusicXML.
 
 43. **Duplets and quadruplets.** `Duplet` (2 in the time of 3) and `Quadruplet` (4 in 3) split a *dotted* beat into children written one step shorter (a dotted quarter becomes two or four eighths), the compound-time counterparts of the triplet family; they are offered only on a dotted beat, and the simple tuplets only on a plain one. `Remove duplet/quadruplet` restores the dotted beat. Engine tests create and remove both, and a browser spec covers them and the nonuplet (which had been engine-tested only).
+
+44. **Trill lines.** `Trill line` (a palette group of its own) writes `<trill-mark/>` with `<wavy-line type="start">` on the first note of the selected range, `continue` on the notes between, and `stop` on the note after the range (alphaTab trills every note from the start to the stop and the stop note itself is not trilled; with nothing after the range the stop goes on the last note). The line is drawn "tr~~~" over the staff and the tab. Pressing it on any beat of a line takes the whole line out. I had listed trill lines as not drawn; reading alphaTab's ornament parser showed it handles `wavy-line`. Browser-checked.
 
 ## Not done, and where to pick it up
 
