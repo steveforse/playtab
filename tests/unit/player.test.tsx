@@ -725,7 +725,7 @@ describe('notation player', () => {
       emptySelection: { ...place, noteId: null, string: 2, fret: null, kind: 'empty' as const } };
   }
 
-  async function outlined(selection: any, withGlyph: boolean) {
+  async function outlined(selection: any, withGlyph: boolean, glyphs = 1, renders = 1) {
     const scene = outlineScene();
     render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={selection} />);
     const api = alphaTab.FakeAlphaTabApi.latest as any;
@@ -734,21 +734,31 @@ describe('notation player', () => {
     const surface = document.createElement('div');
     surface.className = 'at-surface';
     if (withGlyph) {
-      surface.innerHTML = '<svg><text>2</text></svg>';
-      const glyph = surface.querySelector('text') as unknown as SVGTextElement;
-      glyph.getBoundingClientRect = () => ({ x: 25, y: 39, width: 10, height: 10, left: 25, top: 39, right: 35, bottom: 49 }) as DOMRect;
-      (glyph as any).getBBox = () => ({ x: 25, y: 39, width: 10, height: 10 });
+      surface.innerHTML = `<svg>${'<text>2</text>'.repeat(glyphs)}</svg>`;
+      // The nearest fret number is framed, wherever it is among the others.
+      surface.querySelectorAll('text').forEach((node, index) => {
+        const glyph = node as unknown as SVGTextElement;
+        const shift = index * 60;
+        glyph.getBoundingClientRect = () => ({ x: 25 + shift, y: 39, width: 10, height: 10, left: 25 + shift, top: 39, right: 35 + shift, bottom: 49 }) as DOMRect;
+        (glyph as any).getBBox = () => ({ x: 25 + shift, y: 39, width: 10, height: 10 });
+      });
     }
     screen.getByTestId('notation').append(surface);
     const original = Object.getOwnPropertyDescriptor(window, 'requestAnimationFrame');
     Object.defineProperty(window, 'requestAnimationFrame', { configurable: true, value: (callback: FrameRequestCallback) => { callback(0); return 0; } });
     try {
-      act(() => api.renderFinished.emit());
+      for (let render = 0; render < renders; render++) act(() => api.renderFinished.emit());
     } finally {
       if (original) Object.defineProperty(window, 'requestAnimationFrame', original);
     }
     return surface;
   }
+
+  it('frames the nearest of several matching fret numbers, and draws the outline again without doubling it', async () => {
+    const scene = outlineScene();
+    const surface = await outlined(scene.noteSelection, true, 3, 2);
+    expect(surface.querySelectorAll('.editor-note-selection-svg')).toHaveLength(1);
+  });
 
   it('outlines the selected note by framing its fret number, or with an overlay when no fret glyph is near', async () => {
     const scene = outlineScene();
@@ -1446,6 +1456,39 @@ describe('notation player', () => {
     expect(onSelection).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'empty' }), false, 'beat');
     fireEvent.mouseUp(window);
     detach();
+  });
+
+  it('places a click on an empty tablature beat from the beat’s own bounds, or by default when there are none', () => {
+    const run = (barHeight: number) => {
+      const root = document.createElement('div');
+      const surface = document.createElement('div');
+      surface.className = 'at-surface';
+      vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, right: 400, bottom: 400 } as DOMRect);
+      root.append(surface);
+      const staff: any = { index: 0, tuning: [62, 59, 55, 50, 67], capo: 0, bars: [] };
+      const track: any = { index: 0, staves: [staff] };
+      staff.track = track;
+      const bar: any = { index: 0, staff, voices: [], clef: 4, clefOttava: 2, masterBar: { keySignature: 0 } };
+      staff.bars.push(bar);
+      const voice: any = { index: 0, bar, beats: [] };
+      bar.voices.push(voice);
+      const beat: any = { index: 0, voice, notes: [], isRest: false, graceType: 0, graceGroup: null };
+      voice.beats.push(beat);
+      const tabBar: any = { realBounds: { y: 0, h: barHeight }, visualBounds: { y: 0, h: barHeight }, beats: [] };
+      tabBar.beats.push({ beat, barBounds: tabBar, onNotesX: 30, visualBounds: { x: 20, y: 0, w: 30, h: barHeight }, notes: [] });
+      const api = new alphaTab.FakeAlphaTabApi() as any;
+      api.boundsLookup = { staffSystems: [{ bars: [{ bars: [tabBar] }] }], getBeatAtPos: vi.fn(() => beat), findBeat: vi.fn(() => tabBar.beats[0]), getNoteAtPos: vi.fn(() => null) };
+      const onSelection = vi.fn();
+      const detach = createEditingStaffInteractionHandler(root, api, 'continuous', onSelection);
+      fireEvent.mouseDown(root, { button: 0, clientX: 35, clientY: 50 });
+      fireEvent.mouseUp(window);
+      detach();
+      return onSelection.mock.lastCall![0];
+    };
+    // With bounds, the five strings share the beat's height: a click at 50 of 80 is the fourth string.
+    expect(run(80)).toMatchObject({ kind: 'empty', string: 4 });
+    // With none the strings sit 14 px apart from the top: 50 px rounds to the fifth.
+    expect(run(0)).toMatchObject({ kind: 'empty', string: 5 });
   });
 
   it('finds the part under the pointer when other parts are drawn around the edited one', () => {
