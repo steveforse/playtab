@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { DOMParser } from '@xmldom/xmldom';
 import { midi, model, Settings } from '@coderline/alphatab';
 import { readMusicXml } from '../../../app/frontend/music/musicxml';
-import { addMusicXmlGraceGroup, inspectMusicXmlNoteStyle, setMusicXmlBeams, setMusicXmlCues, setMusicXmlNoteheads, setMusicXmlStems } from '../../../app/frontend/music/musicxml-editor';
+import { addMusicXmlGraceGroup, inspectMusicXmlNoteStyle, setMusicXmlBeams, setMusicXmlColors, setMusicXmlCues, setMusicXmlNoteheads, setMusicXmlStems } from '../../../app/frontend/music/musicxml-editor';
 import './support';
 import { rich } from './support';
 
@@ -18,7 +18,7 @@ const noteChildren = (source: string, name: string) => Array.from(new DOMParser(
 
 describe('stem direction', () => {
   it('sets a stem on the beat in both staves, and alphaTab draws it that way', () => {
-    expect(inspectMusicXmlNoteStyle(rich, score(), d3)).toEqual({ stem: 'auto', notehead: 'normal', beam: 'auto', cue: false, rest: false });
+    expect(inspectMusicXmlNoteStyle(rich, score(), d3)).toEqual({ stem: 'auto', notehead: 'normal', beam: 'auto', cue: false, color: 'auto', rest: false });
     const down = setMusicXmlStems(rich, score(), [d3], 'down');
     expect(noteChildren(down, 'stem')).toEqual(['1:down', '2:down']);
     expect(inspectMusicXmlNoteStyle(down, score(down), d3).stem).toBe('down');
@@ -41,7 +41,7 @@ describe('stem direction', () => {
     expect(noteChildren(marked, 'stem')).toHaveLength(4);
     expect(() => setMusicXmlStems(rich, score(), [lastRest], 'up')).toThrow('Select a note');
     expect(() => setMusicXmlStems(rich, score(), [d3], 'sideways' as 'up')).toThrow('Choose automatic');
-    expect(inspectMusicXmlNoteStyle(rich, score(), lastRest)).toEqual({ stem: null, notehead: null, beam: null, cue: null, rest: true });
+    expect(inspectMusicXmlNoteStyle(rich, score(), lastRest)).toEqual({ stem: null, notehead: null, beam: null, cue: null, color: null, rest: true });
   });
 });
 
@@ -136,3 +136,34 @@ describe('beams on a grace note', () => {
     expect(graceBeat(join).beamingMode).toBe(model.BeatBeamingMode.ForceMergeWithNext);
   });
 });
+
+describe('note colours', () => {
+  const colourOf = (source: string) => tabBeats(source).flatMap(beat => beat.notes).filter(item => item.style?.colors.size)
+    .map(item => item.style!.colors.get(model.NoteSubElement.StandardNotationNoteHead)?.rgba);
+
+  it('writes a colour on the notes in both staves, and alphaTab colours the head', () => {
+    const red = setMusicXmlColors(rich, score(), [d3], 'red');
+    expect(red.match(/color="#D32F2F"/g)).toHaveLength(2);
+    expect(inspectMusicXmlNoteStyle(red, score(red), d3).color).toBe('#D32F2F');
+    expect(colourOf(red)).toHaveLength(1);
+    const other = setMusicXmlColors(red, score(red), [d3], 'blue');
+    expect(other).not.toContain('#D32F2F');
+    expect(other).toContain('#1976D2');
+    const plain = setMusicXmlColors(other, score(other), [d3], 'auto');
+    expect(plain).not.toContain('color="');
+    expect(inspectMusicXmlNoteStyle(plain, score(plain), d3).color).toBe('auto');
+  });
+
+  it('keeps a notehead shape chosen for the same note', () => {
+    const both = setMusicXmlColors(setMusicXmlNoteheads(rich, score(), [d3], 'diamond'), score(setMusicXmlNoteheads(rich, score(), [d3], 'diamond')), [d3], 'green');
+    const note = tabBeats(both).flatMap(beat => beat.notes).find(item => item.style?.colors.size)!;
+    expect(note.style!.noteHead).toBeDefined();
+    expect(note.style!.colors.size).toBeGreaterThan(0);
+  });
+
+  it('refuses a rest and an unknown colour', () => {
+    expect(() => setMusicXmlColors(rich, score(), [lastRest], 'red')).toThrow('rest');
+    expect(() => setMusicXmlColors(rich, score(), [d3], 'pink' as never)).toThrow('Choose a colour');
+  });
+});
+

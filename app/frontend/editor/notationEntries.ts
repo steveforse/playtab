@@ -1,5 +1,6 @@
 // The notation commands, grouped as submenus for the ribbon's Notation menu
 // and the right-click menu, and as a palette in the Properties panel.
+import { NOTE_COLOR_IDS, NOTE_COLORS } from '../music/editor/noteStyle';
 import { BARLINE_STYLES, type BarlineStyle } from '../music/editor/barlines';
 import type { MenuEntry } from './ContextMenu';
 import { MARKS, type MarkGroup, type MarkId } from '../music/editor/notation';
@@ -88,7 +89,7 @@ const MAJOR_KEYS = ['C♭', 'G♭', 'D♭', 'A♭', 'E♭', 'B♭', 'F', 'C', 'G
 export const keyName = (fifths: number) => `${MAJOR_KEYS[fifths + 7]} major${fifths ? ` (${Math.abs(fifths)} ${fifths > 0 ? 'sharp' : 'flat'}${Math.abs(fifths) === 1 ? '' : 's'})` : ''}`;
 export const keyCommandId = (fifths: number) => `key-${fifths < 0 ? `flats-${-fifths}` : fifths}`;
 
-export type PaletteGroup = { label: string; commands: { id: string; glyph: string }[] };
+export type PaletteGroup = { label: string; commands: { id: string; glyph: string; color?: string }[] };
 
 export const NOTATION_GROUPS: PaletteGroup[] = [
   ...MARK_GROUPS.slice(0, 1).map(([group, label]) => ({ label, commands: marksOf(group).map(mark => ({ id: markCommandId(mark), glyph: MARK_GLYPHS[mark] })) })),
@@ -104,6 +105,7 @@ export const NOTATION_GROUPS: PaletteGroup[] = [
   { label: 'Measure repeat', commands: [{ id: 'measure-repeat', glyph: '\uE500' }] },
   { label: 'Pedal', commands: [{ id: 'pedal', glyph: '\uE650' }] },
   { label: 'Sticking', commands: [{ id: 'sticking-r', glyph: 'R' }, { id: 'sticking-l', glyph: 'L' }] },
+  { label: 'Colour', commands: NOTE_COLOR_IDS.map(color => ({ id: `color-${color}`, glyph: color === 'auto' ? 'auto' : '\u25A0', ...(NOTE_COLORS[color] ? { color: NOTE_COLORS[color] } : {}) })) },
   { label: 'Cue note', commands: [{ id: 'cue-note', glyph: '\uE0A4' }] },
   { label: 'Notehead', commands: NOTEHEADS.map(shape => ({ id: `notehead-${notehead(shape)}`, glyph: NOTEHEAD_GLYPHS[shape] })) },
   { label: 'Dynamics', commands: DYNAMICS.map(dynamic => ({ id: dynamicCommandId(dynamic), glyph: dynamicGlyph(dynamic) })) },

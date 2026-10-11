@@ -16,4 +16,6 @@ Harmonics: upstream's MusicXML importer skips `<harmonic>`. The patch reads `<ha
 
 Measure repeats: alphaTab already reads `<measure-style><measure-repeat>` (the "%" bar, played as the previous bar), but its `_clearBar` only appends an empty beat, assuming the repeated measure holds no notes (as in Guitar Pro). The patch empties the bar's own beats first, so a measure can keep its notes in the MusicXML (turning the repeat off brings them back) while being drawn and played as the repeat sign.
 
+Note colours: upstream's MusicXML importer ignores a `<note color="#RRGGBB">` attribute. The patch reads it onto the note's style (merged with any notehead style) for the standard-notation head and accidental, the tab fret number and the slash head.
+
 The modified alphaTab code remains MPL-2.0. Preserve its original notices and this patch when distributing the application. Upstream source: https://github.com/CoderLine/alphaTab (version 1.8.4).

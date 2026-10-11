@@ -1,6 +1,7 @@
 // The editor command table: every ribbon, context-menu and Properties
 // command with its label, state and action. App supplies the selection
 // state and the handlers the commands run.
+import { NOTE_COLOR_IDS, NOTE_COLORS, type NoteColor } from '../music/editor/noteStyle';
 import { BARLINE_STYLES, type BarlineStyle } from '../music/editor/barlines';
 import { STICKINGS, type Sticking } from '../music/editor/sticking';
 import { type PlayerControls, type ScoreSelection } from '../Player';
@@ -99,6 +100,7 @@ export type EditorCommandContext = {
   changeStem: (stem: StemDirection) => void;
   changeNotehead: (shape: Notehead) => void;
   changeBeam: (beam: BeamMode) => void;
+  changeColor: (color: NoteColor) => void;
   changeCourtesy: (courtesy: boolean) => void;
   changeSticking: (hand: Sticking) => void;
   changePedal: (on: boolean) => void;
@@ -146,7 +148,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
-    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, changeCue, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeMeasureRepeat, selectedMeasureRepeat, changeBarline, selectedBarline, changeSystemBreak, selectedSystemBreak, drumPart, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, changeCue, changeColor, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeMeasureRepeat, selectedMeasureRepeat, changeBarline, selectedBarline, changeSystemBreak, selectedSystemBreak, drumPart, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleMark, toggleSecondVoice, tupletReason, updateSelectionFret } = context;
   const commands: EditorCommands = {
     undo: { label: 'Undo', shortcut: 'Ctrl+Z', disabled: !history.undo.length,
@@ -275,6 +277,11 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
         : !selectedNoteStyle || selectedNoteStyle.rest ? 'Select a note, not a rest' : undefined;
       return [`beam-${beam}`, { label: BEAM_NAMES[beam], pressed: selectedNoteStyle?.beam === beam, disabled: Boolean(unavailable), reason: unavailable,
         run: () => changeBeam(beam) } satisfies EditorCommand];
+    })),
+    ...Object.fromEntries(NOTE_COLOR_IDS.map(color => {
+      const unavailable = !selection ? 'Select a note first' : !selectedNoteStyle || selectedNoteStyle.rest ? 'Select a note, not a rest' : undefined;
+      return [`color-${color}`, { label: color === 'auto' ? 'Automatic colour' : `${color[0].toUpperCase()}${color.slice(1)} notes`, pressed: selectedNoteStyle?.color === (color === 'auto' ? 'auto' : NOTE_COLORS[color]),
+        disabled: Boolean(unavailable), reason: unavailable, title: 'Colour the selected notes (a MusicXML colour other programs read too)', run: () => changeColor(color) } satisfies EditorCommand];
     })),
     'cue-note': (() => {
       const unavailable = !selection ? 'Select a note first'

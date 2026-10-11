@@ -116,7 +116,8 @@ at in the real app). Where something is not offered the reason is given, so each
 | Tablature | hammer-on, pull-off, bends, slides, vibrato, harmonics (natural and artificial), let ring, palm mute, fingerings | built before this work, harmonics added |
 | Percussion | percussion clef, drum notation on its own staff above the tab, entry by click, drag to another drum, noteheads, sticking | built |
 | Piano | pedal marks | built |
-| Cosmetic | note colours, hidden notes, custom fonts per element | out of scope: not a notation feature, and alphaTab styles are set per score (the appearance page covers typeface, size and colour mode) |
+| Cosmetic | note colours | built (alphaTab patch): a `Colour` palette group sets a MusicXML `color` on the notes, which other programs read too |
+| Cosmetic | hidden notes, custom fonts per element | not offered: not notation edits; the appearance page covers typeface, size and colour mode for the whole score |
 
 Not offered because the renderer cannot draw it, not because it was skipped: any row marked "not
 drawn" or "out of scope" above. They would each need a new alphaTab patch like the cue-note one; the
@@ -261,6 +262,8 @@ Decisions made without asking, in order. Each is easy to reverse.
 40. **System breaks.** `System break` (a `Layout` palette group) writes `<print new-system="yes"/>` at the selected measure so it opens a new line; pressing it again joins the system. I had listed this as out of scope on the belief that alphaTab ignores the element; reading its page layout showed it honours line breaks (`_needsLineBreak`), so it needed only the command. Browser-verified: the measure moves to a new row, further left, and returns when the break is removed. Horizontal (continuous) view has no systems, so it ignores breaks.
 
 41. **Multi-measure rests.** `Combine empty measures` (View panel in practice) turns on alphaTab's multi-bar rest stylesheet option, so a run of empty measures draws as one bar with a count. I had listed it as out of scope because MusicXML does not carry it; alphaTab has it as a render option, so it is a reading preference, not a score edit, and is applied only outside edit mode (merged bars would break measure selection). Browser-verified.
+
+42. **Note colours.** A `Colour` palette group (automatic, red, orange, gold, green, blue, purple, grey) sets `color="#RRGGBB"` on the selected notes in every lane, as one undo step. Upstream's importer ignores the attribute, so the patch reads it onto the note's style, merged with a notehead shape chosen for the same note. Looked at in the real app: the head is drawn in the colour. Cosmetic, but Sibelius, MuseScore and Dorico all offer it, and the attribute is standard MusicXML.
 
 ## Not done, and where to pick it up
 
