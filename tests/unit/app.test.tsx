@@ -907,6 +907,29 @@ describe('workspace application', () => {
     expect(add.textContent).toContain('No room for another part.');
   });
 
+  it('says why the other side of a note cannot take a grace group, instead of offering it', async () => {
+    const source = '<score-partwise version="4.0"><part/></score-partwise>';
+    const main = { notes: [{ string: 3, fret: 0, id: 1 }], playbackStart: 0, graceType: 0, isRest: false };
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, tracks: [{ staves: [{ bars: [{ voices: [{ beats: [main] }] }] }] }] } }));
+    inspectMusicXmlGraceGroup.mockImplementation((_source: string, _score: unknown, _position: unknown, placement: string) => {
+      if (placement === 'after') throw new Error('Nothing follows this note to carry a grace group.');
+      return { destination: 0, graceBeats: [], readOnly: [], connections: [] };
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('import.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    runCommand('Add grace…');
+    const dialog = screen.getByRole('dialog', { name: /grace group/i, hidden: true });
+    fireEvent.change(within(dialog).getByLabelText('Grace position'), { target: { value: 'after' } });
+    expect(within(dialog).getByRole('alert').textContent).toContain('Nothing follows this note');
+    expect(within(dialog).queryByRole('button', { name: /Apply grace group|Add grace group/ })).toBeNull();
+  });
+
   it('edits an existing grace group, and keeps a read-only one unless it is removed whole', async () => {
     const source = '<score-partwise version="4.0"><part/></score-partwise>';
     const grace = { notes: [{ string: 3, fret: 2, id: 5 }], playbackStart: 0, graceType: 1, graceIndex: 0, graceGroup: { id: 'g1' }, isRest: false };

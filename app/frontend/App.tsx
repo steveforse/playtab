@@ -1144,18 +1144,16 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   }
   function confirmGrace(candidate: string, graceBeats: GraceBeatSpec[], placement: GracePlacement): string | null {
     const { selection: opened } = graceTarget!;
-    const side = graceTarget!.sides[placement];
-    if ('unavailable' in side) return side.unavailable;
-    const { first, existing } = side;
+    // The dialog shows no Apply button for a side that is unavailable.
+    const { first, existing } = graceTarget!.sides[placement] as Exclude<GraceSide, { unavailable: string }>;
     const where = placement === 'after' ? 'after' : 'before';
     return commitGraceSource(candidate, `${existing ? 'Edit' : 'Add'} grace group ${placement === 'after' ? 'after a beat ' : ''}in measure ${opened.measure}`,
       existing ? 'Grace group updated.' : `Grace group added ${where} the selected beat.`, first + 1, graceBeats[0].notes[0].string);
   }
   function removeGraceGroup(placement: GracePlacement): string | null {
     const { base, selection: opened } = graceTarget!;
-    const side = graceTarget!.sides[placement];
-    if ('unavailable' in side) return side.unavailable;
-    const { first } = side;
+    // The dialog shows no Remove button for a side that is unavailable.
+    const { first } = graceTarget!.sides[placement] as Exclude<GraceSide, { unavailable: string }>;
     try {
       const removed = removeMusicXmlGraceGroup(base.source, base.score, { measure: opened.measure - 1, beat: graceTarget!.destination, voice: opened.voice - 1 },
         placement);
