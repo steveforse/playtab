@@ -412,3 +412,23 @@ test('starts a new system at a measure', async ({ page }) => {
   // Back in the first row, at the same place along it.
   await expect.poll(async () => Math.abs((await selected()).x - before.x), { timeout: 10000 }).toBeLessThan(5);
 });
+
+test('draws a trill line over a range of notes and takes it out again', async ({ page }) => {
+  await showNotation(page);
+  const notation = page.getByTestId('notation');
+  // alphaTab draws "tr" with SMuFL's ornamentTrill (E566) and a wavy line along the trilled notes.
+  const trill = notation.locator('svg text').filter({ hasText: new RegExp(String.fromCodePoint(0xE566)) });
+  await expect(trill).toHaveCount(0);
+  await clickNotehead(page, 1);
+  await page.keyboard.down('Shift');
+  await clickNotehead(page, 4);
+  await page.keyboard.up('Shift');
+  await page.getByRole('button', { name: 'Trill line', exact: true }).click();
+  await expect(page.getByText('Trill line added.')).toBeVisible();
+  await expect(trill.first()).toBeVisible({ timeout: 10000 });
+  await expect(page.getByRole('button', { name: 'Trill line', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Trill line', exact: true }).click();
+  await expect(page.getByText('Trill line removed.')).toBeVisible();
+  await expect(trill).toHaveCount(0);
+});
+

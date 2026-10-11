@@ -106,6 +106,8 @@ export type EditorCommandContext = {
   changeSticking: (hand: Sticking) => void;
   changePedal: (on: boolean) => void;
   selectedPedal: boolean;
+  changeTrillLine: (on: boolean) => void;
+  selectedTrillLine: boolean;
   changeMeasureRepeat: (on: boolean) => void;
   selectedMeasureRepeat: boolean;
   changeBarline: (style: BarlineStyle) => void;
@@ -149,7 +151,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
-    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, changeCue, changeColor, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeMeasureRepeat, selectedMeasureRepeat, changeBarline, selectedBarline, changeSystemBreak, selectedSystemBreak, drumPart, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, changeCue, changeColor, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeTrillLine, selectedTrillLine, changeMeasureRepeat, selectedMeasureRepeat, changeBarline, selectedBarline, changeSystemBreak, selectedSystemBreak, drumPart, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleMark, toggleSecondVoice, tupletReason, updateSelectionFret } = context;
   const commands: EditorCommands = {
     undo: { label: 'Undo', shortcut: 'Ctrl+Z', disabled: !history.undo.length,
@@ -255,6 +257,9 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     'measure-repeat': { label: 'Measure repeat (%)', pressed: selectedMeasureRepeat, disabled: !selection, reason: 'Select a measure first',
       title: 'Write the selected measure (or range) as a "%" sign that repeats the measure before it; its notes are kept for when it is turned off',
       run: () => changeMeasureRepeat(!selectedMeasureRepeat) } satisfies EditorCommand,
+    'trill-line': { label: 'Trill line', pressed: selectedTrillLine, disabled: !selection || (!selectedTrillLine && !passage),
+      reason: !selection ? 'Select a note first' : 'Select the range of notes the trill line covers',
+      title: 'tr and a wavy line over the selected range of notes (alphaTab trills them)', run: () => changeTrillLine(!selectedTrillLine) } satisfies EditorCommand,
     pedal: { label: 'Pedal mark', pressed: selectedPedal, disabled: !selection, reason: 'Select a beat first',
       title: 'Sustain pedal down at the first beat and up at the last of the selected range (or from this beat to the end of the measure)',
       run: () => changePedal(!selectedPedal) } satisfies EditorCommand,

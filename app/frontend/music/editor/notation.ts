@@ -10,7 +10,7 @@ import { tabStaffOf } from '../percussionStaff';
 
 export type MarkGroup = 'articulation' | 'ornament' | 'tremolo' | 'fermata' | 'arpeggio' | 'bowing' | 'breath' | 'harmonic';
 
-type MarkSpec = {
+export type MarkSpec = {
   label: string;
   group: MarkGroup;
   // The <notations> child holding the mark; null puts the element in <notations> itself.
@@ -97,7 +97,7 @@ function exclusivePeers(note: Element, mark: MarkSpec): Element[] {
   return [...new Set(peers)];
 }
 
-function removeElement(element: Element) {
+export function removeElement(element: Element) {
   const parent = element.parentNode as Element;
   parent.removeChild(element);
   // An emptied container, and an emptied <notations>, go with it.
@@ -108,7 +108,7 @@ function removeElement(element: Element) {
   }
 }
 
-function addMark(note: Element, mark: MarkSpec) {
+export function addMark(note: Element, mark: MarkSpec) {
   const document = note.ownerDocument!;
   const notations = ensureNotations(note);
   let parent = notations;
@@ -145,10 +145,10 @@ export function beatLaneGroups(document: Document, score: model.Score, position:
   return { part, measure, tabStaff, lanes: found };
 }
 
-const beatLanes = (document: Document, score: model.Score, position: RhythmPosition) =>
+export const beatLanes = (document: Document, score: model.Score, position: RhythmPosition) =>
   beatLaneGroups(document, score, position, true).lanes.map(lane => lane.group);
 
-const isRest = (group: Element[]) => group.every(note => Boolean(child(note, 'rest')));
+export const isRest = (group: Element[]) => group.every(note => Boolean(child(note, 'rest')));
 
 export function inspectMusicXmlMarks(source: string, score: model.Score, position: RhythmPosition): MarkState {
   const groups = beatLanes(readDocument(source), score, position);
