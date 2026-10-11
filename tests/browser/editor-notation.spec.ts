@@ -265,3 +265,28 @@ test('marks a note with an articulation from the Notation menu and takes it off 
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Redo', exact: true })).toBeEnabled();
 });
+
+test('note input keeps the typed duration for the notes entered after it', async ({ page }) => {
+  await showNotation(page);
+  const status = page.getByRole('status', { name: 'Editor status' });
+  await clickNotehead(page, 0);
+  await expect(status).toContainText('M1 B1');
+  await page.getByRole('button', { name: 'Score', exact: true }).click();
+  await page.getByRole('menuitem', { name: /^Note input/ }).click();
+  await expect(page.getByText('Note input on', { exact: false })).toBeVisible();
+  // R turns the selected note into a rest; the digit sets its duration, the letter enters a note on it.
+  await clickNotehead(page, 0);
+  await page.keyboard.press('r');
+  await page.keyboard.press('3');
+  await expect(status).toContainText('1/16');
+  await page.keyboard.press('c');
+  await expect(status).toContainText('M1 B2');
+  await page.keyboard.press('r');
+  await page.keyboard.press('e');
+  // The note entered on beat 3 took the carried sixteenth: the selection moved on, and going back shows it.
+  await expect(status).toContainText('M1 B4');
+  await page.keyboard.press('ArrowLeft');
+  await expect(status).toContainText('M1 B3');
+  await expect(status).toContainText('1/16');
+  await expect(status).not.toContainText('rest');
+});

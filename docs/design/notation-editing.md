@@ -182,16 +182,17 @@ Decisions made without asking, in order. Each is easy to reverse.
 
 24. **Dynamics, hairpins and octave lines stay on ordinary beats.** A grace note has no time of its own, so these marks belong to the note it leads to (MuseScore, Sibelius and Dorico treat them the same way); select that note. Slurs and glissandi are allowed from a grace note because they are drawn from the grace itself.
 
-25. **No duration carry-forward in note input; no drum notation.** Changing a beat's duration reshapes the beats after it, so a "next beat takes the last duration" rule cannot be told apart from the editor's own rest rebalancing, and two attempts (one unit-tested, one in the browser) could not verify it; each beat keeps its own rhythm and the digits set it. Drum parts keep their tab because their lanes are drums, not pitches: staff notation for them needs a percussion-map model (lane to staff line and notehead) that does not exist yet.
+25. **Drum notation is a separate project.** Drum parts keep their tab because their lanes are drums, not pitches: staff notation for them needs a percussion-map model (lane to staff line and notehead) that does not exist yet. See `drum-notation.md`. (Duration carry-forward, first left out here, was built after review: decision 29.)
 
 26. **A range edit reaches every voice.** Marks, stems, noteheads, spelling and pitch moves over a selected range apply to the beats of all voices that sound inside it, matched by time rather than beat number (the voices' numbering differs). Slurs and octave lines stay in the selection's voice because they run along one.
 
 27. **One keyboard registry.** `editor/keymap.ts` lists every binding with its scope; the help dialog, the Alt+letter lookup and the ribbon hints read it, and a unit test fails if two bindings share a chord (a note-input chord may shadow a score chord only when marked). The key handlers still do the matching by hand; making them dispatch from the table is a TODO.
 28. **Review answers (2026-10-11).** The drum staff is its own project (`drum-notation.md`), not a follow-up here. Cue notes and courtesy accidentals: patch alphaTab, since the project expects to replace it and should not be limited by it. Duration carry-forward is a standard note-input feature and will be built. Decision 24 (dynamics on grace notes) is to be re-checked against real scores rather than assumed. A flaky test is tracked in `TODO.md` item 34.
 
+29. **Note input carries the typed duration.** A digit (or dot) typed in note input stays in force until the mode is turned off. When a note is entered on an empty beat of a different length, the beat is resized to that duration and the note goes in as the same undo step, rather than resizing the next beat after the move (two earlier attempts at that could not be told apart from the editor's own rest rebalancing). A duration that does not fit before the barline, or a beat in a tuplet, keeps the beat's own length.
+
 ## Not done, and where to pick it up
 
-- Note input does not yet carry a duration forward to the beats it enters (each beat keeps its own rhythm); the digits 1–7 and . set the selected beat's.
 - Cue notes and courtesy accidentals (alphaTab draws neither from MusicXML).
 - Beams on a grace note (alphaTab groups grace notes itself). Stems and noteheads are allowed on a grace note; clef and key changes are per measure, so they never needed the grace note. Dynamics, hairpins and octave lines are for the ordinary beat (decision 24).
 - Mixed-voice ranges for slurs and octave lines (they run along one voice). Marks, stems, noteheads, spelling and pitch moves over a range reach every voice's beats that sound inside it (matched by time, decision 26).

@@ -322,6 +322,9 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const lastInputPitch = useRef<number | null>(null);
   // A semitone or octave shift typed before the next letter: + - raise and lower, ' and , move an octave.
   const pendingShift = useRef(0);
+  // The duration last typed in note input. Each note entered after it takes that duration
+  // (the beat is resized as the note goes in, in the same undo step) until input is turned off.
+  const inputDuration = useRef<{ denominator: DurationDenominator; dots: boolean } | null>(null);
   const [pendingRemoval, setPendingRemoval] = useState<PendingRemoval | null>(null);
   const [pendingDuplication, setPendingDuplication] = useState<PendingDuplication | null>(null);
   const [pendingMeasureDeletion, setPendingMeasureDeletion] = useState<PendingMeasureDeletion | null>(null);
@@ -512,17 +515,41 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     const found = staffSuggestion(pitch, preview, score);
     if (!found) { setError(`No string plays ${midiName(pitch)}.`); return true; }
     lastInputPitch.current = pitch;
-    updateSelectionFret({ ...target, string: found.string }, found.fret);
+    const wanted = inputDuration.current;
+    // An unknown current duration is left to the edit itself, which does nothing when they match.
+    const differs = wanted !== null && !selectedTupletLocked && (!selectedRhythm || selectedRhythm.denominator === null
+      || selectedRhythm.denominator !== wanted.denominator || (selectedRhythm.dots === 1) !== wanted.dots);
+    if (wanted && differs) enterWithDuration({ ...target, string: found.string }, found.fret, wanted);
+    else updateSelectionFret({ ...target, string: found.string }, found.fret);
     navigateInspector({ beat: target.beat + 1 });
     return true;
+  }
+  // Note input: the empty beat takes the carried duration and then the note, as one undo step.
+  // When the duration does not fit (it would pass the barline), the note keeps the beat's own.
+  function enterWithDuration(target: ScoreSelection, fret: number, wanted: { denominator: DurationDenominator; dots: boolean }) {
+    const position = { measure: target.measure - 1, beat: target.beat - 1, voice: target.voice - 1 };
+    changeNotation(target, base => {
+      let source = base.source;
+      let rendered = base.score;
+      try {
+        const resized = changeMusicXmlDuration(base.source, base.score, position, wanted.denominator, wanted.dots);
+        rendered = readMusicXml(resized, base.filename, base.sourceFormat,
+          base.sourceIdentity ? { source: base.source, map: base.sourceIdentity, carries: structuralCarries(base, target) } : undefined).score;
+        source = resized;
+      } catch { /* the beat keeps its own duration */ }
+      return addMusicXmlNote(source, rendered, { ...position, string: target.string!, fret });
+    }, `Enter a note at measure ${target.measure} beat ${target.beat}`, 'Note entered.');
   }
   // Note input: the digits 1–7 pick the selected beat's duration (64th to whole, as in
   // MuseScore) and . toggles the dot, before the note is typed.
   function setInputDuration(key: string): boolean {
     if (selectedTupletLocked) { setError(tupletReason ?? 'This beat is in a tuplet.'); return true; }
+    if (key !== '.') inputDuration.current = { denominator: INPUT_DURATIONS[key], dots: false };
     if (!selectedRhythm || selectedRhythm.denominator === null) return true;
-    if (key === '.') changeSelectedDuration(selectedRhythm.denominator, selectedRhythm.dots !== 1);
-    else changeSelectedDuration(INPUT_DURATIONS[key], false);
+    const dotted = key === '.' ? selectedRhythm.dots !== 1 : false;
+    const denominator = key === '.' ? selectedRhythm.denominator : INPUT_DURATIONS[key];
+    inputDuration.current = { denominator, dots: dotted };
+    changeSelectedDuration(denominator, dotted);
     return true;
   }
   function handleFretKey(target: ScoreSelection, key: string): boolean {
@@ -2078,7 +2105,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
     selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
-    setHelpOpen, setPassage, toggleMark, toggleSecondVoice, toggleEntryPanel, entryPanel, noteInput, toggleNoteInput: () => { setNoteInput(on => !on); setError(''); setMessage(noteInput ? 'Note input off.' : 'Note input on: type A–G to enter a note, R for a rest.'); }, tupletReason, updateSelectionFret
+    setHelpOpen, setPassage, toggleMark, toggleSecondVoice, toggleEntryPanel, entryPanel, noteInput, toggleNoteInput: () => { setNoteInput(on => !on); inputDuration.current = null; setError(''); setMessage(noteInput ? 'Note input off.' : 'Note input on: type A–G to enter a note, R for a rest.'); }, tupletReason, updateSelectionFret
   });
   const contextEntries = CONTEXT_ENTRIES[contextTarget(contextMenu?.scope, selection)];
   // A band score's parts stay in a column beside the score while editing
