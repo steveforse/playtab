@@ -103,7 +103,8 @@ at in the real app). Where something is not offered the reason is given, so each
 | Staff | repeats, voltas (endings), D.S., D.C., Fine, To Coda, segno, coda | built |
 | Staff | measure repeat (%) | built (alphaTab patch) |
 | Staff | system breaks (a new line at a chosen measure) | built; `<print new-system>`, honoured by the paginated and vertical views (alphaTab reads it; an earlier note here said it ignored it, which was wrong) |
-| Staff | multi-measure rests, page breaks, staff size | see the notes below |
+| Staff | multi-measure rests | built as a reading option: `View` > `Combine empty measures` (alphaTab's multi-bar rests; off while editing so every measure stays selectable) |
+| Staff | page breaks, staff size | page breaks are system breaks here (alphaTab maps both to a line break); staff size is not offered |
 | Stems | stem up/down/auto, beam split/join, cue notes (small, silent), grace-note stems, noteheads and beams | built |
 | Stems | manual stem length, beam slant | out of scope: alphaTab lays beams out itself |
 | Noteheads | normal, x, diamond, triangle, inverted triangle, square, slash, circle-x, plus | built |
@@ -258,6 +259,8 @@ Decisions made without asking, in order. Each is easy to reverse.
 39. **Barline styles.** A `Barline` palette group (single, double, final, dashed, dotted, heavy) sets the closing barline of the selected measure, or of every measure of a selected range, as `<bar-style>` in the measure's right `<barline>`; single takes it off again. alphaTab already reads and draws all of them (looked at in a browser: double, dashed and final). A measure that ends in a repeat sign keeps it and refuses the change, since the barline then belongs to the repeat. It applies to the edited part's measures.
 
 40. **System breaks.** `System break` (a `Layout` palette group) writes `<print new-system="yes"/>` at the selected measure so it opens a new line; pressing it again joins the system. I had listed this as out of scope on the belief that alphaTab ignores the element; reading its page layout showed it honours line breaks (`_needsLineBreak`), so it needed only the command. Browser-verified: the measure moves to a new row, further left, and returns when the break is removed. Horizontal (continuous) view has no systems, so it ignores breaks.
+
+41. **Multi-measure rests.** `Combine empty measures` (View panel in practice) turns on alphaTab's multi-bar rest stylesheet option, so a run of empty measures draws as one bar with a count. I had listed it as out of scope because MusicXML does not carry it; alphaTab has it as a render option, so it is a reading preference, not a score edit, and is applied only outside edit mode (merged bars would break measure selection). Browser-verified.
 
 ## Not done, and where to pick it up
 

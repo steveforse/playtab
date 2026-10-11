@@ -70,7 +70,16 @@ export function showNotation(score: model.Score, show: boolean) {
   }
 }
 
-function renderDocument(instance: AlphaTabApi, score: Score, preview: MusicXmlPreview | null, showChordDiagrams: boolean, hideTabClef: boolean, reuseViewport = false, tracks: number[] = [0], notation = false, editing = false) {
+// Runs of empty measures drawn as one measure with a count over it (alphaTab's multi-bar rests).
+// Only for reading: while editing, every measure stays selectable.
+function applyMultiRests(score: model.Score, tracks: number[], on: boolean) {
+  const stylesheet = score.stylesheet as (model.RenderStylesheet & { multiTrackMultiBarRest?: boolean; perTrackMultiBarRest?: Set<number> | null }) | undefined;
+  if (!stylesheet) return;
+  stylesheet.multiTrackMultiBarRest = on;
+  stylesheet.perTrackMultiBarRest = on ? new Set(tracks) : null;
+}
+
+function renderDocument(instance: AlphaTabApi, score: Score, preview: MusicXmlPreview | null, showChordDiagrams: boolean, hideTabClef: boolean, reuseViewport = false, tracks: number[] = [0], notation = false, editing = false, multiRests = false) {
   const renderedScore = preview ? preview.score : toAlphaTab(score);
   if (preview) configureChordDiagrams(renderedScore, showChordDiagrams);
   showNotation(renderedScore, notation);
@@ -80,6 +89,7 @@ function renderDocument(instance: AlphaTabApi, score: Score, preview: MusicXmlPr
   showTuningLegend(renderedScore, !editing);
   const shown = tracks.filter(track => track < (renderedScore.tracks?.length ?? 1));
   const trackIndexes = shown.length ? shown : [0];
+  applyMultiRests(renderedScore, trackIndexes, multiRests && !editing);
   if (reuseViewport) instance.renderScore(renderedScore, trackIndexes, { reuseViewport: true });
   else instance.renderScore(renderedScore, trackIndexes);
 }
@@ -230,6 +240,7 @@ export type PlayerPreferences = {
   scoreView: ScoreView;
   scrollDirection: ScrollDirection;
   showChordDiagrams: boolean;
+  multiRests: boolean;
   hideTabClef: boolean;
   showNotation: boolean;
   soundFontId: string;
@@ -260,6 +271,7 @@ export function defaultPlayerPreferences(): PlayerPreferences {
     scoreView: 'continuous',
     scrollDirection: 'vertical',
     showChordDiagrams: false,
+    multiRests: false,
     hideTabClef: false,
     showNotation: false,
     soundFontId: availableSoundFonts.find(option => option.id === preferredSoundFontId)?.id || availableSoundFonts[0]?.id || 'musescore-general-lite',
@@ -1015,6 +1027,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   const [activeView, setActiveView] = useState<'tablature' | 'lyrics'>('tablature');
   const [exportFormat, setExportFormat] = useState('pdf');
   const [showChordDiagrams, setShowChordDiagrams] = useState(defaults.showChordDiagrams);
+  const [multiRests, setMultiRests] = useState(defaults.multiRests);
   const [hideTabClef, setHideTabClef] = useState(defaults.hideTabClef);
   // Standard notation is drawn from the tablature staff's notes, so it can be
   // shown while editing: a click on a notehead selects the same note as its
@@ -1234,7 +1247,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     });
     // alphaTab reloads its MIDI on every render, resetting the mixer.
     instance.midiLoaded.on(() => applyMix(instance, mixRef.current));
-    renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, false, renderTracksRef.current, notationShown, editingRef.current);
+    renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, false, renderTracksRef.current, notationShown, editingRef.current, multiRests);
     renderedDocument.current = { score, preview: currentPreview };
     return () => {
       if (typeof detachNoteMouseDown === 'function') detachNoteMouseDown();
@@ -1246,7 +1259,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
       api.current = null;
       renderedDocument.current = null;
     };
-  }, [previewMode, scoreView, barsPerRow, scrollDirection, showChordDiagrams, hideTabClef, notationShown, soundFont, audioRetryRevision, appearance.scoreFace, appearance.scoreScale, appearance.colorMode, colorModeRevision]);
+  }, [previewMode, scoreView, barsPerRow, scrollDirection, showChordDiagrams, multiRests, hideTabClef, notationShown, soundFont, audioRetryRevision, appearance.scoreFace, appearance.scoreScale, appearance.colorMode, colorModeRevision]);
 
   // Showing other parts draws the same score again with those tracks.
   const renderedTracks = useRef(renderTracksKey);
@@ -1254,7 +1267,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     const instance = api.current;
     if (!instance || renderedTracks.current === renderTracksKey) return;
     renderedTracks.current = renderTracksKey;
-    renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, false, renderTracksRef.current, notationShown, editingRef.current);
+    renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, false, renderTracksRef.current, notationShown, editingRef.current, multiRests);
   }, [renderTracksKey]);
   useEffect(() => { if (api.current) applyMix(api.current, mix); }, [mixKey]);
 
@@ -1270,7 +1283,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     setUpdatingScore(true);
     setPlaybackMessage('Score updated. Press Play to listen.');
     try {
-      renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, true, renderTracksRef.current, notationShown, editingRef.current);
+      renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, true, renderTracksRef.current, notationShown, editingRef.current, multiRests);
     } catch (failure) {
       setUpdatingScore(false);
       renderResultRef.current?.({ ok: false, message: (failure as Error).message || 'The score could not be rendered.' });
@@ -1288,6 +1301,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     instance.updateSettings();
     if (instance.score) {
       showTuningLegend(instance.score, !editing);
+      applyMultiRests(instance.score, renderTracksRef.current, multiRests && !editing);
       instance.render();
     }
   }, [editing]);
@@ -1920,6 +1934,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
             <label>Measures / line <select aria-label="Measures per line" value={barsPerRow} onChange={e => { const value = Number(e.target.value); setBarsPerRow(value); onPreferencesChange?.({ barsPerRow: value }); }}>
               {[1, 2, 3, 4, 5, 6].map(value => <option key={value} value={value}>{value}</option>)}
             </select></label>
+ <label className="layout-checkbox"><input aria-label="Combine empty measures" type="checkbox" checked={multiRests} onChange={e => { const value = e.target.checked; setMultiRests(value); onPreferencesChange?.({ multiRests: value }); }} /> Combine empty measures</label>
             <label className="layout-checkbox"><input aria-label="Hide TAB labels" type="checkbox" checked={hideTabClef} onChange={e => { const value = e.target.checked; setHideTabClef(value); onPreferencesChange?.({ hideTabClef: value }); }} /> Hide TAB labels</label>
             {(preview?.chordDiagrams?.length ?? 0) > 0 && <label className="layout-checkbox"><input aria-label="Show chord diagrams" type="checkbox" checked={showChordDiagrams} onChange={e => { const value = e.target.checked; setShowChordDiagrams(value); onPreferencesChange?.({ showChordDiagrams: value }); }} /> Chord diagrams</label>}
           </>}
