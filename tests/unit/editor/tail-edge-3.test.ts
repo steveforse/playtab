@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import { createBlankMusicXml, OPEN_G_TUNING, readMusicXml } from '../../../app/frontend/music/musicxml';
 import { addMusicXmlPart } from '../../../app/frontend/music/editor/parts';
-import { changeMusicXmlPickup, insertMusicXmlMeasure, duplicateMusicXmlMeasure, changeMusicXmlAnchor, createMusicXmlTriplet, removeMusicXmlNotes, removeMusicXmlTriplet, setMusicXmlBend, connectMusicXmlTie, connectMusicXmlTransition } from '../../../app/frontend/music/musicxml-editor';
+import { changeMusicXmlPickup, insertMusicXmlMeasure, duplicateMusicXmlMeasure, addMusicXmlGraceGroup, addMusicXmlHairpin, addMusicXmlSlur, insertMusicXmlBeat, changeMusicXmlAnchor, createMusicXmlTriplet, removeMusicXmlNotes, removeMusicXmlTriplet, setMusicXmlBend, connectMusicXmlTie, connectMusicXmlTransition } from '../../../app/frontend/music/musicxml-editor';
 import { linkedStaffNotes } from '../../../app/frontend/music/editor/records';
 import { parseDocument } from '../../../app/frontend/music/editor/xml';
 import { MAX_MEASURES } from '../../../app/frontend/music/score';
@@ -83,6 +83,35 @@ describe('measure limits and pickups across parts', () => {
     const respelled = changeMusicXmlAnchor(framed, score(framed), position, 'chord', 0, { step: 'D', alter: 0, quality: 'major', bass: { step: 'F', alter: 1 } as never });
     expect(respelled).toContain('<frame-strings>5</frame-strings>');
     expect(respelled).toContain('<root-step>D</root-step>');
+  });
+
+  it('refuses to insert a beat where the notation staff holds more than the rest it would borrow from', () => {
+    const paired = fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8');
+    const rest = '<note><rest/><duration>2</duration><voice>1</voice><type>half</type><staff>1</staff></note>';
+    const crowded = paired.replace(rest, rest + '<note><chord/><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><voice>1</voice><type>half</type><staff>1</staff></note>');
+    expect(crowded).not.toBe(paired);
+    const score = load(paired);
+    const at = { measure: 0, voice: 1 };
+    expect(() => insertMusicXmlBeat(crowded, score, { ...at, beat: 1, placement: 'after', kind: 'rest', denominator: 8, dotted: false }))
+      .toThrow('paired notation rest space does not match this voice');
+    expect(() => insertMusicXmlBeat(crowded, score, { ...at, beat: 2, placement: 'before', kind: 'rest', denominator: 8, dotted: false }))
+      .toThrow('paired notation rest space does not match this voice');
+  });
+
+  it('refuses range edits, slurs and grace groups when the notation staff has lost the note under the tab', () => {
+    const paired = fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8');
+    const notes = [...paired.matchAll(/<note>[\s\S]*?<\/note>/g)].map(match => match[0]);
+    const score = load(paired);
+    const at = (beat: number, voice: number) => ({ measure: 0, beat, voice });
+    // The first note of the notation staff is gone.
+    const dropped = paired.replace(notes[0], '');
+    expect(dropped).not.toBe(paired);
+    expect(() => addMusicXmlHairpin(dropped, score, at(0, 0), at(1, 0), 'crescendo')).toThrow('cannot be marked safely');
+    expect(() => addMusicXmlSlur(dropped, score, at(0, 0), at(1, 0))).toThrow('cannot be located safely');
+    // The tab's second beat has become a rest while the notation staff still has a note there.
+    const restified = paired.replace(notes[6], notes[6].replace(/<pitch>[\s\S]*?<\/pitch>/, '<rest/>').replace(/<notations>[\s\S]*?<\/notations>/, ''));
+    expect(restified).not.toBe(paired);
+    expect(() => addMusicXmlGraceGroup(restified, score, at(1, 1), [{ string: 2, fret: 2, from: 'none' } as never], 16)).toThrow('grace destination cannot be identified safely');
   });
 
   it('resizes the pickup in every part of a band', () => {
