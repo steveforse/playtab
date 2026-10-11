@@ -42,3 +42,29 @@ test('ED-11 will not remove a triplet with a sounding later child', async ({ pag
   await expect(page.getByText(/Remove the last two notes or protected attachments/)).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Selection beat' }).locator('option')).toHaveCount(5);
 });
+
+test('creates and removes a quintuplet, a sextuplet and a septuplet with one undo step each', async ({ page }) => {
+  await page.goto('/');
+  await openFile(page, 'Import a tab…');
+  await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/paired-staff.musicxml');
+  const firstFret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
+  await expect(firstFret).toBeVisible({ timeout: 45000 });
+  await enterEditMode(page);
+  const box = (await firstFret.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const beats = page.getByRole('combobox', { name: 'Selection beat' }).locator('option');
+  const before = await beats.count();
+  for (const [name, extra] of [['Quintuplet', 4], ['Sextuplet', 5], ['Septuplet', 6]] as const) {
+    await runCommand(page, name);
+    await expect(beats).toHaveCount(before + extra);
+    await expect(page.getByText(`Edit this ${name.toLowerCase()} as a group.`)).toBeVisible();
+    await runCommand(page, `Remove ${name.toLowerCase()}`);
+    await expect(beats).toHaveCount(before);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(beats).toHaveCount(before + extra);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(beats).toHaveCount(before);
+  }
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+

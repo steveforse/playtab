@@ -4,7 +4,7 @@
 import { STICKINGS, type Sticking } from '../music/editor/sticking';
 import { type PlayerControls, type ScoreSelection } from '../Player';
 import { type MeasureClipboard } from '../music/editor/clipboard';
-import { type MusicXmlDurationInfo, type MusicXmlTripletInfo } from '../music/editor/durations';
+import { TUPLET_SIZES, tupletName, type MusicXmlDurationInfo, type MusicXmlTripletInfo, type TupletSize } from '../music/editor/durations';
 import { DYNAMICS, type DynamicId, type DynamicsInfo, type HairpinKind } from '../music/editor/dynamics';
 import { OTTAVA_KINDS, type OttavaKind, type SpannerInfo } from '../music/editor/spanners';
 import { SPELLINGS, type Spelling, type SpellingInfo } from '../music/editor/pitchSpelling';
@@ -32,7 +32,7 @@ export type EditorCommandContext = {
   confirmSelectedFret: () => void;
   beginTransition: (kind: TransitionKind) => void;
   changeSelectedDuration: (denominator: DurationDenominator, dotted: boolean) => void;
-  changeSelectedTriplet: (remove: boolean) => void;
+  changeSelectedTriplet: (remove: boolean, size?: TupletSize) => void;
   clipboard: MeasureClipboard | null;
   copyPassage: () => void;
   focusFretEntry: () => void;
@@ -177,7 +177,18 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     triplet: { label: 'Triplet',
       disabled: !selectedRhythm || selectedTupletLocked || selectedRhythm.denominator === null || selectedRhythm.denominator === 64 || selectedRhythm.dots !== 0,
       run: () => changeSelectedTriplet(false) },
-    'remove-triplet': { label: 'Remove triplet', hidden: !selectedTriplet?.triplet,
+    // The other tuplets split a beat into 5, 6, 7 or 9 notes; the child note must not be shorter than 1/64.
+    ...Object.fromEntries(TUPLET_SIZES.filter(size => size !== 3).map(size => {
+      const name = tupletName(size);
+      const normal = { 5: 4, 6: 4, 7: 4, 9: 8 }[size as 5 | 6 | 7 | 9];
+      return [`tuplet-${size}`, { label: `${name[0].toUpperCase()}${name.slice(1)}`,
+        disabled: !selectedRhythm || selectedTupletLocked || selectedRhythm.denominator === null || selectedRhythm.dots !== 0 || selectedRhythm.denominator * normal > 64,
+        reason: !selectedRhythm ? 'Select a beat first' : selectedTupletLocked ? tupletReason : selectedRhythm.dots !== 0 ? 'Choose an undotted duration first.'
+          : selectedRhythm.denominator !== null && selectedRhythm.denominator * normal > 64 ? `The ${name}'s notes would be shorter than 1/64.` : undefined,
+        title: `Split the selected beat into ${size} equal notes in the time of ${normal}`,
+        run: () => changeSelectedTriplet(false, size) } satisfies EditorCommand];
+    })),
+    'remove-triplet': { label: selectedTriplet?.size && selectedTriplet.size !== 3 ? `Remove ${tupletName(selectedTriplet.size)}` : 'Remove triplet', hidden: !selectedTriplet?.triplet,
       disabled: !selectedTriplet?.canRemove, run: () => changeSelectedTriplet(true) },
     grace: { label: selectedHasGrace || selectedHasAfterGrace ? 'Edit grace…' : 'Add grace…', disabled: !noteSelected, reason: 'Select a note first', run: opener => openGraceDialog(opener) },
     'remove-grace': { label: 'Remove grace', hidden: !noteSelected || selection?.graceIndex === null, run: onSelection(current => requestRemoval(current, 'grace')) },

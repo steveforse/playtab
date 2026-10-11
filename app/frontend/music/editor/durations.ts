@@ -4,7 +4,7 @@ import { DURATION_DENOMINATORS, REST_SPACE_ERROR, durationTime, fillRestTime, pl
 import { child, children, descendants, directMeasures, ensure, parseDocument, readDocument, removeChildren, scorePart, setText, sourceTabStaff, text, serializeDocument } from './xml';
 import { noteMember, staffStrings } from './strings';
 import { sourceBeatGroups } from './records';
-import { addTime, beatTime, makeRest, rescaleDivisions, rhythmLanes, simpleRest, sourceDivisions, subtractTime, timingBoundary, type RhythmPosition, writeDuration } from './time';
+import { addTime, beatTime, makeRest, rescaleDivisions, rhythmLanes, simpleRest, sourceDivisions, subtractTime, timingBoundary, TUPLET_RATIOS, type RhythmPosition, writeDuration } from './time';
 import { protectedNoteAttachment, replaceRestWithNote } from './notes';
 import { documentFifthStringNeck, documentFifthStringNut, neckFretError, openTabTuning, writtenFretPitch } from './tuning';
 import { tabStaffOf } from '../percussionStaff';
@@ -21,7 +21,7 @@ export function inspectMusicXmlDuration(source: string, position: RhythmPosition
   const rest = Boolean(child(note, 'rest'));
   if (group.some(item => child(item, 'grace'))) return { denominator: null, dots: 0, rest, reason: 'Grace durations are edited with their group.' };
   if (group.some(item => child(item, 'time-modification'))) return { denominator: null, dots: 0, rest,
-    reason: isThreeTwo(group) ? 'Edit this triplet as a group.' : 'This imported tuplet ratio is preserved; timing editing is unavailable.' };
+    reason: tupletSizeOf(group) ? `Edit this ${tupletName(tupletSizeOf(group)!)} as a group.` : 'This imported tuplet ratio is preserved; timing editing is unavailable.' };
   const byType: Record<string, DurationDenominator> = { whole: 1, half: 2, quarter: 4, eighth: 8,
     '16th': 16, '32nd': 32, '64th': 64 };
   const denominator = byType[text(child(note, 'type'))] ?? null;
@@ -222,14 +222,32 @@ export function insertMusicXmlBeat(source: string, score: model.Score, options: 
 export const durationTypes: Record<string, DurationDenominator> = { whole: 1, half: 2, quarter: 4, eighth: 8,
   '16th': 16, '32nd': 32, '64th': 64 };
 
-export function setTripletRatio(note: Element, childDenominator: DurationDenominator) {
+// The written child note is the parent beat's type shortened by the normal count (a quarter
+// beat's quintuplet is sixteenths); TUPLET_RATIOS (in time.ts) holds the supported ratios.
+export type TupletSize = keyof typeof TUPLET_RATIOS;
+export const TUPLET_SIZES = Object.keys(TUPLET_RATIOS).map(Number) as TupletSize[];
+export const tupletName = (size: TupletSize) => ({ 3: 'triplet', 5: 'quintuplet', 6: 'sextuplet', 7: 'septuplet', 9: 'nonuplet' } as const)[size];
+
+// The supported tuplet every note of the group is part of, or null.
+export function tupletSizeOf(group: Element[]): TupletSize | null {
+  if (!group.length) return null;
+  const sizes = group.map(note => {
+    const modification = child(note, 'time-modification');
+    const actual = Number(text(child(modification ?? note, 'actual-notes')));
+    const normal = Number(text(child(modification ?? note, 'normal-notes')));
+    return modification && TUPLET_RATIOS[actual as TupletSize] === normal ? actual as TupletSize : null;
+  });
+  return sizes.every(size => size !== null && size === sizes[0]) ? sizes[0] : null;
+}
+
+export function setTripletRatio(note: Element, childDenominator: DurationDenominator, size: TupletSize = 3) {
   let modification = child(note, 'time-modification');
   if (!modification) {
     modification = note.ownerDocument!.createElement('time-modification');
     note.insertBefore(modification, child(note, 'staff') ?? child(note, 'notations') ?? null);
   }
-  setText(modification, 'actual-notes', '3');
-  setText(modification, 'normal-notes', '2');
+  setText(modification, 'actual-notes', String(size));
+  setText(modification, 'normal-notes', String(TUPLET_RATIOS[size]));
   setText(modification, 'normal-type', ({ 1: 'whole', 2: 'half', 4: 'quarter', 8: 'eighth',
     16: '16th', 32: '32nd', 64: '64th' } as Record<number, string>)[childDenominator]);
 }
@@ -242,9 +260,14 @@ export function setTupletMarker(note: Element, type: 'start' | 'stop') {
   notations.appendChild(tuplet);
 }
 
-export function createMusicXmlTriplet(source: string, score: model.Score, position: RhythmPosition): string {
+export const createMusicXmlTriplet = (source: string, score: model.Score, position: RhythmPosition): string => createMusicXmlTuplet(source, score, position, 3);
+
+// Splits one beat into `size` equal notes or rests under a tuplet bracket.
+export function createMusicXmlTuplet(source: string, score: model.Score, position: RhythmPosition, size: TupletSize): string {
+  if (!TUPLET_RATIOS[size]) throw new Error('Choose a triplet, quintuplet, sextuplet, septuplet or nonuplet.');
+  const name = tupletName(size);
   const rendered = tabStaffOf(score.tracks?.[0])?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
-  if (!rendered || rendered.graceType) throw new Error('Select an ordinary beat to make a triplet.');
+  if (!rendered || rendered.graceType) throw new Error(`Select an ordinary beat to make a ${name}.`);
   const document = parseDocument(source);
   const part = scorePart(document);
   const measure = part && directMeasures(part)[position.measure];
@@ -263,15 +286,15 @@ export function createMusicXmlTriplet(source: string, score: model.Score, positi
     throw new Error('The selected source beat does not match the rendered score.');
   }
   if (target.some(note => child(note, 'grace') || child(note, 'time-modification'))) {
-    throw new Error('Edit this triplet or grace group as a group.');
+    throw new Error('Edit this tuplet or grace group as a group.');
   }
   const denominator = durationTypes[text(child(target[0], 'type'))];
   if (!denominator || target.some(note => children(note).some(item => item.localName === 'dot'))
     || target.some(note => child(note, 'duration') === undefined)) {
-    throw new Error('Triplet requires an undotted ordinary beat with a supported duration.');
+    throw new Error(`A ${name} requires an undotted ordinary beat with a supported duration.`);
   }
-  if (denominator === 64) throw new Error('Triplet children cannot be shorter than 1/64.');
-  const childDenominator = (denominator * 2) as DurationDenominator;
+  if (denominator * TUPLET_RATIOS[size] > 64) throw new Error(`${name[0].toUpperCase()}${name.slice(1)} children cannot be shorter than 1/64.`);
+  const childDenominator = (denominator * TUPLET_RATIOS[size]) as DurationDenominator;
   const oldDivisions = sourceDivisions(part, position.measure);
   const parentTime = beatTime(target, oldDivisions);
   if (compareTime(parentTime, durationTime(denominator)) !== 0) throw new Error('The selected source duration does not match its notation.');
@@ -280,10 +303,10 @@ export function createMusicXmlTriplet(source: string, score: model.Score, positi
     if (compareTime(beatTime(group, oldDivisions), parentTime) !== 0
       || Boolean(child(group[0], 'rest')) !== Boolean(child(target[0], 'rest'))
       || group.some(note => child(note, 'grace') || child(note, 'time-modification') || children(note).some(item => item.localName === 'dot'))) {
-      throw new Error('The paired notation beat cannot be converted to the same triplet.');
+      throw new Error(`The paired notation beat cannot be converted to the same ${name}.`);
     }
   }
-  const childTime = rationalTime(parentTime[0], parentTime[1] * 3n);
+  const childTime = rationalTime(parentTime[0], parentTime[1] * BigInt(size));
   const gcd = (a: bigint, b: bigint): bigint => b ? gcd(b, a % b) : a;
   const newDivisions = oldDivisions / gcd(oldDivisions, childTime[1]) * childTime[1];
   rescaleDivisions(part, position.measure, oldDivisions, newDivisions);
@@ -292,48 +315,50 @@ export function createMusicXmlTriplet(source: string, score: model.Score, positi
     const group = lane.groups[position.beat];
     const reference = group.at(-1)!.nextSibling;
     writeDuration(group, childDenominator, false, ticks);
-    group.forEach(note => setTripletRatio(note, childDenominator));
+    group.forEach(note => setTripletRatio(note, childDenominator, size));
     setTupletMarker(group[0], 'start');
-    for (let childIndex = 1; childIndex <= 2; childIndex++) {
+    for (let childIndex = 1; childIndex < size; childIndex++) {
       const rest = makeRest(document, lane.voice, lane.staff, childDenominator, ticks);
-      setTripletRatio(rest, childDenominator);
-      if (childIndex === 2) setTupletMarker(rest, 'stop');
+      setTripletRatio(rest, childDenominator, size);
+      if (childIndex === size - 1) setTupletMarker(rest, 'stop');
       measure.insertBefore(rest, reference);
     }
   }
   return serializeDocument(document);
 }
 
-export function isThreeTwo(group: Element[]) {
-  return group.length > 0 && group.every(note => {
-    const modification = child(note, 'time-modification');
-    return modification && text(child(modification, 'actual-notes')) === '3'
-      && text(child(modification, 'normal-notes')) === '2';
-  });
-}
+export const isThreeTwo = (group: Element[]) => tupletSizeOf(group) === 3;
 
-export function tripletStart(groups: Element[][], selected: number): number | null {
-  if (!isThreeTwo(groups[selected] ?? [])) return null;
-  for (let index = selected; index >= Math.max(0, selected - 2); index--) {
+// Where the tuplet the selected beat is in begins, and how many notes it holds, or null.
+export function tupletStart(groups: Element[][], selected: number): { start: number; size: TupletSize } | null {
+  const size = tupletSizeOf(groups[selected] ?? []);
+  if (!size) return null;
+  const inside = (group: Element[] | undefined) => group !== undefined && tupletSizeOf(group) === size;
+  for (let index = selected; index >= Math.max(0, selected - (size - 1)); index--) {
     if (groups[index].some(note => descendants(note, 'tuplet').some(marker => marker.getAttribute('type') === 'start'))) {
-      return groups.slice(index, index + 3).every(isThreeTwo) && selected < index + 3 ? index : null;
+      return groups.slice(index, index + size).every(inside) && selected < index + size ? { start: index, size } : null;
     }
   }
   let runStart = selected;
-  while (runStart > 0 && isThreeTwo(groups[runStart - 1])) runStart--;
-  const start = runStart + Math.floor((selected - runStart) / 3) * 3;
-  return groups.slice(start, start + 3).length === 3 && groups.slice(start, start + 3).every(isThreeTwo) ? start : null;
+  while (runStart > 0 && inside(groups[runStart - 1])) runStart--;
+  const start = runStart + Math.floor((selected - runStart) / size) * size;
+  return groups.slice(start, start + size).length === size && groups.slice(start, start + size).every(inside) ? { start, size } : null;
 }
 
-export function removableTripletRest(group: Element[]): boolean {
-  if (group.length !== 1 || !child(group[0], 'rest') || !isThreeTwo(group)) return false;
+export function tripletStart(groups: Element[][], selected: number): number | null {
+  return tupletStart(groups, selected)?.start ?? null;
+}
+
+export function removableTripletRest(group: Element[], size: TupletSize = 3): boolean {
+  if (group.length !== 1 || !child(group[0], 'rest') || tupletSizeOf(group) !== size) return false;
   const note = group[0];
   if (children(note).some(item => !['rest', 'duration', 'voice', 'type', 'time-modification', 'staff', 'notations'].includes(item.localName))) return false;
   const notations = child(note, 'notations');
   return !notations || children(notations).every(item => item.localName === 'tuplet');
 }
 
-export type MusicXmlTripletInfo = { triplet: boolean; canRemove: boolean; start?: number; reason?: string };
+// `triplet` is true for any supported tuplet (the name predates the others); `size` says how many notes it holds.
+export type MusicXmlTripletInfo = { triplet: boolean; canRemove: boolean; start?: number; size?: TupletSize; reason?: string };
 
 export function inspectMusicXmlTriplet(source: string, position: RhythmPosition): MusicXmlTripletInfo {
   const document = readDocument(source);
@@ -342,21 +367,23 @@ export function inspectMusicXmlTriplet(source: string, position: RhythmPosition)
   const groups = measure ? sourceBeatGroups(measure, sourceTabStaff(document), String(position.voice + 1)) : [];
   const selected = groups[position.beat];
   if (!selected) return { triplet: false, canRemove: false, reason: 'Select an ordinary beat.' };
-  if (selected.some(note => child(note, 'time-modification')) && !isThreeTwo(selected)) {
+  if (selected.some(note => child(note, 'time-modification')) && !tupletSizeOf(selected)) {
     return { triplet: false, canRemove: false, reason: 'This imported tuplet ratio is preserved; timing editing is unavailable.' };
   }
-  const start = tripletStart(groups, position.beat);
-  if (start === null) return { triplet: false, canRemove: false };
-  if (!removableTripletRest(groups[start + 1]) || !removableTripletRest(groups[start + 2])) {
-    return { triplet: true, canRemove: false, start,
-      reason: 'Remove the last two notes or protected attachments before removing this triplet.' };
+  const found = tupletStart(groups, position.beat);
+  if (found === null) return { triplet: false, canRemove: false };
+  const { start, size } = found;
+  const rest = Array.from({ length: size - 1 }, (_, offset) => groups[start + 1 + offset]);
+  if (!rest.every(group => removableTripletRest(group, size))) {
+    return { triplet: true, canRemove: false, start, size,
+      reason: `Remove the last ${size === 3 ? 'two' : size - 1} notes or protected attachments before removing this ${tupletName(size)}.` };
   }
-  return { triplet: true, canRemove: true, start };
+  return { triplet: true, canRemove: true, start, size };
 }
 
 export function removeMusicXmlTriplet(source: string, score: model.Score, position: RhythmPosition): string {
   const rendered = tabStaffOf(score.tracks?.[0])?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
-  if (!rendered || rendered.graceType) throw new Error('Select a triplet child to remove its group.');
+  if (!rendered || rendered.graceType) throw new Error('Select a tuplet child to remove its group.');
   const document = parseDocument(source);
   const part = scorePart(document);
   const measure = part && directMeasures(part)[position.measure];
@@ -372,27 +399,29 @@ export function removeMusicXmlTriplet(source: string, score: model.Score, positi
     || Boolean(child(selected[0], 'rest')) !== Boolean(rendered.isRest)) {
     throw new Error('The selected source triplet child does not match the rendered score.');
   }
-  const start = tripletStart(lanes[0].groups, position.beat);
-  if (start === null) throw new Error('This is not a supported 3:2 triplet group.');
+  const found = tupletStart(lanes[0].groups, position.beat);
+  if (found === null) throw new Error('This is not a supported tuplet group.');
+  const { start, size } = found;
+  const name = tupletName(size);
   const boundary = timingBoundary(document, position.measure, tabStaff, String(position.voice + 1), lanes[0].groups[start]);
   if (boundary) throw new Error(boundary);
   const childDenominator = durationTypes[text(child(lanes[0].groups[start][0], 'type'))];
-  if (!childDenominator || childDenominator === 1) throw new Error('This triplet has an unsupported child duration.');
-  const parentDenominator = (childDenominator / 2) as DurationDenominator;
+  if (!childDenominator || childDenominator % TUPLET_RATIOS[size] !== 0) throw new Error(`This ${name} has an unsupported child duration.`);
+  const parentDenominator = (childDenominator / TUPLET_RATIOS[size]) as DurationDenominator;
   const divisions = sourceDivisions(part, position.measure);
   const childTime = beatTime(lanes[0].groups[start], divisions);
-  const parentTime = rationalTime(childTime[0] * 3n, childTime[1]);
+  const parentTime = rationalTime(childTime[0] * BigInt(size), childTime[1]);
   if (compareTime(parentTime, durationTime(parentDenominator)) !== 0) {
-    throw new Error('This triplet has an unsupported source duration.');
+    throw new Error(`This ${name} has an unsupported source duration.`);
   }
   for (const lane of lanes) {
-    if (tripletStart(lane.groups, position.beat) !== start
-      || !removableTripletRest(lane.groups[start + 1]) || !removableTripletRest(lane.groups[start + 2])) {
-      throw new Error('Remove the last two notes or protected attachments before removing this triplet.');
+    if (tupletStart(lane.groups, position.beat)?.start !== start
+      || !Array.from({ length: size - 1 }, (_, offset) => lane.groups[start + 1 + offset]).every(group => removableTripletRest(group, size))) {
+      throw new Error(`Remove the last ${size === 3 ? 'two' : size - 1} notes or protected attachments before removing this ${name}.`);
     }
-    for (let index = start; index < start + 3; index++) {
+    for (let index = start; index < start + size; index++) {
       if (compareTime(beatTime(lane.groups[index], divisions), childTime) !== 0) {
-        throw new Error('The paired triplet children do not have matching durations.');
+        throw new Error(`The paired ${name} children do not have matching durations.`);
       }
     }
   }
@@ -408,7 +437,7 @@ export function removeMusicXmlTriplet(source: string, score: model.Score, positi
         if (!children(notations).length) note.removeChild(notations);
       }
     });
-    lane.groups.slice(start + 1, start + 3).flat().forEach(note => note.parentNode?.removeChild(note));
+    lane.groups.slice(start + 1, start + size).flat().forEach(note => note.parentNode?.removeChild(note));
   }
   return serializeDocument(document);
 }
