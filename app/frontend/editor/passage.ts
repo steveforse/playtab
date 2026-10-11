@@ -25,3 +25,29 @@ export function passagePositions(score: model.Score, passage: PlaybackEndpoints,
   }
   return positions;
 }
+
+// The ordinary beats of every voice that sound inside the passage, which another voice
+// reaches by time (its beat numbers differ from the selection voice's). The selection
+// voice's own beats come first.
+export function passagePositionsAllVoices(score: model.Score, passage: PlaybackEndpoints, voice: number): RhythmPosition[] {
+  const own = passagePositions(score, passage, voice);
+  const bars = score.tracks?.[0]?.staves?.[0]?.bars ?? [];
+  const ownBeats = (position: RhythmPosition) => bars[position.measure]?.voices?.[voice]?.beats?.[position.beat];
+  const first = own[0] && ownBeats(own[0]);
+  const last = own[own.length - 1] && ownBeats(own[own.length - 1]);
+  if (!first || !last) return own;
+  const from = { measure: own[0].measure, time: first.displayStart };
+  const to = { measure: own[own.length - 1].measure, time: last.displayStart + last.displayDuration };
+  const others: RhythmPosition[] = [];
+  for (let measure = from.measure; measure <= to.measure; measure++) {
+    (bars[measure]?.voices ?? []).forEach((candidate, index) => {
+      if (index === voice) return;
+      (candidate.beats ?? []).forEach((beat, position) => {
+        if (beat.graceType || beat.isEmpty) return;
+        const start = beat.displayStart;
+        if ((measure > from.measure || start >= from.time) && (measure < to.measure || start < to.time)) others.push({ measure, beat: position, voice: index });
+      });
+    });
+  }
+  return [...own, ...others];
+}
