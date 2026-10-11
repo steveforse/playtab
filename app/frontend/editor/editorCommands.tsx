@@ -1,6 +1,7 @@
 // The editor command table: every ribbon, context-menu and Properties
 // command with its label, state and action. App supplies the selection
 // state and the handlers the commands run.
+import { STICKINGS, type Sticking } from '../music/editor/sticking';
 import { type PlayerControls, type ScoreSelection } from '../Player';
 import { type MeasureClipboard } from '../music/editor/clipboard';
 import { type MusicXmlDurationInfo, type MusicXmlTripletInfo } from '../music/editor/durations';
@@ -98,6 +99,9 @@ export type EditorCommandContext = {
   changeNotehead: (shape: Notehead) => void;
   changeBeam: (beam: BeamMode) => void;
   changeCourtesy: (courtesy: boolean) => void;
+  changeSticking: (hand: Sticking) => void;
+  selectedSticking: Sticking | null;
+  drumPart: boolean;
   changeCue: (cue: boolean) => void;
   selectedSpelling: SpellingInfo | null;
   // Spells the selected notes (or the range's) with an accidental.
@@ -133,7 +137,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
-    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, changeCue, changeCourtesy, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, changeCue, changeCourtesy, changeSticking, selectedSticking, drumPart, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleMark, toggleSecondVoice, tupletReason, updateSelectionFret } = context;
   const commands: EditorCommands = {
     undo: { label: 'Undo', shortcut: 'Ctrl+Z', disabled: !history.undo.length,
@@ -207,6 +211,11 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
       return [`spell-${spelling}`, { label: SPELLING_NAMES[spelling], pressed: on, disabled: Boolean(unavailable), reason: unavailable,
         title: 'How the staff spells the selected notes: only what is drawn changes, not the sound',
         run: () => changeSpelling(spelling) } satisfies EditorCommand];
+    })),
+    ...Object.fromEntries(STICKINGS.map(hand => {
+      const unavailable = !selection ? 'Select a drum hit first' : !drumPart ? 'Sticking is for drum parts' : undefined;
+      return [`sticking-${hand.toLowerCase()}`, { label: hand === 'R' ? 'Sticking: right hand (R)' : 'Sticking: left hand (L)', pressed: selectedSticking === hand,
+        disabled: Boolean(unavailable), reason: unavailable, title: `Write ${hand} over the selected hit; again takes it off`, run: () => changeSticking(hand) } satisfies EditorCommand];
     })),
     'courtesy-accidental': (() => {
       const unavailable = !selection ? 'Select a note first'
