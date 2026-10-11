@@ -156,6 +156,20 @@ describe('ED-19 score settings and local tempo', () => {
     expect(titled).toContain('<movement-title>Fresh</movement-title>');
   });
 
+  it('moves the 5th string\'s start, keeping a note\'s pitch, and refuses a fret that would not fit', () => {
+    const tie = fs.readFileSync('tests/fixtures/editor-tie.musicxml', 'utf8');
+    const settingsOf = (source: string) => inspectMusicXmlScoreSettings(source, readMusicXml(source, 'tie.musicxml').score);
+    const onFifth = (fret: number) => tie.replace('<string>4</string><fret>0</fret>', `<string>5</string><fret>${fret}</fret>`);
+    // A note too high to move up three frets, then one low enough, and an open string that does not move.
+    const high = onFifth(34);
+    expect(() => applyMusicXmlScoreSettings(high, readMusicXml(high, 'tie.musicxml').score, { ...settingsOf(high), mode: 'frets', fifthNut: 8 })).toThrow('starting the 5th string at fret 8 would need fret 37');
+    const low = onFifth(7);
+    const moved = applyMusicXmlScoreSettings(low, readMusicXml(low, 'tie.musicxml').score, { ...settingsOf(low), mode: 'frets', fifthNut: 8 }).source;
+    expect(moved).toContain('<fret>10</fret>');
+    const open = onFifth(3);
+    expect(applyMusicXmlScoreSettings(open, readMusicXml(open, 'tie.musicxml').score, { ...settingsOf(open), mode: 'frets', fifthNut: 8 }).source).toContain('<fret>3</fret>');
+  });
+
   it('reads an opening tempo from a metronome mark when there is no sound element', () => {
     const marked = rich.replace('<sound tempo="96"/>', '<direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>96</per-minute></metronome></direction-type>');
     expect(marked).not.toContain('<sound tempo="96"/>');

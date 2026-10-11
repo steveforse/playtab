@@ -113,6 +113,7 @@ import {
   paginateAlphaTabSurface,
   playbackOnlyScrollHandler,
   resolveSelectionTarget,
+  showNotation,
   paginatedCursorPosition,
   paginatedPageForY,
   paginatedPoint,
@@ -274,6 +275,45 @@ describe('notation player', () => {
     expect(resolveSelectionTarget(scene.score as any, { ...scene.noteSelection, measure: 9 })).toBeNull();
     // A note selection with a missing note falls back to the beat's location.
     expect(resolveSelectionTarget(scene.score as any, { ...scene.noteSelection, kind: 'rest' as const, string: null })).not.toBeNull();
+  });
+
+  it('shows standard notation for a drum part through its own staff, and leaves a part without tablature alone', () => {
+    const tabStaff: any = { showTablature: true, showStandardNotation: false };
+    const drumStaff: any = { playtabPercussionOf: tabStaff, showStandardNotation: false, showTablature: false };
+    const plain: any = { showTablature: false, showStandardNotation: false };
+    const score: any = { tracks: [{ staves: [tabStaff, drumStaff], playbackInfo: { primaryChannel: 9 } }, { staves: [plain], playbackInfo: { primaryChannel: 0 } }] };
+    showNotation(score, true);
+    expect(drumStaff.showStandardNotation).toBe(true);
+    // A drum part's tab keeps showing its lanes; a part with no tab is left as it is.
+    expect(tabStaff.showStandardNotation).toBe(false);
+    expect(plain.showStandardNotation).toBe(false);
+    showNotation(score, false);
+    expect(drumStaff.showStandardNotation).toBe(false);
+  });
+
+  it('places a selection on a beat by its location when no string matches, and numbers a beat that has no index', () => {
+    const scene = outlineScene();
+    // A string the beat does not have: the beat is found by where it is.
+    expect(resolveSelectionTarget(scene.score as any, { ...scene.emptySelection, string: 9 })).toMatchObject({ note: null, selection: { kind: 'empty', string: 9, noteId: null } });
+    expect(resolveSelectionTarget(scene.score as any, { ...scene.noteSelection, string: 9 })?.beat).toBeTruthy();
+    // A beat without an index takes its place in the voice.
+    const beat = scene.score.tracks[0].staves[0].bars[0].voices[0].beats[0] as any;
+    beat.index = undefined;
+    expect(selectionFromBeat(beat)).toMatchObject({ measure: 1, beat: 1 });
+  });
+
+  it('renders again when edit mode is entered, with or without a stylesheet to adjust', () => {
+    const { rerender } = render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} />);
+    const api = alphaTab.FakeAlphaTabApi.latest as any;
+    api.score = { tracks: [], masterBars: [] };
+    api.render.mockClear();
+    rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing />);
+    expect(api.render).toHaveBeenCalled();
+    // With a stylesheet, the tuning legend and the grouped empty measures follow edit mode.
+    api.score = { tracks: [], masterBars: [], stylesheet: { globalDisplayTuning: true } };
+    rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} />);
+    expect(api.score.stylesheet.globalDisplayTuning).toBe(true);
+    expect(api.score.stylesheet.perTrackMultiBarRest).toBeNull();
   });
 
   it('forgets the playback range when the session changes, and pauses when it is switched away from', () => {
@@ -743,6 +783,40 @@ describe('notation player', () => {
     }
   });
 
+  it('draws a passage as a band per row, outlining its first and last beats, and skips beats outside it or with no bounds', () => {
+    const beatsOf = (bar: any, count: number) => Array.from({ length: count }, (_, index) => ({ id: bar.index * 10 + index + 1, index, playbackStart: index * 480, playbackDuration: 480, voice: { bar }, notes: [], graceType: 0, graceGroup: null, isRest: false })) as any[];
+    const staff: any = { index: 0, tuning: [60, 60, 60, 60, 60], bars: [] };
+    const track: any = { index: 0, staves: [staff] };
+    staff.track = track;
+    const bars = [0, 1].map(index => ({ index, staff, voices: [] as any[], clef: 4, clefOttava: 2, masterBar: { keySignature: 0 } })) as any[];
+    bars.forEach(bar => { const voice: any = { index: 0, bar, beats: beatsOf(bar, 3) }; bar.voices.push(voice); staff.bars.push(bar); });
+    // The first beat of the second bar is listed twice (as a shared beat), one beat has no bounds.
+    bars[1].voices[0].beats.splice(1, 0, bars[1].voices[0].beats[0]);
+    audition.writtenPlaybackRange.mockReturnValue({ startTick: 480, endTick: 1920 });
+    const select = (bar: number, beat: number) => ({ noteId: null, track: 1, staff: 1, measure: bar, beat, voice: 1, string: 3, fret: null, kind: 'empty' as const, graceIndex: null, graceGroupId: null });
+    const passage = { start: select(1, 2), end: select(2, 2) };
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing passage={passage} />);
+    const api = alphaTab.FakeAlphaTabApi.latest as any;
+    api.score = { tracks: [track], masterBars: [{ start: 0 }, { start: 1440 }] };
+    const surface = document.createElement('div');
+    surface.className = 'at-surface';
+    screen.getByTestId('notation').append(surface);
+    const boundsOf = (beat: any) => ({ beat, visualBounds: { x: beat.index * 40, y: 10 + beat.voice.bar.index * 100, w: 30, h: 30 },
+      realBounds: { x: beat.index * 40, y: 10 + beat.voice.bar.index * 100, w: 30, h: 30 }, barBounds: { masterBarBounds: { lineAlignedBounds: { x: 0, y: 5 + beat.voice.bar.index * 100, w: 200, h: 60 } } } });
+    api.boundsLookup = { findBeat: vi.fn((beat: any) => beat === bars[1].voices[0].beats[3] ? null : boundsOf(beat)) };
+    const original = Object.getOwnPropertyDescriptor(window, 'requestAnimationFrame');
+    Object.defineProperty(window, 'requestAnimationFrame', { configurable: true, value: (callback: FrameRequestCallback) => { callback(0); return 0; } });
+    try {
+      act(() => api.renderFinished.emit());
+    } finally {
+      if (original) Object.defineProperty(window, 'requestAnimationFrame', original);
+    }
+    // One band for each system row the passage touches, and an outline on its first and last beats.
+    expect(surface.querySelectorAll('.editor-passage-selection')).toHaveLength(2);
+    expect(surface.querySelectorAll('.editor-range-endpoint')).toHaveLength(2);
+    audition.writtenPlaybackRange.mockReturnValue({ startTick: 0, endTick: 480 });
+  });
+
   it('maps note and rest locations to editor identities', () => {
     const beat = {
       index: 1, graceType: 0, graceGroup: null, isRest: false,
@@ -1134,6 +1208,62 @@ describe('notation player', () => {
     act(() => api.playerStateChanged.emit({ state: 1 }));
     api.customScrollHandler.forceScrollTo({});
     expect(follow).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the pitch clicked on the notation staff from the noteheads drawn there, and lets a notehead be dragged to another pitch', () => {
+    const root = document.createElement('div');
+    const surface = document.createElement('div');
+    surface.className = 'at-surface';
+    vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, right: 400, bottom: 400 } as DOMRect);
+    root.append(surface);
+    const staff: any = { index: 0, tuning: [62, 59, 55, 50, 67], capo: 0, bars: [] };
+    const track: any = { index: 0, staves: [staff] };
+    staff.track = track;
+    const bar: any = { index: 0, staff, voices: [], clef: 4, clefOttava: 2, masterBar: { keySignature: 0 } };
+    staff.bars.push(bar);
+    const voice: any = { index: 0, bar, beats: [] };
+    bar.voices.push(voice);
+    const beats = [0, 1, 2].map(index => ({ index, voice, notes: [] as any[], isRest: false, graceType: 0, graceGroup: null })) as any[];
+    voice.beats.push(...beats);
+    // Three notes on different steps (G4, B4, D5), drawn 12 px apart on the notation row.
+    const values = [67, 71, 74];
+    values.forEach((value, index) => beats[index].notes.push({ id: index + 1, string: 3, fret: 0, beat: beats[index], realValue: value, accidentalMode: 0 }));
+    const heads = [{ y: 40, h: 8 }, { y: 28, h: 8 }, { y: 16, h: 8 }];
+    const notationBar: any = { realBounds: { y: 0, h: 80 }, visualBounds: { y: 0, h: 80 }, beats: [] };
+    const tabBar: any = { realBounds: { y: 120, h: 60 }, visualBounds: { y: 120, h: 60 }, beats: [] };
+    beats.forEach((beat, index) => {
+      notationBar.beats.push({ beat, barBounds: notationBar, onNotesX: 30 + index * 40, visualBounds: { x: 20 + index * 40, y: 0, w: 30, h: 80 }, notes: [{ note: beat.notes[0], noteHeadBounds: { x: 30 + index * 40, ...heads[index], w: 10 } }] });
+      tabBar.beats.push({ beat, barBounds: tabBar, onNotesX: 30 + index * 40, visualBounds: { x: 20 + index * 40, y: 120, w: 30, h: 60 }, notes: [{ note: beat.notes[0], noteHeadBounds: { x: 30 + index * 40, y: 130 + index * 10, h: 8, w: 10 } }] });
+    });
+    const found = (beat: any) => notationBar.beats[beat.index];
+    const api = new alphaTab.FakeAlphaTabApi() as any;
+    let current = beats[0];
+    let noteAt: any = beats[0].notes[0];
+    api.boundsLookup = {
+      staffSystems: [{ bars: [{ bars: [notationBar, tabBar] }] }],
+      getBeatAtPos: vi.fn(() => current),
+      findBeat: vi.fn((beat: any) => ({ ...found(beat), barBounds: { masterBarBounds: { bars: [] } } })),
+      getNoteAtPos: vi.fn(() => noteAt),
+    };
+    const onSelection = vi.fn();
+    const onPitchDrag = vi.fn();
+    const detach = createEditingStaffInteractionHandler(root, api, 'continuous', onSelection, undefined, undefined, undefined, onPitchDrag);
+    // Pressing on a notehead selects its note, and letting go lower down names another pitch.
+    fireEvent.mouseDown(root, { button: 0, clientX: 35, clientY: 44 });
+    expect(onSelection).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'note', noteId: 1 }), false, 'beat');
+    fireEvent.mouseMove(window, { clientX: 35, clientY: 60, buttons: 1 });
+    fireEvent.mouseUp(window, { clientX: 35, clientY: 56 });
+    expect(onPitchDrag).toHaveBeenCalledWith(expect.objectContaining({ noteId: 1 }), expect.any(Number));
+    // A click well away from the noteheads is an empty position at that pitch, on the notation staff.
+    noteAt = null;
+    fireEvent.mouseDown(root, { button: 0, clientX: 35, clientY: 5 });
+    expect(onSelection).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'empty', staffPitch: expect.any(Number) }), false, 'beat');
+    fireEvent.mouseUp(window);
+    // On the tablature row it names the string instead.
+    fireEvent.mouseDown(root, { button: 0, clientX: 35, clientY: 150 });
+    expect(onSelection).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'empty' }), false, 'beat');
+    fireEvent.mouseUp(window);
+    detach();
   });
 
   it('finds the part under the pointer when other parts are drawn around the edited one', () => {

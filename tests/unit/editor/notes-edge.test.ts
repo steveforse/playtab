@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import { readMusicXml } from '../../../app/frontend/music/musicxml';
-import { addMusicXmlNote, inspectMusicXmlSpelling, removeMusicXmlNotes, transposeMusicXmlBeats } from '../../../app/frontend/music/musicxml-editor';
+import { addMusicXmlNote, inspectMusicXmlSpelling, removeMusicXmlNotes, setMusicXmlSpelling, transposeMusicXmlBeats } from '../../../app/frontend/music/musicxml-editor';
 import './support';
 
 const tie = fs.readFileSync('tests/fixtures/editor-tie.musicxml', 'utf8');
@@ -46,3 +46,34 @@ describe('spelling and moving', () => {
     expect(() => transposeMusicXmlBeats(tie, wide, [rest], 2)).toThrow('Select a note to move.');
   });
 });
+
+describe('notes joined by a tie', () => {
+  const first = { measure: 0, beat: 0, voice: 0 };
+  const second = { measure: 1, beat: 0, voice: 0 };
+  const note = (extra: string) => tie
+    .replace('<string>4</string><fret>0</fret></technical>', `<string>4</string><fret>0</fret></technical>${extra}`);
+  // The whole note in measure one is tied to the quarter in measure two.
+  const joined = tie
+    .replace('<type>whole</type><staff>1</staff><notations>', '<tie type="start"/><type>whole</type><staff>1</staff><notations><tied type="start"/>')
+    .replace('<voice>1</voice><type>quarter</type><staff>1</staff><notations>', '<tie type="stop"/><voice>1</voice><type>quarter</type><staff>1</staff><notations><tied type="stop"/>');
+
+  it('moves and spells the whole chain, from either end', () => {
+    expect(joined).not.toBe(tie);
+    const sc = readMusicXml(joined, 'tie.musicxml').score;
+    const fromStart = transposeMusicXmlBeats(joined, sc, [first], 2);
+    const fromEnd = transposeMusicXmlBeats(joined, sc, [second], 2);
+    expect(fromStart.match(/<fret>2<\/fret>/g)).toHaveLength(2);
+    expect(fromEnd.match(/<fret>2<\/fret>/g)).toHaveLength(2);
+    expect(setMusicXmlSpelling(joined, sc, [second], 'natural').match(/<accidental>natural<\/accidental>/g)).toHaveLength(2);
+  });
+
+  it('copes with a tie whose other end is not there', () => {
+    const lonelyStart = tie.replace('<type>whole</type><staff>1</staff><notations>', '<tie type="start"/><type>whole</type><staff>1</staff><notations><tied type="start"/>')
+      .replace(/<note><pitch><step>D<\/step><octave>3<\/octave><\/pitch><duration>1<\/duration>[\s\S]*?<\/note>/, '');
+    const sc = readMusicXml(tie, 'tie.musicxml').score;
+    expect(() => transposeMusicXmlBeats(lonelyStart, sc, [first], 2)).not.toThrow();
+    const lonelyStop = note('').replace('<voice>1</voice><type>quarter</type>', '<tie type="stop"/><voice>1</voice><type>quarter</type>');
+    expect(() => transposeMusicXmlBeats(lonelyStop, sc, [second], 2)).not.toThrow();
+  });
+});
+

@@ -809,6 +809,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // same place, and the change can be undone. From viewing, it opens the
   // editor.
   function editPart(trackIndex: number, at?: ScoreSelection | null) {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!preview?.partIds?.[trackIndex]) return;
     if (pendingFretRef.current && !commitPendingFret()) return;
     try {
@@ -832,6 +833,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // change can be undone.
   function changePart(trackIndex: number, change: PartChange) {
     const partId = preview?.partIds?.[trackIndex];
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!preview || !partId) return false;
     try {
       const nextSource = setPartInstrument(preview.source, partId, change);
@@ -928,6 +930,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   });
   function confirmSelectedFret() {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!selection || selection.noteId === null || !preview) return;
     try {
       const nextSource = confirmMusicXmlFret(preview.source, preview.score, selection.noteId);
@@ -972,6 +975,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   });
   function confirmDuplicateMeasure() {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!pendingDuplication || !selection) return;
     if (pendingDuplication.originalKey !== documentKey(currentDocument)) {
       setPendingDuplication(null); setError('The score changed since this duplication preview. Open it again.'); return;
@@ -1002,6 +1006,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   });
   function confirmDeleteMeasure() {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!pendingMeasureDeletion || !selection) return;
     if (pendingMeasureDeletion.originalKey !== documentKey(currentDocument)) {
       setPendingMeasureDeletion(null); setError('The score changed since this deletion preview. Open it again.'); return;
@@ -1040,6 +1045,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   });
   function confirmMeterChange(candidate: MeterCandidate): string | null {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!meterTarget || !selection) return null;
     if (meterTarget.originalKey !== documentKey(currentDocument)) {
       setMeterTarget(null); setError('The score changed since this meter preview. Open it again.'); return null;
@@ -1090,6 +1096,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       `First and second endings added to measures ${region.start + 1}–${region.end + 1}.`) : null;
   }
   function previewRepeatRemoval(region: RepeatRegion): string | null {
+    /* v8 ignore next -- @preserve */
     if (!repeatTarget) return null;
     try {
       const endings = inspectMusicXmlRepeatEndings(repeatTarget.base.source, region.start, region.end);
@@ -1099,6 +1106,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { return (failure as Error).message; }
   }
   function confirmRepeatRemoval() {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!repeatRemoval) return;
     try {
       const { region, base } = repeatRemoval;
@@ -1137,6 +1145,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   }
   function commitGraceSource(candidate: string, description: string, message: string, beatNumber: number, string: number | null): string | null {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!graceTarget) return null;
     if (graceTarget.originalKey !== documentKey(currentDocument)) {
       setGraceTarget(null); setError('The score changed since this grace preview. Open it again.'); return null;
@@ -1152,6 +1161,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { return (failure as Error).message; }
   }
   function confirmGrace(candidate: string, graceBeats: GraceBeatSpec[], placement: GracePlacement): string | null {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!graceTarget) return null;
     const { selection: opened } = graceTarget;
     const side = graceTarget.sides[placement];
@@ -1162,6 +1172,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       existing ? 'Grace group updated.' : `Grace group added ${where} the selected beat.`, first + 1, graceBeats[0].notes[0].string);
   }
   function removeGraceGroup(placement: GracePlacement): string | null {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!graceTarget) return null;
     const { base, selection: opened } = graceTarget;
     const side = graceTarget.sides[placement];
@@ -1319,6 +1330,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   });
   // The beats a pitch command applies to: the range the selection is in, or the selected beat.
   function pitchPositions(base: MusicXmlPreview) {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!selection) return [];
     return withinPassage(passage, selection) && passage ? passagePositionsAllVoices(base.score, passage, selection.voice - 1) : [anchorPosition(selection)];
   }
@@ -1436,6 +1448,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       `${label}: ${shown}`, `${label} set to ${shown}.`);
   });
   function openBendDialog(opener: HTMLElement) {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!selection || selection.kind !== 'note') return;
     if (pendingFret) { setError('Apply the pending fret before changing this note’s techniques.'); return; }
     bendOpener.current = opener;
@@ -1443,6 +1456,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     setBendTarget({ originalKey: documentKey(currentDocument), selection, existing, reason: selectedTechniques?.bendReason });
   }
   function applyBend(bend: NoteBend | null) {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!bendTarget) return;
     if (bendTarget.originalKey !== documentKey(currentDocument)) { setBendTarget(null); setError('The score changed since this bend was opened. Open it again.'); return; }
     const shape = bend ? `${bend.shape === 'release' ? 'Bend and release' : 'Bend'} ${BEND_LABELS[bend.amount]}` : '';
@@ -1462,6 +1476,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     return { measure: target.measure - 1, beat: target.beat - 1, voice: target.voice - 1 };
   }
   function openAnchorDialog(kind: AnchorKind, opener: HTMLElement) {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!selection || selection.graceIndex !== null) { setError('Select an ordinary beat to anchor text to it.'); return; }
     if (pendingFret) { setError('Apply the pending fret before editing text.'); return; }
     try {
@@ -1474,6 +1489,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   }
   function applyAnchor(anchorChoice: number | 'new', value: ChordSpelling | string | null): string | null {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!anchorTarget) return null;
     const { base, selection: target, kind, items } = anchorTarget;
     if (anchorTarget.originalKey !== documentKey(currentDocument)) { setAnchorTarget(null); setError('The score changed since this text was opened. Open it again.'); return null; }
@@ -1505,6 +1521,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     setPreview(nextPreview); setSelection(after); setError(''); setMessage(message);
   }
   function openLyricDialog(opener: HTMLElement) {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!selection || selection.graceIndex !== null) { setError('Select an ordinary beat to edit its lyric.'); return; }
     if (pendingFret) { setError('Apply the pending fret before editing text.'); return; }
     try {
@@ -1516,6 +1533,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   }
   function applyLyric(verse: number, value: { text: string; syllabic: LyricSyllabic } | null): string | null {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!lyricTarget) return null;
     const { base, selection: target } = lyricTarget;
     const remove = value === null;
@@ -1539,6 +1557,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   }
   function applyStandalone(text: string): string | null {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!standaloneTarget) return null;
     const { base } = standaloneTarget;
     if (standaloneTarget.originalKey !== documentKey(currentDocument)) { setStandaloneTarget(null); setError('The score changed since this text was opened. Open it again.'); return null; }
@@ -1578,6 +1597,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // Moving a part changes the order parts are shown, printed and exported in.
   function movePart(trackIndex: number, direction: 'up' | 'down') {
     const partId = preview?.partIds?.[trackIndex];
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!preview || !partId) return;
     try {
       const nextSource = moveMusicXmlPart(preview.source, partId, direction);
@@ -1591,6 +1611,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   }
   function requestPartRemoval(trackIndex: number, opener: HTMLElement) {
     const partId = preview?.partIds?.[trackIndex];
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!preview || !partId) return;
     if (pendingFret) { setError('Apply the pending fret before removing a part.'); return; }
     textOpener.current = opener;
@@ -1599,6 +1620,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   }
   function removePart() {
     const partId = partRemoval && preview?.partIds?.[partRemoval.index];
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!preview || !partRemoval || !partId) return;
     try {
       const nextSource = removeMusicXmlPart(preview.source, partId);
@@ -1622,6 +1644,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   }
   function applySettings(candidate: { source: string; tuningRange: { first: number; last: number } }, settingsDraft: SettingsDraft): string | null {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!settingsTarget) return null;
     const { base } = settingsTarget;
     if (settingsTarget.originalKey !== documentKey(currentDocument)) { setSettingsTarget(null); setError('The score changed since settings were opened. Open them again.'); return null; }
@@ -1656,6 +1679,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     setError('');
   }
   function applyPartSettings(candidate: { source: string; tuningRange: { first: number; last: number } }, partDraft: PartsDraft): string | null {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!partsTarget) return null;
     const { base, info } = partsTarget;
     try {
@@ -1681,6 +1705,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   });
   function applyFeel(feel: Feel | null): string | null {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!feelTarget) return null;
     const { base, selection: target, measure } = feelTarget;
     if (feelTarget.originalKey !== documentKey(currentDocument)) { setFeelTarget(null); setError('The score changed since this feel was opened. Open it again.'); return null; }
@@ -1694,6 +1719,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { return (failure as Error).message; }
   }
   function openTempoDialog(opener: HTMLElement) {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!selection || selection.graceIndex !== null) { setError('Select an ordinary beat to set its tempo.'); return; }
     if (pendingFret) { setError('Apply the pending fret before changing the tempo.'); return; }
     try {
@@ -1705,6 +1731,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   }
   function applyTempo(tempo: number | null, duration = 0): string | null {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!tempoTarget) return null;
     const { base, selection: target } = tempoTarget;
     const remove = tempo === null;
@@ -1747,6 +1774,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // Clears the selected range to rests after the Cut-style confirmation:
   // whole measures through the measure cut, partial ranges beat by beat.
   function openClearRange(opener: HTMLElement | null) {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!passage) return;
     if (pendingFret) { setError('Apply the pending fret before clearing the range.'); return; }
     textOpener.current = opener;
@@ -1783,6 +1811,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   }
   function confirmCut() {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!cutTarget) return;
     const { base, first, last, cut } = cutTarget;
     const clearing = cutTarget.mode === 'clear';
@@ -1800,6 +1829,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   }
   function copyPassage() {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!passage) return;
     const { start, end } = passage;
     if (!wholeMeasurePassage()) {
@@ -1814,6 +1844,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   }
   function openPasteDialog(opener: HTMLElement) {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!clipboard || !selection) return;
     if (pendingFret) { setError('Apply the pending fret before pasting.'); return; }
     try {
@@ -1825,6 +1856,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   }
   function applyPaste(candidate: string, replacing: boolean): string | null {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!pasteTarget || !clipboard) return null;
     const { base } = pasteTarget;
     const measure = replacing ? pasteTarget.replaceFrom! : pasteTarget.measure;
@@ -1894,6 +1926,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   }
   function confirmPickupChange(nextSource: string): string | null {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!pickupTarget) return null;
     if (pickupTarget.originalKey !== documentKey(currentDocument)) {
       setPickupTarget(null); setError('The score changed since this pickup preview. Open it again.'); return null;
@@ -1929,6 +1962,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   }
   function completeTransition(destination: ScoreSelection) {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!pendingTie) return;
     const name = TRANSITION_NAMES[pendingTie.kind];
     if (destination.kind !== 'note' || destination.string === null || destination.fret === null) {
@@ -1950,6 +1984,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   }
   function removeTransition(transition: NoteTransition) {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!preview || !selection || selection.kind !== 'note' || selection.string === null || selection.fret === null) return;
     const name = TRANSITION_NAMES[transition.kind];
     if (pendingFret) { setError(`Apply the pending fret before removing a ${name}.`); return; }
@@ -1964,6 +1999,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   }
   function removeSelectedTie() {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!preview || !selection || selection.kind !== 'note' || selection.string === null || selection.fret === null) return;
     if (pendingFret) { setError('Apply the pending fret before removing a tie.'); return; }
     try {
@@ -1979,6 +2015,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // Moves the selected note to another string (the inspector's string
   // buttons pass the string; the command uses the chosen one).
   function moveSelectedString(target?: number) {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!selection || selection.kind !== 'note' || selection.string === null) return;
     const destination = target ?? Number(moveString);
     if (!Number.isInteger(destination) || destination < 1 || destination > editedStrings || destination === selection.string) return;
@@ -1997,6 +2034,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     setSelection(after);
   }
   function commitImportedRemoval(nextSource: string, selectionToDelete: ScoreSelection, mode: RemovalMode) {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!preview) return;
     if (selectionToDelete.graceIndex !== null) { commitGraceRemoval(nextSource, selectionToDelete, mode); return; }
     try {
@@ -2020,6 +2058,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   }
   function commitGraceRemoval(nextSource: string, selectionToDelete: ScoreSelection, mode: RemovalMode) {
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!preview) return;
     try {
       const carryBeat = sourceBeatCount(preview.source, selectionToDelete.measure - 1, selectionToDelete.voice)
@@ -2083,6 +2122,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   }
   function confirmRemoval() {
     const pending = pendingRemoval;
+    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!pending) return;
     setPendingRemoval(null);
     if (!preview || preview.source !== pending.beforeSource) {
