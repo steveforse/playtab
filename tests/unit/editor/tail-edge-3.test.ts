@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import { createBlankMusicXml, OPEN_G_TUNING, readMusicXml } from '../../../app/frontend/music/musicxml';
 import { addMusicXmlPart } from '../../../app/frontend/music/editor/parts';
-import { changeMusicXmlPickup, insertMusicXmlMeasure, duplicateMusicXmlMeasure, addMusicXmlNote, addMusicXmlGraceGroup, removeMusicXmlTie, addMusicXmlHairpin, addMusicXmlSlur, insertMusicXmlBeat, changeMusicXmlAnchor, createMusicXmlTriplet, removeMusicXmlNotes, removeMusicXmlTriplet, setMusicXmlBend, connectMusicXmlTie, connectMusicXmlTransition } from '../../../app/frontend/music/musicxml-editor';
+import { changeMusicXmlPickup, insertMusicXmlMeasure, duplicateMusicXmlMeasure, changeMusicXmlDuration, addMusicXmlNote, addMusicXmlGraceGroup, removeMusicXmlTie, addMusicXmlHairpin, addMusicXmlSlur, insertMusicXmlBeat, changeMusicXmlAnchor, createMusicXmlTriplet, removeMusicXmlNotes, removeMusicXmlTriplet, setMusicXmlBend, connectMusicXmlTie, connectMusicXmlTransition } from '../../../app/frontend/music/musicxml-editor';
 import { linkedStaffNotes } from '../../../app/frontend/music/editor/records';
 import { parseDocument } from '../../../app/frontend/music/editor/xml';
 import { MAX_MEASURES } from '../../../app/frontend/music/score';
@@ -127,6 +127,38 @@ describe('measure limits and pickups across parts', () => {
     expect(() => addMusicXmlNote(noNotationRest, score, { measure: 0, beat: 2, voice: 1, string: 2, fret: 2 })).toThrow('paired notation rest cannot be matched safely');
     const noTabNote = paired.replace(notes[6], '');
     expect(() => addMusicXmlNote(noTabNote, score, { measure: 0, beat: 1, voice: 1, string: 2, fret: 2 })).toThrow('source rest does not match the selected beat');
+  });
+
+  it('refuses to lengthen a note into rests that the notation staff does not have in the same size', () => {
+    const paired = fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8');
+    const rest = '<note><rest/><duration>2</duration><voice>1</voice><type>half</type><staff>1</staff></note>';
+    const shorter = paired.replace(rest, rest + '<note><chord/><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><voice>1</voice><type>half</type><staff>1</staff></note>');
+    expect(shorter).not.toBe(paired);
+    expect(() => changeMusicXmlDuration(shorter, load(paired), { measure: 0, beat: 1, voice: 1 }, 2)).toThrow('paired notation rest space does not match this voice');
+  });
+
+  it('refuses to make a triplet when the notation staff writes the beat differently', () => {
+    const paired = fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8');
+    // The second of the two identical notation quarters is the one on the beat that is turned into a triplet.
+    const quarter = '<note><pitch><step>G</step><octave>3</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>';
+    const second = paired.indexOf(quarter, paired.indexOf(quarter) + 1);
+    const dotted = paired.slice(0, second) + quarter.replace('<staff>1</staff>', '<dot/><staff>1</staff>') + paired.slice(second + quarter.length);
+    expect(dotted).not.toBe(paired);
+    expect(() => createMusicXmlTriplet(dotted, load(paired), { measure: 0, beat: 1, voice: 1 })).toThrow('paired notation beat cannot be converted to the same triplet');
+  });
+
+  it('refuses to remove a triplet whose notation children are not the same length as the tab ones', () => {
+    const paired = fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8');
+    const position = { measure: 0, beat: 1, voice: 1 };
+    const triplet = createMusicXmlTriplet(paired, load(paired), position);
+    const children = [...triplet.matchAll(/<note>(?:(?!<\/note>)[\s\S])*?<time-modification>[\s\S]*?<\/note>/g)].filter(match => match[0].includes('<staff>1</staff>'));
+    expect(children.length).toBe(3);
+    // One notation child grows by a tick and the next loses it: the group still adds up, but the children differ.
+    const change = (note: string, by: number) => note.replace(/<duration>(\d+)<\/duration>/, (_, ticks) => `<duration>${Number(ticks) + by}</duration>`);
+    let uneven = triplet;
+    [[children[1], 1], [children[2], -1]].forEach(([match, by]) => { uneven = uneven.replace((match as RegExpMatchArray)[0], change((match as RegExpMatchArray)[0], by as number)); });
+    expect(uneven).not.toBe(triplet);
+    expect(() => removeMusicXmlTriplet(uneven, load(triplet), position)).toThrow(/children do not have matching durations|matched/);
   });
 
   it('resizes the pickup in every part of a band', () => {
