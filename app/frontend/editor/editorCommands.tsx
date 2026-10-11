@@ -212,7 +212,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
         title: `${move.label}: moves the selected notes (or the range) along their strings`, run: () => movePitch(move.semitones) } satisfies EditorCommand];
     })),
     ...Object.fromEntries(STEMS.map(stem => {
-      const unavailable = !selection ? 'Select a note first' : selection.graceIndex !== null ? 'Not available on a grace note'
+      const unavailable = !selection ? 'Select a note first'
         : !selectedNoteStyle || selectedNoteStyle.rest ? 'Select a note, not a rest' : undefined;
       return [`stem-${stem}`, { label: STEM_NAMES[stem], pressed: selectedNoteStyle?.stem === stem, disabled: Boolean(unavailable), reason: unavailable,
         run: () => changeStem(stem) } satisfies EditorCommand];
@@ -224,7 +224,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
         run: () => changeBeam(beam) } satisfies EditorCommand];
     })),
     ...Object.fromEntries(NOTEHEADS.map(shape => {
-      const unavailable = !selection ? 'Select a note first' : selection.graceIndex !== null ? 'Not available on a grace note'
+      const unavailable = !selection ? 'Select a note first'
         : !selectedNoteStyle || selectedNoteStyle.rest ? 'Select a note, not a rest' : undefined;
       return [`notehead-${notehead(shape)}`, { label: NOTEHEAD_NAMES[shape], pressed: selectedNoteStyle?.notehead === shape, disabled: Boolean(unavailable), reason: unavailable,
         run: () => changeNotehead(shape) } satisfies EditorCommand];

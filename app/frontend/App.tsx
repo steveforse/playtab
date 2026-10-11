@@ -1269,7 +1269,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // The stem direction and the notehead shape of the selected notes (or the range's).
   function changeStem(stem: StemDirection) {
     if (!selection) return;
-    if (selection.graceIndex !== null) { setError('Select an ordinary beat to set its stem.'); return; }
     changeNotation(selection, base => setMusicXmlStems(base.source, base.score, pitchPositions(base), stem),
       `${STEM_NAMES[stem]} at measure ${selection.measure}`, `${STEM_NAMES[stem]} set.`);
   }
@@ -1281,7 +1280,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   }
   function changeNotehead(shape: Notehead) {
     if (!selection) return;
-    if (selection.graceIndex !== null) { setError('Select an ordinary beat to set its notehead.'); return; }
     changeNotation(selection, base => setMusicXmlNoteheads(base.source, base.score, pitchPositions(base), shape),
       `${NOTEHEAD_NAMES[shape]} at measure ${selection.measure}`, `${NOTEHEAD_NAMES[shape]} set.`);
   }

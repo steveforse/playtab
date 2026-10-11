@@ -59,7 +59,7 @@ const headOf = (note: Element): Notehead => {
 };
 
 export function inspectMusicXmlNoteStyle(source: string, score: model.Score, position: RhythmPosition): NoteStyleInfo {
-  const { lanes } = beatLaneGroups(readDocument(source), score, position);
+  const { lanes } = beatLaneGroups(readDocument(source), score, position, true);
   const notes = lanes[0].group.filter(note => !child(note, 'rest'));
   if (!notes.length) return { stem: null, notehead: null, beam: null, rest: true };
   const same = <T,>(values: T[]) => values.every(value => value === values[0]) ? values[0] : null;
@@ -67,7 +67,7 @@ export function inspectMusicXmlNoteStyle(source: string, score: model.Score, pos
 }
 
 function pitchedNotes(document: Document, score: model.Score, positions: RhythmPosition[]) {
-  const notes = positions.flatMap(position => beatLaneGroups(document, score, position).lanes.flatMap(lane => lane.group.filter(note => !child(note, 'rest'))));
+  const notes = positions.flatMap(position => beatLaneGroups(document, score, position, true).lanes.flatMap(lane => lane.group.filter(note => !child(note, 'rest'))));
   if (!notes.length) throw new Error('Select a note; a rest has no stem or notehead.');
   return notes;
 }

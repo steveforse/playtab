@@ -4,7 +4,7 @@ import { model } from '@coderline/alphatab';
 import { readMusicXml } from '../../../app/frontend/music/musicxml';
 import { addMusicXmlGraceGroup, inspectMusicXmlMarks, setMusicXmlMark, setMusicXmlMarks, MARK_IDS, MARKS } from '../../../app/frontend/music/musicxml-editor';
 import fs from 'node:fs';
-import { setMusicXmlStems } from '../../../app/frontend/music/musicxml-editor';
+import { setMusicXmlStems, inspectMusicXmlNoteStyle } from '../../../app/frontend/music/musicxml-editor';
 import './support';
 import { rich } from './support';
 
@@ -103,7 +103,7 @@ describe('standard-notation marks', () => {
     for (const id of MARK_IDS) expect(MARKS[id].label).toBeTruthy();
   });
 
-  it('marks a grace note on its own, and an ordinary beat still refuses nothing', () => {
+  it('marks and styles a grace note on its own', () => {
     const tie = fs.readFileSync('tests/fixtures/editor-tie.musicxml', 'utf8');
     const original = readMusicXml(tie, 'grace.musicxml');
     const withGrace = addMusicXmlGraceGroup(tie, original.score, { measure: 0, beat: 0, voice: 0 }, [{ string: 3, fret: 0 }], 16);
@@ -115,7 +115,10 @@ describe('standard-notation marks', () => {
     expect(inspectMusicXmlMarks(marked, readMusicXml(marked, 'grace.musicxml').score, grace).marks).toEqual(['accent']);
     // The ordinary beat after it is untouched.
     expect(inspectMusicXmlMarks(marked, readMusicXml(marked, 'grace.musicxml').score, { ...grace, beat: 1 }).marks).toEqual([]);
-    // The edits that need an ordinary beat still say so.
-    expect(() => setMusicXmlStems(withGrace, loaded.score, [grace], 'up')).toThrow('ordinary beat');
+    // Stems and noteheads apply to the grace note too, and leave the ordinary beat alone.
+    const stemmed = setMusicXmlStems(withGrace, loaded.score, [grace], 'up');
+    const reread = readMusicXml(stemmed, 'grace.musicxml').score;
+    expect(inspectMusicXmlNoteStyle(stemmed, reread, grace).stem).toBe('up');
+    expect(inspectMusicXmlNoteStyle(stemmed, reread, { ...grace, beat: 1 }).stem).toBe('auto');
   });
 });
