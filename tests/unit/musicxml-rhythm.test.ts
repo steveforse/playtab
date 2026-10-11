@@ -190,12 +190,12 @@ describe('ED-11 triplets', () => {
       { measure: 0, beat: 1, voice: 1 })).toThrow('Remove the last two notes');
   });
 
-  it('recognizes a 3:2 group without explicit brackets and leaves an unsupported 4:3 ratio read-only', () => {
+  it('recognizes a 3:2 group without explicit brackets and leaves an unsupported 5:3 ratio read-only', () => {
     const original = readMusicXml(paired, 'paired.musicxml');
     const created = createMusicXmlTriplet(paired, original.score, { measure: 0, beat: 0, voice: 1 });
     const unbracketed = created.replace(/<tuplet number="1" type="(?:start|stop)"\/>/g, '');
     expect(inspectMusicXmlTriplet(unbracketed, { measure: 0, beat: 2, voice: 1 })).toMatchObject({ triplet: true, canRemove: true });
-    const unsupported = created.replaceAll('<actual-notes>3</actual-notes>', '<actual-notes>4</actual-notes>')
+    const unsupported = created.replaceAll('<actual-notes>3</actual-notes>', '<actual-notes>5</actual-notes>')
       .replaceAll('<normal-notes>2</normal-notes>', '<normal-notes>3</normal-notes>');
     expect(inspectMusicXmlTriplet(unsupported, { measure: 0, beat: 0, voice: 1 })).toMatchObject({ triplet: false, canRemove: false,
       reason: expect.stringContaining('preserved') });
@@ -230,7 +230,7 @@ describe('quintuplets, sextuplets, septuplets and nonuplets', () => {
     const short = changeMusicXmlDuration(paired, original.score, at, 16, false);
     // A sixteenth beat as a quintuplet would need 1/64 children: allowed; as a nonuplet it would need 1/128.
     expect(() => createMusicXmlTuplet(short, readMusicXml(short, 'paired.musicxml').score, at, 9)).toThrow('1/64');
-    expect(() => createMusicXmlTuplet(paired, original.score, at, 4 as never)).toThrow('Choose a triplet');
+    expect(() => createMusicXmlTuplet(paired, original.score, at, 8 as never)).toThrow('Choose a duplet');
   });
 
   it('puts a note on a quintuplet child and takes it off again without moving anything', () => {
@@ -246,3 +246,36 @@ describe('quintuplets, sextuplets, septuplets and nonuplets', () => {
   });
 });
 
+describe('duplets and quadruplets in compound time', () => {
+  // The second quarter beat of the measure, which is followed by a half rest it can grow into.
+  const at = { measure: 0, beat: 1, voice: 1 };
+  const read = (source: string) => readMusicXml(source, 'paired.musicxml');
+  // A dotted quarter beat: three eighths long.
+  const dotted = () => changeMusicXmlDuration(paired, read(paired).score, at, 4, true);
+
+  for (const [size, name] of [[2, 'duplet'], [4, 'quadruplet']] as const) {
+    it(`splits a dotted beat into a ${name} of ${size} eighths in the time of three, and takes it out again`, () => {
+      const base = dotted();
+      const source = createMusicXmlTuplet(base, read(base).score, at, size);
+      expect(source).toContain(`<actual-notes>${size}</actual-notes>`);
+      expect(source).toContain('<normal-notes>3</normal-notes>');
+      expect(source).toContain('<normal-type>eighth</normal-type>');
+      const beats = tab(source);
+      const children = beats.slice(1, 1 + size);
+      expect(children.every((beat, index) => index === 0 ? beat.notes.length === 1 : beat.isRest)).toBe(true);
+      // The children share the dotted beat: the next beat starts where it did.
+      expect(beats[1 + size].playbackStart).toBeCloseTo(tab(base)[2].playbackStart, 3);
+      expect(inspectMusicXmlTriplet(source, { ...at, beat: size })).toMatchObject({ triplet: true, canRemove: true, start: 1, size });
+      const restored = removeMusicXmlTriplet(source, read(source).score, { ...at, beat: 2 });
+      expect(tab(restored).map(beat => beat.playbackStart)).toEqual(tab(base).map(beat => beat.playbackStart));
+      expect(restored).not.toContain('time-modification');
+      expect(restored).toContain('<dot/>');
+    });
+  }
+
+  it('asks for a dotted beat for a duplet, and a plain beat for a triplet', () => {
+    expect(() => createMusicXmlTuplet(paired, read(paired).score, at, 2)).toThrow('dotted');
+    const base = dotted();
+    expect(() => createMusicXmlTuplet(base, read(base).score, at, 3)).toThrow('undotted');
+  });
+});

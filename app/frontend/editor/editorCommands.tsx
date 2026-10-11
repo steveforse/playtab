@@ -1,12 +1,13 @@
 // The editor command table: every ribbon, context-menu and Properties
 // command with its label, state and action. App supplies the selection
 // state and the handlers the commands run.
+import { TUPLET_RATIOS } from '../music/editor/time';
 import { NOTE_COLOR_IDS, NOTE_COLORS, type NoteColor } from '../music/editor/noteStyle';
 import { BARLINE_STYLES, type BarlineStyle } from '../music/editor/barlines';
 import { STICKINGS, type Sticking } from '../music/editor/sticking';
 import { type PlayerControls, type ScoreSelection } from '../Player';
 import { type MeasureClipboard } from '../music/editor/clipboard';
-import { TUPLET_SIZES, tupletName, type MusicXmlDurationInfo, type MusicXmlTripletInfo, type TupletSize } from '../music/editor/durations';
+import { TUPLET_SIZES, isCompoundTuplet, tupletName, type MusicXmlDurationInfo, type MusicXmlTripletInfo, type TupletSize } from '../music/editor/durations';
 import { DYNAMICS, type DynamicId, type DynamicsInfo, type HairpinKind } from '../music/editor/dynamics';
 import { OTTAVA_KINDS, type OttavaKind, type SpannerInfo } from '../music/editor/spanners';
 import { SPELLINGS, type Spelling, type SpellingInfo } from '../music/editor/pitchSpelling';
@@ -184,15 +185,20 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     triplet: { label: 'Triplet',
       disabled: !selectedRhythm || selectedTupletLocked || selectedRhythm.denominator === null || selectedRhythm.denominator === 64 || selectedRhythm.dots !== 0,
       run: () => changeSelectedTriplet(false) },
-    // The other tuplets split a beat into 5, 6, 7 or 9 notes; the child note must not be shorter than 1/64.
+    // The other tuplets split a beat into 5, 6, 7 or 9 notes (or, in compound time, a dotted beat into 2
+    // or 4); the child note must not be shorter than 1/64.
     ...Object.fromEntries(TUPLET_SIZES.filter(size => size !== 3).map(size => {
       const name = tupletName(size);
-      const normal = { 5: 4, 6: 4, 7: 4, 9: 8 }[size as 5 | 6 | 7 | 9];
+      const compound = isCompoundTuplet(size);
+      const factor = compound ? 2 : TUPLET_RATIOS[size];
+      const wantedDots = compound ? 1 : 0;
+      const tooShort = selectedRhythm?.denominator != null && selectedRhythm.denominator * factor > 64;
       return [`tuplet-${size}`, { label: `${name[0].toUpperCase()}${name.slice(1)}`,
-        disabled: !selectedRhythm || selectedTupletLocked || selectedRhythm.denominator === null || selectedRhythm.dots !== 0 || selectedRhythm.denominator * normal > 64,
-        reason: !selectedRhythm ? 'Select a beat first' : selectedTupletLocked ? tupletReason : selectedRhythm.dots !== 0 ? 'Choose an undotted duration first.'
-          : selectedRhythm.denominator !== null && selectedRhythm.denominator * normal > 64 ? `The ${name}'s notes would be shorter than 1/64.` : undefined,
-        title: `Split the selected beat into ${size} equal notes in the time of ${normal}`,
+        disabled: !selectedRhythm || selectedTupletLocked || selectedRhythm.denominator === null || selectedRhythm.dots !== wantedDots || tooShort,
+        reason: !selectedRhythm ? 'Select a beat first' : selectedTupletLocked ? tupletReason
+          : selectedRhythm.dots !== wantedDots ? (compound ? `A ${name} splits a dotted beat: choose a dotted duration first.` : 'Choose an undotted duration first.')
+            : tooShort ? `The ${name}'s notes would be shorter than 1/64.` : undefined,
+        title: compound ? `Split the dotted beat into ${size} equal notes in the time of 3 (compound time)` : `Split the selected beat into ${size} equal notes in the time of ${TUPLET_RATIOS[size]}`,
         run: () => changeSelectedTriplet(false, size) } satisfies EditorCommand];
     })),
     'remove-triplet': { label: selectedTriplet?.size && selectedTriplet.size !== 3 ? `Remove ${tupletName(selectedTriplet.size)}` : 'Remove triplet', hidden: !selectedTriplet?.triplet,

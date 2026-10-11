@@ -226,7 +226,9 @@ export const durationTypes: Record<string, DurationDenominator> = { whole: 1, ha
 // beat's quintuplet is sixteenths); TUPLET_RATIOS (in time.ts) holds the supported ratios.
 export type TupletSize = keyof typeof TUPLET_RATIOS;
 export const TUPLET_SIZES = Object.keys(TUPLET_RATIOS).map(Number) as TupletSize[];
-export const tupletName = (size: TupletSize) => ({ 3: 'triplet', 5: 'quintuplet', 6: 'sextuplet', 7: 'septuplet', 9: 'nonuplet' } as const)[size];
+export const tupletName = (size: TupletSize) => ({ 2: 'duplet', 3: 'triplet', 4: 'quadruplet', 5: 'quintuplet', 6: 'sextuplet', 7: 'septuplet', 9: 'nonuplet' } as const)[size];
+// A duplet or quadruplet splits a dotted beat (compound time); every other tuplet splits a plain one.
+export const isCompoundTuplet = (size: TupletSize) => size === 2 || size === 4;
 
 // The supported tuplet every note of the group is part of, or null.
 export function tupletSizeOf(group: Element[]): TupletSize | null {
@@ -264,8 +266,10 @@ export const createMusicXmlTriplet = (source: string, score: model.Score, positi
 
 // Splits one beat into `size` equal notes or rests under a tuplet bracket.
 export function createMusicXmlTuplet(source: string, score: model.Score, position: RhythmPosition, size: TupletSize): string {
-  if (!TUPLET_RATIOS[size]) throw new Error('Choose a triplet, quintuplet, sextuplet, septuplet or nonuplet.');
+  if (!TUPLET_RATIOS[size]) throw new Error('Choose a duplet, triplet, quadruplet, quintuplet, sextuplet, septuplet or nonuplet.');
   const name = tupletName(size);
+  const compound = isCompoundTuplet(size);
+  const dotCount = (note: Element) => children(note).filter(item => item.localName === 'dot').length;
   const rendered = tabStaffOf(score.tracks?.[0])?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat];
   if (!rendered || rendered.graceType) throw new Error(`Select an ordinary beat to make a ${name}.`);
   const document = parseDocument(source);
@@ -289,20 +293,22 @@ export function createMusicXmlTuplet(source: string, score: model.Score, positio
     throw new Error('Edit this tuplet or grace group as a group.');
   }
   const denominator = durationTypes[text(child(target[0], 'type'))];
-  if (!denominator || target.some(note => children(note).some(item => item.localName === 'dot'))
+  if (!denominator || target.some(note => dotCount(note) !== (compound ? 1 : 0))
     || target.some(note => child(note, 'duration') === undefined)) {
-    throw new Error(`A ${name} requires an undotted ordinary beat with a supported duration.`);
+    throw new Error(`A ${name} requires ${compound ? 'a dotted' : 'an undotted'} ordinary beat with a supported duration.`);
   }
-  if (denominator * TUPLET_RATIOS[size] > 64) throw new Error(`${name[0].toUpperCase()}${name.slice(1)} children cannot be shorter than 1/64.`);
-  const childDenominator = (denominator * TUPLET_RATIOS[size]) as DurationDenominator;
+  // A compound tuplet's children are written one step shorter than the dotted beat; the others by the normal count.
+  const childFactor = compound ? 2 : TUPLET_RATIOS[size];
+  if (denominator * childFactor > 64) throw new Error(`${name[0].toUpperCase()}${name.slice(1)} children cannot be shorter than 1/64.`);
+  const childDenominator = (denominator * childFactor) as DurationDenominator;
   const oldDivisions = sourceDivisions(part, position.measure);
   const parentTime = beatTime(target, oldDivisions);
-  if (compareTime(parentTime, durationTime(denominator)) !== 0) throw new Error('The selected source duration does not match its notation.');
+  if (compareTime(parentTime, durationTime(denominator, compound)) !== 0) throw new Error('The selected source duration does not match its notation.');
   for (const lane of lanes) {
     const group = lane.groups[position.beat];
     if (compareTime(beatTime(group, oldDivisions), parentTime) !== 0
       || Boolean(child(group[0], 'rest')) !== Boolean(child(target[0], 'rest'))
-      || group.some(note => child(note, 'grace') || child(note, 'time-modification') || children(note).some(item => item.localName === 'dot'))) {
+      || group.some(note => child(note, 'grace') || child(note, 'time-modification') || dotCount(note) !== (compound ? 1 : 0))) {
       throw new Error(`The paired notation beat cannot be converted to the same ${name}.`);
     }
   }
@@ -406,12 +412,14 @@ export function removeMusicXmlTriplet(source: string, score: model.Score, positi
   const boundary = timingBoundary(document, position.measure, tabStaff, String(position.voice + 1), lanes[0].groups[start]);
   if (boundary) throw new Error(boundary);
   const childDenominator = durationTypes[text(child(lanes[0].groups[start][0], 'type'))];
-  if (!childDenominator || childDenominator % TUPLET_RATIOS[size] !== 0) throw new Error(`This ${name} has an unsupported child duration.`);
-  const parentDenominator = (childDenominator / TUPLET_RATIOS[size]) as DurationDenominator;
+  const compound = isCompoundTuplet(size);
+  const childFactor = compound ? 2 : TUPLET_RATIOS[size];
+  if (!childDenominator || childDenominator % childFactor !== 0) throw new Error(`This ${name} has an unsupported child duration.`);
+  const parentDenominator = (childDenominator / childFactor) as DurationDenominator;
   const divisions = sourceDivisions(part, position.measure);
   const childTime = beatTime(lanes[0].groups[start], divisions);
   const parentTime = rationalTime(childTime[0] * BigInt(size), childTime[1]);
-  if (compareTime(parentTime, durationTime(parentDenominator)) !== 0) {
+  if (compareTime(parentTime, durationTime(parentDenominator, compound)) !== 0) {
     throw new Error(`This ${name} has an unsupported source duration.`);
   }
   for (const lane of lanes) {
@@ -428,7 +436,7 @@ export function removeMusicXmlTriplet(source: string, score: model.Score, positi
   const parentTicks = parentTime[0] * divisions / parentTime[1];
   for (const lane of lanes) {
     const first = lane.groups[start];
-    writeDuration(first, parentDenominator, false, parentTicks);
+    writeDuration(first, parentDenominator, compound, parentTicks);
     first.forEach(note => {
       removeChildren(note, 'time-modification');
       const notations = child(note, 'notations');
