@@ -33,6 +33,23 @@ test('draws a drum part on a percussion staff under its tab while Notation is on
   await page.locator('.edit-notation').click();
   await expect(page.locator('.edit-notation')).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(async () => notation.locator('svg').first().evaluate(svg => svg.getBoundingClientRect().height)).toBeGreaterThan(before * 1.5);
+  // A click on a hit on the percussion staff selects it, outlined on both staves.
+  const status = page.getByRole('status', { name: 'Editor status' });
+  await notation.press('ArrowRight');
+  await expect(status).toContainText('M2 B1');
+  const head = notation.locator('svg text').filter({ hasText: /^[\uE0A2\uE0A3\uE0A4]$/ }).first();
+  const box = await head.boundingBox();
+  expect(box).not.toBeNull();
+  await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  await expect(status).toContainText('M1 B1');
+  await expect(status).toContainText('Acoustic Snare');
+  await expect(page.locator('.editor-note-selection')).toHaveCount(2);
+  // A mark set on the hit is drawn on the percussion staff.
+  const accents = notation.locator('svg text').filter({ hasText: /^[\uE4A0\uE4A1]$/ });
+  await expect(accents).toHaveCount(0);
+  await page.getByRole('button', { name: 'Accent', exact: true }).click();
+  await expect(page.getByText('Accent added.')).toBeVisible();
+  await expect(accents).toHaveCount(1);
   // Turning it off takes the staff away again; the tab is untouched throughout.
   await page.locator('.edit-notation').click();
   await expect.poll(async () => notation.locator('svg').first().evaluate(svg => svg.getBoundingClientRect().height)).toBeLessThan(before * 1.2);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import { midi, model, Settings } from '@coderline/alphatab';
 import { readMusicXml } from '../../../app/frontend/music/musicxml';
-import { isPercussionStaff } from '../../../app/frontend/music/percussionStaff';
+import { isPercussionStaff, percussionTwins, tabBeatOf, tabNoteOf } from '../../../app/frontend/music/percussionStaff';
 import { addMusicXmlNote } from '../../../app/frontend/music/musicxml-editor';
 import { addMusicXmlPart, setEditedPart } from '../../../app/frontend/music/editor/parts';
 import './support';
@@ -71,5 +71,17 @@ describe('a drum part’s percussion staff', () => {
 
   it('leaves a score with no drum part alone', () => {
     expect(score(band).tracks.every(item => item.staves.length === 1)).toBe(true);
+  });
+
+  it('maps a percussion beat and note back to the tab, and a tab hit to its percussion twin', () => {
+    const [tab, perc] = track.staves;
+    const percBeat = perc.bars[0].voices[0].beats[0];
+    const tabBeat = tab.bars[0].voices[0].beats[0];
+    expect(tabBeatOf(percBeat)).toBe(tabBeat);
+    expect(tabBeatOf(tabBeat)).toBeNull();
+    expect(tabNoteOf(percBeat.notes[1])).toBe(tabBeat.notes[1]);
+    expect(percussionTwins(tabBeat, tabBeat.notes[0])).toEqual([{ beat: percBeat, note: percBeat.notes[0] }]);
+    expect(percussionTwins(tabBeat, null)).toEqual([{ beat: percBeat, note: null }]);
+    expect(percussionTwins(percBeat, null)).toEqual([]);
   });
 });
