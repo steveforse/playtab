@@ -67,7 +67,8 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
       const divisor = gcd(ticks, 960) || 960;
       numerator = ticks / divisor; denominator = 960 / divisor;
       const note = beat.notes.find(item => selection.string !== null && playerString(item) === selection.string);
-      pitch = note ? note.realValue : null;
+      // The written pitch: a harmonic's sounding pitch is not the string and fret the note is on.
+      pitch = note ? note.realValueWithoutHarmonic ?? note.realValue : null;
     } else {
       const beats = score.measures[selection.measure - 1]?.beats ?? [];
       const sixteenths = beats.slice(0, selection.beat - 1).reduce((sum, beat) => sum + 16 / beat.duration, 0);

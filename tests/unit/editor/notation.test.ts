@@ -159,3 +159,25 @@ describe('breath marks and caesuras', () => {
   });
 });
 
+describe('harmonics', () => {
+  const tabNotes = (source: string) => score(source).tracks[0].staves[0].bars.flatMap(bar => bar.voices.flatMap(voice => voice.beats.flatMap(beat => beat.notes)));
+  it('writes <harmonic> in both staves, one kind at a time, and alphaTab reads it as a harmonic', () => {
+    const before = tabNotes(rich);
+    const natural = setMarkOn(rich, 'harmonic-natural');
+    expect(natural.match(/<harmonic><natural\/><\/harmonic>/g)).toHaveLength(2);
+    expect(inspectMusicXmlMarks(natural, score(natural), note).marks).toEqual(['harmonic-natural']);
+    const notes = tabNotes(natural);
+    expect(notes.filter(item => item.harmonicType === model.HarmonicType.Natural)).toHaveLength(1);
+    // The written pitch (string and fret) is unchanged; only the sounding pitch moves.
+    const marked = notes.find(item => item.harmonicType === model.HarmonicType.Natural)!;
+    const original = before[notes.indexOf(marked)];
+    expect(marked.realValueWithoutHarmonic).toBe(original.realValueWithoutHarmonic);
+    const artificial = setMarkOn(natural, 'harmonic-artificial');
+    expect(artificial).not.toContain('<natural/>');
+    expect(tabNotes(artificial).filter(item => item.harmonicType === model.HarmonicType.Artificial)).toHaveLength(1);
+    const none = setMusicXmlMark(artificial, score(artificial), note, 'harmonic-artificial', false);
+    expect(tabNotes(none).filter(item => item.harmonicType !== model.HarmonicType.None)).toHaveLength(0);
+  });
+  const setMarkOn = (source: string, mark: 'harmonic-natural' | 'harmonic-artificial') => setMusicXmlMark(source, score(source), note, mark, true);
+});
+
