@@ -1,6 +1,7 @@
 // The editor command table: every ribbon, context-menu and Properties
 // command with its label, state and action. App supplies the selection
 // state and the handlers the commands run.
+import { BARLINE_STYLES, type BarlineStyle } from '../music/editor/barlines';
 import { STICKINGS, type Sticking } from '../music/editor/sticking';
 import { type PlayerControls, type ScoreSelection } from '../Player';
 import { type MeasureClipboard } from '../music/editor/clipboard';
@@ -19,7 +20,7 @@ import { type PlaybackEndpoints } from './audition';
 import { type EditorCommand, type EditorCommands } from './commands';
 import { type History } from './history';
 import { ANCHOR_NAMES, TRANSITION_NAMES, capitalized } from './labels';
-import { dynamicCommandId, DYNAMIC_NAMES, markCommandId, OTTAVA_NAMES, PITCH_MOVES, SPELLING_NAMES, STEM_NAMES, BEAM_NAMES, NOTEHEAD_NAMES, notehead, CLEF_NAMES, KEY_FIFTHS, keyCommandId, keyName, NAVIGATION_NAMES } from './notationEntries';
+import { dynamicCommandId, DYNAMIC_NAMES, markCommandId, OTTAVA_NAMES, PITCH_MOVES, SPELLING_NAMES, STEM_NAMES, BEAM_NAMES, NOTEHEAD_NAMES, notehead, CLEF_NAMES, KEY_FIFTHS, keyCommandId, keyName, NAVIGATION_NAMES, BARLINE_NAMES } from './notationEntries';
 import { KEY_BINDINGS, shortcutOfCommand } from './keymap';
 import { DURATION_DENOMINATORS, type DurationDenominator } from './rhythm';
 import { TRANSITION_COMMANDS } from './sidebar/TechniqueTools';
@@ -104,6 +105,8 @@ export type EditorCommandContext = {
   selectedPedal: boolean;
   changeMeasureRepeat: (on: boolean) => void;
   selectedMeasureRepeat: boolean;
+  changeBarline: (style: BarlineStyle) => void;
+  selectedBarline: BarlineStyle;
   selectedSticking: Sticking | null;
   drumPart: boolean;
   changeCue: (cue: boolean) => void;
@@ -141,7 +144,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
-    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, changeCue, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeMeasureRepeat, selectedMeasureRepeat, drumPart, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, changeCue, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeMeasureRepeat, selectedMeasureRepeat, changeBarline, selectedBarline, drumPart, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleMark, toggleSecondVoice, tupletReason, updateSelectionFret } = context;
   const commands: EditorCommands = {
     undo: { label: 'Undo', shortcut: 'Ctrl+Z', disabled: !history.undo.length,
@@ -232,6 +235,9 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
       return [`sticking-${hand.toLowerCase()}`, { label: hand === 'R' ? 'Sticking: right hand (R)' : 'Sticking: left hand (L)', pressed: selectedSticking === hand,
         disabled: Boolean(unavailable), reason: unavailable, title: `Write ${hand} over the selected hit; again takes it off`, run: () => changeSticking(hand) } satisfies EditorCommand];
     })),
+    ...Object.fromEntries(BARLINE_STYLES.map(style => [`barline-${style}`, { label: `${BARLINE_NAMES[style]} barline`, pressed: selectedBarline === style, disabled: !selection,
+      reason: 'Select a measure first', title: 'The closing barline of the selected measure (or of every measure of the selected range)',
+      run: () => changeBarline(style) } satisfies EditorCommand])),
     'measure-repeat': { label: 'Measure repeat (%)', pressed: selectedMeasureRepeat, disabled: !selection, reason: 'Select a measure first',
       title: 'Write the selected measure (or range) as a "%" sign that repeats the measure before it; its notes are kept for when it is turned off',
       run: () => changeMeasureRepeat(!selectedMeasureRepeat) } satisfies EditorCommand,
