@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import { readMusicXml } from '../../../app/frontend/music/musicxml';
-import { addMusicXmlGlissando, removeMusicXmlSlur, connectMusicXmlTransition, addMusicXmlGraceSlur, addMusicXmlNote, addMusicXmlSlur, changeMusicXmlAnchor, copyMusicXmlMeasures, cutMusicXmlMeasures, pasteMusicXmlMeasures,
+import { addMusicXmlGraceGroup, addMusicXmlGlissando, removeMusicXmlSlur, connectMusicXmlTransition, addMusicXmlGraceSlur, addMusicXmlNote, addMusicXmlSlur, changeMusicXmlAnchor, copyMusicXmlMeasures, cutMusicXmlMeasures, pasteMusicXmlMeasures,
   insertMusicXmlMeasure, removeMusicXmlNotes, setMusicXmlClef, setMusicXmlKey, transposeMusicXmlBeats } from '../../../app/frontend/music/musicxml-editor';
 import { addMusicXmlPart, moveMusicXmlPart, removeMusicXmlPart, setEditedPart } from '../../../app/frontend/music/editor/parts';
 import './support';
@@ -156,6 +156,11 @@ describe('slurs that overlap', () => {
     const after = fs.readFileSync('tests/fixtures/editor-after-grace.musicxml', 'utf8');
     const lastGrace = after.replace(/<measure number="2">[\s\S]*<\/part>/, '</part>');
     expect(() => addMusicXmlGraceSlur(lastGrace, scoreOf(lastGrace), { measure: 0, beat: 2, voice: 0 })).toThrow('needs the note it leads to');
+    // The note it leads to already ends six slurs: there is no number left for another.
+    const graced = addMusicXmlGraceGroup(tie, wide, { measure: 0, beat: 0, voice: 0 }, [{ string: 2, fret: 2, from: 'none' } as never], 16);
+    const crowded = graced.replace(/(<duration>4<\/duration><voice>1<\/voice><type>whole<\/type><staff>1<\/staff><notations>)/, `$1${[1, 2, 3, 4, 5, 6].map(number => `<slur type="stop" number="${number}"/>`).join('')}`);
+    expect(crowded).not.toBe(graced);
+    expect(() => addMusicXmlGraceSlur(crowded, scoreOf(crowded), { measure: 0, beat: 0, voice: 0 })).toThrow('Too many slurs overlap here.');
   });
 });
 

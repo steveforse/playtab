@@ -2996,9 +2996,35 @@ describe('workspace application', () => {
     // The dialog stays open, with what was done.
     expect(within(dialog).getByRole('status').textContent).toBe('Banjo updated. Tuning changed for measures 1–2. Capo at fret 2.');
     expect((dialog as HTMLDialogElement).open).toBe(true);
+    // A result that cannot be drawn is reported in the dialog and applies nothing.
+    fireEvent.change(within(dialog).getByLabelText('Capo'), { target: { value: '3' } });
+    readMusicXml.mockImplementationOnce(() => { throw new Error('The new tuning could not be drawn.'); });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply settings' }));
+    expect(within(dialog).getByRole('alert').textContent).toContain('could not be drawn');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+    // A score whose settings cannot be read has no Parts dialog to open.
+    inspectMusicXmlScoreSettings.mockImplementation(() => { throw new Error('No settings.'); });
+    runCommand('Parts…');
+    expect(screen.queryByRole('dialog', { name: 'Parts', hidden: true })?.hasAttribute('open') ?? false).toBe(false);
+  });
+
+  it('keeps the score when moving a part would change nothing', async () => {
+    const source = '<score-partwise version="4.0"><part id="P1"/><part id="P2"/></score-partwise>';
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, partIds: ['P1', 'P2'],
+      score: { ...preview.score, tracks: [{ name: 'Banjo', staves: [{ tuning: [62, 59, 55, 50, 67], bars: [] }] }, { name: 'Guitar', staves: [{ tuning: [64, 59, 55, 50, 45, 40], bars: [] }] }] } }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('band.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    fireEvent.click(screen.getByTestId('edit-part'));
+    partMocks.moveMusicXmlPart.mockImplementationOnce((value: string) => value);
+    const before = screen.getByRole('button', { name: 'Undo' }).getAttribute('title');
+    fireEvent.click(screen.getByTestId('move-part'));
+    expect(screen.getByRole('button', { name: 'Undo' }).getAttribute('title')).toBe(before);
   });
 
   it('changes the feel from a measure and adds or removes a second voice', async () => {
