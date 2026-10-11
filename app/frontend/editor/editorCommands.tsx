@@ -1,6 +1,7 @@
 // The editor command table: every ribbon, context-menu and Properties
 // command with its label, state and action. App supplies the selection
 // state and the handlers the commands run.
+import { QUARTER_TONES, QUARTER_TONE_IDS, type QuarterTone } from '../music/editor/pitchSpelling';
 import { TWO_NOTE_TREMOLO_STROKES, type TwoNoteTremoloInfo, type TwoNoteTremoloStrokes } from '../music/editor/twoNoteTremolo';
 import { TUPLET_RATIOS } from '../music/editor/time';
 import { NOTE_COLOR_IDS, NOTE_COLORS, type NoteColor } from '../music/editor/noteStyle';
@@ -122,6 +123,7 @@ export type EditorCommandContext = {
   changeCue: (cue: boolean) => void;
   selectedSpelling: SpellingInfo | null;
   // Spells the selected notes (or the range's) with an accidental.
+  changeQuarterTone: (quarter: QuarterTone | null) => void;
   changeSpelling: (spelling: Spelling) => void;
   // Moves the selected notes (or the range's) up or down by semitones.
   movePitch: (semitones: number) => void;
@@ -154,7 +156,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
-    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, changeCue, changeColor, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeTrillLine, selectedTrillLine, changeTwoNoteTremolo, selectedTwoNoteTremolo, changeMeasureRepeat, selectedMeasureRepeat, changeBarline, selectedBarline, changeSystemBreak, selectedSystemBreak, drumPart, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, changeCue, changeColor, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeTrillLine, selectedTrillLine, changeTwoNoteTremolo, selectedTwoNoteTremolo, changeMeasureRepeat, selectedMeasureRepeat, changeBarline, selectedBarline, changeSystemBreak, selectedSystemBreak, drumPart, selectedSpelling, changeSpelling, changeQuarterTone, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleMark, toggleSecondVoice, tupletReason, updateSelectionFret } = context;
   const commands: EditorCommands = {
     undo: { label: 'Undo', shortcut: 'Ctrl+Z', disabled: !history.undo.length,
@@ -281,6 +283,13 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
         title: 'Draw the accidental in parentheses, as a reminder rather than a change',
         run: () => changeCourtesy(selectedSpelling?.courtesy !== true) } satisfies EditorCommand;
     })(),
+    ...Object.fromEntries(QUARTER_TONE_IDS.map(quarter => {
+      const unavailable = !selection ? 'Select a note first' : !selectedSpelling || !selectedSpelling.available.length ? 'Select a note, not a rest' : undefined;
+      const on = selectedSpelling?.quarter === quarter;
+      return [`quarter-${quarter}`, { label: `${QUARTER_TONES[quarter]} (quarter tone)`, pressed: on, disabled: Boolean(unavailable), reason: unavailable,
+        title: 'A quarter-tone accidental on a natural note: drawn with its sign and played a quarter tone off',
+        run: () => changeQuarterTone(on ? null : quarter) } satisfies EditorCommand];
+    })),
     ...Object.fromEntries(PITCH_MOVES.map(move => {
       const unavailable = !selection ? 'Select a note first' : selection.graceIndex !== null ? 'Not available on a grace note'
         : !selectedSpelling || !selectedSpelling.available.length ? 'Select a note, not a rest' : undefined;

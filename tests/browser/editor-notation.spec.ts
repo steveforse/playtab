@@ -352,6 +352,12 @@ test('draws the marks the alphaTab patch adds: cue note, courtesy accidental, st
   await press('Shake');
   await expect(glyph(0xE56E)).toHaveCount(1);
 
+  // A quarter tone: the note takes its own accidental (a natural note first), drawn with the SMuFL sign.
+  await clickNotehead(page, 22);
+  await press('Natural (♮)');
+  await press('Quarter sharp (quarter tone)');
+  await expect(glyph(0xE282)).toHaveCount(1);
+
   // A schleifer: the slide ornament (E5E2) over the note.
   await clickNotehead(page, 18);
   await press('Schleifer');

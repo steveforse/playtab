@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DOMParser } from '@xmldom/xmldom';
-import { model } from '@coderline/alphatab';
+import { midi, model, Settings } from '@coderline/alphatab';
 import { readMusicXml } from '../../../app/frontend/music/musicxml';
-import { inspectMusicXmlSpelling, setMusicXmlCourtesy, setMusicXmlSpelling, spellPitch, transposeMusicXmlBeats } from '../../../app/frontend/music/musicxml-editor';
+import { inspectMusicXmlSpelling, setMusicXmlCourtesy, setMusicXmlQuarterTone, setMusicXmlSpelling, spellPitch, transposeMusicXmlBeats } from '../../../app/frontend/music/musicxml-editor';
 import './support';
 import { rich } from './support';
 
@@ -135,3 +135,53 @@ describe('courtesy accidentals', () => {
     expect(() => setMusicXmlCourtesy(rich, score(), [d3], true)).toThrow('Spell the note');
   });
 });
+
+describe('quarter tones', () => {
+  const notes = (source: string) => tabBeats(source).flatMap(beat => beat.notes) as (model.Note & { playtabQuarter?: number })[];
+  const natural = () => setMusicXmlSpelling(rich, score(), [d3], 'natural');
+
+  it('writes the quarter-tone accidental in both staves, keeps the pitch, and alphaTab reads it', () => {
+    const base = natural();
+    const sharp = setMusicXmlQuarterTone(base, score(base), [d3], 'quarter-sharp');
+    expect(sharp.match(/<accidental>quarter-sharp<\/accidental>/g)).toHaveLength(2);
+    expect(inspectMusicXmlSpelling(sharp, score(sharp), d3)).toMatchObject({ quarter: 'quarter-sharp', spelling: null });
+    expect(notes(sharp).filter(item => item.playtabQuarter === 1)).toHaveLength(1);
+    // The written pitch is the natural note's: only the sign and the bend change.
+    expect(notesNamed(sharp, 'alter')).toEqual(notesNamed(base, 'alter'));
+    const flat = setMusicXmlQuarterTone(sharp, score(sharp), [d3], 'three-quarters-flat');
+    expect(notes(flat).filter(item => item.playtabQuarter === -3)).toHaveLength(1);
+    const gone = setMusicXmlQuarterTone(flat, score(flat), [d3], null);
+    expect(gone).not.toMatch(/quarter-|three-quarters/);
+    expect(inspectMusicXmlSpelling(gone, score(gone), d3).quarter).toBeNull();
+    // A semitone spelling is not touched by taking a quarter tone away.
+    expect(setMusicXmlQuarterTone(base, score(base), [d3], null)).toBe(base);
+  });
+
+  it('plays a quarter tone sharp as a bend of half a semitone, off the shared channel', () => {
+    const base = natural();
+    const sharp = setMusicXmlQuarterTone(base, score(base), [d3], 'quarter-sharp');
+    const bends = (source: string) => {
+      const file = new midi.MidiFile();
+      new midi.MidiFileGenerator(score(source), new Settings(), new midi.AlphaSynthMidiFileHandler(file)).generate();
+      return file.tracks.flatMap(item => item.events).filter(event => /NoteBend/.test(event.constructor.name)) as unknown as { value: number; channel: number }[];
+    };
+    // The handler keeps the wheel scaled by 2^18. It is centred at 8192 with 512 per semitone, so a
+    // quarter tone is 256 above the centre.
+    const wheel = (source: string) => bends(source).map(event => ({ value: event.value / 2 ** 18, channel: event.channel }));
+    expect(wheel(base).some(event => event.value === 8192 + 256)).toBe(false);
+    const bent = wheel(sharp).filter(event => event.value === 8192 + 256);
+    expect(bent.length).toBeGreaterThan(0);
+    // It is not on the channel the plain notes share (a bend there would bend them all).
+    const plainChannels = new Set(wheel(base).filter(event => event.value === 8192).map(event => event.channel));
+    expect(bent.every(event => event.channel !== 0)).toBe(true);
+    expect(plainChannels.has(0)).toBe(true);
+  });
+
+  it('asks for a natural note, and refuses a rest', () => {
+    const sharpened = setMusicXmlSpelling(rich, score(), [d3], 'double-flat');
+    expect(() => setMusicXmlQuarterTone(sharpened, score(sharpened), [d3], 'quarter-sharp')).toThrow('natural');
+    expect(() => setMusicXmlQuarterTone(rich, score(), [d3], 'quarter-up' as never)).toThrow('Choose a quarter-tone');
+    expect(() => setMusicXmlQuarterTone(rich, score(), [{ measure: 1, beat: 2, voice: 1 }], 'quarter-sharp')).toThrow('rest');
+  });
+});
+
