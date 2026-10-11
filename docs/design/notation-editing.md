@@ -75,6 +75,51 @@ Grouped by what they attach to.
     figured bass, multi-measure rests, cross-staff beaming, orchestral
     divisi, tablature-less staves, system/page breaks, MIDI controllers.
 
+## Coverage against Dorico, Sibelius, MuseScore and TablEdit
+
+A feature-by-feature check of what those programs let you put on a staff, against what this editor
+does (audited 2026-10-11 after the build; "built" means it is editable from the staff and was looked
+at in the real app). Where something is not offered the reason is given, so each can be overruled.
+
+| Family | Feature | Status |
+| --- | --- | --- |
+| Articulation | staccato, staccatissimo, accent, marcato, tenuto | built |
+| Articulation | portato / louré, accent-staccato combinations | staccato and tenuto/accent can be set together; a dedicated portato glyph is not drawn by alphaTab |
+| Ornament | trill, turn, inverted turn, mordent, inverted mordent | built |
+| Ornament | tremolo (1–3 strokes) | built; two-note (fingered) tremolo not built, rare in tab |
+| Ornament | shake, schleifer, trill line / extension | not drawn by alphaTab from MusicXML |
+| Pause | fermata (short, normal, long), breath mark, caesura | built (breath and caesura via the alphaTab patch, also on rests) |
+| Dynamics | ppp to fff, fp, sf, sfz, sffz, rfz | built; pppp/ffff, niente and sfp are not in alphaTab's dynamics |
+| Dynamics | crescendo and diminuendo hairpins | built; text forms (cresc., dim.) through Words |
+| Spanners | slur, tie, glissando, slide, octave lines (8va, 8vb, 15ma, 15mb), pedal | built |
+| Spanners | slur above/below placement | not offered; alphaTab places slurs from the stems |
+| Pitch | sharp, flat, natural, double sharp/flat, courtesy accidentals, enharmonic respelling | built (courtesy via the patch) |
+| Pitch | transpose by semitone or octave (selection, range, or Ctrl+A for the whole voice) | built |
+| Pitch | quarter-tone accidentals | not offered; tab music does not use them |
+| Staff | clefs (treble, 8vb/8va treble, bass, alto, tenor, percussion) and mid-score clef changes | built |
+| Staff | key signatures (all 15) and key changes | built |
+| Staff | time signatures, pickup measures | built before this work |
+| Staff | barline styles (single, double, final, dashed, dotted, heavy) | built |
+| Staff | repeats, voltas (endings), D.S., D.C., Fine, To Coda, segno, coda | built |
+| Staff | measure repeat (%) | built (alphaTab patch) |
+| Staff | multi-measure rests, system and page breaks, staff size | out of scope: alphaTab does not draw them from MusicXML and the layout is automatic |
+| Stems | stem up/down/auto, beam split/join, cue notes (small, silent), grace-note stems, noteheads and beams | built |
+| Stems | manual stem length, beam slant | out of scope: alphaTab lays beams out itself |
+| Noteheads | normal, x, diamond, triangle, inverted triangle, square, slash, circle-x, plus | built |
+| Rhythm | durations 1/1 to 1/64, dots, rests, ties, voices | built before this work |
+| Rhythm | triplets, quintuplets, sextuplets, septuplets, nonuplets | built; duplets and quadruplets (compound-time ratios) not offered |
+| Rhythm | grace notes (before/after, slash), grace chords | built before this work, extended (marks, spelling, slurs, stems, noteheads, beams) |
+| Entry | click a staff position; letter-name note input with accidentals, octaves, durations and carry-forward; pitch drag; Alt+drag to move; keyboard shortcuts for common marks | built |
+| Text | chord symbols, lyrics, tempo, words, sections (rehearsal marks), sticking | built (sticking via anchored words) |
+| Tablature | hammer-on, pull-off, bends, slides, vibrato, harmonics (natural and artificial), let ring, palm mute, fingerings | built before this work, harmonics added |
+| Percussion | percussion clef, drum notation on its own staff above the tab, entry by click, drag to another drum, noteheads, sticking | built |
+| Piano | pedal marks | built |
+| Cosmetic | note colours, hidden notes, custom fonts per element | out of scope: not a notation feature, and alphaTab styles are set per score (the appearance page covers typeface, size and colour mode) |
+
+Not offered because the renderer cannot draw it, not because it was skipped: any row marked "not
+drawn" or "out of scope" above. They would each need a new alphaTab patch like the cue-note one; the
+project expects to replace alphaTab eventually, so the cost is weighed against that.
+
 ## What was built
 
 | Branch | PR | Adds |
