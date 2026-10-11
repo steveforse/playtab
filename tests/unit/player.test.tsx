@@ -817,6 +817,85 @@ describe('notation player', () => {
     audition.writtenPlaybackRange.mockReturnValue({ startTick: 0, endTick: 480 });
   });
 
+  it('draws no selection or range while the score, its bounds or the beat are not there, and draws the playback range without outlines', () => {
+    const scene = outlineScene();
+    const selection = scene.noteSelection;
+    const surfaceIn = () => {
+      const surface = document.createElement('div');
+      surface.className = 'at-surface';
+      screen.getByTestId('notation').append(surface);
+      return surface;
+    };
+    const finish = (api: any) => {
+      const original = Object.getOwnPropertyDescriptor(window, 'requestAnimationFrame');
+      Object.defineProperty(window, 'requestAnimationFrame', { configurable: true, value: (callback: FrameRequestCallback) => { callback(0); return 0; } });
+      try { act(() => api.renderFinished.emit()); } finally { if (original) Object.defineProperty(window, 'requestAnimationFrame', original); }
+    };
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={selection} passage={{ start: selection, end: selection }} />);
+    const api = alphaTab.FakeAlphaTabApi.latest as any;
+    const surface = surfaceIn();
+    // No rendered score yet, then a selection that is not in it, then no bounds, then no bounds for the beat.
+    api.score = null;
+    finish(api);
+    api.score = { tracks: [], masterBars: [{ start: 0 }] };
+    finish(api);
+    api.score = scene.score;
+    api.boundsLookup = null;
+    finish(api);
+    api.boundsLookup = { staffSystems: [], findBeat: vi.fn(() => null), getBeatAtPos: vi.fn(), getNoteAtPos: vi.fn() };
+    finish(api);
+    expect(surface.querySelector('.editor-note-selection')).toBeNull();
+    // A passage that maps to no ticks is not drawn.
+    audition.writtenPlaybackRange.mockReturnValueOnce(null as any);
+    finish(api);
+    expect(surface.querySelector('.editor-passage-selection')).toBeNull();
+    // Playing the selection draws its range as bands only.
+    const beatBounds = { beat: scene.score.tracks[0].staves[0].bars[0].voices[0].beats[0], visualBounds: { x: 10, y: 20, w: 25, h: 40 }, realBounds: { x: 10, y: 20, w: 25, h: 40 }, notes: [] };
+    api.boundsLookup = { staffSystems: [], findBeat: vi.fn(() => beatBounds), getBeatAtPos: vi.fn(), getNoteAtPos: vi.fn() };
+    act(() => api.playerReady.emit());
+    fireEvent.click(screen.getByRole('button', { name: 'Play selection' }));
+    finish(api);
+    expect(surface.querySelectorAll('.editor-playback-selection').length).toBeGreaterThan(0);
+    expect(surface.querySelectorAll('.editor-playback-selection.editor-range-endpoint')).toHaveLength(0);
+  });
+
+  it('does nothing on a navigation or range key it has nowhere to take, or while not editing', () => {
+    const scene = outlineScene();
+    const onSelectionChange = vi.fn();
+    const onPassageChange = vi.fn();
+    const props = { controlsRef: exportControls, editChrome: chromeHosts(), score: demo, onSelectionChange, onPassageChange } as const;
+    const { rerender } = render(<Player {...props} editing />);
+    const api = alphaTab.FakeAlphaTabApi.latest as any;
+    api.score = scene.score;
+    const notation = screen.getByTestId('notation');
+    const press = (init: KeyboardEventInit) => fireEvent.keyDown(notation, init);
+    // Nothing selected: extending or select-all starts from nothing; select-all takes the first beat.
+    press({ key: 'ArrowRight', shiftKey: true });
+    expect(onSelectionChange).not.toHaveBeenCalled();
+    press({ key: 'a', ctrlKey: true });
+    expect(onPassageChange).toHaveBeenLastCalledWith(expect.objectContaining({ start: expect.anything() }));
+    expect(onSelectionChange).toHaveBeenLastCalledWith(expect.objectContaining({ measure: 1, beat: 1 }));
+    onSelectionChange.mockClear();
+    // At the only beat there is none before or after it, and a selection that is not in the score leads nowhere.
+    rerender(<Player {...props} editing selection={scene.noteSelection} />);
+    press({ key: 'ArrowRight', shiftKey: true });
+    press({ key: 'ArrowLeft', shiftKey: true });
+    press({ key: 'ArrowRight', shiftKey: true, ctrlKey: true });
+    press({ key: 'ArrowLeft', shiftKey: true, ctrlKey: true });
+    rerender(<Player {...props} editing selection={{ ...scene.noteSelection, measure: 9 }} />);
+    press({ key: 'ArrowRight', shiftKey: true });
+    expect(onSelectionChange).not.toHaveBeenCalled();
+    // A score with no beats has nothing to select or navigate to.
+    api.score = { tracks: [{ staves: [{ tuning: [60, 60, 60, 60, 60], bars: [{ index: 0, voices: [{ index: 0, beats: [] }] }] }] }], masterBars: [{ start: 0 }] };
+    press({ key: 'a', ctrlKey: true });
+    press({ key: 'ArrowRight' });
+    // Not editing, the arrows are the page's.
+    rerender(<Player {...props} selection={scene.noteSelection} />);
+    api.score = scene.score;
+    press({ key: 'ArrowRight' });
+    expect(onSelectionChange).not.toHaveBeenCalled();
+  });
+
   it('maps note and rest locations to editor identities', () => {
     const beat = {
       index: 1, graceType: 0, graceGroup: null, isRest: false,
