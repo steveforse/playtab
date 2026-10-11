@@ -11,6 +11,7 @@ import './support';
 
 const tie = fs.readFileSync('tests/fixtures/editor-tie.musicxml', 'utf8');
 const wide = readMusicXml(tie, 'tie.musicxml').score;
+const load = (source: string) => readMusicXml(source, 'x.musicxml').score;
 
 describe('measure repeats beside other measure styles', () => {
   const styled = tie.replace('<measure number="2">', '<measure number="2"><attributes><measure-style><multiple-rest>2</multiple-rest></measure-style></attributes>');
@@ -58,6 +59,23 @@ describe('parts and moves in unusual scores', () => {
     const unfretted = tie.replace(/(<measure number="2">[\s\S]*?)<string>4<\/string><fret>0<\/fret>/, '$1<string>x</string><fret>y</fret>');
     expect(unfretted).not.toBe(tie);
     expect(() => transposeMusicXmlBeats(unfretted, wide, [{ measure: 1, beat: 0, voice: 0 }], 2)).toThrow('no string and fret to move');
+  });
+});
+
+describe('score settings for a source that states its attributes late', () => {
+  const apply = (source: string, change: Record<string, unknown>) => {
+    const loaded = readMusicXml(source, 'x.musicxml').score;
+    return applyMusicXmlScoreSettings(source, loaded, { ...inspectMusicXmlScoreSettings(source, loaded), mode: 'frets', ...change } as never).source;
+  };
+
+  it('creates the first measure’s attributes for a key when only a later measure states them', () => {
+    const attributes = tie.match(/<attributes>[\s\S]*?<\/attributes>/)![0];
+    const late = tie.replace(attributes, '').replace('<measure number="2">', `<measure number="2">${attributes}`);
+    expect(apply(late, { keyFifths: 2 })).toContain('<fifths>2</fifths>');
+  });
+
+  it('has no settings to read from a file with no part', () => {
+    expect(() => inspectMusicXmlScoreSettings('<score-partwise><part-list/></score-partwise>', load('<score-partwise><part-list/></score-partwise>' as never))).toThrow();
   });
 });
 

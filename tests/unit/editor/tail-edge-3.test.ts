@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import { createBlankMusicXml, OPEN_G_TUNING, readMusicXml } from '../../../app/frontend/music/musicxml';
 import { addMusicXmlPart } from '../../../app/frontend/music/editor/parts';
-import { changeMusicXmlPickup, insertMusicXmlMeasure, duplicateMusicXmlMeasure, applyMusicXmlGraceGroup, inspectMusicXmlGraceGroup, removeMusicXmlGrace, removeMusicXmlGraceGroup, changeMusicXmlDuration, addMusicXmlNote, addMusicXmlGraceGroup, removeMusicXmlTie, addMusicXmlHairpin, addMusicXmlSlur, insertMusicXmlBeat, changeMusicXmlAnchor, createMusicXmlTriplet, removeMusicXmlNotes, removeMusicXmlTriplet, setMusicXmlBend, connectMusicXmlTie, connectMusicXmlTransition } from '../../../app/frontend/music/musicxml-editor';
+import { changeMusicXmlPickup, insertMusicXmlMeasure, duplicateMusicXmlMeasure, removeMusicXmlSlur, applyMusicXmlGraceGroup, inspectMusicXmlGraceGroup, removeMusicXmlGrace, removeMusicXmlGraceGroup, changeMusicXmlDuration, addMusicXmlNote, addMusicXmlGraceGroup, removeMusicXmlTie, addMusicXmlHairpin, addMusicXmlSlur, insertMusicXmlBeat, changeMusicXmlAnchor, createMusicXmlTriplet, removeMusicXmlNotes, removeMusicXmlTriplet, setMusicXmlBend, connectMusicXmlTie, connectMusicXmlTransition } from '../../../app/frontend/music/musicxml-editor';
 import { linkedStaffNotes } from '../../../app/frontend/music/editor/records';
 import { parseDocument } from '../../../app/frontend/music/editor/xml';
 import { MAX_MEASURES } from '../../../app/frontend/music/score';
@@ -204,6 +204,18 @@ describe('measure limits and pickups across parts', () => {
     const ringing = tie.replace('<string>4</string><fret>0</fret></technical></notations></note>\n    </measure>', '<string>4</string><fret>0</fret></technical><tied type="let-ring"/></notations></note>\n    </measure>');
     expect(ringing).not.toBe(tie);
     expect(typeof duplicateMusicXmlMeasure(ringing, load(ringing), 0).source).toBe('string');
+  });
+
+  it('takes a slur off when one staff has already lost its markers', () => {
+    const paired = fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8');
+    const score = load(paired);
+    const slurred = addMusicXmlSlur(paired, score, { measure: 0, beat: 0, voice: 1 }, { measure: 0, beat: 1, voice: 1 });
+    expect(slurred).toContain('<slur');
+    // The notation staff's notes lose their <notations> (and with it their slur markers).
+    const stripped = slurred.replace(/(<staff>1<\/staff>)<notations>[\s\S]*?<\/notations>/g, '$1');
+    expect(stripped).not.toBe(slurred);
+    const removed = removeMusicXmlSlur(stripped, score, { measure: 0, beat: 0, voice: 1 });
+    expect(removed.includes('type="start"')).toBe(false);
   });
 
   it('resizes the pickup in every part of a band', () => {
