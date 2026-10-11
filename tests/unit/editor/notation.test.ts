@@ -140,6 +140,20 @@ describe('staccatissimo', () => {
   });
 });
 
+describe('articulation signs (portato, snap pizzicato, stopped, open)', () => {
+  const tabNotes = (source: string) => score(source).tracks[0].staves[0].bars.flatMap(bar => bar.voices.flatMap(voice => voice.beats.flatMap(beat => beat.notes))) as (model.Note & { playtabArtic?: number })[];
+  it.each([['portato', 'detached-legato', 0xE4B2], ['snap-pizzicato', 'snap-pizzicato', 0xE631], ['stopped', 'stopped', 0xE633], ['open', 'open', 0xE5E7]] as const)('%s is written in both staves, replaces a staccato, and alphaTab reads its sign', (mark, element, code) => {
+    const staccato = setMusicXmlMark(rich, score(), note, 'staccato', true);
+    const marked = setMusicXmlMark(staccato, score(staccato), note, mark, true);
+    expect(marked.match(new RegExp(`<${element}/>`, 'g'))).toHaveLength(2);
+    expect(marked).not.toContain('<staccato/>');
+    expect(inspectMusicXmlMarks(marked, score(marked), note).marks).toEqual([mark]);
+    expect(tabNotes(marked).filter(item => item.playtabArtic === code)).toHaveLength(1);
+    const back = setMusicXmlMark(marked, score(marked), note, mark, false);
+    expect(inspectMusicXmlMarks(back, score(back), note).marks).toEqual([]);
+  });
+});
+
 describe('breath marks and caesuras', () => {
   const beatsOf = (source: string) => score(source).tracks[0].staves[0].bars.flatMap(bar => bar.voices.flatMap(voice => voice.beats)) as (model.Beat & { playtabBreath?: string })[];
   it('writes them in both staves, one at a time, and alphaTab flags the beat', () => {
