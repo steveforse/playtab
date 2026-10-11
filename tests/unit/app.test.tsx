@@ -984,6 +984,61 @@ describe('workspace application', () => {
     expect(screen.getByRole('dialog', { name: 'Keyboard help', hidden: true })).toBeTruthy();
   });
 
+  it('refuses to apply a dialog that was opened on a score that has since changed', async () => {
+    const source = '<score-partwise version="4.0"><part/></score-partwise>';
+    const beats = [0, 1].map(index => ({ notes: [{ string: 3, fret: index, id: index + 1 }], playbackStart: index * 480, graceType: 0, isRest: false }));
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, masterBars: [{ timeSignatureNumerator: 4, timeSignatureDenominator: 4 }, { timeSignatureNumerator: 4, timeSignatureDenominator: 4 }], tracks: [{ staves: [{ bars: [{ voices: [{ beats }] }] }] }] } }));
+    changeMusicXmlPickup.mockReturnValue({ source: '<score-partwise><pickup/></score-partwise>' });
+    duplicateMusicXmlMeasure.mockReturnValue({ source: '<score-partwise><copied/></score-partwise>', excluded: [] });
+    deleteMusicXmlMeasure.mockReturnValue({ source: '<score-partwise><deleted/></score-partwise>', noteCount: 1, restCount: 0, labelCount: 0 });
+    changeMusicXmlMeter.mockReturnValue({ source: '<score-partwise><meter/></score-partwise>', firstMeasure: 1, lastMeasure: 1 });
+    inspectMusicXmlTempo.mockReturnValue({ local: null, inherited: 108, opening: false, duration: 0 });
+    applyMusicXmlScoreSettings.mockReturnValue({ source: '<score-partwise><settings/></score-partwise>', tuningRange: { first: 1, last: 1 } });
+    inspectMusicXmlLyrics.mockReturnValue([{ verse: 1, text: 'Low', syllabic: 'single' }]);
+    inspectMusicXmlScoreSettings.mockReturnValue({ title: 'Imported tune', tempo: 96, tuning: [62, 59, 55, 50, 67], tuningRange: { first: 1, last: 1 },
+      capo: 0, fifthCapo: null, fifthNut: 5, subtitle: '', composer: '', arranger: '', keyFifths: 0, feel: 'straight' });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('import.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    const cases: [string, string, string, string][] = [
+      ['Time signature…', 'Time signature', 'Apply', 'meter preview'],
+      ['Feel…', 'Change feel', 'Apply feel', 'this feel was opened'],
+      ['Set tempo here…', 'Set tempo here', 'Apply tempo', 'this tempo was opened'],
+      ['Lyric syllable…', 'Lyric syllable', 'Apply lyric', 'this lyric was opened'],
+      ['Lyrics & chords…', 'Lyrics and chords text', 'Apply text', 'this text was opened'],
+      ['Score settings…', 'Score settings', 'Apply settings', 'settings were opened'],
+      ['Pickup…', 'Pickup', 'Apply', 'pickup preview'],
+      ['Duplicate measure…', 'Duplicate measure', 'Duplicate measure', 'duplication preview'],
+      ['Delete measure…', 'Delete measure', 'Delete measure', 'deletion preview'],
+    ];
+    const reached: string[] = [];
+    for (const [command, dialogName, confirm, fragment] of cases) {
+      try {
+        runCommand(command);
+        const dialog = screen.getByRole('dialog', { name: dialogName });
+        // The score changes underneath the open dialog.
+        fireEvent.click(screen.getByRole('button', { name: 'Staccato', exact: true }));
+        if (dialogName === 'Score settings') fireEvent.change(within(dialog).getByLabelText('Title'), { target: { value: 'Another title' } });
+        fireEvent.click(within(dialog).getByRole('button', { name: confirm }));
+        expect(screen.getByRole('alert').textContent).toContain('The score changed since');
+        expect(screen.getByRole('alert').textContent).toContain(fragment);
+        reached.push(command);
+      } catch (failure) {
+        reached.push(`${command} FAILED: ${(failure as Error).message.slice(0, 120)}`);
+      }
+      document.querySelectorAll('dialog[open]').forEach(item => { (item as HTMLDialogElement).open = false; });
+      const choose = screen.queryByTestId('choose-note');
+      if (!choose) { reached.push('no choose-note after ' + command); break; }
+      fireEvent.click(choose);
+    }
+    expect(reached).toEqual(cases.map(item => item[0]));
+  }, 60000);
+
   it('connects a pointer-chosen tie endpoint and removes it as separate undoable edits', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
     promoteNativeScore.mockReturnValue('<score-partwise/>');

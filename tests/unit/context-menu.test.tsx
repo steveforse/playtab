@@ -92,3 +92,34 @@ describe('context menu', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 });
+
+describe('context menu placement', () => {
+  const open = (height: number, at: { x: number; y: number }) => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 200, height, left: 0, top: 0, right: 200, bottom: height, x: 0, y: 0, toJSON: () => ({}) } as DOMRect);
+    vi.stubGlobal('innerHeight', 800);
+    vi.stubGlobal('innerWidth', 1000);
+    const commands: EditorCommands = { tie: { label: 'Tie', run: vi.fn() } };
+    render(<ContextMenu at={at} entries={['tie']} commands={commands} label="Placed" onClose={vi.fn()} />);
+    return screen.getByRole('menu', { name: 'Placed' });
+  };
+
+  it('opens where asked when it fits, flips above the pointer when that fits better, and keeps inside the window', () => {
+    const below = open(200, { x: 100, y: 100 });
+    expect([below.style.top, below.style.maxHeight]).toEqual(['100px', '']);
+    cleanup();
+    const flipped = open(300, { x: 990, y: 700 });
+    expect(flipped.style.top).toBe('400px');
+    expect(flipped.style.left).toBe('796px');
+  });
+
+  it('scrolls in the roomier side when it fits on neither, instead of sitting under the page controls', () => {
+    // 900px tall in an 800px window: 700px below a pointer at y=96, only 92px above.
+    const nearTop = open(900, { x: 50, y: 96 });
+    expect(nearTop.style.top).toBe('96px');
+    expect(nearTop.style.maxHeight).toBe('700px');
+    cleanup();
+    const nearBottom = open(900, { x: 50, y: 700 });
+    expect(nearBottom.style.top).toBe('4px');
+    expect(nearBottom.style.maxHeight).toBe('696px');
+  });
+});
