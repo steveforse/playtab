@@ -99,3 +99,16 @@ test('a notehead chosen for a hit is drawn on the percussion staff', async ({ pa
   expect(after).toContain('e0a7');
   expect(after).not.toContain('e0a2');
 });
+
+test('writes a sticking R over a drum hit', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  const { notation, status } = await drumPartWithSnare(page);
+  await expect(status).toContainText('Acoustic Snare');
+  await page.getByRole('button', { name: 'Sticking: right hand (R)', exact: true }).click();
+  await expect(page.getByText('Sticking R set.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sticking: right hand (R)', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(notation.locator('svg text').filter({ hasText: /^R$/ })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Sticking: left hand (L)', exact: true }).click();
+  await expect(notation.locator('svg text').filter({ hasText: /^R$/ })).toHaveCount(0);
+  await expect(notation.locator('svg text').filter({ hasText: /^L$/ })).toHaveCount(1);
+});
