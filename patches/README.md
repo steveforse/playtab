@@ -14,4 +14,6 @@ Breath marks and caesuras: MusicXML's `<breath-mark/>` and `<caesura/>` (in `<ar
 
 Harmonics: upstream's MusicXML importer skips `<harmonic>`. The patch reads `<harmonic><natural/>` as a natural harmonic (`harmonicValue` is the note's fret, so alphaTab draws the diamond head, the `N.H.` label and `<fret>` in the tab, and plays the harmonic's pitch) and `<harmonic><artificial/>` as an artificial harmonic an octave up. TEF imports already write `<harmonic>`, so they now show and play as harmonics too. The app compares a duplicated staff pair by `realValueWithoutHarmonic` and reads a note's written pitch the same way, so a harmonic does not look like different music on the two staves.
 
+Measure repeats: alphaTab already reads `<measure-style><measure-repeat>` (the "%" bar, played as the previous bar), but its `_clearBar` only appends an empty beat, assuming the repeated measure holds no notes (as in Guitar Pro). The patch empties the bar's own beats first, so a measure can keep its notes in the MusicXML (turning the repeat off brings them back) while being drawn and played as the repeat sign.
+
 The modified alphaTab code remains MPL-2.0. Preserve its original notices and this patch when distributing the application. Upstream source: https://github.com/CoderLine/alphaTab (version 1.8.4).

@@ -102,6 +102,8 @@ export type EditorCommandContext = {
   changeSticking: (hand: Sticking) => void;
   changePedal: (on: boolean) => void;
   selectedPedal: boolean;
+  changeMeasureRepeat: (on: boolean) => void;
+  selectedMeasureRepeat: boolean;
   selectedSticking: Sticking | null;
   drumPart: boolean;
   changeCue: (cue: boolean) => void;
@@ -139,7 +141,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
-    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, changeCue, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, drumPart, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, changeCue, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeMeasureRepeat, selectedMeasureRepeat, drumPart, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleMark, toggleSecondVoice, tupletReason, updateSelectionFret } = context;
   const commands: EditorCommands = {
     undo: { label: 'Undo', shortcut: 'Ctrl+Z', disabled: !history.undo.length,
@@ -219,6 +221,9 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
       return [`sticking-${hand.toLowerCase()}`, { label: hand === 'R' ? 'Sticking: right hand (R)' : 'Sticking: left hand (L)', pressed: selectedSticking === hand,
         disabled: Boolean(unavailable), reason: unavailable, title: `Write ${hand} over the selected hit; again takes it off`, run: () => changeSticking(hand) } satisfies EditorCommand];
     })),
+    'measure-repeat': { label: 'Measure repeat (%)', pressed: selectedMeasureRepeat, disabled: !selection, reason: 'Select a measure first',
+      title: 'Write the selected measure (or range) as a "%" sign that repeats the measure before it; its notes are kept for when it is turned off',
+      run: () => changeMeasureRepeat(!selectedMeasureRepeat) } satisfies EditorCommand,
     pedal: { label: 'Pedal mark', pressed: selectedPedal, disabled: !selection, reason: 'Select a beat first',
       title: 'Sustain pedal down at the first beat and up at the last of the selected range (or from this beat to the end of the measure)',
       run: () => changePedal(!selectedPedal) } satisfies EditorCommand,

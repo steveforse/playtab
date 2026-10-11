@@ -205,6 +205,8 @@ Decisions made without asking, in order. Each is easy to reverse.
 
 36. **The percussion staff is above the tab.** I had left it below, judging a reorder to be a broad risky refactor (45 places read the tab as `staves[0]`). I tried it instead of assuming: a `tabStaffOf(track)` helper replaces those reads, the derived percussion staff goes first in the track, and the tab keeps its own bars and index, so nothing else moved. Eight tests needed updating and the browser suite passes (see the PR).
 
+37. **Measure repeats (%).** `Measure repeat (%)` (a `Measure repeat` palette group) writes `<measure-repeat type="start">` in the selected measure (or each measure of the range) and a `stop` in the measure after the run. It was in the first survey and never built. alphaTab already reads the element and plays the previous bar; its `_clearBar` assumed the repeated measure was empty, so the patch drops the bar's own beats, which lets the source keep the measure's notes and makes the toggle non-destructive. The first measure cannot be a repeat. A first unit test passed misleadingly because the fixture's measure was empty; the real check is a measure with notes (a unit test on the promoted native demo, and a browser spec that sees the `%` appear, the noteheads go, and the notes return).
+
 ## Not done, and where to pick it up
 
 - Courtesy accidentals: the parentheses are drawn with an estimated width (half a staff space each) because alphaTab's loaded font metrics omit those two glyphs. Looked at in a browser (2026-10-11, with the patch applied to the served bundle): "(♯)" reads correctly beside its note; refine the width from Bravura's metadata if it ever looks tight.
