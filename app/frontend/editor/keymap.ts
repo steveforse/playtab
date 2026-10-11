@@ -1,8 +1,9 @@
 // The editor's keyboard bindings, in one place: the help dialog, the Alt+letter lookup and the
 // ribbon's shortcut hints read this table, and a unit test refuses two bindings on one chord.
-// Save, undo, redo, the clipboard, select all and range extension are dispatched from here
-// (`bindingOf`); the plain keys and Alt+letter marks are still matched in `Player.tsx`'s
-// handleEditorKeyDown, so a binding added there must be added here for the conflict test to guard it.
+// Every key handler dispatches from here (`bindingOf`): the workspace shortcuts in
+// `useEditorShortcuts.ts` and the score's keys in `Player.tsx`'s handleEditorKeyDown, apart from
+// the note-input letters and the Alt+letter marks, which look their command up with
+// `altCommandFor` and the note-input rules. A binding a handler acts on must exist here.
 //
 // Chords are written "Ctrl+Shift+Z", "Alt+S", "ArrowLeft", "A". Ctrl also means Cmd.
 //   global      works anywhere in the workspace
@@ -34,20 +35,20 @@ export const KEY_BINDINGS: KeyBinding[] = [
   { id: 'undo', chords: ['Ctrl+Z'], scope: 'global', description: 'Undo.' },
   { id: 'redo', chords: ['Ctrl+Shift+Z', 'Ctrl+Y'], scope: 'global', description: 'Redo.' },
   { chords: ['?'], scope: 'global', description: 'Open this help.' },
-  { chords: ['ArrowLeft', 'ArrowRight'], scope: 'score', description: 'Move between beats. The first arrow selects the first beat.' },
-  { chords: ['ArrowUp', 'ArrowDown'], scope: 'score', description: 'Move between strings.' },
-  { chords: ['Alt+ArrowUp', 'Alt+ArrowDown'], scope: 'score', description: 'Edit the part shown above or below.' },
+  { id: 'navigate-beat', chords: ['ArrowLeft', 'ArrowRight'], scope: 'score', description: 'Move between beats. The first arrow selects the first beat.' },
+  { id: 'navigate-string', chords: ['ArrowUp', 'ArrowDown'], scope: 'score', description: 'Move between strings.' },
+  { id: 'switch-part', chords: ['Alt+ArrowUp', 'Alt+ArrowDown'], scope: 'score', description: 'Edit the part shown above or below.' },
   { id: 'extend-beat', chords: ['Shift+ArrowLeft', 'Shift+ArrowRight'], scope: 'score', description: 'Extend the range by one beat.' },
   { id: 'extend-measure', chords: ['Ctrl+Shift+ArrowLeft', 'Ctrl+Shift+ArrowRight'], scope: 'score', description: 'Extend the range by a measure.' },
   { id: 'select-all', chords: ['Ctrl+A'], scope: 'score', description: 'Select every beat in the voice.' },
   { id: 'clipboard', chords: ['Ctrl+C', 'Ctrl+X', 'Ctrl+V'], scope: 'score', description: 'Copy, cut or paste whole measures of the selected range.' },
-  { chords: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'], scope: 'score', description: 'Replace the fret at once. A second digit typed quickly makes a two-digit fret (up to 36); both digits are one undo step.' },
-  { chords: ['Enter'], scope: 'score', description: 'Finish typing a fret, so the next digit starts a new one.' },
-  { chords: ['Escape'], scope: 'score', description: 'Finish typing a fret, clear the selected range, or close a dialog.' },
-  { chords: ['Backspace'], scope: 'score', description: 'Just after a two-digit fret, go back to its first digit; otherwise remove the selected note.' },
-  { chords: ['Delete'], scope: 'score', description: 'Remove the selected note; with a range, clear it to rests after confirming.' },
-  { chords: ['Space'], scope: 'score', description: 'Play or pause.' },
-  { chords: ['Shift+F10', 'ContextMenu'], scope: 'score', description: 'Open the common actions for the selection.' },
+  { id: 'fret', chords: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'], scope: 'score', description: 'Replace the fret at once. A second digit typed quickly makes a two-digit fret (up to 36); both digits are one undo step.' },
+  { id: 'enter', chords: ['Enter'], scope: 'score', description: 'Finish typing a fret, so the next digit starts a new one.' },
+  { id: 'escape', chords: ['Escape'], scope: 'score', description: 'Finish typing a fret, clear the selected range, or close a dialog.' },
+  { id: 'backspace', chords: ['Backspace'], scope: 'score', description: 'Just after a two-digit fret, go back to its first digit; otherwise remove the selected note.' },
+  { id: 'delete', chords: ['Delete'], scope: 'score', description: 'Remove the selected note; with a range, clear it to rests after confirming.' },
+  { id: 'play-pause', chords: ['Space'], scope: 'score', description: 'Play or pause.' },
+  { id: 'context-menu', chords: ['Shift+F10', 'ContextMenu'], scope: 'score', description: 'Open the common actions for the selection.' },
   ...ALT_COMMANDS.map(([letter, command, name]): KeyBinding => ({ chords: [`Alt+${letter}`], scope: 'score', command, description: `${name} on the selected beat or range.` })),
   { chords: ['A', 'B', 'C', 'D', 'E', 'F', 'G'], scope: 'note-input', description: 'Enter that note at the selected beat, then move to the next beat.' },
   { chords: ['R'], scope: 'note-input', description: 'Make the selected beat a rest.' },
