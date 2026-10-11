@@ -49,7 +49,7 @@ export const KEY_BINDINGS: KeyBinding[] = [
   { chords: ['R'], scope: 'note-input', description: 'Make the selected beat a rest.' },
   { chords: ['+', '-'], scope: 'note-input', description: 'The next note is a sharp or a flat.' },
   { chords: ["'", ','], scope: 'note-input', description: 'The next note is an octave up or down.' },
-  { chords: ['1', '2', '3', '4', '5', '6', '7'], scope: 'note-input', shadows: true, description: 'Set the selected beat’s duration, 64th to whole.' },
+  { chords: ['1', '2', '3', '4', '5', '6', '7'], scope: 'note-input', shadows: true, description: 'Set the duration, 64th to whole. Notes entered after it keep that duration.' },
   { chords: ['.'], scope: 'note-input', description: 'Toggle the dot on the selected beat.' },
 ];
 

@@ -1458,6 +1458,33 @@ describe('workspace application', () => {
     expect(screen.getByText('Note input off.')).toBeTruthy();
   });
 
+  it('carries the duration typed in note input to each note entered after it', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    promoteNativeScore.mockReturnValue('<score-partwise/>');
+    changeMusicXmlDuration.mockReturnValue('<score-partwise><resized/></score-partwise>');
+    readMusicXml.mockImplementation((source: string, filename: string) => ({ ...preview, source, filename,
+      score: { title: score.title, masterBars: [{}], tracks: [{ staves: [{ tuning: [62, 57, 50, 45], capo: 0, bars: [] }] }] } }));
+    addMusicXmlNote.mockReturnValue('<score-partwise><resized/><note/></score-partwise>');
+    inspectMusicXmlDuration.mockReturnValue({ denominator: 4, dots: 0, rest: true });
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-empty'));
+    runCommand('Note input');
+    fireEvent.click(screen.getByTestId('key-3'));
+    changeMusicXmlDuration.mockClear();
+    fireEvent.click(screen.getByTestId('choose-empty'));
+    fireEvent.click(screen.getByTestId('key-c'));
+    // The empty beat is resized to a sixteenth first, then the note goes into that beat: one change.
+    expect(changeMusicXmlDuration).toHaveBeenCalledWith(expect.any(String), expect.anything(), { measure: 0, beat: 1, voice: 0 }, 16, false);
+    expect(addMusicXmlNote).toHaveBeenLastCalledWith('<score-partwise><resized/></score-partwise>', expect.anything(), expect.objectContaining({ measure: 0, beat: 1, voice: 0 }));
+    // A duration that does not fit leaves the beat as it was and still enters the note.
+    changeMusicXmlDuration.mockImplementation(() => { throw new Error('too long'); });
+    fireEvent.click(screen.getByTestId('choose-empty'));
+    fireEvent.click(screen.getByTestId('key-c'));
+    expect(addMusicXmlNote).toHaveBeenLastCalledWith('<score-partwise><resized/><note/></score-partwise>', expect.anything(), expect.objectContaining({ measure: 0 }));
+  });
+
   it('removes native notes, makes rests, and ignores Delete on an empty selection', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
     render(<App />);
