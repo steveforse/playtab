@@ -352,6 +352,11 @@ test('draws the marks the alphaTab patch adds: cue note, courtesy accidental, st
   await press('Shake');
   await expect(glyph(0xE56E)).toHaveCount(1);
 
+  // A schleifer: the slide ornament (E5E2) over the note.
+  await clickNotehead(page, 18);
+  await press('Schleifer');
+  await expect(glyph(0xE5E2)).toHaveCount(1);
+
   // A colour: the head and the tab's fret number are drawn in it.
   await clickNotehead(page, 14);
   await press('Red notes');

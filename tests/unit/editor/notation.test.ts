@@ -203,3 +203,22 @@ describe('shake', () => {
   });
 });
 
+describe('schleifer', () => {
+  const ornamentsOf = (source: string) => score(source).tracks[0].staves[0].bars.flatMap(bar => bar.voices.flatMap(voice => voice.beats.flatMap(beat => beat.notes))).map(item => item.ornament as number);
+  it('replaces a shake, in both staves, and alphaTab reads it as a schleifer that plays plainly', () => {
+    const shaken = setMusicXmlMark(rich, score(), note, 'shake', true);
+    const slid = setMusicXmlMark(shaken, score(shaken), note, 'schleifer', true);
+    expect(slid.match(/<schleifer\/>/g)).toHaveLength(2);
+    expect(slid).not.toContain('<shake/>');
+    expect(inspectMusicXmlMarks(slid, score(slid), note).marks).toEqual(['schleifer']);
+    // alphaTab's ornament 6 is the patch's Schleifer.
+    expect(ornamentsOf(slid).filter(value => value === 6)).toHaveLength(1);
+    const noteOns = (source: string) => {
+      const file = new midi.MidiFile();
+      new midi.MidiFileGenerator(score(source), new Settings(), new midi.AlphaSynthMidiFileHandler(file)).generate();
+      return file.tracks.flatMap(item => item.events).filter(event => /NoteOn/.test(event.constructor.name)).length;
+    };
+    expect(noteOns(slid)).toBe(noteOns(rich));
+  });
+});
+
