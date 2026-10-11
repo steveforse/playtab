@@ -2014,7 +2014,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       } catch (failure) { setError((failure as Error).message); }
       return;
     }
-    if (mode === 'grace') return;
+    // A grace note is only ever in an imported score, which the branch above handled.
     if (preview) {
       try {
         const result = removeMusicXmlNotes(preview.source, preview.score, {

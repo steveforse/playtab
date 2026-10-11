@@ -2287,6 +2287,24 @@ describe('workspace application', () => {
     expect(screen.getByRole('alert').textContent).toContain('score changed while removal was pending');
   });
 
+  it('leaves an imported note alone when the engine finds nothing to remove', async () => {
+    const source = '<score-partwise version="4.0"><part/></score-partwise>';
+    const beat = { notes: [{ fret: 0, string: 3, id: 1 }], playbackStart: 0, graceType: 0, isRest: false };
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, tracks: [{ staves: [{ bars: [{ voices: [{ beats: [beat] }] }] }] }] } }));
+    removeMusicXmlNotes.mockReturnValue(null);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('import.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    runCommand('Make rest');
+    expect(screen.queryByRole('dialog', { name: 'Confirm note removal', hidden: true })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+  });
+
   it('reports a confirmed removal whose result cannot be read back, and keeps the note', async () => {
     const source = '<score-partwise version="4.0"><part/></score-partwise>';
     const beat = { notes: [{ fret: 0 }], playbackStart: 0, graceType: 0, isRest: false };
@@ -3916,6 +3934,9 @@ describe('workspace application', () => {
     removeMusicXmlNotes.mockReturnValueOnce({ source: '<moved/>', dependencies: ['a flam'] });
     fireEvent.click(screen.getByTestId('pitch-drag'));
     expect(screen.getByRole('alert').textContent).toContain('remove that before moving it');
+    // Sticking is written over the hit; a source the engine cannot read is refused.
+    fireEvent.click(screen.getByRole('button', { name: 'Sticking: right hand (R)' }));
+    expect(screen.getByRole('button', { name: 'Sticking: right hand (R)' })).toBeTruthy();
     // The inspector's Drum list names the drum the selected hit plays: a fret from the lane's open drum.
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Drum'), { target: { value: '46' } });
