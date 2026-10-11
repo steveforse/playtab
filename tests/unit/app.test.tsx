@@ -2300,6 +2300,33 @@ describe('workspace application', () => {
     expect(screen.getByRole('alert').textContent).toContain('score changed while removal was pending');
   });
 
+  it('removes an imported note that has nothing attached at once, and reports a result that cannot be drawn', async () => {
+    const source = '<score-partwise version="4.0"><part/></score-partwise>';
+    const beat = { notes: [{ fret: 0, string: 3, id: 1 }], playbackStart: 0, graceType: 0, isRest: false };
+    const rest = { notes: [], playbackStart: 0, graceType: 0, isRest: true };
+    readMusicXml.mockImplementation((value: string) => {
+      if (value.includes('broken')) throw new Error('The result could not be drawn.');
+      return { ...preview, source: value, score: { ...preview.score, tracks: [{ staves: [{ bars: [{ voices: [{ beats: [value.includes('removed') ? rest : beat] }] }] }] }] } };
+    });
+    removeMusicXmlNotes.mockReturnValue({ source: '<score-partwise removed="true"/>', dependencies: [] });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('import.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    runCommand('Make rest');
+    expect(screen.queryByRole('dialog', { name: 'Confirm note removal', hidden: true })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    removeMusicXmlNotes.mockReturnValue({ source: '<score-partwise broken="true"/>', dependencies: [] });
+    fireEvent.click(screen.getByTestId('choose-note'));
+    runCommand('Make rest');
+    expect(screen.getByRole('alert').textContent).toContain('could not be drawn');
+  });
+
   it('leaves an imported note alone when the engine finds nothing to remove', async () => {
     const source = '<score-partwise version="4.0"><part/></score-partwise>';
     const beat = { notes: [{ fret: 0, string: 3, id: 1 }], playbackStart: 0, graceType: 0, isRest: false };
@@ -4102,13 +4129,19 @@ describe('workspace application', () => {
   it('shows how many warnings an import carries, each one when there are several', async () => {
     const imported = { ...preview, source: '<score-partwise version="4.0"><part/></score-partwise>' };
     readMusicXml.mockReturnValue(imported);
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    const fetchMock = vi.fn().mockResolvedValue(response([]));
+    vi.stubGlobal('fetch', fetchMock);
     render(<App />);
     await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
     openImport();
-    selectFile('import.musicxml', imported.source);
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
-    expect(document.querySelector('.import-notice')).toBeTruthy();
+    fetchMock.mockResolvedValueOnce(response({ musicxml: imported.source, warnings: ['First thing to check.', 'Second thing to check.'] }));
+    selectFile('notes.tef', 'raw tef');
+    await waitFor(() => expect(screen.getByText('Second thing to check.')).toBeTruthy());
+    // In the editor the notice folds to a count, with every warning inside.
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const notice = screen.getByRole('note', { name: 'Import warnings' });
+    expect(notice.textContent).toContain('2 notes');
+    expect(within(notice).getByText('First thing to check.')).toBeTruthy();
   });
 
   it('ignores a part command for a score that has no parts to change', async () => {
