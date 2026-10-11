@@ -886,6 +886,22 @@ describe('workspace application', () => {
     expect(undo().getAttribute('title')).toMatch(/Move note to string 4 keeping pitch/);
   });
 
+  it('keeps the strings of a chord in order when one of its notes moves to another string', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    // A second note on the beat that has one, then that note moved to another string.
+    fireEvent.click(screen.getByTestId('choose-empty'));
+    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: /^(Apply|Add note)$/ }));
+    const undo = () => screen.getByRole('button', { name: 'Undo' });
+    const steps = undo().getAttribute('title');
+    fireEvent.click(screen.getByRole('button', { name: 'String 4' }));
+    expect(undo().getAttribute('title')).not.toBe(steps);
+    expect(undo().getAttribute('title')).toMatch(/Move note to string 4/);
+  });
+
   it('commits a typed fret that equals the note before moving on, and stays put when a typed fret is refused', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
     render(<App />);
@@ -1547,6 +1563,10 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('choose-next-note'));
     fireEvent.click(screen.getByRole('button', { name: 'Remove tie' }));
     expect(screen.getByText('Tie is shared.')).toBeTruthy();
+    // With a fret still being typed the removal waits.
+    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '7' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove tie' }));
+    expect(screen.getByText('Apply the pending fret before removing a tie.')).toBeTruthy();
   });
 
   it('keeps pending tie mode after an invalid endpoint and allows cancellation without history', async () => {
