@@ -88,7 +88,8 @@ at in the real app). Where something is not offered the reason is given, so each
 | Ornament | trill, turn, inverted turn, mordent, inverted mordent | built |
 | Ornament | tremolo (1–3 strokes) | built; two-note (fingered) tremolo is read by alphaTab as a single-note tremolo on each note, so it would not draw between the two notes |
 | Ornament | trill line (tr with a wavy extension over a range) | built: `<trill-mark/>` with `<wavy-line start/continue/stop>`, which alphaTab reads and draws (an earlier note here said it did not) |
-| Ornament | shake, schleifer | no alphaTab ornament for them: its importer reads only trill, turn, inverted turn, mordent and inverted mordent |
+| Ornament | shake | built (alphaTab patch): the tremblement sign over the note; it plays as the plain note |
+| Ornament | schleifer | not built: no common notation sign for it in the tab music this app is for, and the patch pattern above would cover it if wanted |
 | Pause | fermata (short, normal, long), breath mark, caesura | built (breath and caesura via the alphaTab patch, also on rests) |
 | Dynamics | ppp to fff, fp, sf, sfz, sffz, rfz | built; pppp/ffff, niente and sfp are not in alphaTab's dynamics |
 | Dynamics | crescendo and diminuendo hairpins | built; text forms (cresc., dim.) through Words |
@@ -269,6 +270,8 @@ Decisions made without asking, in order. Each is easy to reverse.
 43. **Duplets and quadruplets.** `Duplet` (2 in the time of 3) and `Quadruplet` (4 in 3) split a *dotted* beat into children written one step shorter (a dotted quarter becomes two or four eighths), the compound-time counterparts of the triplet family; they are offered only on a dotted beat, and the simple tuplets only on a plain one. `Remove duplet/quadruplet` restores the dotted beat. Engine tests create and remove both, and a browser spec covers them and the nonuplet (which had been engine-tested only).
 
 44. **Trill lines.** `Trill line` (a palette group of its own) writes `<trill-mark/>` with `<wavy-line type="start">` on the first note of the selected range, `continue` on the notes between, and `stop` on the note after the range (alphaTab trills every note from the start to the stop and the stop note itself is not trilled; with nothing after the range the stop goes on the last note). The line is drawn "tr~~~" over the staff and the tab. Pressing it on any beat of a line takes the whole line out. I had listed trill lines as not drawn; reading alphaTab's ornament parser showed it handles `wavy-line`. Browser-checked.
+
+45. **Shake.** `Shake` joins the ornaments (exclusive with trill, turn and the mordents) and writes `<shake/>` in every lane. Upstream's ornament set stops at the mordents, so the patch adds a Shake value, the importer case and the glyph. It is drawn but not synthesised (it plays as the plain note), which is what the patch states plainly rather than faking a trill.
 
 ## Not done, and where to pick it up
 

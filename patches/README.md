@@ -18,4 +18,6 @@ Measure repeats: alphaTab already reads `<measure-style><measure-repeat>` (the "
 
 Note colours: upstream's MusicXML importer ignores a `<note color="#RRGGBB">` attribute. The patch reads it onto the note's style (merged with any notehead style) for the standard-notation head and accidental, the tab fret number and the slash head.
 
+Shake: upstream has no shake ornament. The patch adds `NoteOrnament.Shake` (value 5), reads MusicXML's `<shake/>`, draws SMuFL's tremblement sign (E56E, laid out with the mordent's metrics because the loaded metrics omit it), and plays the note plainly (a shake is not synthesised).
+
 The modified alphaTab code remains MPL-2.0. Preserve its original notices and this patch when distributing the application. Upstream source: https://github.com/CoderLine/alphaTab (version 1.8.4).

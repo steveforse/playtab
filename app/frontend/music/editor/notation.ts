@@ -37,6 +37,7 @@ export const MARKS = {
   turn: { label: 'Turn', group: 'ornament', container: 'ornaments', element: 'turn', exclusive: 'ornament' },
   'inverted-turn': { label: 'Inverted turn', group: 'ornament', container: 'ornaments', element: 'inverted-turn', exclusive: 'ornament' },
   mordent: { label: 'Mordent', group: 'ornament', container: 'ornaments', element: 'mordent', exclusive: 'ornament' },
+  shake: { label: 'Shake', group: 'ornament', container: 'ornaments', element: 'shake', exclusive: 'ornament' },
   'inverted-mordent': { label: 'Inverted mordent', group: 'ornament', container: 'ornaments', element: 'inverted-mordent', exclusive: 'ornament' },
   'tremolo-1': { label: 'Tremolo, 1 stroke', group: 'tremolo', container: 'ornaments', element: 'tremolo', attributes: { type: 'single' }, text: '1', exclusive: 'tremolo' },
   'tremolo-2': { label: 'Tremolo, 2 strokes', group: 'tremolo', container: 'ornaments', element: 'tremolo', attributes: { type: 'single' }, text: '2', exclusive: 'tremolo' },
