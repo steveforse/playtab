@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import { createBlankMusicXml, OPEN_G_TUNING, readMusicXml } from '../../../app/frontend/music/musicxml';
 import { addMusicXmlPart } from '../../../app/frontend/music/editor/parts';
-import { changeMusicXmlPickup, insertMusicXmlMeasure, duplicateMusicXmlMeasure, createMusicXmlTriplet, removeMusicXmlNotes, removeMusicXmlTriplet, setMusicXmlBend, connectMusicXmlTie, connectMusicXmlTransition } from '../../../app/frontend/music/musicxml-editor';
+import { changeMusicXmlPickup, insertMusicXmlMeasure, duplicateMusicXmlMeasure, changeMusicXmlAnchor, createMusicXmlTriplet, removeMusicXmlNotes, removeMusicXmlTriplet, setMusicXmlBend, connectMusicXmlTie, connectMusicXmlTransition } from '../../../app/frontend/music/musicxml-editor';
 import { linkedStaffNotes } from '../../../app/frontend/music/editor/records';
 import { parseDocument } from '../../../app/frontend/music/editor/xml';
 import { MAX_MEASURES } from '../../../app/frontend/music/score';
 import './support';
+import { rich } from './support';
 
 const load = (source: string) => readMusicXml(source, 'x.musicxml').score;
 
@@ -71,6 +72,17 @@ describe('measure limits and pickups across parts', () => {
     const wrong = triplet.replace(first[0], first[0].replace(/<type>[^<]*<\/type>/, '<type>half</type>'));
     expect(wrong).not.toBe(triplet);
     expect(() => removeMusicXmlTriplet(wrong, load(triplet), position)).toThrow('unsupported source duration');
+  });
+
+  it('keeps a chord diagram when the chord symbol over it is respelled', () => {
+    const position = { measure: 1, beat: 2, voice: 1 };
+    const score = (source: string) => readMusicXml(source, 'rich.musicxml').score;
+    const chord = changeMusicXmlAnchor(rich, score(rich), position, 'chord', null, { step: 'C', alter: 0, quality: 'minor', bass: null });
+    const framed = chord.replace('</harmony>', '<frame><frame-strings>5</frame-strings></frame></harmony>');
+    expect(framed).not.toBe(chord);
+    const respelled = changeMusicXmlAnchor(framed, score(framed), position, 'chord', 0, { step: 'D', alter: 0, quality: 'major', bass: { step: 'F', alter: 1 } as never });
+    expect(respelled).toContain('<frame-strings>5</frame-strings>');
+    expect(respelled).toContain('<root-step>D</root-step>');
   });
 
   it('resizes the pickup in every part of a band', () => {

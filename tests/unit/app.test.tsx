@@ -839,6 +839,12 @@ describe('workspace application', () => {
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '2b' } });
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Unsaved changes', hidden: true })).getByRole('button', { name: 'Save and continue', hidden: true }));
     expect(assign).not.toHaveBeenCalled();
+    // If the work is undone while the dialog is open, continuing needs no save and goes on its way.
+    fireEvent.click(screen.getByRole('link', { name: 'Playtab home' }));
+    const again = await screen.findByRole('dialog', { name: 'Unsaved changes', hidden: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(within(again).getByRole('button', { name: 'Save and continue', hidden: true }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/'));
     vi.unstubAllGlobals();
   });
 
