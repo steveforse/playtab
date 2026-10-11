@@ -13,7 +13,7 @@ export const markCommandId = (mark: MarkId) => `mark-${mark}`;
 export const dynamicCommandId = (dynamic: DynamicId) => `dynamic-${dynamic}`;
 
 const MARK_GROUPS: [MarkGroup, string][] = [['articulation', 'Articulation'], ['ornament', 'Ornament'], ['tremolo', 'Tremolo'],
-  ['fermata', 'Fermata'], ['arpeggio', 'Arpeggio'], ['bowing', 'Bowing']];
+  ['fermata', 'Fermata'], ['breath', 'Breath'], ['arpeggio', 'Arpeggio'], ['bowing', 'Bowing']];
 
 const marksOf = (group: MarkGroup) => (Object.keys(MARKS) as MarkId[]).filter(id => MARKS[id].group === group);
 
@@ -29,7 +29,7 @@ const LETTERS: Record<string, string> = { p: '', m: '', f: '', r: ''
 const dynamicGlyph = (dynamic: DynamicId) => [...dynamic].map(letter => LETTERS[letter]).join('');
 
 const MARK_GLYPHS: Record<MarkId, string> = {
-  staccatissimo: '\uE4A6',
+  staccatissimo: '\uE4A6', 'breath-mark': '\uE4CE', caesura: '\uE4D1',
   staccato: '', accent: '', marcato: '', tenuto: '',
   trill: '', turn: '', 'inverted-turn': '', mordent: '', 'inverted-mordent': '',
   'tremolo-1': '', 'tremolo-2': '', 'tremolo-3': '',

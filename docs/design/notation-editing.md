@@ -197,6 +197,8 @@ Decisions made without asking, in order. Each is easy to reverse.
 
 32. **Staccatissimo: patched into alphaTab.** `Staccatissimo` (the wedge) is a mark exclusive with `Staccato`, written as `<staccatissimo/>` in every lane. alphaTab's importer ignored that element, so the patch reads it as a staccato (playback) flagged `playtabStaccatissimo` and draws SMuFL's wedge (E4A6) in the dot's place. Looked at in a browser with the patch applied to the served bundle: the wedge shows above the note beside a plain staccato's dot.
 
+33. **Breath marks and caesuras: patched into alphaTab.** `Breath mark` and `Caesura` (a `Breath` palette group, exclusive with each other) write `<breath-mark/>` or `<caesura/>` in every lane. alphaTab's importer ignored both, so the patch reads them onto the beat and draws them in an effect band over the staff beside the fermata band, just after the note. Looked at in a browser with the patch applied to the served bundle: the comma sits after its note and the \"//\" after the last note of the bar, both above the staff.
+
 ## Not done, and where to pick it up
 
 - Courtesy accidentals: the parentheses are drawn with an estimated width (half a staff space each) because alphaTab's loaded font metrics omit those two glyphs. Looked at in a browser (2026-10-11, with the patch applied to the served bundle): "(♯)" reads correctly beside its note; refine the width from Bravura's metadata if it ever looks tight.
@@ -207,4 +209,4 @@ Decisions made without asking, in order. Each is easy to reverse.
 - `<print new-system>` line breaks and page breaks (alphaTab's layout ignores them).
 - Palette customisation, and a visual check of the SMuFL code points for the less
   common glyphs (alto vs tenor clef share one glyph).
-- Staccatissimo is built (decision 32). Marks alphaTab cannot draw from MusicXML, and so are not offered: breath marks, caesuras, piano pedal marks and natural/artificial harmonics (its importer skips `<harmonic>`). Each would need a new alphaTab rendering patch like the cue-note one; they are rare in the tab music this app is for. The editable set matches every articulation, ornament, bow, fermata, arpeggio and tremolo its importer reads.
+- Staccatissimo is built (decision 32). Breath marks and caesuras are built too (decision 33). Marks still not offered, because alphaTab cannot draw them from MusicXML: piano pedal marks and natural/artificial harmonics (its importer skips `<harmonic>`). Each would need a new alphaTab rendering patch like the cue-note one; they are rare in the tab music this app is for. The editable set matches every articulation, ornament, bow, fermata, arpeggio and tremolo its importer reads.
