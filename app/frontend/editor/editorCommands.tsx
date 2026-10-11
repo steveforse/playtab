@@ -97,6 +97,7 @@ export type EditorCommandContext = {
   changeStem: (stem: StemDirection) => void;
   changeNotehead: (shape: Notehead) => void;
   changeBeam: (beam: BeamMode) => void;
+  changeCourtesy: (courtesy: boolean) => void;
   changeCue: (cue: boolean) => void;
   selectedSpelling: SpellingInfo | null;
   // Spells the selected notes (or the range's) with an accidental.
@@ -132,7 +133,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
-    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, changeCue, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, changeCue, changeCourtesy, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleMark, toggleSecondVoice, tupletReason, updateSelectionFret } = context;
   const commands: EditorCommands = {
     undo: { label: 'Undo', shortcut: 'Ctrl+Z', disabled: !history.undo.length,
@@ -207,6 +208,14 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
         title: 'How the staff spells the selected notes: only what is drawn changes, not the sound',
         run: () => changeSpelling(spelling) } satisfies EditorCommand];
     })),
+    'courtesy-accidental': (() => {
+      const unavailable = !selection ? 'Select a note first'
+        : !selectedSpelling || !selectedSpelling.available.length ? 'Select a note, not a rest'
+        : selectedSpelling.courtesy === null && selectedSpelling.spelling === 'auto' ? 'Spell the note with a sharp, flat or natural first' : undefined;
+      return { label: 'Courtesy accidental (in parentheses)', pressed: selectedSpelling?.courtesy === true, disabled: Boolean(unavailable), reason: unavailable,
+        title: 'Draw the accidental in parentheses, as a reminder rather than a change',
+        run: () => changeCourtesy(selectedSpelling?.courtesy !== true) } satisfies EditorCommand;
+    })(),
     ...Object.fromEntries(PITCH_MOVES.map(move => {
       const unavailable = !selection ? 'Select a note first' : selection.graceIndex !== null ? 'Not available on a grace note'
         : !selectedSpelling || !selectedSpelling.available.length ? 'Select a note, not a rest' : undefined;
