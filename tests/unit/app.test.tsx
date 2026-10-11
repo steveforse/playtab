@@ -889,6 +889,29 @@ describe('workspace application', () => {
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
   });
 
+  it('clears a playback range when its bar is duplicated, and refuses a duplication of a score that changed meanwhile', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    promoteNativeScore.mockReturnValue('<score-partwise/>');
+    duplicateMusicXmlMeasure.mockReturnValue({ source: '<score-partwise><copied/></score-partwise>', excluded: [] });
+    readMusicXml.mockImplementation((source: string, filename: string) => ({ ...preview, source, filename,
+      score: { title: score.title, masterBars: [{}, {}] } }));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    fireEvent.click(screen.getByTestId('choose-range'));
+    runCommand('Duplicate measure…');
+    const dialog = screen.getByRole('dialog', { name: 'Duplicate measure' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Duplicate measure', exact: true }));
+    expect(screen.getByText(/Playback selection cleared after duplicating/)).toBeTruthy();
+    // A second preview, then the score changes under it.
+    fireEvent.click(screen.getByTestId('choose-note'));
+    runCommand('Duplicate measure…');
+    fireEvent.click(screen.getByRole('button', { name: 'Staccato', exact: true }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Duplicate measure', hidden: true })).getByRole('button', { name: 'Duplicate measure', exact: true, hidden: true }));
+    expect(screen.getByRole('alert').textContent).toContain('score changed since this duplication preview');
+  });
+
   it('carries original measure, beat, and note IDs past a duplicated bar', async () => {
     const source = '<score-partwise><part><measure number="1"><note><rest/></note></measure><measure number="2"><note><rest/></note></measure></part></score-partwise>';
     const copied = source.replace('</part>', '<measure number="3"><note><rest/></note></measure></part>');
@@ -2069,6 +2092,25 @@ describe('workspace application', () => {
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByText('Fret 0')).toBeTruthy();
+  });
+
+  it('refuses to remove a note when the score changed while the confirmation was open', async () => {
+    const source = '<score-partwise version="4.0"><part/></score-partwise>';
+    const beat = { notes: [{ fret: 0, string: 3, id: 1 }], playbackStart: 0, graceType: 0, isRest: false };
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, tracks: [{ staves: [{ bars: [{ voices: [{ beats: [beat] }] }] }] }] } }));
+    removeMusicXmlNotes.mockReturnValue({ source: '<score-partwise removed="true"/>', dependencies: ['hammer-on'] });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('import.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    runCommand('Make rest');
+    fireEvent.click(screen.getByRole('button', { name: 'Staccato', exact: true, hidden: true }));
+    fireEvent.click(screen.getByRole('dialog', { name: 'Confirm note removal', hidden: true }).querySelector('button:last-child')!);
+    expect(screen.getByRole('alert').textContent).toContain('score changed while removal was pending');
   });
 
   it('reports a confirmed removal whose result cannot be read back, and keeps the note', async () => {
@@ -3480,6 +3522,27 @@ describe('workspace application', () => {
     runCommand('Pickup…');
     expect(screen.getByRole('dialog', { name: 'Pickup', hidden: true })).toBeTruthy();
   }, 60000);
+
+  it('reports a native score that cannot be turned into MusicXML when a dialog needs it', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    let attempts = 0;
+    promoteNativeScore.mockImplementation(() => { throw new Error(`This score cannot be converted (${++attempts}).`); });
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    const alert = () => screen.getByRole('alert').textContent;
+    runCommand('Pickup…');
+    expect(alert()).toContain('cannot be converted (1)');
+    for (const name of ['Lyrics & chords…', 'Score settings…', 'Repeat / endings…', 'Time signature…', 'Feel…', 'Set tempo here…', 'Lyric syllable…', 'Duplicate measure…']) {
+      fireEvent.click(screen.getByRole('button', { name: 'Staccato', exact: true }));
+      const before = attempts;
+      runCommand(name);
+      expect(attempts, name).toBe(before + 1);
+      expect(alert(), name).toContain(`cannot be converted (${attempts})`);
+    }
+    expect(screen.queryByRole('dialog', { name: 'Pickup', hidden: true })).toBeNull();
+  });
 
   it('lets every field of the new-score, time signature and pickup dialogs be changed', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
