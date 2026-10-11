@@ -3709,6 +3709,17 @@ describe('workspace application', () => {
     expect(document.querySelector('.import-notice')).toBeTruthy();
   });
 
+  it('ignores a part command for a score that has no parts to change', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    for (const id of ['edit-part', 'rename-part', 'move-part', 'remove-part']) fireEvent.click(screen.getByTestId(id));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByRole('dialog', { name: 'Remove part' })).toBeNull();
+  });
+
   it('rejects a rendered imported note without a unique source identity', async () => {
     const imported = { ...preview, source: '<score-partwise version="4.0"><part/></score-partwise>' };
     readMusicXml.mockReturnValue(imported);
