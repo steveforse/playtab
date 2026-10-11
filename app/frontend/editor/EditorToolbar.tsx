@@ -21,7 +21,7 @@ export const RIBBON_GROUPS: ReadonlyArray<{ label: string; items: readonly Ribbo
     // "Rest" keeps this name distinct from the Properties panel's Make rest.
     { command: 'make-rest', name: 'Rest' }] },
   { label: 'Menus', items: [
-    { menu: 'Note', entries: ['edit-fret', 'confirm-fret', 'insert-beat', 'make-rest', 'remove-note', '-', 'split-rest', 'remove-triplet', 'set-tempo'] },
+    { menu: 'Note', entries: ['edit-fret', 'confirm-fret', 'insert-beat', 'make-rest', 'remove-note', '-', 'split-rest', 'tuplet-5', 'tuplet-6', 'tuplet-7', 'tuplet-9', 'remove-triplet', 'set-tempo'] },
     { menu: 'Techniques', entries: ['tie', 'hammer-on', 'pull-off', 'slide', '-', 'bend', 'grace', '-', 'remove-tie', 'remove-grace'] },
     { menu: 'Notation', entries: NOTATION_MENUS },
     { menu: 'Measure', entries: ['select-measure', 'insert-measure-before', 'insert-measure-after', 'duplicate-measure', 'delete-measure', '-', 'time-signature', 'feel', 'repeat', 'pickup', 'second-voice'] },

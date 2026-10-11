@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import fs from 'node:fs';
 import { readMusicXml } from '../../app/frontend/music/musicxml';
-import { addMusicXmlNote, changeMusicXmlDuration, createMusicXmlTriplet, insertMusicXmlBeat, inspectMusicXmlDuration, inspectMusicXmlTriplet,
+import { addMusicXmlNote, removeMusicXmlNotes, changeMusicXmlDuration, createMusicXmlTriplet, createMusicXmlTuplet, insertMusicXmlBeat, inspectMusicXmlDuration, inspectMusicXmlTriplet,
   musicXmlEditorState, removeMusicXmlTriplet } from '../../app/frontend/music/musicxml-editor';
 
 vi.stubGlobal('DOMParser', DOMParser);
@@ -190,14 +190,59 @@ describe('ED-11 triplets', () => {
       { measure: 0, beat: 1, voice: 1 })).toThrow('Remove the last two notes');
   });
 
-  it('recognizes a 3:2 group without explicit brackets and leaves a 5:4 ratio read-only', () => {
+  it('recognizes a 3:2 group without explicit brackets and leaves an unsupported 4:3 ratio read-only', () => {
     const original = readMusicXml(paired, 'paired.musicxml');
     const created = createMusicXmlTriplet(paired, original.score, { measure: 0, beat: 0, voice: 1 });
     const unbracketed = created.replace(/<tuplet number="1" type="(?:start|stop)"\/>/g, '');
     expect(inspectMusicXmlTriplet(unbracketed, { measure: 0, beat: 2, voice: 1 })).toMatchObject({ triplet: true, canRemove: true });
-    const unsupported = created.replaceAll('<actual-notes>3</actual-notes>', '<actual-notes>5</actual-notes>')
-      .replaceAll('<normal-notes>2</normal-notes>', '<normal-notes>4</normal-notes>');
+    const unsupported = created.replaceAll('<actual-notes>3</actual-notes>', '<actual-notes>4</actual-notes>')
+      .replaceAll('<normal-notes>2</normal-notes>', '<normal-notes>3</normal-notes>');
     expect(inspectMusicXmlTriplet(unsupported, { measure: 0, beat: 0, voice: 1 })).toMatchObject({ triplet: false, canRemove: false,
       reason: expect.stringContaining('preserved') });
   });
 });
+
+describe('quintuplets, sextuplets, septuplets and nonuplets', () => {
+  const at = { measure: 0, beat: 0, voice: 1 };
+  const names = { 5: 'quintuplet', 6: 'sextuplet', 7: 'septuplet', 9: 'nonuplet' } as const;
+  const childTypes = { 5: '16th', 6: '16th', 7: '16th', 9: '32nd' } as const;
+
+  for (const size of [5, 6, 7, 9] as const) {
+    it(`splits a quarter beat into a ${names[size]} of ${size} children, and takes it out again`, () => {
+      const original = readMusicXml(paired, 'paired.musicxml');
+      const source = createMusicXmlTuplet(paired, original.score, at, size);
+      expect(source.match(new RegExp(`<actual-notes>${size}</actual-notes>`, 'g'))!.length).toBe(size * 2 + 2);
+      expect(source).toContain(`<normal-notes>${{ 5: 4, 6: 4, 7: 4, 9: 8 }[size]}</normal-notes>`);
+      expect(source).toContain(`<normal-type>${childTypes[size]}</normal-type>`);
+      const beats = tab(source);
+      expect(beats.slice(0, size).every((beat, index) => index === 0 ? beat.notes.length === 2 : beat.isRest)).toBe(true);
+      // The next beat still starts where it did: the children share the quarter beat.
+      expect(beats[size].playbackStart).toBeCloseTo(960, 3);
+      expect(inspectMusicXmlTriplet(source, { ...at, beat: size - 1 })).toMatchObject({ triplet: true, canRemove: true, start: 0, size });
+      const restored = removeMusicXmlTriplet(source, readMusicXml(source, 'paired.musicxml').score, { ...at, beat: 1 });
+      expect(tab(restored).map(beat => beat.playbackStart)).toEqual(tab(paired).map(beat => beat.playbackStart));
+      expect(restored).not.toContain('time-modification');
+    });
+  }
+
+  it('refuses a children duration below 1/64, and an unsupported size', () => {
+    const original = readMusicXml(paired, 'paired.musicxml');
+    const short = changeMusicXmlDuration(paired, original.score, at, 16, false);
+    // A sixteenth beat as a quintuplet would need 1/64 children: allowed; as a nonuplet it would need 1/128.
+    expect(() => createMusicXmlTuplet(short, readMusicXml(short, 'paired.musicxml').score, at, 9)).toThrow('1/64');
+    expect(() => createMusicXmlTuplet(paired, original.score, at, 4 as never)).toThrow('Choose a triplet');
+  });
+
+  it('puts a note on a quintuplet child and takes it off again without moving anything', () => {
+    const original = readMusicXml(paired, 'paired.musicxml');
+    const made = createMusicXmlTuplet(paired, original.score, at, 5);
+    const read = (source: string) => readMusicXml(source, 'paired.musicxml').score;
+    const added = addMusicXmlNote(made, read(made), { ...at, beat: 2, string: 3, fret: 2 });
+    expect(tab(added)[2].notes).toHaveLength(1);
+    expect(tab(added).map(beat => beat.playbackDuration)).toEqual(tab(made).map(beat => beat.playbackDuration));
+    const removed = removeMusicXmlNotes(added, read(added), { ...at, beat: 2, string: 3 });
+    expect(removed).toBeTruthy();
+    expect(tab(removed!.source)[2].isRest).toBe(true);
+  });
+});
+

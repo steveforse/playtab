@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { tupletName, type TupletSize } from './music/editor/durations';
 import { setMusicXmlMeasureRepeat } from './music/editor/measureRepeat';
 import { flushSync } from 'react-dom';
 import { defaultPlayerPreferences, Player, type ContextMenuRequest, type PlayerControls, type PlayerPreferences, type ScoreSelection } from './Player';
 import { demo, isImportedScoreDocument, MAX_MUSICXML_BYTES, normalizeScore, validateScore, type Score, type StoredScore } from './music/score';
 import { parseAscii } from './music/ascii';
 import { createBlankMusicXml, promoteNativeScore, readMusicXml, toImportedScoreDocument, type MusicXmlPreview } from './music/musicxml';
-import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, inspectMusicXmlTransitions, removeMusicXmlTransition, inspectMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo, inspectMusicXmlLyrics, setMusicXmlLyric, setMusicXmlStandaloneLyrics, changeMusicXmlAnchor, chordSpellingName, inspectMusicXmlAnchor, setMusicXmlBend, setMusicXmlHand, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, graceBeatPlacement, addMusicXmlNote, applyMusicXmlEdits, removeMusicXmlGrace, changeMusicXmlDuration, createMusicXmlTriplet, insertMusicXmlBeat,
+import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, inspectMusicXmlTransitions, removeMusicXmlTransition, inspectMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo, inspectMusicXmlLyrics, setMusicXmlLyric, setMusicXmlStandaloneLyrics, changeMusicXmlAnchor, chordSpellingName, inspectMusicXmlAnchor, setMusicXmlBend, setMusicXmlHand, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, graceBeatPlacement, addMusicXmlNote, applyMusicXmlEdits, removeMusicXmlGrace, changeMusicXmlDuration, createMusicXmlTriplet, createMusicXmlTuplet, insertMusicXmlBeat,
   addMusicXmlVoice, removeMusicXmlVoice, measureTabVoices, confirmMusicXmlFret, inspectMusicXmlFeel, setMusicXmlFeel, deleteMusicXmlMeasure, duplicateMusicXmlMeasure, inspectMusicXmlRepeatEndings, inspectMusicXmlTie, inspectMusicXmlTriplet, insertMusicXmlMeasure, musicXmlEditorState,
   removeMusicXmlNotes, removeMusicXmlRepeat, removeMusicXmlTie, removeMusicXmlTriplet, sourceTabNoteRecords, setMusicXmlMarks, setMusicXmlDynamic, addMusicXmlHairpin, removeMusicXmlHairpin, addMusicXmlSlur, removeMusicXmlSlur, addMusicXmlGraceSlur, removeMusicXmlGraceSlur, addMusicXmlGlissando, removeMusicXmlGlissando, addMusicXmlOttava, removeMusicXmlOttava, setMusicXmlSpelling, transposeMusicXmlBeats, setMusicXmlStems, setMusicXmlNoteheads, setMusicXmlBeams, setMusicXmlCues, setMusicXmlCourtesy, inspectSticking, toggleSticking, addMusicXmlPedal, removeMusicXmlPedal, type Sticking, type BeamMode, setMusicXmlClef, setMusicXmlKey, inspectMusicXmlKey, setMusicXmlNavigation, type NavigationMark, type ClefId, type StemDirection, type Notehead, type Spelling, type OttavaKind, type MarkId, type DynamicId, type HairpinKind,
   type Feel, type MeasureClipboard, type MeasureCut, type NoteTransition, type TransitionKind, type LocalTempoInfo, type ScoreSettingsInfo, type BeatLyric, type LyricSyllabic, type AnchorItem, type AnchorKind, type ChordSpelling, type FrettingHand, type NoteBend, type PickingHand, type GraceBeatSpec, type GracePlacement, type RepeatEndings, type RepeatRegion, type TiePosition } from './music/musicxml-editor';
@@ -853,14 +854,14 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       setPreview(nextPreview); setSelection(after); setError('');
     } catch (failure) { setError((failure as Error).message); }
   }
-  function changeSelectedTriplet(remove: boolean) {
+  function changeSelectedTriplet(remove: boolean, size: TupletSize = 3) {
     if (!selection) return;
     if (pendingFret) { setError('Apply the pending fret before changing this beat.'); return; }
     try {
       const base = preview ?? withPreviewTitle(readMusicXml(promoteNativeScore(score), `${score.title.slice(0, 148)}.musicxml`), score.title);
       const position = { measure: selection.measure - 1, beat: selection.beat - 1, voice: selection.voice - 1 };
       const nextSource = remove ? removeMusicXmlTriplet(base.source, base.score, position)
-        : createMusicXmlTriplet(base.source, base.score, position);
+        : size === 3 ? createMusicXmlTriplet(base.source, base.score, position) : createMusicXmlTuplet(base.source, base.score, position, size);
       const firstBeat = remove ? inspectMusicXmlTriplet(base.source, position).start ?? position.beat : position.beat;
       const beatId = base.sourceBeatIdByAddress?.get(`${position.measure}:${selection.voice}:${firstBeat}`)
         ?? (firstBeat === position.beat ? selection.sourceBeatId : undefined);
@@ -870,7 +871,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
         base.sourceIdentity ? { source: base.source, map: base.sourceIdentity, carries } : undefined), base.score.title);
       const after = selectionAtPosition(selection, score, nextPreview, { beat: firstBeat + 1 });
       remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: after,
-        sourceIdentity: nextPreview.sourceIdentity }, remove ? 'Remove triplet' : 'Create triplet');
+        sourceIdentity: nextPreview.sourceIdentity }, remove ? 'Remove tuplet' : `Create ${tupletName(size)}`);
       setPreview(nextPreview); setSelection(after); setError('');
     } catch (failure) { setError((failure as Error).message); }
   }

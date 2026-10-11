@@ -18,6 +18,10 @@ export const subtractTime = (left: Rational, right: Rational): Rational => ratio
 
 export const timeGreater = (left: Rational, right: Rational) => left[0] * right[1] > right[0] * left[1];
 
+// The tuplets the editor makes and removes, by how many notes they hold, with the notes they replace:
+// 3 in the time of 2 (triplet), 5 in 4, 6 in 4, 7 in 4 and 9 in 8.
+export const TUPLET_RATIOS = { 3: 2, 5: 4, 6: 4, 7: 4, 9: 8 } as const;
+
 export function timingBoundary(document: Document, measureIndex: number, staff: number, voice: string, beatNotes?: Element[]): string | null {
   const part = scorePart(document);
   if (!part) return 'This source has no playable part.';
@@ -70,7 +74,7 @@ export function timingBoundary(document: Document, measureIndex: number, staff: 
   if (beatNotes?.some(note => {
     const modification = child(note, 'time-modification');
     if (!modification) return false;
-    return text(child(modification, 'actual-notes')) !== '3' || text(child(modification, 'normal-notes')) !== '2';
+    return TUPLET_RATIOS[Number(text(child(modification, 'actual-notes'))) as keyof typeof TUPLET_RATIOS] !== Number(text(child(modification, 'normal-notes')));
   })) return 'This beat uses an unsupported tuplet. Correcting a fret is safe, but structural edits to its timing are blocked.';
   return null;
 }
