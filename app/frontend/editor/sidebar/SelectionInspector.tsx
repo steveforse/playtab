@@ -13,7 +13,7 @@ type Navigation = Partial<Pick<ScoreSelection, 'measure' | 'beat' | 'voice' | 's
 // fields), the fret, the string it is on, and for drums the drum. Other
 // commands are in the ribbon and the right-click menu.
 export function SelectionInspector({ selection, details, measureCount, beatCount, onNavigate, fretDraft, onFretDraft,
-  onMoveTo, moveMode, onMoveMode, commands, strings = 5, onDrum, staffNote, onAddStaffNote }: {
+  onMoveTo, moveMode, onMoveMode, commands, strings = 5, onDrum, staffNote, onAddStaffNote, staffAlternatives, onAddStaffAlternative }: {
   selection: ScoreSelection; details: SelectionDetails | null; measureCount: number; beatCount: number; onNavigate: (changes: Navigation) => void;
   fretDraft: string; onFretDraft: (value: string) => void;
   // The edited part's string count.
@@ -22,6 +22,8 @@ export function SelectionInspector({ selection, details, measureCount, beatCount
   onDrum?: (key: number) => void;
   // The note a click on the notation staff offers, and adding it.
   staffNote?: { string: number; fret: number; pitch: string } | null; onAddStaffNote?: () => void;
+  // Other drums on the clicked line of a percussion staff.
+  staffAlternatives?: { string: number; fret: number; pitch: string }[]; onAddStaffAlternative?: (alternative: { string: number; fret: number }) => void;
   onMoveTo: (string: number) => void; moveMode: 'fret' | 'pitch'; onMoveMode: (value: 'fret' | 'pitch') => void;
   commands: EditorCommands;
 }) {
@@ -65,6 +67,8 @@ export function SelectionInspector({ selection, details, measureCount, beatCount
       </select></label>}
       {staffNote && selection.kind !== 'note' && onAddStaffNote && <button type="button" className="properties-staff-note" onClick={onAddStaffNote}
         title={`Add the note clicked on the staff: ${staffNote.pitch} on string ${staffNote.string}, fret ${staffNote.fret}`}>Add {staffNote.pitch} · fret {staffNote.fret}</button>}
+      {selection.kind !== 'note' && onAddStaffAlternative && staffAlternatives?.map(alternative => <button key={alternative.string} type="button" className="properties-staff-note"
+        onClick={() => onAddStaffAlternative(alternative)} title={`Add ${alternative.pitch}, also written on this line: lane ${alternative.string}, fret ${alternative.fret}`}>Add {alternative.pitch} · fret {alternative.fret}</button>)}
       <div className="properties-fret"><label className="properties-field-label" htmlFor={fretId}>{selection.kind === 'note' ? 'Fret' : 'Add fret'}</label><span className="properties-stepper">
         <CommandButton id="fret-lower" command={commands['fret-lower']} />
         <input id={fretId} aria-label="Fret" inputMode="numeric" min={0} max={36} value={fretDraft} onChange={event => onFretDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); commands['apply-fret'].run(event.currentTarget); } }} />

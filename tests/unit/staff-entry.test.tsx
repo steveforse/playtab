@@ -41,6 +41,18 @@ describe('entering a note from the staff', () => {
     expect(staffSuggestion(20, kit, demo)).toBeNull();
   });
 
+  it('offers each drum written on the clicked line of a percussion staff', () => {
+    const selection = { noteId: null, track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 1, fret: null, kind: 'empty' as const, graceIndex: null, graceGroupId: null };
+    const onAlternative = vi.fn();
+    const commands = new Proxy({}, { get: () => ({ label: 'x', run: () => undefined }) }) as never;
+    render(<SelectionInspector selection={selection} details={{ offset: 'Offset 0', pitch: 'Closed Hi-Hat', grace: null }} measureCount={1} beatCount={1} onNavigate={() => undefined}
+      fretDraft="" onFretDraft={() => undefined} onMoveTo={() => undefined} moveMode="fret" onMoveMode={() => undefined} commands={commands}
+      staffNote={{ string: 1, fret: 0, pitch: 'Closed Hi-Hat' }} onAddStaffNote={() => undefined}
+      staffAlternatives={[{ string: 2, fret: 0, pitch: 'Open Hi-Hat' }]} onAddStaffAlternative={onAlternative} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add Open Hi-Hat · fret 0' }));
+    expect(onAlternative).toHaveBeenCalledWith({ string: 2, fret: 0, pitch: 'Open Hi-Hat' });
+  });
+
   it('offers the note a staff click names, and adds it from the inspector', () => {
     const selection = { noteId: null, track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: null, kind: 'empty' as const, graceIndex: null, graceGroupId: null };
     const onAdd = vi.fn();
