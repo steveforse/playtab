@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import { readMusicXml } from '../../../app/frontend/music/musicxml';
-import { addMusicXmlGraceSlur, addMusicXmlNote, addMusicXmlSlur, changeMusicXmlAnchor, copyMusicXmlMeasures, cutMusicXmlMeasures, pasteMusicXmlMeasures,
-  removeMusicXmlNotes, setMusicXmlClef, transposeMusicXmlBeats } from '../../../app/frontend/music/musicxml-editor';
+import { connectMusicXmlTransition, addMusicXmlGraceSlur, addMusicXmlNote, addMusicXmlSlur, changeMusicXmlAnchor, copyMusicXmlMeasures, cutMusicXmlMeasures, pasteMusicXmlMeasures,
+  insertMusicXmlMeasure, removeMusicXmlNotes, setMusicXmlClef, transposeMusicXmlBeats } from '../../../app/frontend/music/musicxml-editor';
 import { addMusicXmlPart, moveMusicXmlPart, removeMusicXmlPart, setEditedPart } from '../../../app/frontend/music/editor/parts';
 import './support';
 
@@ -58,3 +58,58 @@ describe('spans, anchors, clefs and moving notes', () => {
     expect(() => transposeMusicXmlBeats(tie, wide, [{ measure: 1, beat: 1, voice: 0 }], 2)).toThrow('Select a note to move.');
   });
 });
+
+describe('transitions between notes of one string', () => {
+  const quarterOf = (fret: number, extra = '') => `<note><pitch><step>E</step><octave>3</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff><notations><technical><string>4</string><fret>${fret}</fret></technical>${extra}</notations></note>`;
+  // Measure two: three quarter notes on string 4 (frets 0, 2, 4) and a quarter rest.
+  const measure = (second = '', third = '') => tie.replace(/<measure number="2">[\s\S]*<\/measure>/,
+    `<measure number="2">${quarterOf(0)}${quarterOf(2, second)}${quarterOf(4, third)}<note><rest/><duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff></note></measure>`);
+  const at = (beat: number, fret: number) => ({ measure: 1, beat, voice: 1, string: 4, fret });
+
+  it('refuses a destination that already ends one, and numbers a new slide after the ones in the bar', () => {
+    const ending = measure('<slide type="stop" number="1"/>');
+    expect(() => connectMusicXmlTransition(ending, scoreOf(ending), 'hammer-on', at(0, 0), at(1, 2))).toThrow('destination already ends a tie or transition');
+    const crowded = measure('', '<slide type="start" number="1"/>');
+    const joined = connectMusicXmlTransition(crowded, scoreOf(crowded), 'slide', at(0, 0), at(1, 2));
+    expect(joined).toContain('<slide type="start" number="2"/>');
+    expect(joined).toContain('<slide type="stop" number="2"/>');
+  });
+});
+
+describe('adding a part', () => {
+  const band = fs.readFileSync('tests/fixtures/editor-band.musicxml', 'utf8');
+  const bandScore = readMusicXml(band, 'band.musicxml').score;
+  const spec = { name: 'Mandolin', tuning: [76, 69, 62, 55], program: 25 };
+
+  it('refuses what it cannot write, and says what to change', () => {
+    expect(() => addMusicXmlPart(band, bandScore, { ...spec, name: '   ' })).toThrow('Give the part a name.');
+    expect(() => addMusicXmlPart(band, bandScore, { ...spec, name: 'x'.repeat(200) })).toThrow('A part name can be at most');
+    expect(() => addMusicXmlPart(band, bandScore, { ...spec, tuning: [] })).toThrow('one to twelve strings');
+    expect(() => addMusicXmlPart(band, bandScore, { ...spec, tuning: [10, 62] })).toThrow('one to twelve strings');
+    expect(() => addMusicXmlPart(band, bandScore, { ...spec, program: 200 })).toThrow('Choose a sound from the list.');
+    expect(() => addMusicXmlPart(band, bandScore, { ...spec, capo: 20 })).toThrow('Capo must be a fret from 0 to 12.');
+    // Another part with a different number of measures blocks measure changes.
+    const crowded = (() => { let source = band; for (let part = 0; part < 14; part++) source = addMusicXmlPart(source, bandScore, { ...spec, name: `Extra ${part}` }).source; return source; })();
+    expect(() => addMusicXmlPart(crowded, bandScore, spec)).toThrow('A score can have at most 16 parts.');
+  });
+
+  it('gives a drum part the drum channel, a capo where asked, and an unused id and channel to the rest', () => {
+    const drums = addMusicXmlPart(band, bandScore, { name: 'Kit', tuning: [36, 38, 42], program: 0, drums: true });
+    expect(drums.source).toMatch(/<midi-channel>10<\/midi-channel>/);
+    const capoed = addMusicXmlPart(band, bandScore, { ...spec, capo: 2 });
+    expect(capoed.source).toContain('<capo>2</capo>');
+    expect(capoed.partId).toMatch(/^P\d+$/);
+    // A taken id is skipped.
+    const taken = band.replaceAll('id="P2"', 'id="P3"');
+    expect(addMusicXmlPart(taken, bandScore, spec).partId).toBe('P4');
+    // A part whose measures do not line up with the edited one stops measure changes, and so does copying their repeats.
+    const lopsided = band.replace(/(<part id="P2">[\s\S]*?)<measure number="3">[\s\S]*?<\/measure>/, '$1');
+    expect(() => insertMusicXmlMeasure(lopsided, bandScore, 0, 'after')).toThrow('does not have the same measures');
+  });
+
+  it('refuses to edit a part that is not tablature', () => {
+    const staffOnly = band.replace(/<staff-details[\s\S]*?<\/staff-details>/g, '').replace(/<clef><sign>TAB<\/sign>[\s\S]*?<\/clef>/g, '<clef><sign>G</sign><line>2</line></clef>');
+    expect(() => setEditedPart(staffOnly, 'P2')).toThrow('Only a part written as tablature can be edited.');
+  });
+});
+
