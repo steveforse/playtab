@@ -193,9 +193,11 @@ Decisions made without asking, in order. Each is easy to reverse.
 
 30. **Cue notes: alphaTab patched to keep them.** Upstream's MusicXML importer drops any note with `<cue/>`, so a cue note vanished from the score. The patch keeps the note, flags its beat (`playtabCue`, carried to the render worker with the other Playtab beat fields), draws its notehead and accidental at the grace scale and skips it when generating MIDI (a cue shows another part's line and must not sound). The editor's `Cue note` command writes `<cue/>` on the beat's notes in every staff lane, after any `<grace/>`. A cue note still takes its own time in the voice, as in MusicXML.
 
+31. **Courtesy accidentals.** `Courtesy accidental` toggles `parentheses="yes"` on a note's written `<accidental>` in every lane; it needs an accidental to be written first (the Accidental menu), since a courtesy accidental restates a pitch rather than naming one. The alphaTab patch reads the attribute onto `note.playtabAccidentalParens` (carried to the render worker) and draws the accidental between SMuFL's accidental parentheses (E26A, E26B).
+
 ## Not done, and where to pick it up
 
-- Parenthesised courtesy accidentals (alphaTab does not draw them; the next alphaTab patch).
+- Courtesy accidentals: the parentheses are drawn with an estimated width (half a staff space each) because alphaTab's loaded font metrics omit those two glyphs; not yet looked at in a browser. Refine the width from Bravura's metadata when it is.
 - Cue notes: the head, accidental and silence are done; the stem and flag are still full size, and the small head has not been looked at in a browser yet (the dev container's `node_modules` needs rebuilding to carry the patch).
 - Beams on a grace note (alphaTab groups grace notes itself). Stems and noteheads are allowed on a grace note; clef and key changes are per measure, so they never needed the grace note. Dynamics, hairpins and octave lines are for the ordinary beat (decision 24).
 - Mixed-voice ranges for slurs and octave lines (they run along one voice). Marks, stems, noteheads, spelling and pitch moves over a range reach every voice's beats that sound inside it (matched by time, decision 26).

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DOMParser } from '@xmldom/xmldom';
 import { model } from '@coderline/alphatab';
 import { readMusicXml } from '../../../app/frontend/music/musicxml';
-import { inspectMusicXmlSpelling, setMusicXmlSpelling, spellPitch, transposeMusicXmlBeats } from '../../../app/frontend/music/musicxml-editor';
+import { inspectMusicXmlSpelling, setMusicXmlCourtesy, setMusicXmlSpelling, spellPitch, transposeMusicXmlBeats } from '../../../app/frontend/music/musicxml-editor';
 import './support';
 import { rich } from './support';
 
@@ -110,5 +110,28 @@ describe('moving notes by semitones', () => {
     expect(inspectMusicXmlSpelling(source, score(source), grace).spelling).toBe(flat);
     // The ordinary beats keep their own spelling.
     expect(inspectMusicXmlSpelling(source, score(source), fsharp).spelling).toBe(inspectMusicXmlSpelling(rich, score(), fsharp).spelling);
+  });
+});
+
+describe('courtesy accidentals', () => {
+  const noteWith = (source: string, tag: string) => Array.from(new DOMParser().parseFromString(source, 'application/xml').getElementsByTagName(tag));
+
+  it('puts the written accidental in parentheses in both staves, and alphaTab keeps the flag', () => {
+    const sharp = setMusicXmlSpelling(rich, score(), [d3], 'natural');
+    expect(inspectMusicXmlSpelling(sharp, score(sharp), d3).courtesy).toBe(false);
+    const paren = setMusicXmlCourtesy(sharp, score(sharp), [d3], true);
+    expect(noteWith(paren, 'accidental').map(item => item.getAttribute('parentheses'))).toEqual(['yes', 'yes']);
+    expect(inspectMusicXmlSpelling(paren, score(paren), d3).courtesy).toBe(true);
+    // The patched importer reads the attribute (upstream ignores it).
+    const flagged = tabBeats(paren).flatMap(beat => beat.notes).filter(note => (note as unknown as { playtabAccidentalParens?: boolean }).playtabAccidentalParens);
+    expect(flagged).toHaveLength(1);
+    const plain = setMusicXmlCourtesy(paren, score(paren), [d3], false);
+    expect(noteWith(plain, 'accidental').map(item => item.getAttribute('parentheses'))).toEqual([null, null]);
+    expect(inspectMusicXmlSpelling(plain, score(plain), d3).courtesy).toBe(false);
+  });
+
+  it('asks for a written accidental first', () => {
+    expect(inspectMusicXmlSpelling(rich, score(), d3).courtesy).toBeNull();
+    expect(() => setMusicXmlCourtesy(rich, score(), [d3], true)).toThrow('Spell the note');
   });
 });

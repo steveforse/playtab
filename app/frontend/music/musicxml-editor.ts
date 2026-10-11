@@ -31,7 +31,7 @@ export { CLEFS, readClefChanges, inspectMusicXmlClef, setMusicXmlClef, inspectMu
 export type { ClefId, ClefInfo, KeyInfo, ClefChange } from './editor/clefs';
 export { STEMS, NOTEHEADS, BEAMS, inspectMusicXmlNoteStyle, setMusicXmlStems, setMusicXmlNoteheads, setMusicXmlBeams, setMusicXmlCues } from './editor/noteStyle';
 export type { StemDirection, Notehead, BeamMode, NoteStyleInfo } from './editor/noteStyle';
-export { SPELLINGS, spellPitch, inspectMusicXmlSpelling, setMusicXmlSpelling, transposeMusicXmlBeats } from './editor/pitchSpelling';
+export { SPELLINGS, spellPitch, inspectMusicXmlSpelling, setMusicXmlSpelling, transposeMusicXmlBeats, setMusicXmlCourtesy } from './editor/pitchSpelling';
 export type { Spelling, SpellingInfo } from './editor/pitchSpelling';
 export { OTTAVA_KINDS, inspectMusicXmlSpanners, addMusicXmlSlur, removeMusicXmlSlur, addMusicXmlGlissando, removeMusicXmlGlissando, addMusicXmlOttava, removeMusicXmlOttava, addMusicXmlGraceSlur, removeMusicXmlGraceSlur } from './editor/spanners';
 export type { OttavaKind, SpannerInfo } from './editor/spanners';

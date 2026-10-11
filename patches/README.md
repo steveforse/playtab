@@ -6,4 +6,6 @@ It also turns off alphaTab's hard-coded "rendered by alphaTab" footer, which ups
 
 Cue notes: upstream's MusicXML importer returns early on a `<cue/>` note, dropping it. The patch keeps the note, sets `beat.playtabCue` (serialized to the render worker as `playtabcue`), draws its notehead and accidental at the grace scale, and makes `MidiFileGenerator._generateNote` skip it so it stays silent. Stems and flags are still drawn at full size. Revalidate when upgrading alphaTab.
 
+Courtesy accidentals: a MusicXML `<accidental parentheses="yes">` sets `note.playtabAccidentalParens` (serialized as `playtabaccidentalparens`), and the standard-notation renderer draws that note's accidental with `PlaytabParenAccidentalGlyph`, between SMuFL's accidental parentheses. The font metrics alphaTab loads do not list those glyphs, so each parenthesis is given half a staff space; revisit the width when it can be checked against Bravura's metadata in a browser.
+
 The modified alphaTab code remains MPL-2.0. Preserve its original notices and this patch when distributing the application. Upstream source: https://github.com/CoderLine/alphaTab (version 1.8.4).

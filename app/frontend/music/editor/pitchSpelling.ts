@@ -131,19 +131,24 @@ export type SpellingInfo = {
   spelling: Spelling | null;
   // The spellings every note of the beat can take.
   available: Spelling[];
+  // Whether the accidentals drawn are in parentheses (a courtesy accidental); null when the
+  // beat's notes differ, or none has an accidental written to put in parentheses.
+  courtesy: boolean | null;
 };
 
 export function inspectMusicXmlSpelling(source: string, score: model.Score, position: RhythmPosition): SpellingInfo {
   const document = readDocument(source);
   const { lanes } = beatLaneGroups(document, score, position, true);
   const notes = lanes[0].group.filter(note => Boolean(child(note, 'pitch')));
-  if (!notes.length) return { spelling: null, available: [] };
+  if (!notes.length) return { spelling: null, available: [], courtesy: null };
   const spellings = notes.map(spellingOf);
+  const marked = notes.flatMap(note => child(note, 'accidental') ? [child(note, 'accidental')!.getAttribute('parentheses') === 'yes'] : []);
+  const courtesy = marked.length && marked.every(item => item === marked[0]) ? marked[0] : null;
   const available = SPELLINGS.filter(option => notes.every(note => {
     const midi = pitchMidi(child(note, 'pitch'));
     return midi !== null && spellPitch(midi, option) !== null;
   }));
-  return { spelling: spellings.every(item => item === spellings[0]) ? spellings[0] : null, available };
+  return { spelling: spellings.every(item => item === spellings[0]) ? spellings[0] : null, available, courtesy };
 }
 
 // Spells the notes of each beat (and the notes tied to them) with an
@@ -161,6 +166,20 @@ export function setMusicXmlSpelling(source: string, score: model.Score, position
   for (const note of spellable) {
     const midi = pitchMidi(child(note, 'pitch'))!;
     for (const item of [note, ...partnersOf(note)]) writeSpelling(item, midi, spelling);
+  }
+  return serializeDocument(document);
+}
+
+// Puts the accidentals the beats' notes are drawn with in parentheses, as a courtesy
+// accidental, or takes the parentheses off. A note with no accidental written has nothing to
+// put in parentheses: spell it (sharp, flat or natural) first.
+export function setMusicXmlCourtesy(source: string, score: model.Score, positions: RhythmPosition[], courtesy: boolean): string {
+  const document = parseDocument(source);
+  const { tab, partnersOf } = targetNotes(document, score, positions);
+  const accidentals = tab.flatMap(note => [note, ...partnersOf(note)]).flatMap(note => child(note, 'accidental') ? [child(note, 'accidental')!] : []);
+  if (!accidentals.length) throw new Error('Spell the note with a sharp, flat or natural first; then it can go in parentheses.');
+  for (const accidental of accidentals) {
+    if (courtesy) accidental.setAttribute('parentheses', 'yes'); else accidental.removeAttribute('parentheses');
   }
   return serializeDocument(document);
 }
