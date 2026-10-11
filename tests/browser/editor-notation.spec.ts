@@ -307,3 +307,43 @@ test('adds a pedal mark under the staff and takes it out', async ({ page }) => {
   await expect(pedal).toHaveCount(0);
 });
 
+// These marks need the alphaTab patch (patches/README.md): upstream drops or ignores them.
+test('draws the marks the alphaTab patch adds: cue note, courtesy accidental, staccatissimo, breath, caesura, harmonic', async ({ page }) => {
+  await showNotation(page);
+  const notation = page.getByTestId('notation');
+  const glyph = (code: number) => notation.locator('svg text').filter({ hasText: new RegExp(String.fromCodePoint(code)) });
+  const heads = notation.locator('svg text').filter({ hasText: NOTEHEAD });
+  const press = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  const size = (index: number) => heads.nth(index).evaluate(element => parseFloat(getComputedStyle(element).fontSize));
+
+  // A cue note's head is smaller.
+  const before = await size(2);
+  await clickNotehead(page, 2);
+  await press('Cue note');
+  await expect.poll(() => size(2)).toBeLessThan(before * 0.9);
+
+  // A courtesy sharp is drawn between SMuFL's accidental parentheses (E26A, E26B).
+  await clickNotehead(page, 4);
+  await press('Raise a semitone');
+  await expect(page.getByText(/semitone/i).first()).toBeVisible();
+  await page.waitForTimeout(800);
+  await press('Sharp (♯)');
+  await page.waitForTimeout(800);
+  await expect(glyph(0xE26A)).toHaveCount(0);
+  await press('Courtesy accidental (in parentheses)');
+  await expect(glyph(0xE26A)).toHaveCount(1);
+  await expect(glyph(0xE26B)).toHaveCount(1);
+
+  // Staccatissimo (E4A6), a breath mark (E4CE) and a caesura (E4D1).
+  for (const [index, name, code] of [[6, 'Staccatissimo', 0xE4A6], [8, 'Breath mark', 0xE4CE], [10, 'Caesura', 0xE4D1]] as const) {
+    await clickNotehead(page, index);
+    await press(name);
+    await expect(glyph(code)).toHaveCount(1);
+  }
+
+  // A natural harmonic: the "N.H." label over the staff.
+  await clickNotehead(page, 12);
+  await press('Natural harmonic');
+  await expect(notation.locator('svg text').filter({ hasText: /^N\.H\.$/ })).toHaveCount(1);
+});
+
