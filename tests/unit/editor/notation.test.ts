@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DOMParser } from '@xmldom/xmldom';
-import { model } from '@coderline/alphatab';
+import { midi, model, Settings } from '@coderline/alphatab';
 import { readMusicXml } from '../../../app/frontend/music/musicxml';
 import { addMusicXmlGraceGroup, inspectMusicXmlMarks, setMusicXmlMark, setMusicXmlMarks, MARK_IDS, MARKS } from '../../../app/frontend/music/musicxml-editor';
 import fs from 'node:fs';
@@ -179,5 +179,27 @@ describe('harmonics', () => {
     expect(tabNotes(none).filter(item => item.harmonicType !== model.HarmonicType.None)).toHaveLength(0);
   });
   const setMarkOn = (source: string, mark: 'harmonic-natural' | 'harmonic-artificial') => setMusicXmlMark(source, score(source), note, mark, true);
+});
+
+describe('shake', () => {
+  it('replaces another ornament in both staves, and alphaTab reads it as a shake', () => {
+    const trill = setMusicXmlMark(rich, score(), note, 'trill', true);
+    const shaken = setMusicXmlMark(trill, score(trill), note, 'shake', true);
+    expect(shaken.match(/<shake\/>/g)).toHaveLength(2);
+    expect(shaken).not.toContain('<trill-mark/>');
+    expect(inspectMusicXmlMarks(shaken, score(shaken), note).marks).toEqual(['shake']);
+    const ornaments = score(shaken).tracks[0].staves[0].bars.flatMap(bar => bar.voices.flatMap(voice => voice.beats.flatMap(beat => beat.notes))).map(item => item.ornament);
+    // alphaTab's ornament 5 is the patch's Shake.
+    expect(ornaments.filter(value => (value as number) === 5)).toHaveLength(1);
+  });
+
+  it('plays as the plain note instead of failing', () => {
+    const noteOns = (source: string) => {
+      const file = new midi.MidiFile();
+      new midi.MidiFileGenerator(score(source), new Settings(), new midi.AlphaSynthMidiFileHandler(file)).generate();
+      return file.tracks.flatMap(item => item.events).filter(event => /NoteOn/.test(event.constructor.name)).length;
+    };
+    expect(noteOns(setMusicXmlMark(rich, score(), note, 'shake', true))).toBe(noteOns(rich));
+  });
 });
 

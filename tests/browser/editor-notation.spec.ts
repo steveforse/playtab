@@ -341,6 +341,11 @@ test('draws the marks the alphaTab patch adds: cue note, courtesy accidental, st
     await expect(glyph(code)).toHaveCount(1);
   }
 
+  // A shake: the tremblement sign (E56E) over the note.
+  await clickNotehead(page, 16);
+  await press('Shake');
+  await expect(glyph(0xE56E)).toHaveCount(1);
+
   // A colour: the head and the tab's fret number are drawn in it.
   await clickNotehead(page, 14);
   await press('Red notes');
