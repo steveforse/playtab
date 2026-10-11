@@ -1,6 +1,6 @@
 # Drum staff notation: plan
 
-Status: **step 1 done (the map); the rest is proposal.** Agreed (2026-10-11) as its own project, to begin after the other notation follow-ups in `TODO.md` item 34. Decision 25 of `notation-editing.md` left drum parts as tab-only. This is the plan for changing that, for review before any code.
+Status: **steps 1–2 done (the map and the derived staff); the rest is proposal.** Agreed (2026-10-11) as its own project, to begin after the other notation follow-ups in `TODO.md` item 34. Decision 25 of `notation-editing.md` left drum parts as tab-only. This is the plan for changing that, for review before any code.
 
 ## The problem
 
@@ -20,8 +20,8 @@ Give the render model a second, cloned staff for a drum track:
 
 | # | Branch | Result |
 |---|---|---|
-| 1 | `drums/percussion-map` | **Done.** `music/percussionMap.ts` places every General MIDI key (35–81) on a five-line staff with a notehead and stem direction, plus `keyAt` for the reverse lookup; nothing draws from it yet. The layout is a proposal (kick first space, snare third space, toms between, hi-hat x above the staff, cymbals on and above the top line) to be reviewed |
-| 2 | `drums/render-staff` | The cloned percussion staff draws under the tab |
+| 1 | `drums/percussion-map` | **Done.** `music/percussionMap.ts` places every General MIDI key (35–81) on a five-line staff with a notehead and stem direction, plus `keyAt` for the reverse lookup. The positions are alphaTab's own (its Guitar Pro derived articulation table: line = 8 − staffLine), so a click on the staff will mean what is drawn; the less usual drums (congas, guiros) sit far out on ledger lines because alphaTab draws them there |
+| 2 | `drums/render-staff` | **Done.** `music/percussionStaff.ts` derives a second, percussion staff for every drum part when a score is read (the lanes' hits as percussion notes, serialized through alphaTab's JSON converter, five lines, percussion clef), appended after the tab, silent in playback, shown only while Notation is on. It sits below the tab (alphaTab draws staves in order; notation above tab is the usual convention and is an open question). Verified in the browser |
 | 3 | `drums/select-and-mark` | Clicks on the drum staff select lanes; marks, dynamics and durations work |
 | 4 | `drums/enter-and-move` | Click to add or remove a hit; move a hit to another drum |
 | 5 | `drums/palette` | Percussion-specific noteheads (x, diamond, triangle) and sticking marks in the palette |

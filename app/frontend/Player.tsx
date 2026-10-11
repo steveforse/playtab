@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
+import { isPercussionStaff } from './music/percussionStaff';
 import { bindingOf } from './editor/keymap';
 import { createPortal } from 'react-dom';
 import { AlphaTabApi, NotationElement, PlayerOutputMode, model } from '@coderline/alphatab';
@@ -45,6 +46,8 @@ export function showNotation(score: model.Score, show: boolean) {
   for (const track of score.tracks ?? []) {
     const drums = track.playbackInfo?.primaryChannel === 9;
     for (const staff of track.staves ?? []) {
+      // A drum part's notation is its own derived staff; the tab keeps showing the lanes.
+      if (isPercussionStaff(staff)) { staff.showStandardNotation = show; continue; }
       if (!staff.showTablature) continue;
       staff.showStandardNotation = show && !drums;
       if (!staff.showStandardNotation) continue;

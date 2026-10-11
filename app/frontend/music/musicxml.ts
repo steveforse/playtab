@@ -10,6 +10,7 @@ import { scorePart } from './editor/xml';
 import { readClefChanges, type ClefStaff } from './clefChanges';
 import './fifthStringPlayback';
 import './silentPlayback';
+import { addPercussionStaves } from './percussionStaff';
 export { openTabTuning } from './editor/tuning';
 
 export type MusicXmlSourceFormat = 'musicxml' | 'tef' | 'pdf';
@@ -301,6 +302,8 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
   const names = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
   const tuningLabel = [...tab.tuning].reverse().map((n, i) => i === 0 ? names[n % 12].toLowerCase() : names[n % 12]).join(' ');
   applyFifthStringCapo(score, tab, source);
+  // A drum part's notation staff, derived from its lanes; last, so nothing above sees it.
+  addPercussionStaves(score);
   return {
     id: previewId(), source, filename, sourceFormat, score, tuningLabel, readOnlyReason,
     partIds: score.tracks.map(candidate => sourcePartIds[parts.get(candidate) ?? -1] ?? ''),
