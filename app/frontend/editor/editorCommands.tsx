@@ -238,7 +238,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
         run: () => changeStem(stem) } satisfies EditorCommand];
     })),
     ...Object.fromEntries(BEAMS.map(beam => {
-      const unavailable = !selection ? 'Select a note first' : selection.graceIndex !== null ? 'Not available on a grace note'
+      const unavailable = !selection ? 'Select a note first'
         : !selectedNoteStyle || selectedNoteStyle.rest ? 'Select a note, not a rest' : undefined;
       return [`beam-${beam}`, { label: BEAM_NAMES[beam], pressed: selectedNoteStyle?.beam === beam, disabled: Boolean(unavailable), reason: unavailable,
         run: () => changeBeam(beam) } satisfies EditorCommand];

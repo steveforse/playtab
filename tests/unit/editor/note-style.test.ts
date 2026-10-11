@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
 import { DOMParser } from '@xmldom/xmldom';
 import { midi, model, Settings } from '@coderline/alphatab';
 import { readMusicXml } from '../../../app/frontend/music/musicxml';
-import { inspectMusicXmlNoteStyle, setMusicXmlBeams, setMusicXmlCues, setMusicXmlNoteheads, setMusicXmlStems } from '../../../app/frontend/music/musicxml-editor';
+import { addMusicXmlGraceGroup, inspectMusicXmlNoteStyle, setMusicXmlBeams, setMusicXmlCues, setMusicXmlNoteheads, setMusicXmlStems } from '../../../app/frontend/music/musicxml-editor';
 import './support';
 import { rich } from './support';
 
@@ -116,5 +117,22 @@ describe('cue notes', () => {
 
   it('refuses a rest', () => {
     expect(() => setMusicXmlCues(rich, score(), [lastRest], true)).toThrow('rest');
+  });
+});
+
+describe('beams on a grace note', () => {
+  it('writes the beam on the grace note and alphaTab reads it as the grace beat’s beaming', () => {
+    const tie = fs.readFileSync('tests/fixtures/editor-tie.musicxml', 'utf8');
+    const original = readMusicXml(tie, 'grace.musicxml');
+    const withGrace = addMusicXmlGraceGroup(tie, original.score, { measure: 0, beat: 0, voice: 0 }, [{ string: 3, fret: 0 }], 16);
+    const loaded = readMusicXml(withGrace, 'grace.musicxml');
+    const grace = { measure: 0, beat: 0, voice: 0 };
+    const graceBeat = (source: string) => readMusicXml(source, 'grace.musicxml').score.tracks[0].staves[0].bars[0].voices[0].beats[0];
+    expect(graceBeat(withGrace).graceType).toBeTruthy();
+    const split = setMusicXmlBeams(withGrace, loaded.score, [grace], 'split');
+    expect(inspectMusicXmlNoteStyle(split, readMusicXml(split, 'grace.musicxml').score, grace).beam).toBe('split');
+    expect(graceBeat(split).beamingMode).toBe(model.BeatBeamingMode.ForceSplitToNext);
+    const join = setMusicXmlBeams(split, readMusicXml(split, 'grace.musicxml').score, [grace], 'join');
+    expect(graceBeat(join).beamingMode).toBe(model.BeatBeamingMode.ForceMergeWithNext);
   });
 });

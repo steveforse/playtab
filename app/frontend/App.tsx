@@ -1299,7 +1299,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   }
   function changeBeam(beam: BeamMode) {
     if (!selection) return;
-    if (selection.graceIndex !== null) { setError('Select an ordinary beat to set its beam.'); return; }
     changeNotation(selection, base => setMusicXmlBeams(base.source, base.score, pitchPositions(base), beam),
       `${BEAM_NAMES[beam]} at measure ${selection.measure}`, `${BEAM_NAMES[beam]}: done.`);
   }
