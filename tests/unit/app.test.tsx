@@ -962,6 +962,18 @@ describe('workspace application', () => {
     expect(screen.getByRole('alert').textContent).toContain('Select a pitched note as the hammer-on origin.');
   });
 
+  it('ignores a notehead dragged when the selected note has no pitch of its own to move from', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-notation-note'));
+    fireEvent.click(screen.getByTestId('pitch-drag'));
+    fireEvent.click(screen.getByTestId('choose-grace'));
+    fireEvent.click(screen.getByTestId('pitch-drag'));
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+  });
+
   it('keeps the strings of a chord in order when one of its notes moves to another string', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
     render(<App />);
