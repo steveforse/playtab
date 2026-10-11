@@ -300,7 +300,7 @@ describe('workspace application', () => {
     readMusicXml.mockImplementation((source: string, filename: string) => ({ ...preview, source, filename, score: { title: score.title, masterBars: [{}, {}] } }));
     cutMusicXmlMeasures.mockReturnValue({ source: '<score-partwise><cut/></score-partwise>', notes: 1, labels: 0, lyrics: 0, spans: [],
       clipboard: { measures: ['<measure/>'], meters: ['4/4'], staves: [1], tabStaff: 1, title: 'x' } });
-    copyMusicXmlMeasures.mockReturnValue({ measures: ['<measure/>'], meters: ['4/4'], staves: [1], tabStaff: 1, title: 'x', excluded: ['clef changes'] });
+    copyMusicXmlMeasures.mockReturnValue({ measures: ['<measure/>'], meters: ['4/4'], staves: [1], tabStaff: 1, title: 'x', excluded: ['clef changes'], parts: [{ id: 'P2', name: 'Guitar', measures: ['<measure/>'] }] });
     render(<App />);
     await screen.findByRole('button', { name: /Practice demo/ });
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
@@ -1289,6 +1289,27 @@ describe('workspace application', () => {
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
     fireEvent.change(screen.getByRole('combobox', { name: 'Selection measure' }), { target: { value: '2' } });
     expect(commandDisabled('Pickup…')).toBe(true);
+  });
+
+  it('shows why a time signature dialog cannot give its range, ignores clipboard keys typed in a dialog, and applies a typed fret with Enter', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    promoteNativeScore.mockReturnValue('<score-partwise/>');
+    readMusicXml.mockImplementation((source: string, filename: string) => ({ ...preview, source, filename, score: { title: score.title, masterBars: [{}, {}] } }));
+    inspectMusicXmlMeterRange.mockImplementation(() => { throw new Error('This measure has no meter to change.'); });
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    runCommand('Time signature…');
+    const meter = screen.getByRole('dialog', { name: 'Time signature' });
+    expect(within(meter).getByText('This measure has no meter to change.')).toBeTruthy();
+    // Ctrl+C typed in the dialog is the dialog's, not the score's.
+    expect(fireEvent.keyDown(meter, { key: 'c', ctrlKey: true })).toBe(true);
+    fireEvent.click(within(meter).getByRole('button', { name: 'Cancel' }));
+    // Enter in the fret field applies it.
+    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '5' } });
+    fireEvent.keyDown(screen.getByLabelText('Fret'), { key: 'Enter' });
+    expect(screen.getByText('Fret 5')).toBeTruthy();
   });
 
   it('requires a pending fret to be applied before opening structural timing dialogs', async () => {
@@ -3071,6 +3092,8 @@ describe('workspace application', () => {
     fireEvent.change(within(dialog).getByLabelText('Capo'), { target: { value: '2' } });
     expect(within(dialog).getByLabelText<HTMLSelectElement>('5th-string capo').value).toBe('7');
     fireEvent.change(within(dialog).getByLabelText('5th-string capo'), { target: { value: '' } });
+    fireEvent.click(within(dialog).getByLabelText('Keep pitches (frets change)'));
+    fireEvent.click(within(dialog).getByLabelText(/^Keep frets/));
     fireEvent.click(within(dialog).getByLabelText('Keep pitches (frets change)'));
     expect(dialog.textContent).toContain('Tuning applies to measures 1–2.');
     // Only this part's settings are sent; the score's own are left as they are.

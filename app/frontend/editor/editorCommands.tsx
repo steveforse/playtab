@@ -381,9 +381,10 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     'lyrics-chords': { label: 'Lyrics & chords…', run: opener => openStandaloneDialog(opener) },
     'range-start': { label: 'Set range start', disabled: !selection, run: onSelection(current => setPassage({ start: current, end: current })) },
     'range-end': { label: 'Set range end', disabled: !passage || !selection, run: onSelection(current => {
-      if (!passage) return;
-      const first = passage.start.measure < current.measure || passage.start.measure === current.measure && passage.start.beat <= current.beat;
-      setPassage(first ? { start: passage.start, end: current } : { start: current, end: passage.start });
+      // The command is disabled until there is a range start.
+      const start = passage!.start;
+      const first = start.measure < current.measure || start.measure === current.measure && start.beat <= current.beat;
+      setPassage(first ? { start, end: current } : { start: current, end: start });
     }) },
     'clear-passage': { label: 'Clear selection', disabled: !passage, run: () => setPassage(null) },
     'clear-range': { label: 'Clear to rests…', icon: 'make-rest', shortcut: 'Delete', disabled: !passage, run: opener => openClearRange(opener) },
