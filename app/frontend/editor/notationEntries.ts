@@ -95,6 +95,7 @@ export const NOTATION_GROUPS: PaletteGroup[] = [
   { label: 'Navigation', commands: NAVIGATION.map(mark => ({ id: `nav-${mark}`, glyph: NAVIGATION_GLYPHS[mark] })) },
   { label: 'Stem', commands: STEMS.map(stem => ({ id: `stem-${stem}`, glyph: STEM_GLYPHS[stem] })) },
   { label: 'Beam', commands: BEAMS.map(beam => ({ id: `beam-${beam}`, glyph: BEAM_GLYPHS[beam] })) },
+  { label: 'Pedal', commands: [{ id: 'pedal', glyph: '\uE650' }] },
   { label: 'Sticking', commands: [{ id: 'sticking-r', glyph: 'R' }, { id: 'sticking-l', glyph: 'L' }] },
   { label: 'Cue note', commands: [{ id: 'cue-note', glyph: '\uE0A4' }] },
   { label: 'Notehead', commands: NOTEHEADS.map(shape => ({ id: `notehead-${notehead(shape)}`, glyph: NOTEHEAD_GLYPHS[shape] })) },

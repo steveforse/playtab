@@ -5,7 +5,7 @@ import { fifthStringNeck, fifthStringNut, neckFretError, writtenFret } from '../
 import { playerString } from '../music/editor/strings';
 import { SPELLINGS, spellPitch } from '../music/editor/pitchSpelling';
 import type { MusicXmlPreview } from '../music/musicxml';
-import { graceBeatPlacement, inspectMusicXmlDuration, inspectMusicXmlDynamics, inspectMusicXmlClef, inspectMusicXmlKey, inspectMusicXmlMarks, inspectMusicXmlNavigation, inspectMusicXmlNoteStyle, inspectMusicXmlSpanners, inspectMusicXmlSpelling, inspectMusicXmlNoteTechniques, inspectMusicXmlTie, inspectMusicXmlTransitions, inspectMusicXmlTriplet,
+import { graceBeatPlacement, inspectMusicXmlDuration, inspectMusicXmlDynamics, inspectMusicXmlPedal, inspectMusicXmlClef, inspectMusicXmlKey, inspectMusicXmlMarks, inspectMusicXmlNavigation, inspectMusicXmlNoteStyle, inspectMusicXmlSpanners, inspectMusicXmlSpelling, inspectMusicXmlNoteTechniques, inspectMusicXmlTie, inspectMusicXmlTransitions, inspectMusicXmlTriplet,
   type DynamicsInfo, type ClefInfo, type KeyInfo, type NavigationMark, type MarkState, type NoteStyleInfo, type SpannerInfo, type SpellingInfo, type NoteTechniqueInfo, type NoteTransition, type TiePosition } from '../music/musicxml-editor';
 import { midiName } from './labels';
 import { drumName } from '../music/drums';
@@ -158,6 +158,12 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     }
     catch { return null; }
   })();
+  // Whether the selected beat is under a pedal mark.
+  const selectedPedal: boolean = (() => {
+    if (!selection || !preview) return false;
+    try { return inspectMusicXmlPedal(preview.source, preview.score, { measure: selection.measure - 1, beat: selection.beat - 1, voice: selection.voice - 1 }); }
+    catch { return false; }
+  })();
   // Whether the selected beat is under a slur, has a glissando, or is under an octave line.
   const selectedSpanners: SpannerInfo | null = (() => {
     if (!selection || !preview) return null;
@@ -220,7 +226,7 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     && (!preview || placementAt(selection.beat - 2) === 'before'))));
   const selectedHasAfterGrace = Boolean(selection && selection.graceIndex === null && placementAt(selection.beat) === 'after');
   return { selectedBeats, selectedDetails, moveOutcome, selectedBeatCount, selectedRhythm, selectedTriplet, selectedTupletLocked, selectedTransitions, selectedTie, selectedTechniques,
-    staffNote, staffAlternatives, selectedMarks, selectedDynamics, selectedSpanners, selectedNavigation, selectedClef, selectedKey, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace, selectedGracePlacement };
+    staffNote, staffAlternatives, selectedPedal, selectedMarks, selectedDynamics, selectedSpanners, selectedNavigation, selectedClef, selectedKey, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace, selectedGracePlacement };
 }
 
 export type SelectionInfo = ReturnType<typeof inspectSelection>;

@@ -29,6 +29,7 @@ export { NAVIGATION, inspectMusicXmlNavigation, setMusicXmlNavigation } from './
 export type { NavigationMark } from './editor/navigation';
 export { CLEFS, readClefChanges, inspectMusicXmlClef, setMusicXmlClef, inspectMusicXmlKey, setMusicXmlKey } from './editor/clefs';
 export type { ClefId, ClefInfo, KeyInfo, ClefChange } from './editor/clefs';
+export { addMusicXmlPedal, removeMusicXmlPedal, inspectMusicXmlPedal } from './editor/pedal';
 export { STICKINGS, inspectSticking, toggleSticking } from './editor/sticking';
 export type { Sticking } from './editor/sticking';
 export { STEMS, NOTEHEADS, BEAMS, inspectMusicXmlNoteStyle, setMusicXmlStems, setMusicXmlNoteheads, setMusicXmlBeams, setMusicXmlCues } from './editor/noteStyle';
