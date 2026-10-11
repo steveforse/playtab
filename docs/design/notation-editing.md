@@ -90,7 +90,7 @@ at in the real app). Where something is not offered the reason is given, so each
 | Ornament | two-note (fingered) tremolo | built (alphaTab patch): strokes between the two stems, and the MIDI alternates the two pitches |
 | Ornament | trill line (tr with a wavy extension over a range) | built: `<trill-mark/>` with `<wavy-line start/continue/stop>`, which alphaTab reads and draws (an earlier note here said it did not) |
 | Ornament | shake | built (alphaTab patch): the tremblement sign over the note; it plays as the plain note |
-| Ornament | schleifer | not built; the same small patch as the shake (an ornament value, an importer case, a glyph) would add it; there is no MusicXML element for it, so it would need a convention |
+| Ornament | schleifer | built (alphaTab patch, with the shake): `<schleifer/>` drawn with the slide ornament; an earlier note here said MusicXML has no element for it, which was wrong |
 | Pause | fermata (short, normal, long), breath mark, caesura | built (breath and caesura via the alphaTab patch, also on rests) |
 | Dynamics | ppp to fff, fp, sf, sfz, sffz, rfz | built; pppp/ffff, niente and sfp are not in alphaTab's dynamics |
 | Dynamics | crescendo and diminuendo hairpins | built; text forms (cresc., dim.) through Words |
@@ -275,6 +275,8 @@ Decisions made without asking, in order. Each is easy to reverse.
 45. **Shake.** `Shake` joins the ornaments (exclusive with trill, turn and the mordents) and writes `<shake/>` in every lane. Upstream's ornament set stops at the mordents, so the patch adds a Shake value, the importer case and the glyph. It is drawn but not synthesised (it plays as the plain note), which is what the patch states plainly rather than faking a trill.
 
 46. **Two-note (fingered) tremolo.** `Tremolo between notes` (1, 2 or 3 strokes) pairs the selected note with the next one in its voice: `<tremolo type="start">N</tremolo>` on the first and `stop` on the second, in every lane; pressing it again, or on either note of the pair, takes it out, and it replaces a one-note tremolo. Upstream treated start/stop as a one-note tremolo on each note, so the patch keeps the pair, draws the strokes between the stems and alternates the pitches in the MIDI (unit-tested: two keys, alternating). The pair must last the same time. Looked at in the real app on quarter notes (strokes joining the stems) and beamed eighths (short strokes mid-gap).
+
+47. **Schleifer.** `Schleifer` joins the ornaments (exclusive with the others) and writes MusicXML's `<schleifer/>` in every lane. I had left it out believing MusicXML has no element for it; MusicXML 4.0 does. It reuses the shake patch (an ornament value, an importer case, SMuFL's slide glyph E5E2 in place of the tremblement) and plays as the plain note. Browser-checked with the other patched marks.
 
 ## Not done, and where to pick it up
 

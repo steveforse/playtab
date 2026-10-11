@@ -18,7 +18,7 @@ Measure repeats: alphaTab already reads `<measure-style><measure-repeat>` (the "
 
 Note colours: upstream's MusicXML importer ignores a `<note color="#RRGGBB">` attribute. The patch reads it onto the note's style (merged with any notehead style) for the standard-notation head and accidental, the tab fret number and the slash head.
 
-Shake: upstream has no shake ornament. The patch adds `NoteOrnament.Shake` (value 5), reads MusicXML's `<shake/>`, draws SMuFL's tremblement sign (E56E, laid out with the mordent's metrics because the loaded metrics omit it), and plays the note plainly (a shake is not synthesised).
+Shake and schleifer: upstream's ornament set stops at the mordents. The patch adds `NoteOrnament.Shake` (5) and `NoteOrnament.Schleifer` (6), reads MusicXML's `<shake/>` and `<schleifer/>`, draws SMuFL's tremblement sign (E56E) and slide ornament (E5E2) (laid out with the mordent's metrics because the loaded metrics omit them), and plays the note plainly (neither is synthesised).
 
 Two-note tremolo: MusicXML's `<tremolo type="start|stop">` joins two notes. Upstream reads it as a one-note tremolo on each note (strokes on the stem, each note repeated). The patch keeps it as a pair (`beat.playtabTremoloPair`, `playtabTremoloMarks`, serialized to the worker), paints the strokes between the two stems as extra beams hanging from the stem tips (inset between already-beamed notes so they do not read as shorter values), and makes the MIDI alternate the two pitches over both beats, written with the first note. The pair must be adjacent beats of one voice with the same duration.
 
