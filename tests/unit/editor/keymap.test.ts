@@ -42,7 +42,19 @@ describe('keyboard registry', () => {
     expect(bindingOf({ key: 'a', ctrlKey: true })?.id).toBe('select-all');
     expect(bindingOf({ key: 'ArrowRight', shiftKey: true })?.id).toBe('extend-beat');
     expect(bindingOf({ key: 'ArrowLeft', ctrlKey: true, shiftKey: true })?.id).toBe('extend-measure');
-    expect(bindingOf({ key: 'ArrowLeft' })).toBeUndefined();
+    expect(bindingOf({ key: 'ArrowLeft' })?.id).toBe('navigate-beat');
+    expect(bindingOf({ key: 'ArrowDown' })?.id).toBe('navigate-string');
+    expect(bindingOf({ key: 'ArrowDown', altKey: true })?.id).toBe('switch-part');
+    expect(bindingOf({ key: ' ' })?.id).toBe('play-pause');
+    expect(bindingOf({ key: '7' })?.id).toBe('fret');
+    expect(bindingOf({ key: '7', ctrlKey: true })).toBeUndefined();
+    expect(bindingOf({ key: 'Enter' })?.id).toBe('enter');
+    expect(bindingOf({ key: 'Escape' })?.id).toBe('escape');
+    expect(bindingOf({ key: 'Backspace' })?.id).toBe('backspace');
+    expect(bindingOf({ key: 'Delete' })?.id).toBe('delete');
+    expect(bindingOf({ key: 'F10', shiftKey: true })?.id).toBe('context-menu');
+    expect(bindingOf({ key: 'ContextMenu' })?.id).toBe('context-menu');
+    expect(bindingOf({ key: 'q' })).toBeUndefined();
   });
 
   it('gives every id to one binding only', () => {

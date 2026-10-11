@@ -1551,7 +1551,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
       selectAllBeats();
       return;
     }
-    if (key === 'contextmenu' || (event.shiftKey && key === 'f10')) {
+    if (binding?.id === 'context-menu') {
       if (!contextMenuRef.current || !selectionRef.current) return;
       event.preventDefault();
       keyboardMenuAt.current = Date.now();
@@ -1567,12 +1567,12 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
       extendByKeyboard(key === 'arrowleft' ? 'left' : 'right', binding.id === 'extend-measure');
       return;
     }
-    if (key === ' ' && event.target instanceof Node && element.current?.contains(event.target)) {
+    if (binding?.id === 'play-pause' && event.target instanceof Node && element.current?.contains(event.target)) {
       event.preventDefault();
       if (updatingScoreRef.current) api.current?.pause(); else api.current?.playPause();
       return;
     }
-    if (event.altKey && (key === 'arrowup' || key === 'arrowdown')) {
+    if (binding?.id === 'switch-part') {
       // The part shown below or above becomes the edited part, going round.
       event.preventDefault();
       const shown = renderTracksRef.current.filter(index => index === 0 || editableTrack(api.current?.score?.tracks?.[index]));
@@ -1581,23 +1581,23 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
       if (next !== undefined && next !== 0) editPartRef.current?.(next, selectionRef.current);
       return;
     }
-    if (key === 'arrowleft' || key === 'arrowright' || key === 'arrowup' || key === 'arrowdown') {
+    if (binding?.id === 'navigate-beat' || binding?.id === 'navigate-string') {
       event.preventDefault();
       navigateSelection(key.slice(5) as 'left' | 'right' | 'up' | 'down');
       return;
     }
     const current = selectionRef.current;
     if (!current) return;
-    if (key === 'backspace' || key === 'delete') {
+    if (binding?.id === 'backspace' || binding?.id === 'delete') {
       event.preventDefault();
-      if (key === 'backspace' && fretKeyCallbackRef.current?.(current, 'Backspace')) return;
+      if (binding.id === 'backspace' && fretKeyCallbackRef.current?.(current, 'Backspace')) return;
       selectionDeleteCallbackRef.current?.(current);
       return;
     }
-    if (/^[0-9]$/.test(event.key) || key === 'enter' || key === 'escape') {
+    if (binding?.id === 'fret' || binding?.id === 'enter' || binding?.id === 'escape') {
       const consumed = (current.string !== null || /^[0-9]$/.test(event.key)) && Boolean(fretKeyCallbackRef.current?.(current, event.key));
       if (consumed) event.preventDefault();
-      else if (key === 'escape' && passageRef.current) {
+      else if (binding.id === 'escape' && passageRef.current) {
         // Escape clears the range once no typed fret is left to cancel.
         event.preventDefault();
         rangeAnchor.current = null;
