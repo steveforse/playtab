@@ -1,4 +1,5 @@
 import type { ScoreSelection } from '../Player';
+import { inspectMusicXmlMeasureRepeat } from '../music/editor/measureRepeat';
 import { principalBeat } from './passage';
 import { FIFTH_STRING_NUT, pitch as nativePitch, type Score } from '../music/score';
 import { fifthStringNeck, fifthStringNut, neckFretError, writtenFret } from '../music/editor/tuning';
@@ -160,6 +161,11 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     }
     catch { return null; }
   })();
+  // Whether the selected measure is written as a repeat of the one before it.
+  const selectedMeasureRepeat: boolean = (() => {
+    if (!selection || !preview) return false;
+    try { return inspectMusicXmlMeasureRepeat(preview.source, selection.measure - 1); } catch { return false; }
+  })();
   // Whether the selected beat is under a pedal mark.
   const selectedPedal: boolean = (() => {
     if (!selection || !preview) return false;
@@ -228,7 +234,7 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     && (!preview || placementAt(selection.beat - 2) === 'before'))));
   const selectedHasAfterGrace = Boolean(selection && selection.graceIndex === null && placementAt(selection.beat) === 'after');
   return { selectedBeats, selectedDetails, moveOutcome, selectedBeatCount, selectedRhythm, selectedTriplet, selectedTupletLocked, selectedTransitions, selectedTie, selectedTechniques,
-    staffNote, staffAlternatives, selectedPedal, selectedMarks, selectedDynamics, selectedSpanners, selectedNavigation, selectedClef, selectedKey, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace, selectedGracePlacement };
+    staffNote, staffAlternatives, selectedPedal, selectedMeasureRepeat, selectedMarks, selectedDynamics, selectedSpanners, selectedNavigation, selectedClef, selectedKey, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace, selectedGracePlacement };
 }
 
 export type SelectionInfo = ReturnType<typeof inspectSelection>;

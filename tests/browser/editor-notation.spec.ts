@@ -347,3 +347,25 @@ test('draws the marks the alphaTab patch adds: cue note, courtesy accidental, st
   await expect(notation.locator('svg text').filter({ hasText: /^N\.H\.$/ })).toHaveCount(1);
 });
 
+test('writes a measure as a % repeat of the one before it, and brings its notes back', async ({ page }) => {
+  await showNotation(page);
+  const notation = page.getByTestId('notation');
+  // SMuFL's one-bar repeat sign (E500).
+  const sign = notation.locator('svg text').filter({ hasText: new RegExp(String.fromCodePoint(0xE500)) });
+  const heads = notation.locator('svg text').filter({ hasText: /^[\uE0A2-\uE0A4]$/ });
+  await expect(sign).toHaveCount(0);
+  const before = await heads.count();
+  // The first note of the second measure (the demo has four notes... find one past measure 1).
+  await clickNotehead(page, 8);
+  await expect(page.getByRole('status', { name: 'Editor status' })).toContainText('M2');
+  await page.getByRole('button', { name: 'Measure repeat (%)', exact: true }).click();
+  await expect(page.getByText('Measure repeat added.')).toBeVisible();
+  await expect(sign.first()).toBeVisible({ timeout: 10000 });
+  await expect.poll(() => heads.count()).toBeLessThan(before);
+  await expect(page.getByRole('button', { name: 'Measure repeat (%)', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Measure repeat (%)', exact: true }).click();
+  await expect(page.getByText('Measure repeat removed.')).toBeVisible();
+  await expect(sign).toHaveCount(0);
+  await expect.poll(() => heads.count()).toBe(before);
+});
+
