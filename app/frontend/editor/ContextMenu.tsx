@@ -57,9 +57,8 @@ function MenuList({ entries, commands, x, y, label, onRun, onClose, onBack }: {
   const [open, setOpen] = useState<{ key: string; x: number; y: number } | null>(null);
   const typed = useRef({ text: '', at: 0 });
   useLayoutEffect(() => {
-    if (!ref.current) return;
-    place(ref.current, x, y);
-    ref.current.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    place(ref.current!, x, y);
+    ref.current!.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
   }, [x, y]);
   const focusable = () => Array.from(ref.current?.querySelectorAll<HTMLElement>(':scope > [role="menuitem"]') ?? []);
   const move = (step: number | 'first' | 'last') => {

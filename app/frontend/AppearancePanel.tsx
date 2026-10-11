@@ -21,8 +21,7 @@ export const AppearancePanel = forwardRef<AppearancePanelHandle, {
   const [open, setOpen] = useState(false);
   const [prefersDark, setPrefersDark] = useState(prefersDarkColourScheme);
   useEffect(() => {
-    const node = dialog.current;
-    if (!node) return;
+    const node = dialog.current!;
     // `showModal` fires no `open` event in Chromium, so the state is set where
     // the dialog is opened; only the close side needs the element's event.
     const hide = () => setOpen(false);

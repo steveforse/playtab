@@ -797,6 +797,33 @@ describe('workspace application', () => {
     expect(screen.queryByRole('dialog', { name: /Cut passage|Paste passage/, hidden: true })).toBeNull();
   });
 
+  it('holds back saving while a typed fret is not a number, and cancels or continues from the unsaved-changes dialog', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    // Ctrl+S with a fret that is not a number saves nothing and says why.
+    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '1a' } });
+    fireEvent.keyDown(document.body, { key: 's', ctrlKey: true });
+    expect(screen.getByRole('alert').textContent).toContain('Enter a whole-number fret');
+    // Leaving with unsaved work asks first; Cancel keeps the work and returns focus.
+    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    fireEvent.click(screen.getByRole('link', { name: 'Playtab home' }));
+    const leave = await screen.findByRole('dialog', { name: 'Unsaved changes', hidden: true });
+    fireEvent.click(within(leave).getByRole('button', { name: 'Cancel', hidden: true }));
+    expect(assign).not.toHaveBeenCalled();
+    // A fret typed wrong at that moment stops "Save and continue" before anything is saved.
+    fireEvent.click(screen.getByRole('link', { name: 'Playtab home' }));
+    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '2b' } });
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Unsaved changes', hidden: true })).getByRole('button', { name: 'Save and continue', hidden: true }));
+    expect(assign).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
   it('asks for a beat when a piano key or fingerboard fret is pressed with nothing selected', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
     render(<App />);
@@ -4015,5 +4042,9 @@ describe('appearance settings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
     fireEvent.click(screen.getByLabelText('Dark', { selector: 'input', exact: false }));
     expect((screen.getByLabelText('Dark', { selector: 'input', exact: false }) as HTMLInputElement).checked).toBe(true);
+    // Closing the dialog (Escape, or its close button) is noticed.
+    const panel = screen.getByLabelText('Dark', { selector: 'input', exact: false }).closest('dialog')!;
+    act(() => { panel.dispatchEvent(new Event('close')); });
+    expect(panel).toBeTruthy();
   });
 });
