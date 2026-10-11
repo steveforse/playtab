@@ -2,6 +2,7 @@
 // command with its label, state and action. App supplies the selection
 // state and the handlers the commands run.
 import { QUARTER_TONES, QUARTER_TONE_IDS, type QuarterTone } from '../music/editor/pitchSpelling';
+import type { StemShiftMove } from '../music/musicxml-editor';
 import { TWO_NOTE_TREMOLO_STROKES, type TwoNoteTremoloInfo, type TwoNoteTremoloStrokes } from '../music/editor/twoNoteTremolo';
 import { TUPLET_RATIOS } from '../music/editor/time';
 import { NOTE_COLOR_IDS, NOTE_COLORS, type NoteColor } from '../music/editor/noteStyle';
@@ -101,6 +102,7 @@ export type EditorCommandContext = {
   selectedNoteStyle: NoteStyleInfo | null;
   // The stem direction and the notehead shape of the selected notes (or the range's).
   changeStem: (stem: StemDirection) => void;
+  changeStemShift: (move: StemShiftMove) => void;
   changeNotehead: (shape: Notehead) => void;
   changeBeam: (beam: BeamMode) => void;
   changeColor: (color: NoteColor) => void;
@@ -150,13 +152,22 @@ export type EditorCommandContext = {
   updateSelectionFret: (selectionToEdit: ScoreSelection, fret: number, group?: string | undefined) => void;
 };
 
+// Manual stem length and beam slant: a stem end moves in steps of half a staff space.
+const STEM_SHIFTS: [StemShiftMove, string, string][] = [
+  ['longer', 'Lengthen stem', 'Make the stem longer (the stem needs an up or down direction first)'],
+  ['shorter', 'Shorten stem', 'Make the stem shorter (the stem needs an up or down direction first)'],
+  ['up', 'Raise stem end', 'Raise the stem end; on the last note of a beam this slants the beam'],
+  ['down', 'Lower stem end', 'Lower the stem end; on the last note of a beam this slants the beam'],
+  ['reset', 'Reset stem length', 'Put the stem and beam back to the length and slant the staff chooses'],
+];
+
 export function buildEditorCommands(context: EditorCommandContext): EditorCommands {
   const { beginTransition, changeSelectedDuration, changeSelectedTriplet, checkFret, clipboard, confirmSelectedFret, copyPassage, focusFretEntry, fretDraft, graceReason, history,
     insertSelectedMeasure, measureCount, moveHistory, moveOutcome, moveSelectedString, noteSelected, onSelection, openAnchorDialog, openBendDialog,
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
-    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, changeCue, changeColor, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeTrillLine, selectedTrillLine, changeTwoNoteTremolo, selectedTwoNoteTremolo, changeMeasureRepeat, selectedMeasureRepeat, changeBarline, selectedBarline, changeSystemBreak, selectedSystemBreak, drumPart, selectedSpelling, changeSpelling, changeQuarterTone, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeStemShift, changeNotehead, changeBeam, changeCue, changeColor, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeTrillLine, selectedTrillLine, changeTwoNoteTremolo, selectedTwoNoteTremolo, changeMeasureRepeat, selectedMeasureRepeat, changeBarline, selectedBarline, changeSystemBreak, selectedSystemBreak, drumPart, selectedSpelling, changeSpelling, changeQuarterTone, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleMark, toggleSecondVoice, tupletReason, updateSelectionFret } = context;
   const commands: EditorCommands = {
     undo: { label: 'Undo', shortcut: 'Ctrl+Z', disabled: !history.undo.length,
@@ -301,6 +312,11 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
         : !selectedNoteStyle || selectedNoteStyle.rest ? 'Select a note, not a rest' : undefined;
       return [`stem-${stem}`, { label: STEM_NAMES[stem], pressed: selectedNoteStyle?.stem === stem, disabled: Boolean(unavailable), reason: unavailable,
         run: () => changeStem(stem) } satisfies EditorCommand];
+    })),
+    ...Object.fromEntries(STEM_SHIFTS.map(([move, label, title]) => {
+      const unavailable = !selection ? 'Select a note first'
+        : !selectedNoteStyle || selectedNoteStyle.rest ? 'Select a note, not a rest' : undefined;
+      return [`stem-shift-${move}`, { label, disabled: Boolean(unavailable), reason: unavailable, title, run: () => changeStemShift(move) } satisfies EditorCommand];
     })),
     ...Object.fromEntries(BEAMS.map(beam => {
       const unavailable = !selection ? 'Select a note first'

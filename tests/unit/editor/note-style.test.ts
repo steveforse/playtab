@@ -18,7 +18,7 @@ const noteChildren = (source: string, name: string) => Array.from(new DOMParser(
 
 describe('stem direction', () => {
   it('sets a stem on the beat in both staves, and alphaTab draws it that way', () => {
-    expect(inspectMusicXmlNoteStyle(rich, score(), d3)).toEqual({ stem: 'auto', notehead: 'normal', beam: 'auto', cue: false, color: 'auto', rest: false });
+    expect(inspectMusicXmlNoteStyle(rich, score(), d3)).toEqual({ stem: 'auto', notehead: 'normal', beam: 'auto', cue: false, color: 'auto', stemShift: 0, rest: false });
     const down = setMusicXmlStems(rich, score(), [d3], 'down');
     expect(noteChildren(down, 'stem')).toEqual(['1:down', '2:down']);
     expect(inspectMusicXmlNoteStyle(down, score(down), d3).stem).toBe('down');
@@ -41,7 +41,7 @@ describe('stem direction', () => {
     expect(noteChildren(marked, 'stem')).toHaveLength(4);
     expect(() => setMusicXmlStems(rich, score(), [lastRest], 'up')).toThrow('Select a note');
     expect(() => setMusicXmlStems(rich, score(), [d3], 'sideways' as 'up')).toThrow('Choose automatic');
-    expect(inspectMusicXmlNoteStyle(rich, score(), lastRest)).toEqual({ stem: null, notehead: null, beam: null, cue: null, color: null, rest: true });
+    expect(inspectMusicXmlNoteStyle(rich, score(), lastRest)).toEqual({ stem: null, notehead: null, beam: null, cue: null, color: null, stemShift: null, rest: true });
   });
 });
 
@@ -167,3 +167,37 @@ describe('note colours', () => {
   });
 });
 
+
+describe('stem length and beam slant', () => {
+  const positionOf = d3;
+  it('moves the stem end in steps, along the stem or raw, and puts it back', async () => {
+    const { setMusicXmlStemShift, setMusicXmlStems, inspectMusicXmlNoteStyle } = await import('../../../app/frontend/music/musicxml-editor');
+    const base = setMusicXmlStems(rich, score(), [positionOf], 'up');
+    const longer = setMusicXmlStemShift(base, score(base), [positionOf], 'longer');
+    expect(longer).toContain('relative-y="5"');
+    expect(inspectMusicXmlNoteStyle(longer, score(longer), positionOf).stemShift).toBe(5);
+    // On a down stem "longer" is downward.
+    const down = setMusicXmlStems(rich, score(), [positionOf], 'down');
+    expect(setMusicXmlStemShift(down, score(down), [positionOf], 'longer')).toContain('relative-y="-5"');
+    // Raw raise/lower, back to nothing, and a limit.
+    const raised = setMusicXmlStemShift(longer, score(longer), [positionOf], 'up');
+    expect(raised).toContain('relative-y="10"');
+    expect(setMusicXmlStemShift(raised, score(raised), [positionOf], 'reset')).not.toContain('relative-y');
+    expect(setMusicXmlStemShift(longer, score(longer), [positionOf], 'down')).not.toContain('relative-y');
+    let many = base;
+    for (let index = 0; index < 20; index++) many = setMusicXmlStemShift(many, score(many), [positionOf], 'up');
+    expect(many).toContain('relative-y="40"');
+    // The shift survives a change of direction, and the staff needs a direction first.
+    expect(setMusicXmlStems(longer, score(longer), [positionOf], 'down')).toContain('relative-y="5"');
+    expect(() => setMusicXmlStemShift(rich, score(), [positionOf], 'longer')).toThrow('direction');
+  });
+
+  it('is read by alphaTab onto the beat, ready for the renderer', async () => {
+    const { setMusicXmlStemShift, setMusicXmlStems } = await import('../../../app/frontend/music/musicxml-editor');
+    const base = setMusicXmlStems(rich, score(), [positionOf], 'up');
+    const longer = setMusicXmlStemShift(base, score(base), [positionOf], 'longer');
+    const shifts = (source: string) => tabBeats(source).map(beat => (beat as { playtabStemShift?: number }).playtabStemShift ?? 0);
+    expect(shifts(longer).filter(value => value === 5)).toHaveLength(1);
+    expect(shifts(base).every(value => value === 0)).toBe(true);
+  });
+});

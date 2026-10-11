@@ -97,6 +97,7 @@ export const NOTATION_GROUPS: PaletteGroup[] = [
   ...MARK_GROUPS.slice(0, 1).map(([group, label]) => ({ label, commands: marksOf(group).map(mark => ({ id: markCommandId(mark), glyph: MARK_GLYPHS[mark] })) })),
   { label: 'Accidental', commands: [...SPELLINGS.map(spelling => ({ id: `spell-${spelling}`, glyph: SPELLING_GLYPHS[spelling] })), { id: 'courtesy-accidental', glyph: '(\u266F)' }] },
   { label: 'Quarter tone', commands: QUARTER_TONE_IDS.map(quarter => ({ id: `quarter-${quarter}`, glyph: { 'quarter-flat': '\uE280', 'quarter-sharp': '\uE282', 'three-quarters-flat': '\uE281', 'three-quarters-sharp': '\uE283' }[quarter] })) },
+  { label: 'Stem length and beam slant', commands: [{ id: 'stem-shift-longer', glyph: '\u2195' }, { id: 'stem-shift-shorter', glyph: '\u2194' }, { id: 'stem-shift-up', glyph: '\u2197' }, { id: 'stem-shift-down', glyph: '\u2198' }, { id: 'stem-shift-reset', glyph: '\u21BA' }] },
   { label: 'Pitch', commands: PITCH_MOVES.map(move => ({ id: move.id, glyph: move.glyph })) },
   { label: 'Clef', commands: [...CLEFS, 'auto' as const].map(clef => ({ id: `clef-${clef}`, glyph: CLEF_GLYPHS[clef] })) },
   { label: 'Key signature', commands: [...KEY_FIFTHS.map(fifths => ({ id: keyCommandId(fifths), glyph: MAJOR_KEYS[fifths + 7] })), { id: 'key-remove', glyph: '✕' }] },
