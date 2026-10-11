@@ -786,6 +786,51 @@ describe('workspace application', () => {
     expect(screen.getByRole('alert').textContent).toContain('A score keeps at least one part.');
   });
 
+  it('moves a note to another string of a native score, keeping its fret or its pitch, as one Undo step each', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    const undo = () => screen.getByRole('button', { name: 'Undo' });
+    fireEvent.click(screen.getByRole('button', { name: 'String 4' }));
+    expect(undo().hasAttribute('disabled')).toBe(false);
+    expect(undo().getAttribute('title')).toMatch(/Move note to string 4/);
+    fireEvent.click(undo());
+    fireEvent.click(screen.getByTestId('choose-note'));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep pitch' }));
+    // The pitch cannot be played on a higher string, so that move is refused with its reason.
+    fireEvent.click(screen.getByRole('button', { name: 'String 2' }));
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(undo().hasAttribute('disabled')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'String 4' }));
+    expect(undo().getAttribute('title')).toMatch(/Move note to string 4 keeping pitch/);
+  });
+
+  it('commits a typed fret that equals the note before moving on, and stays put when a typed fret is refused', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    const undo = () => screen.getByRole('button', { name: 'Undo' });
+    // "00" is the fret the note already has: nothing is written and the selection moves.
+    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '00' } });
+    fireEvent.change(screen.getByLabelText('Selection measure'), { target: { value: '2' } });
+    expect(undo().hasAttribute('disabled')).toBe(true);
+    expect((screen.getByLabelText('Selection measure') as HTMLSelectElement).value).toBe('2');
+    // A fret out of range is refused, so the selection stays and the field keeps focus.
+    fireEvent.click(screen.getByTestId('choose-note'));
+    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '99' } });
+    fireEvent.change(screen.getByLabelText('Selection beat'), { target: { value: '2' } });
+    expect(screen.getByRole('alert').textContent).toContain('Frets must be whole numbers from 0 to 36');
+    expect((screen.getByLabelText('Selection beat') as HTMLSelectElement).value).toBe('1');
+    // Text that is not a number is refused first.
+    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '1a' } });
+    fireEvent.change(screen.getByLabelText('Selection beat'), { target: { value: '2' } });
+    expect(screen.getByRole('alert').textContent).toContain('Enter a whole-number fret');
+  });
+
   it('adds, switches and removes parts from the Parts dialog, and cancels the dialogs it opens', async () => {
     const source = '<score-partwise version="4.0"><part id="P1"/><part id="P2"/></score-partwise>';
     readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, partIds: ['P1', 'P2'],
@@ -3726,6 +3771,10 @@ describe('workspace application', () => {
     removeMusicXmlNotes.mockReturnValueOnce({ source: '<moved/>', dependencies: ['a flam'] });
     fireEvent.click(screen.getByTestId('pitch-drag'));
     expect(screen.getByRole('alert').textContent).toContain('remove that before moving it');
+    // The inspector's Drum list names the drum the selected hit plays: a fret from the lane's open drum.
+    fireEvent.click(screen.getByTestId('choose-note'));
+    fireEvent.change(screen.getByLabelText('Drum'), { target: { value: '46' } });
+    expect(screen.getByRole('alert').textContent).toContain('no unique source identity');
   }, 60000);
 
   it('offers to confirm a fret that was hard to read in a scan, and reports a source that cannot confirm it', async () => {

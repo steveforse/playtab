@@ -481,6 +481,15 @@ describe('notation player', () => {
     expect(stored.get(`playtab.parts.${filename}`)).toBe('P1,P3');
   });
 
+  it('shows only the first part when the remembered choice cannot be read', () => {
+    const spy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('storage blocked'); });
+    try {
+      const band = { ...preview, id: 'band-9', filename: `band-blocked-${Date.now()}.musicxml`, partIds: ['P1', 'P2'], score: { ...preview.score, tracks: [{ name: 'Banjo' }, { name: 'Guitar' }] } };
+      render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} preview={band} />);
+      expect(alphaTab.FakeAlphaTabApi.latest.renderScore).toHaveBeenLastCalledWith(band.score, [0]);
+    } finally { spy.mockRestore(); }
+  });
+
   it('lists and draws parts in the file\'s order, and moves or removes them', () => {
     const stored = memoryStorage();
     const filename = `band-order-${Date.now()}.musicxml`;
@@ -506,6 +515,15 @@ describe('notation player', () => {
     expect((within(panel).getByRole('button', { name: 'Move Bass down' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(panel).getByRole('button', { name: 'Move Bass up' }));
     expect(onMovePart).toHaveBeenLastCalledWith(2, 'up');
+  });
+
+  it('leaves a part the mix does not list at its own volume', () => {
+    const tracks = [0, 1].map(() => ({ playbackInfo: { volume: 15 } }));
+    const heard: number[][] = [];
+    const instance = { score: { tracks }, downloadMidi: vi.fn(() => heard.push(tracks.map(track => track.playbackInfo.volume))) } as any;
+    downloadMixedMidi(instance, [{ mute: false, solo: false, volume: 0.5 }]);
+    expect(heard[0]).toEqual([8, 15]);
+    expect(tracks.map(track => track.playbackInfo.volume)).toEqual([15, 15]);
   });
 
   it('writes the mix into a MIDI file and restores the playback volumes', () => {
@@ -1333,7 +1351,9 @@ describe('notation player', () => {
     voice.beats.push(...beats);
     // Three notes on different steps (G4, B4, D5), drawn 12 px apart on the notation row.
     const values = [67, 71, 74];
-    values.forEach((value, index) => beats[index].notes.push({ id: index + 1, string: 3, fret: 0, beat: beats[index], realValue: value, accidentalMode: 0 }));
+    // One spelled by the key, one forced sharp, one forced flat, so each way of spelling a drawn notehead is read.
+    const modes = [0, 3, 5];
+    values.forEach((value, index) => beats[index].notes.push({ id: index + 1, string: 3, fret: 0, beat: beats[index], realValue: value, accidentalMode: modes[index] }));
     const heads = [{ y: 40, h: 8 }, { y: 28, h: 8 }, { y: 16, h: 8 }];
     const notationBar: any = { realBounds: { y: 0, h: 80 }, visualBounds: { y: 0, h: 80 }, beats: [] };
     const tabBar: any = { realBounds: { y: 120, h: 60 }, visualBounds: { y: 120, h: 60 }, beats: [] };
