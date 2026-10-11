@@ -628,6 +628,21 @@ describe('notation player', () => {
     expect((screen.getByRole('button', { name: 'Play selection' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it('draws the selection straight away after rendering where there is no animation frame', () => {
+    const selection = { noteId: null, track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 0, kind: 'note' as const, graceIndex: null, graceGroupId: null };
+    const original = Object.getOwnPropertyDescriptor(window, 'requestAnimationFrame');
+    Object.defineProperty(window, 'requestAnimationFrame', { configurable: true, value: undefined });
+    try {
+      render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={selection} />);
+      const api = alphaTab.FakeAlphaTabApi.latest as any;
+      api.score = { tracks: [], masterBars: [] };
+      act(() => { api.renderFinished.emit(); api.postRenderFinished.emit(); });
+      expect(screen.getByTestId('notation')).toBeTruthy();
+    } finally {
+      if (original) Object.defineProperty(window, 'requestAnimationFrame', original); else delete (window as any).requestAnimationFrame;
+    }
+  });
+
   it('auditions and clears a written range without replacing normal MIDI when there are no repeats', () => {
     const selection = { noteId: null, track: 1, staff: 1, measure: 1, beat: 1, voice: 1,
       string: 3, fret: 0, kind: 'note' as const, graceIndex: null, graceGroupId: null };
@@ -644,6 +659,21 @@ describe('notation player', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear playback range' }));
     expect(api.playbackRange).toBeNull();
     expect(api.loadMidiForScore).not.toHaveBeenCalled();
+  });
+
+  it('drops the playback range when an edit leaves it nothing to play', () => {
+    const selection = { noteId: null, track: 1, staff: 1, measure: 1, beat: 1, voice: 1,
+      string: 3, fret: 0, kind: 'note' as const, graceIndex: null, graceGroupId: null };
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={selection} />);
+    const api = alphaTab.FakeAlphaTabApi.latest;
+    (api as any).score = { tracks: [], masterBars: [] };
+    act(() => api.playerReady.emit());
+    fireEvent.click(screen.getByRole('button', { name: 'Play selection' }));
+    expect(screen.getByText('Playing range: M1 B1–M1 B1')).toBeTruthy();
+    audition.writtenPlaybackRange.mockReturnValueOnce(null as any);
+    act(() => api.renderFinished.emit());
+    expect(api.playbackRange).toBeNull();
+    expect(screen.queryByText('Playing range: M1 B1–M1 B1')).toBeNull();
   });
 
   it('loads linear MIDI for repeats, restores full-score MIDI on clear, and retains the range after an edit', () => {
