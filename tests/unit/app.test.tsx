@@ -928,6 +928,27 @@ describe('workspace application', () => {
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
   });
 
+  it('promotes a native score to add a note above fret 22, and reports an add the engine refuses on an imported one', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    promoteNativeScore.mockReturnValue('<score-partwise/>');
+    readMusicXml.mockImplementation((source: string, filename: string) => ({ ...preview, source, filename, score: { title: score.title, masterBars: [{}, {}] } }));
+    addMusicXmlNote.mockReturnValue('<score-partwise><added/></score-partwise>');
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-empty'));
+    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '25' } });
+    fireEvent.click(screen.getByRole('button', { name: /^(Apply|Add note)$/ }));
+    expect(addMusicXmlNote).toHaveBeenCalledWith('<score-partwise/>', expect.anything(), expect.objectContaining({ fret: 25 }));
+    expect(screen.getByRole('button', { name: 'Undo' }).getAttribute('title')).toMatch(/Promote score and change fret to 25/);
+    // Now imported: an add the engine refuses is reported.
+    addMusicXmlNote.mockImplementation(() => { throw new Error('That beat has no room for another note.'); });
+    fireEvent.click(screen.getByTestId('choose-empty'));
+    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: /^(Apply|Add note)$/ }));
+    expect(screen.getByRole('alert').textContent).toContain('no room for another note');
+  });
+
   it('keeps the strings of a chord in order when one of its notes moves to another string', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
     render(<App />);
