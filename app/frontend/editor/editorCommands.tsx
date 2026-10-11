@@ -107,6 +107,8 @@ export type EditorCommandContext = {
   selectedMeasureRepeat: boolean;
   changeBarline: (style: BarlineStyle) => void;
   selectedBarline: BarlineStyle;
+  changeSystemBreak: (on: boolean) => void;
+  selectedSystemBreak: boolean;
   selectedSticking: Sticking | null;
   drumPart: boolean;
   changeCue: (cue: boolean) => void;
@@ -144,7 +146,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
-    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, changeCue, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeMeasureRepeat, selectedMeasureRepeat, changeBarline, selectedBarline, drumPart, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, changeCue, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeMeasureRepeat, selectedMeasureRepeat, changeBarline, selectedBarline, changeSystemBreak, selectedSystemBreak, drumPart, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleMark, toggleSecondVoice, tupletReason, updateSelectionFret } = context;
   const commands: EditorCommands = {
     undo: { label: 'Undo', shortcut: 'Ctrl+Z', disabled: !history.undo.length,
@@ -238,6 +240,10 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     ...Object.fromEntries(BARLINE_STYLES.map(style => [`barline-${style}`, { label: `${BARLINE_NAMES[style]} barline`, pressed: selectedBarline === style, disabled: !selection,
       reason: 'Select a measure first', title: 'The closing barline of the selected measure (or of every measure of the selected range)',
       run: () => changeBarline(style) } satisfies EditorCommand])),
+    'system-break': { label: 'System break', pressed: selectedSystemBreak, disabled: !selection || selection.measure === 1,
+      reason: !selection ? 'Select a measure first' : 'The first measure always starts a system',
+      title: 'Start a new line of the score at the selected measure (paginated and vertical views)',
+      run: () => changeSystemBreak(!selectedSystemBreak) } satisfies EditorCommand,
     'measure-repeat': { label: 'Measure repeat (%)', pressed: selectedMeasureRepeat, disabled: !selection, reason: 'Select a measure first',
       title: 'Write the selected measure (or range) as a "%" sign that repeats the measure before it; its notes are kept for when it is turned off',
       run: () => changeMeasureRepeat(!selectedMeasureRepeat) } satisfies EditorCommand,
