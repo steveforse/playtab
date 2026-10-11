@@ -786,6 +786,35 @@ describe('workspace application', () => {
     expect(screen.getByRole('alert').textContent).toContain('A score keeps at least one part.');
   });
 
+  it('adds, switches and removes parts from the Parts dialog, and cancels the dialogs it opens', async () => {
+    const source = '<score-partwise version="4.0"><part id="P1"/><part id="P2"/></score-partwise>';
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, partIds: ['P1', 'P2'],
+      score: { ...preview.score, masterBars: [{}], tracks: [{ name: 'Banjo', staves: [{ tuning: [62, 59, 55, 50, 67], bars: [] }] }, { name: 'Guitar', staves: [{ tuning: [64, 59, 55, 50, 45, 40], bars: [] }] }] } }));
+    inspectMusicXmlScoreSettings.mockReturnValue({ title: 'Imported tune', tempo: 96, tuning: [62, 59, 55, 50, 67], tuningRange: { first: 1, last: 1 },
+      capo: 0, fifthCapo: null, fifthNut: 5, subtitle: '', composer: '', arranger: '', keyFifths: 0, feel: 'straight' });
+    applyMusicXmlScoreSettings.mockImplementation((value: string) => ({ source: value, tuningRange: { first: 1, last: 1 } }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('band.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    runCommand('Parts…');
+    const parts = screen.getByRole('dialog', { name: 'Parts', hidden: true });
+    fireEvent.click(within(parts).getByRole('button', { name: /Add part/, hidden: true }));
+    const add = screen.getByRole('dialog', { name: 'Add part', hidden: true });
+    fireEvent.click(within(add).getByRole('button', { name: 'Cancel', hidden: true }));
+    fireEvent.change(within(parts).getByLabelText('Part', { selector: 'select' }), { target: { value: '1' } });
+    expect(partMocks.setEditedPart).toHaveBeenCalled();
+    fireEvent.click(within(parts).getByRole('button', { name: /Remove part/, hidden: true }));
+    const removal = screen.getByRole('dialog', { name: 'Remove part', hidden: true });
+    fireEvent.click(within(removal).getByRole('button', { name: 'Cancel', hidden: true }));
+    expect(partMocks.removeMusicXmlPart).not.toHaveBeenCalled();
+    fireEvent(parts, new Event('cancel', { cancelable: true }));
+  });
+
   it('reports a refused rename, edit-part switch and added part instead of applying them', async () => {
     const source = '<score-partwise version="4.0"><part id="P1"/><part id="P2"/></score-partwise>';
     readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, partIds: ['P1', 'P2'],
