@@ -886,6 +886,25 @@ describe('workspace application', () => {
     expect(undo().getAttribute('title')).toMatch(/Move note to string 4 keeping pitch/);
   });
 
+  it('writes nothing for a fret that is already the note’s, or for a position on no string', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    const undo = () => screen.getByRole('button', { name: 'Undo' });
+    // Raise then lower the fret by the ribbon-less buttons: the same fret is not a step.
+    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '0' } });
+    const apply = screen.queryByRole('button', { name: 'Apply', exact: true });
+    if (apply && !apply.hasAttribute('disabled')) fireEvent.click(apply);
+    expect(undo().hasAttribute('disabled')).toBe(true);
+    // A staff position that no string plays has no fret to write.
+    fireEvent.click(screen.getByTestId('choose-staff-nowhere'));
+    fireEvent.click(screen.getByTestId('key-1'));
+    fireEvent.click(screen.getByTestId('key-Enter'));
+    expect(undo().hasAttribute('disabled')).toBe(true);
+  });
+
   it('keeps the strings of a chord in order when one of its notes moves to another string', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
     render(<App />);
