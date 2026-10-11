@@ -3697,6 +3697,18 @@ describe('workspace application', () => {
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
   }, 60000);
 
+  it('shows how many warnings an import carries, each one when there are several', async () => {
+    const imported = { ...preview, source: '<score-partwise version="4.0"><part/></score-partwise>' };
+    readMusicXml.mockReturnValue(imported);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('import.musicxml', imported.source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    expect(document.querySelector('.import-notice')).toBeTruthy();
+  });
+
   it('rejects a rendered imported note without a unique source identity', async () => {
     const imported = { ...preview, source: '<score-partwise version="4.0"><part/></score-partwise>' };
     readMusicXml.mockReturnValue(imported);

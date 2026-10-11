@@ -66,7 +66,6 @@ export function computeTabNoteRecords(document: Document) {
   });
 }
 
-export function sourceTabNotes(document: Document) { return sourceTabNoteRecords(document).map(record => record.note); }
 
 // Match the original source before either representation is changed. Use
 // musical position and pitch, never parallel note-array indexes: chords may
