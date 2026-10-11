@@ -1506,9 +1506,13 @@ describe('notation player', () => {
       const api = new alphaTab.FakeAlphaTabApi() as any;
       api.boundsLookup = { staffSystems: [{ bars: [{ bars: [tabBar] }] }], getBeatAtPos: vi.fn(() => beat), findBeat: vi.fn(() => tabBar.beats[0]), getNoteAtPos: vi.fn(() => null) };
       const onSelection = vi.fn();
-      const detach = createEditingStaffInteractionHandler(root, api, 'continuous', onSelection);
+      const onContext = vi.fn(() => true);
+      const detach = createEditingStaffInteractionHandler(root, api, 'continuous', onSelection, onContext);
       fireEvent.mouseDown(root, { button: 0, clientX: 35, clientY: 50 });
       fireEvent.mouseUp(window);
+      // The menu key's context-menu event (button 0) is for the keyboard, not for this handler, unless nothing says otherwise.
+      fireEvent.contextMenu(root, { button: 2, clientX: 35, clientY: 50 });
+      expect(onContext).toHaveBeenCalled();
       detach();
       return onSelection.mock.lastCall![0];
     };
