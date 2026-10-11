@@ -1,40 +1,70 @@
-// Where each General MIDI drum sits on a five-line percussion staff (docs/design/drum-notation.md,
-// step 1). This is data only; nothing draws from it yet.
+// Where each General MIDI drum sits on a five-line percussion staff (docs/design/drum-notation.md).
 //
-// `line` counts half-steps up from the bottom line: 0 is the bottom line, 1 the first space,
-// 2 the second line, ... 8 the top line, 9 the space above it. Negative values and values above
-// 9 sit on ledger lines. `head` is the notehead; `stem` is the usual direction (cymbals and
-// hi-hat up, the foot drums down), which is what lets two voices share a staff.
+// These are the positions alphaTab itself draws a percussion note at (its Guitar Pro derived
+// articulation table), restated here so that what a click on the staff means matches what is
+// drawn: `line` counts half-steps up from the bottom line (0 the bottom line, 1 the first space,
+// ... 8 the top line, 9 the space above it; negatives and values over 9 are ledger lines), which
+// is 8 minus alphaTab's staff line. `head` is the notehead; `stem` is the usual direction (the
+// foot drums down, everything else up).
 export const PERCUSSION_HEADS = ['normal', 'x', 'circle-x', 'diamond', 'triangle'] as const;
 export type PercussionHead = (typeof PERCUSSION_HEADS)[number];
 
 export type PercussionPlacement = { line: number; head: PercussionHead; stem: 'up' | 'down' };
 
-const hand = (line: number, head: PercussionHead = 'normal'): PercussionPlacement => ({ line, head, stem: 'up' });
-const foot = (line: number, head: PercussionHead = 'normal'): PercussionPlacement => ({ line, head, stem: 'down' });
+const place = (line: number, head: PercussionHead, foot = false): PercussionPlacement => ({ line, head, stem: foot ? 'down' : 'up' });
 
 export const PERCUSSION_MAP: Readonly<Record<number, PercussionPlacement>> = {
-  35: foot(1), 36: foot(1), // bass drums: first space
-  37: hand(5, 'x'), 38: hand(5), 39: hand(5, 'x'), 40: hand(5), // side stick, snares, clap: third space
-  41: hand(0), 43: hand(2), 45: hand(3), 47: hand(4), 48: hand(6), 50: hand(7), // toms, low floor to high
-  42: hand(9, 'x'), 44: foot(-1, 'x'), 46: hand(9, 'circle-x'), // closed, pedal and open hi-hat
-  49: hand(10, 'x'), 52: hand(10, 'x'), 55: hand(10, 'x'), 57: hand(10, 'x'), // crash, china and splash cymbals
-  51: hand(8, 'x'), 59: hand(8, 'x'), 53: hand(8, 'diamond'), // ride cymbals and ride bell
-  54: hand(7, 'triangle'), 56: hand(6, 'triangle'), 58: hand(7, 'x'), // tambourine, cowbell, vibraslap
-  60: hand(6, 'diamond'), 61: hand(4, 'diamond'), // bongos
-  62: hand(6, 'x'), 63: hand(6, 'normal'), 64: hand(4, 'normal'), // congas
-  65: hand(7, 'diamond'), 66: hand(5, 'diamond'), // timbales
-  67: hand(8, 'triangle'), 68: hand(4, 'triangle'), // agogos
-  69: hand(9, 'diamond'), 70: hand(9, 'triangle'), // cabasa, maracas
-  71: hand(8, 'normal'), 72: hand(8, 'normal'), // whistles
-  73: hand(7, 'normal'), 74: hand(7, 'normal'), // guiros
-  75: hand(8, 'x'), 76: hand(6, 'normal'), 77: hand(4, 'normal'), // claves, wood blocks
-  78: hand(5, 'triangle'), 79: hand(5, 'circle-x'), // cuicas
-  80: hand(10, 'triangle'), 81: hand(10, 'circle-x'), // triangles
+  35: place(0, 'normal', true), // Acoustic Kick Drum
+  36: place(1, 'normal', true), // Kick Drum
+  37: place(5, 'x'), // Snare
+  38: place(5, 'normal'), // Snare
+  39: place(5, 'normal'), // Hand Clap
+  40: place(5, 'normal'), // Electric Snare
+  41: place(3, 'normal'), // Very Low Floor Tom
+  42: place(9, 'x'), // Charley
+  43: place(2, 'normal'), // Tom Very Low
+  44: place(-1, 'x', true), // Charley
+  45: place(3, 'normal'), // Tom Low
+  46: place(9, 'circle-x'), // Charley
+  47: place(4, 'normal'), // Tom Medium
+  48: place(6, 'normal'), // Tom High
+  49: place(10, 'x'), // Crash High
+  50: place(7, 'normal'), // Tom Very High
+  51: place(8, 'x'), // Ride
+  52: place(11, 'x'), // China
+  53: place(8, 'diamond'), // Ride
+  54: place(5, 'triangle'), // Tambourine
+  55: place(10, 'x'), // Splash
+  56: place(8, 'triangle'), // Cowbell Medium
+  57: place(9, 'x'), // Crash Medium
+  58: place(-20, 'normal'), // Vibraslap
+  59: place(6, 'x'), // Ride Cymbal 2
+  60: place(12, 'normal'), // Bongo High
+  61: place(15, 'normal'), // Bongo Low
+  62: place(-11, 'normal'), // Conga High
+  63: place(-6, 'normal'), // Conga High
+  64: place(-9, 'normal'), // Conga Low
+  65: place(-1, 'normal'), // Timbale High
+  66: place(-2, 'normal'), // Timbale Low
+  67: place(-3, 'normal'), // Agogo High
+  68: place(-4, 'normal'), // Agogo Low
+  69: place(-15, 'normal'), // Cabasa
+  70: place(20, 'normal'), // Left Maraca
+  71: place(25, 'normal'), // Whistle High
+  72: place(19, 'normal'), // Whistle Low
+  73: place(-30, 'normal'), // Guiro
+  74: place(-29, 'normal'), // Guiro
+  75: place(-12, 'normal'), // Claves
+  76: place(18, 'triangle'), // Woodblock High
+  77: place(17, 'triangle'), // Woodblock Low
+  78: place(-21, 'x'), // Cuica
+  79: place(-22, 'normal'), // Cuica
+  80: place(-18, 'x'), // Triangle
+  81: place(-19, 'normal'), // Triangle
 };
 
 // A key the General MIDI table does not name sits on the middle line as a plain head.
-export const placementOf = (key: number): PercussionPlacement => PERCUSSION_MAP[key] ?? hand(4);
+export const placementOf = (key: number): PercussionPlacement => PERCUSSION_MAP[key] ?? place(4, 'normal');
 
 // The key written at a staff position, among the drums a part uses. Several drums can share a
 // position (a snare and a side stick); the notehead tells them apart when it is given.
