@@ -3481,6 +3481,24 @@ describe('workspace application', () => {
     expect(screen.getByRole('dialog', { name: 'Pickup', hidden: true })).toBeTruthy();
   }, 60000);
 
+  it('reports a native score that cannot be turned into MusicXML when a dialog needs it', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    promoteNativeScore.mockImplementation(() => { throw new Error('This score cannot be converted.'); });
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    const alert = () => screen.getByRole('alert').textContent;
+    runCommand('Pickup…');
+    expect(alert()).toContain('cannot be converted');
+    for (const name of ['Lyrics & chords…', 'Score settings…', 'Repeat / endings…', 'Time signature…', 'Feel…', 'Set tempo here…', 'Lyric syllable…', 'Duplicate measure…']) {
+      fireEvent.click(screen.getByRole('button', { name: 'Staccato', exact: true }));
+      runCommand(name);
+      expect(alert(), name).toContain('cannot be converted');
+    }
+    expect(screen.queryByRole('dialog', { name: 'Pickup', hidden: true })).toBeNull();
+  });
+
   it('lets every field of the new-score, time signature and pickup dialogs be changed', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
     promoteNativeScore.mockReturnValue('<score-partwise/>');
