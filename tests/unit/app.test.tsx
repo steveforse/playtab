@@ -1880,7 +1880,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-empty'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '1' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add note' }));
+    fireEvent.click(screen.getByRole('button', { name: /^(Apply|Add note)$/ }));
     expect(screen.getByText('String 2')).toBeTruthy();
     expect(screen.getByText('Fret 1')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '2' } });
@@ -3326,7 +3326,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-empty'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '1' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add note' }));
+    fireEvent.click(screen.getByRole('button', { name: /^(Apply|Add note)$/ }));
     expect(addMusicXmlNote).toHaveBeenCalledWith(imported.source, imported.score, expect.objectContaining({ measure: 0, beat: 1, string: 2, fret: 1 }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '23' } });
@@ -3597,6 +3597,104 @@ describe('workspace application', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Paste', hidden: true }));
     expect(pasteMusicXmlMeasures).toHaveBeenCalled();
     expect(screen.queryByRole('alert')).toBeNull();
+  }, 60000);
+
+  it('says why a very high fret cannot be entered when the note is not found after promotion', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    promoteNativeScore.mockReturnValue('<score-partwise/>');
+    readMusicXml.mockImplementation((source: string, filename: string) => ({ ...preview, source, filename, score: { title: score.title, masterBars: [{}] } }));
+    musicXmlEditorState.mockReturnValue({ notes: [] });
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    // Above fret 22 the score is promoted to MusicXML first; the note must be found there.
+    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '30' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    expect(screen.getByRole('alert').textContent).toContain('could not be matched after promotion');
+  }, 60000);
+
+  it('reports a new score that cannot be opened, and a cut or paste whose score cannot be read', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    promoteNativeScore.mockReturnValue('<score-partwise/>');
+    readMusicXml.mockImplementation((source: string, filename: string) => ({ ...preview, source, filename, score: { title: score.title, masterBars: [{}, {}] } }));
+    cutMusicXmlMeasures.mockReturnValue({ source: '<score-partwise><cut/></score-partwise>', notes: 1, labels: 0, lyrics: 0, spans: [], clipboard: { measures: ['<measure/>'], meters: ['4/4'], staves: [1], tabStaff: 1, title: 'x', excluded: [] } });
+    copyMusicXmlMeasures.mockReturnValue({ measures: ['<measure/>'], meters: ['4/4'], staves: [1], tabStaff: 1, title: 'x', excluded: [] });
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    // A cut whose result cannot be shown.
+    runCommand('Select measure');
+    runCommand('Cut passage…');
+    readMusicXml.mockImplementationOnce(() => { throw new Error('The cut cannot be shown.'); });
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Cut passage', hidden: true })).getByRole('button', { name: /^Cut/, hidden: true }));
+    expect(screen.getByRole('alert').textContent).toContain('The cut cannot be shown.');
+    // A paste dialog that cannot read the score it would paste into.
+    runCommand('Copy passage');
+    promoteNativeScore.mockImplementationOnce(() => { throw new Error('This score cannot be read for pasting.'); });
+    runCommand('Paste passage…');
+    expect(screen.getByRole('alert').textContent).toContain('cannot be read for pasting');
+    // A new score that cannot be opened.
+    createBlankMusicXml.mockReturnValue('<score-partwise blank="yes"/>');
+    readMusicXml.mockImplementationOnce(() => { throw new Error('The new score cannot be opened.'); });
+    fireEvent.click(screen.getByRole('button', { name: 'New score…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create score' }));
+    await waitFor(() => expect(screen.getAllByRole('alert').map(item => item.textContent).join(' ')).toContain('cannot be opened'));
+  }, 60000);
+
+  it('closes the File menu on a press outside it, a resize or a blur, and folds the properties panel, with or without storage', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    const menu = document.querySelector('.wb-file-menu') as HTMLDetailsElement;
+    const open = () => { menu.open = true; };
+    open();
+    const outside = new MouseEvent('pointerdown', { bubbles: true });
+    document.body.dispatchEvent(outside);
+    expect(menu.open).toBe(false);
+    open();
+    window.dispatchEvent(new Event('resize'));
+    expect(menu.open).toBe(false);
+    open();
+    window.dispatchEvent(new Event('blur'));
+    expect(menu.open).toBe(false);
+    // The properties panel folds and unfolds, remembering the choice when it can.
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTitle('Hide the Properties panel'));
+    expect(screen.getByTitle('Show the Properties panel')).toBeTruthy();
+    vi.stubGlobal('localStorage', { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } });
+    fireEvent.click(screen.getByTitle('Show the Properties panel'));
+    expect(screen.getByTitle('Hide the Properties panel')).toBeTruthy();
+  });
+
+  it('will not set a duration by key inside a tuplet or on a value it cannot edit, and ignores a digit where there is no string', async () => {
+    const source = '<score-partwise version="4.0"><part/></score-partwise>';
+    const beats = [0, 1].map(index => ({ notes: [{ string: 3, fret: index, id: index + 1 }], playbackStart: index * 480, graceType: 0, isRest: false }));
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, masterBars: [{}], tracks: [{ staves: [{ bars: [{ voices: [{ beats }] }] }] }] } }));
+    inspectMusicXmlTriplet.mockReturnValue({ triplet: true, canRemove: true, size: 3, start: 0 });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('tuplet.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    runCommand('Note input');
+    fireEvent.click(screen.getByTestId('key-3'));
+    expect(screen.getAllByRole('alert').map(item => item.textContent).join(' ')).toContain('triplet');
+    // Outside a tuplet, a value the editor cannot read is left alone.
+    inspectMusicXmlTriplet.mockReturnValue({ triplet: false, canRemove: false });
+    inspectMusicXmlDuration.mockReturnValue({ denominator: null, dots: 0, rest: false, reason: 'Kept as written' });
+    fireEvent.click(screen.getByTestId('choose-next-note'));
+    fireEvent.click(screen.getByTestId('key-3'));
+    expect(changeMusicXmlDuration).not.toHaveBeenCalled();
+    // With note input off, a digit where there is no string is not a fret.
+    runCommand('Note input');
+    fireEvent.click(screen.getByTestId('choose-staff-pitch'));
+    fireEvent.click(screen.getByTestId('key-3'));
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
   }, 60000);
 
   it('rejects a rendered imported note without a unique source identity', async () => {
