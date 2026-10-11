@@ -29,6 +29,10 @@ export type MarkSpec = {
 
 export const MARKS = {
   staccato: { label: 'Staccato', group: 'articulation', container: 'articulations', element: 'staccato', exclusive: 'staccato' },
+  portato: { label: 'Portato', group: 'articulation', container: 'articulations', element: 'detached-legato', exclusive: 'staccato' },
+  'snap-pizzicato': { label: 'Snap pizzicato', group: 'articulation', container: 'technical', element: 'snap-pizzicato', exclusive: 'staccato' },
+  stopped: { label: 'Stopped (+)', group: 'articulation', container: 'technical', element: 'stopped', exclusive: 'staccato' },
+  open: { label: 'Open (o)', group: 'articulation', container: 'technical', element: 'open', exclusive: 'staccato' },
   staccatissimo: { label: 'Staccatissimo', group: 'articulation', container: 'articulations', element: 'staccatissimo', exclusive: 'staccato' },
   accent: { label: 'Accent', group: 'articulation', container: 'articulations', element: 'accent', exclusive: 'accent' },
   marcato: { label: 'Marcato', group: 'articulation', container: 'articulations', element: 'strong-accent', exclusive: 'accent' },
