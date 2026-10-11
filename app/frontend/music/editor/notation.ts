@@ -43,8 +43,8 @@ export const MARKS = {
   'fermata-long': { label: 'Long fermata', group: 'fermata', container: null, element: 'fermata', text: 'square', exclusive: 'fermata', onRest: true },
   'arpeggio-up': { label: 'Arpeggio up', group: 'arpeggio', container: null, element: 'arpeggiate', attributes: { direction: 'up' }, exclusive: 'arpeggio' },
   'arpeggio-down': { label: 'Arpeggio down', group: 'arpeggio', container: null, element: 'arpeggiate', attributes: { direction: 'down' }, exclusive: 'arpeggio' },
-  'breath-mark': { label: 'Breath mark', group: 'breath', container: 'articulations', element: 'breath-mark', exclusive: 'breath' },
-  caesura: { label: 'Caesura', group: 'breath', container: 'articulations', element: 'caesura', exclusive: 'breath' },
+  'breath-mark': { label: 'Breath mark', group: 'breath', container: 'articulations', element: 'breath-mark', exclusive: 'breath', onRest: true },
+  caesura: { label: 'Caesura', group: 'breath', container: 'articulations', element: 'caesura', exclusive: 'breath', onRest: true },
   'up-bow': { label: 'Up bow', group: 'bowing', container: 'technical', element: 'up-bow', exclusive: 'bow' },
   'down-bow': { label: 'Down bow', group: 'bowing', container: 'technical', element: 'down-bow', exclusive: 'bow' },
 } as const satisfies Record<string, MarkSpec>;

@@ -152,5 +152,10 @@ describe('breath marks and caesuras', () => {
     expect(beatsOf(caesura).filter(beat => beat.playtabBreath === 'caesura')).toHaveLength(1);
     expect(beatsOf(caesura).filter(beat => beat.playtabBreath === 'breath')).toHaveLength(0);
   });
+  it('can sit on a rest, where a breath is most often written', () => {
+    const marked = setMusicXmlMark(rich, score(), rest, 'breath-mark', true);
+    expect(inspectMusicXmlMarks(marked, score(marked), rest).marks).toEqual(['breath-mark']);
+    expect(beatsOf(marked).filter(beat => beat.playtabBreath === 'breath' && beat.isRest)).toHaveLength(1);
+  });
 });
 
