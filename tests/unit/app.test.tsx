@@ -3425,6 +3425,36 @@ describe('workspace application', () => {
     expect(screen.getByRole('dialog', { name: 'Pickup', hidden: true })).toBeTruthy();
   }, 60000);
 
+  it('lets every field of the new-score, time signature and pickup dialogs be changed', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    promoteNativeScore.mockReturnValue('<score-partwise/>');
+    readMusicXml.mockImplementation((source: string, filename: string) => ({ ...preview, source, filename,
+      score: { title: score.title, masterBars: [{ timeSignatureNumerator: 4, timeSignatureDenominator: 4 }, { timeSignatureNumerator: 4, timeSignatureDenominator: 4 }] } }));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    // A new score: title, tempo, length, meter, instrument and the other parts.
+    fireEvent.click(screen.getByRole('button', { name: 'New score…' }));
+    const created = screen.getByRole('dialog', { name: 'New score', hidden: true });
+    fireEvent.change(within(created).getByLabelText('New score tempo', { selector: 'input' }), { target: { value: '120' } });
+    fireEvent.change(within(created).getByLabelText('New score beat unit'), { target: { value: '8' } });
+    const others = within(created).getByRole('group', { name: 'Other parts' });
+    const firstOther = others.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    fireEvent.click(firstOther);
+    fireEvent.click(firstOther);
+    fireEvent.click(within(created).getByRole('button', { name: 'Cancel', hidden: true }));
+    // The time signature, then the pickup.
+    runCommand('Time signature…');
+    const meter = screen.getByRole('dialog', { name: 'Time signature', hidden: true });
+    fireEvent.change(within(meter).getByLabelText('Denominator'), { target: { value: '8' } });
+    fireEvent.click(within(meter).getByRole('button', { name: 'Cancel', hidden: true }));
+    runCommand('Pickup…');
+    const pickup = screen.getByRole('dialog', { name: 'Pickup', hidden: true });
+    fireEvent.change(within(pickup).getByLabelText('Denominator'), { target: { value: '16' } });
+    fireEvent.click(within(pickup).getByRole('button', { name: 'Cancel', hidden: true }));
+  }, 60000);
+
   it('rejects a rendered imported note without a unique source identity', async () => {
     const imported = { ...preview, source: '<score-partwise version="4.0"><part/></score-partwise>' };
     readMusicXml.mockReturnValue(imported);

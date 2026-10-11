@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import { readMusicXml } from '../../../app/frontend/music/musicxml';
-import { connectMusicXmlTransition, addMusicXmlGraceSlur, addMusicXmlNote, addMusicXmlSlur, changeMusicXmlAnchor, copyMusicXmlMeasures, cutMusicXmlMeasures, pasteMusicXmlMeasures,
-  insertMusicXmlMeasure, removeMusicXmlNotes, setMusicXmlClef, transposeMusicXmlBeats } from '../../../app/frontend/music/musicxml-editor';
+import { addMusicXmlGlissando, removeMusicXmlSlur, connectMusicXmlTransition, addMusicXmlGraceSlur, addMusicXmlNote, addMusicXmlSlur, changeMusicXmlAnchor, copyMusicXmlMeasures, cutMusicXmlMeasures, pasteMusicXmlMeasures,
+  insertMusicXmlMeasure, removeMusicXmlNotes, setMusicXmlClef, setMusicXmlKey, transposeMusicXmlBeats } from '../../../app/frontend/music/musicxml-editor';
 import { addMusicXmlPart, moveMusicXmlPart, removeMusicXmlPart, setEditedPart } from '../../../app/frontend/music/editor/parts';
 import './support';
 
@@ -110,6 +110,52 @@ describe('adding a part', () => {
   it('refuses to edit a part that is not tablature', () => {
     const staffOnly = band.replace(/<staff-details[\s\S]*?<\/staff-details>/g, '').replace(/<clef><sign>TAB<\/sign>[\s\S]*?<\/clef>/g, '<clef><sign>G</sign><line>2</line></clef>');
     expect(() => setEditedPart(staffOnly, 'P2')).toThrow('Only a part written as tablature can be edited.');
+  });
+});
+
+describe('clefs and keys written into bars that have none', () => {
+  const rich = fs.readFileSync('tests/fixtures/editor-rich.musicxml', 'utf8');
+  const measure = (source: string, index: number) => Array.from(new DOMParser().parseFromString(source, 'application/xml').getElementsByTagName('measure'))[index];
+
+  it('makes the attributes a key change needs, and takes them out with the change', () => {
+    const keyed = setMusicXmlKey(tie, 1, 3);
+    expect(measure(keyed, 1).getElementsByTagName('fifths')[0].textContent).toBe('3');
+    expect(measure(keyed, 1).getElementsByTagName('attributes')).toHaveLength(1);
+    const back = setMusicXmlKey(keyed, 1, null);
+    expect(measure(back, 1).getElementsByTagName('attributes')).toHaveLength(0);
+    expect(setMusicXmlKey(tie, 1, null)).toBe(tie);
+  });
+
+  it('writes a clef change for a source with no notation staff without trouble, and takes the notation clef out again', () => {
+    expect(() => setMusicXmlClef(tie, 1, 'bass')).not.toThrow();
+    const bass = setMusicXmlClef(rich, 1, 'bass');
+    expect(measure(bass, 1).getElementsByTagName('clef').length).toBeGreaterThan(0);
+    const auto = setMusicXmlClef(bass, 1, 'auto');
+    expect(auto).not.toContain('data-playtab-clef');
+  });
+});
+
+describe('slurs that overlap', () => {
+  const across = [first, { measure: 1, beat: 0, voice: 0 }] as const;
+
+  it('numbers up to six, refuses a seventh, and takes the innermost one off', () => {
+    let source = tie;
+    for (let count = 0; count < 6; count++) source = addMusicXmlSlur(source, scoreOf(source), across[0], across[1]);
+    expect(source.match(/<slur type="start" number="\d"\/>/g)).toHaveLength(6);
+    expect(() => addMusicXmlSlur(source, scoreOf(source), across[0], across[1])).toThrow('Too many slurs overlap here.');
+    const lighter = removeMusicXmlSlur(source, scoreOf(source), first);
+    expect(lighter.match(/<slur type="start"/g)).toHaveLength(5);
+    expect(() => removeMusicXmlSlur(tie, wide, first)).toThrow('not under a slur');
+    // One glissando at a time, and a line needs two notes.
+    const glide = addMusicXmlGlissando(tie, wide, across[0]);
+    expect(() => addMusicXmlGlissando(glide, scoreOf(glide), across[0])).toThrow('already runs here');
+    expect(() => addMusicXmlSlur(tie, wide, first, first)).toThrow('needs two notes');
+  });
+
+  it('needs the note a grace note leads to', () => {
+    const after = fs.readFileSync('tests/fixtures/editor-after-grace.musicxml', 'utf8');
+    const lastGrace = after.replace(/<measure number="2">[\s\S]*<\/part>/, '</part>');
+    expect(() => addMusicXmlGraceSlur(lastGrace, scoreOf(lastGrace), { measure: 0, beat: 2, voice: 0 })).toThrow('needs the note it leads to');
   });
 });
 
