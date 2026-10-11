@@ -668,7 +668,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   });
   function updateSelectedScore(selectionToEdit: ScoreSelection, editNative: (notes: { string: number; fret: number }[]) => void, editImported: (note: ReturnType<typeof musicXmlEditorState>['notes'][number]) => void, afterSelection: ScoreSelection, description: string, group?: string, movedToString?: number) {
     if (preview) {
-      if (selectionToEdit.string === null) return false;
       try {
         if (selectionToEdit.kind === 'note' && selectionToEdit.noteId !== null && !selectionToEdit.sourceId) {
           setError('This rendered note has no unique source identity. Its original MusicXML is preserved; select another note to edit.');
@@ -707,7 +706,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
         return false;
       }
     }
-    if (selectionToEdit.string === null) return false;
     const measureIndex = selectionToEdit.measure - 1;
     const beatIndex = selectionToEdit.beat - 1;
     const measure = score.measures[measureIndex];
@@ -1834,8 +1832,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       // the part edited.
       const names = [main.name];
       for (const id of newScoreDraft.others) {
-        const preset = INSTRUMENT_PRESETS.find(item => item.id === id);
-        if (!preset) continue;
+        const preset = INSTRUMENT_PRESETS.find(item => item.id === id)!;
         const name = unusedPartName(preset.name, names);
         names.push(name);
         source = addMusicXmlPart(source, readMusicXml(source, 'new.musicxml', 'musicxml').score,
