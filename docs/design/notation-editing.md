@@ -188,7 +188,7 @@ Decisions made without asking, in order. Each is easy to reverse.
 
 - Note input does not yet carry a duration forward to the beats it enters (each beat keeps its own rhythm); the digits 1–7 and . set the selected beat's.
 - Cue notes and courtesy accidentals (alphaTab draws neither from MusicXML).
-- Stems, noteheads, beams and clef/key changes on a grace note (articulations, ornaments, spelling, and a slur or glissando to its note are allowed; dynamics, hairpins and octave lines are for the ordinary beat, decision 24).
+- Beams on a grace note (alphaTab groups grace notes itself). Stems and noteheads are allowed on a grace note; clef and key changes are per measure, so they never needed the grace note. Dynamics, hairpins and octave lines are for the ordinary beat (decision 24).
 - Mixed-voice ranges: a range applies to the selection's voice only.
 - Drum notation (a drum part keeps its tab); the percussion clef is available as a clef change but draws pitched notes on its single line.
 - `<print new-system>` line breaks and page breaks (alphaTab's layout ignores them).

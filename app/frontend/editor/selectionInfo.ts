@@ -175,7 +175,7 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
   })();
   // The stem and notehead of the selected beat's notes.
   const selectedNoteStyle: NoteStyleInfo | null = (() => {
-    if (!selection || selection.graceIndex !== null) return null;
+    if (!selection) return null;
     if (!preview) return { stem: 'auto', notehead: 'normal', beam: 'auto', rest: selection.kind !== 'note' };
     try { return inspectMusicXmlNoteStyle(preview.source, preview.score, { measure: selection.measure - 1, beat: selection.beat - 1, voice: selection.voice - 1 }); }
     catch { return null; }
