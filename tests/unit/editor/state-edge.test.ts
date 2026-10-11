@@ -99,3 +99,31 @@ describe('techniques on a note', () => {
     expect(() => rejectIncompatibleTransitions(chain)).not.toThrow();
   });
 });
+
+describe('transitions between source notes', () => {
+  const notes = (xml: string) => Array.from(parseDocument(`<score-partwise>${xml}</score-partwise>`).getElementsByTagName('note'));
+  const note = (string: number, fret: number, extra = '') => `<note><notations><technical><string>${string}</string><fret>${fret}</fret>${extra}</technical></notations></note>`;
+
+  it('refuses a fret change that would make a hammer-on, pull-off or slide point the wrong way, and skips other strings', () => {
+    // A hammer-on from fret 5 to fret 2 cannot stand; one to a higher fret can, as can notes on other strings between.
+    const wrong = notes(note(4, 5, '<hammer-on type="start">H</hammer-on>') + note(3, 0) + '<note><rest/></note>' + note(4, 2, '<hammer-on type="stop"/>'));
+    expect(() => rejectIncompatibleTransitions(wrong)).toThrow('would make the existing hammer-on invalid');
+    const fine = notes(note(4, 2, '<hammer-on type="start">H</hammer-on>') + note(3, 0) + note(4, 5, '<hammer-on type="stop"/>'));
+    expect(() => rejectIncompatibleTransitions(fine)).not.toThrow();
+    const pull = notes(note(4, 2, '<pull-off type="start">PO</pull-off>') + note(4, 5, '<pull-off type="stop"/>'));
+    expect(() => rejectIncompatibleTransitions(pull)).toThrow('pull-off invalid');
+    // A start with no end on its string is left to other checks.
+    expect(() => rejectIncompatibleTransitions(notes(note(4, 2, '<hammer-on type="start">H</hammer-on>') + note(3, 1)))).not.toThrow();
+  });
+
+  it('takes the other end out with a deleted note, passing over other strings and notes with no technique', () => {
+    const chain = notes(note(4, 2, '<hammer-on type="start">H</hammer-on>') + note(3, 0) + '<note><rest/></note>' + note(4, 5, '<hammer-on type="stop"/>'));
+    removePairedTechniqueForDeletedNote(chain, 0);
+    expect(chain[3].getElementsByTagName('hammer-on')).toHaveLength(0);
+    const ended = notes(note(4, 2, '<pull-off type="start">PO</pull-off>') + note(3, 0) + '<note><rest/></note>' + note(4, 5, '<pull-off type="stop"/>'));
+    removePairedTechniqueForDeletedNote(ended, 3);
+    expect(ended[0].getElementsByTagName('pull-off')).toHaveLength(0);
+    removePairedTechniqueForDeletedNote(notes('<note><rest/></note>'), 0);
+  });
+});
+

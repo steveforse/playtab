@@ -809,7 +809,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // same place, and the change can be undone. From viewing, it opens the
   // editor.
   function editPart(trackIndex: number, at?: ScoreSelection | null) {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!preview?.partIds?.[trackIndex]) return;
     if (pendingFretRef.current && !commitPendingFret()) return;
     try {
@@ -833,7 +832,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // change can be undone.
   function changePart(trackIndex: number, change: PartChange) {
     const partId = preview?.partIds?.[trackIndex];
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!preview || !partId) return false;
     try {
       const nextSource = setPartInstrument(preview.source, partId, change);
@@ -929,14 +927,12 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       setError('');
     } catch (failure) { setError((failure as Error).message); }
   });
-  function confirmSelectedFret() {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!selection || selection.noteId === null || !preview) return;
+  const confirmSelectedFret = whenSelected((selection) => {
     try {
-      const nextSource = confirmMusicXmlFret(preview.source, preview.score, selection.noteId);
-      commitText(preview, selection, nextSource, `Confirm fret at measure ${selection.measure}, beat ${selection.beat}`, `Fret ${selection.fret} confirmed.`);
+      const nextSource = confirmMusicXmlFret(preview!.source, preview!.score, selection.noteId!);
+      commitText(preview!, selection, nextSource, `Confirm fret at measure ${selection.measure}, beat ${selection.beat}`, `Fret ${selection.fret} confirmed.`);
     } catch (failure) { setError((failure as Error).message); }
-  }
+  });
   const toggleSecondVoice = whenSelected((selection) => {
     if (pendingFret) { setError('Apply the pending fret before changing voices.'); return; }
     try {
@@ -975,17 +971,15 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   });
   function confirmDuplicateMeasure() {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!pendingDuplication || !selection) return;
-    if (pendingDuplication.originalKey !== documentKey(currentDocument)) {
+    if (pendingDuplication!.originalKey !== documentKey(currentDocument)) {
       setPendingDuplication(null); setError('The score changed since this duplication preview. Open it again.'); return;
     }
     try {
-      const { base, source: nextSource, measureIndex } = pendingDuplication;
+      const { base, source: nextSource, measureIndex } = pendingDuplication!;
       const nextPreview = withPreviewTitle(readMusicXml(nextSource, base.filename, base.sourceFormat,
         base.sourceIdentity ? { source: base.source, map: base.sourceIdentity,
           carries: shiftedMeasureCarries(base, measureIndex + 1) } : undefined), base.score.title);
-      const after = selectionAtPosition(selection, score, nextPreview, { measure: measureIndex + 2, beat: 1 });
+      const after = selectionAtPosition(selection!, score, nextPreview, { measure: measureIndex + 2, beat: 1 });
       remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: after,
         sourceIdentity: nextPreview.sourceIdentity }, `Duplicate measure ${measureIndex + 1}`);
       setPreview(nextPreview); setSelection(after); setPendingDuplication(null);
@@ -1006,13 +1000,11 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   });
   function confirmDeleteMeasure() {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!pendingMeasureDeletion || !selection) return;
-    if (pendingMeasureDeletion.originalKey !== documentKey(currentDocument)) {
+    if (pendingMeasureDeletion!.originalKey !== documentKey(currentDocument)) {
       setPendingMeasureDeletion(null); setError('The score changed since this deletion preview. Open it again.'); return;
     }
     try {
-      const { base, source: nextSource, measureIndex } = pendingMeasureDeletion;
+      const { base, source: nextSource, measureIndex } = pendingMeasureDeletion!;
       const nextPreview = withPreviewTitle(readMusicXml(nextSource, base.filename, base.sourceFormat,
         base.sourceIdentity ? { source: base.source, map: base.sourceIdentity,
           carries: deletedMeasureCarries(base, measureIndex) } : undefined), base.score.title);
@@ -1045,13 +1037,11 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   });
   function confirmMeterChange(candidate: MeterCandidate): string | null {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!meterTarget || !selection) return null;
-    if (meterTarget.originalKey !== documentKey(currentDocument)) {
+    if (meterTarget!.originalKey !== documentKey(currentDocument)) {
       setMeterTarget(null); setError('The score changed since this meter preview. Open it again.'); return null;
     }
     try {
-      const { base } = meterTarget;
+      const { base } = meterTarget!;
       const nextPreview = withPreviewTitle(readMusicXml(candidate.source, base.filename, base.sourceFormat,
         base.sourceIdentity ? { source: base.source, map: base.sourceIdentity } : undefined), base.score.title);
       remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: null,
@@ -1096,22 +1086,18 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       `First and second endings added to measures ${region.start + 1}–${region.end + 1}.`) : null;
   }
   function previewRepeatRemoval(region: RepeatRegion): string | null {
-    /* v8 ignore next -- @preserve */
-    if (!repeatTarget) return null;
     try {
-      const endings = inspectMusicXmlRepeatEndings(repeatTarget.base.source, region.start, region.end);
-      removeMusicXmlRepeat(repeatTarget.base.source, repeatTarget.base.score, region.start, region.end);
-      setRepeatRemoval({ ...repeatTarget, region, endings }); setRepeatTarget(null); setRepeatRemovalError('');
+      const endings = inspectMusicXmlRepeatEndings(repeatTarget!.base.source, region.start, region.end);
+      removeMusicXmlRepeat(repeatTarget!.base.source, repeatTarget!.base.score, region.start, region.end);
+      setRepeatRemoval({ ...repeatTarget!, region, endings }); setRepeatTarget(null); setRepeatRemovalError('');
       return null;
     } catch (failure) { return (failure as Error).message; }
   }
   function confirmRepeatRemoval() {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!repeatRemoval) return;
     try {
-      const { region, base } = repeatRemoval;
+      const { region, base } = repeatRemoval!;
       const candidate = removeMusicXmlRepeat(base.source, base.score, region.start, region.end);
-      setRepeatRemovalError(commitRepeatChange(repeatRemoval, candidate, `Remove repeat measures ${region.start + 1}–${region.end + 1}`,
+      setRepeatRemovalError(commitRepeatChange(repeatRemoval!, candidate, `Remove repeat measures ${region.start + 1}–${region.end + 1}`,
         `Repeat in measures ${region.start + 1}–${region.end + 1} removed with its dependent endings.`) ?? '');
     } catch (failure) { setRepeatRemovalError((failure as Error).message); }
   }
@@ -1145,13 +1131,11 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   }
   function commitGraceSource(candidate: string, description: string, message: string, beatNumber: number, string: number | null): string | null {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!graceTarget) return null;
-    if (graceTarget.originalKey !== documentKey(currentDocument)) {
+    if (graceTarget!.originalKey !== documentKey(currentDocument)) {
       setGraceTarget(null); setError('The score changed since this grace preview. Open it again.'); return null;
     }
     try {
-      const { base, selection: opened } = graceTarget;
+      const { base, selection: opened } = graceTarget!;
       const nextPreview = withPreviewTitle(readMusicXml(candidate, base.filename, base.sourceFormat,
         base.sourceIdentity ? { source: base.source, map: base.sourceIdentity } : undefined), base.score.title);
       const after = selectionAtPosition(opened, score, nextPreview, { beat: beatNumber, string });
@@ -1161,10 +1145,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { return (failure as Error).message; }
   }
   function confirmGrace(candidate: string, graceBeats: GraceBeatSpec[], placement: GracePlacement): string | null {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!graceTarget) return null;
-    const { selection: opened } = graceTarget;
-    const side = graceTarget.sides[placement];
+    const { selection: opened } = graceTarget!;
+    const side = graceTarget!.sides[placement];
     if ('unavailable' in side) return side.unavailable;
     const { first, existing } = side;
     const where = placement === 'after' ? 'after' : 'before';
@@ -1172,14 +1154,12 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       existing ? 'Grace group updated.' : `Grace group added ${where} the selected beat.`, first + 1, graceBeats[0].notes[0].string);
   }
   function removeGraceGroup(placement: GracePlacement): string | null {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!graceTarget) return null;
-    const { base, selection: opened } = graceTarget;
-    const side = graceTarget.sides[placement];
+    const { base, selection: opened } = graceTarget!;
+    const side = graceTarget!.sides[placement];
     if ('unavailable' in side) return side.unavailable;
     const { first } = side;
     try {
-      const removed = removeMusicXmlGraceGroup(base.source, base.score, { measure: opened.measure - 1, beat: graceTarget.destination, voice: opened.voice - 1 },
+      const removed = removeMusicXmlGraceGroup(base.source, base.score, { measure: opened.measure - 1, beat: graceTarget!.destination, voice: opened.voice - 1 },
         placement);
       return commitGraceSource(removed.source, `Remove grace group in measure ${opened.measure}`, 'Grace group removed.', first + 1, opened.string);
     } catch (failure) { return (failure as Error).message; }
@@ -1330,9 +1310,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   });
   // The beats a pitch command applies to: the range the selection is in, or the selected beat.
   function pitchPositions(base: MusicXmlPreview) {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!selection) return [];
-    return withinPassage(passage, selection) && passage ? passagePositionsAllVoices(base.score, passage, selection.voice - 1) : [anchorPosition(selection)];
+    return withinPassage(passage, selection!) && passage ? passagePositionsAllVoices(base.score, passage, selection!.voice - 1) : [anchorPosition(selection!)];
   }
   // A segno, coda, To Coda, Fine, D.C. or D.S. on the selected measure.
   const changeNavigation = whenSelected((selection, mark: NavigationMark, on: boolean) => {
@@ -1447,20 +1425,16 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     changeNoteTechnique(selection, (base, position) => setMusicXmlHand(base.source, base.score, position, hand, value),
       `${label}: ${shown}`, `${label} set to ${shown}.`);
   });
-  function openBendDialog(opener: HTMLElement) {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!selection || selection.kind !== 'note') return;
+  const openBendDialog = whenSelected((selection, opener: HTMLElement) => {
     if (pendingFret) { setError('Apply the pending fret before changing this note’s techniques.'); return; }
     bendOpener.current = opener;
     const existing = selectedTechniques ? selectedTechniques.bend : 'none';
     setBendTarget({ originalKey: documentKey(currentDocument), selection, existing, reason: selectedTechniques?.bendReason });
-  }
+  });
   function applyBend(bend: NoteBend | null) {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!bendTarget) return;
-    if (bendTarget.originalKey !== documentKey(currentDocument)) { setBendTarget(null); setError('The score changed since this bend was opened. Open it again.'); return; }
+    if (bendTarget!.originalKey !== documentKey(currentDocument)) { setBendTarget(null); setError('The score changed since this bend was opened. Open it again.'); return; }
     const shape = bend ? `${bend.shape === 'release' ? 'Bend and release' : 'Bend'} ${BEND_LABELS[bend.amount]}` : '';
-    if (changeNoteTechnique(bendTarget.selection, (base, position) => setMusicXmlBend(base.source, base.score, position, bend),
+    if (changeNoteTechnique(bendTarget!.selection, (base, position) => setMusicXmlBend(base.source, base.score, position, bend),
       bend ? shape : 'Remove bend', bend ? `${shape} applied.` : 'Bend removed.')) setBendTarget(null);
   }
   // Where a dynamic, hairpin or octave line goes: the selected beat, or for a grace note the
@@ -1475,9 +1449,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   function anchorPosition(target: ScoreSelection) {
     return { measure: target.measure - 1, beat: target.beat - 1, voice: target.voice - 1 };
   }
-  function openAnchorDialog(kind: AnchorKind, opener: HTMLElement) {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!selection || selection.graceIndex !== null) { setError('Select an ordinary beat to anchor text to it.'); return; }
+  const openAnchorDialog = whenSelected((selection, kind: AnchorKind, opener: HTMLElement) => {
     if (pendingFret) { setError('Apply the pending fret before editing text.'); return; }
     try {
       const base = preview ?? withPreviewTitle(readMusicXml(promoteNativeScore(score), `${score.title.slice(0, 148)}.musicxml`), score.title);
@@ -1487,12 +1459,10 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       setAnchorTarget({ originalKey: documentKey(currentDocument), base, selection, kind, items });
       setError('');
     } catch (failure) { setError((failure as Error).message); }
-  }
+  });
   function applyAnchor(anchorChoice: number | 'new', value: ChordSpelling | string | null): string | null {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!anchorTarget) return null;
-    const { base, selection: target, kind, items } = anchorTarget;
-    if (anchorTarget.originalKey !== documentKey(currentDocument)) { setAnchorTarget(null); setError('The score changed since this text was opened. Open it again.'); return null; }
+    const { base, selection: target, kind, items } = anchorTarget!;
+    if (anchorTarget!.originalKey !== documentKey(currentDocument)) { setAnchorTarget(null); setError('The score changed since this text was opened. Open it again.'); return null; }
     const name = ANCHOR_NAMES[kind].item;
     const remove = value === null;
     const shown = value === null ? items[anchorChoice as number].text : typeof value === 'string' ? value.trim() : chordSpellingName(value);
@@ -1520,9 +1490,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: after, sourceIdentity: nextPreview.sourceIdentity }, description);
     setPreview(nextPreview); setSelection(after); setError(''); setMessage(message);
   }
-  function openLyricDialog(opener: HTMLElement) {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!selection || selection.graceIndex !== null) { setError('Select an ordinary beat to edit its lyric.'); return; }
+  const openLyricDialog = whenSelected((selection, opener: HTMLElement) => {
     if (pendingFret) { setError('Apply the pending fret before editing text.'); return; }
     try {
       const base = textBase();
@@ -1531,13 +1499,11 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       setLyricTarget({ originalKey: documentKey(currentDocument), base, selection, lyrics });
       setError('');
     } catch (failure) { setError((failure as Error).message); }
-  }
+  });
   function applyLyric(verse: number, value: { text: string; syllabic: LyricSyllabic } | null): string | null {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!lyricTarget) return null;
-    const { base, selection: target } = lyricTarget;
+    const { base, selection: target } = lyricTarget!;
     const remove = value === null;
-    if (lyricTarget.originalKey !== documentKey(currentDocument)) { setLyricTarget(null); setError('The score changed since this lyric was opened. Open it again.'); return null; }
+    if (lyricTarget!.originalKey !== documentKey(currentDocument)) { setLyricTarget(null); setError('The score changed since this lyric was opened. Open it again.'); return null; }
     try {
       const nextSource = setMusicXmlLyric(base.source, base.score, anchorPosition(target), verse, value);
       const where = `measure ${target.measure}, beat ${target.beat}`;
@@ -1557,10 +1523,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   }
   function applyStandalone(text: string): string | null {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!standaloneTarget) return null;
-    const { base } = standaloneTarget;
-    if (standaloneTarget.originalKey !== documentKey(currentDocument)) { setStandaloneTarget(null); setError('The score changed since this text was opened. Open it again.'); return null; }
+    const { base } = standaloneTarget!;
+    if (standaloneTarget!.originalKey !== documentKey(currentDocument)) { setStandaloneTarget(null); setError('The score changed since this text was opened. Open it again.'); return null; }
     try {
       const nextSource = setMusicXmlStandaloneLyrics(base.source, text);
       if (nextSource === base.source && preview) { setStandaloneTarget(null); return null; }
@@ -1597,7 +1561,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // Moving a part changes the order parts are shown, printed and exported in.
   function movePart(trackIndex: number, direction: 'up' | 'down') {
     const partId = preview?.partIds?.[trackIndex];
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!preview || !partId) return;
     try {
       const nextSource = moveMusicXmlPart(preview.source, partId, direction);
@@ -1611,7 +1574,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   }
   function requestPartRemoval(trackIndex: number, opener: HTMLElement) {
     const partId = preview?.partIds?.[trackIndex];
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
     if (!preview || !partId) return;
     if (pendingFret) { setError('Apply the pending fret before removing a part.'); return; }
     textOpener.current = opener;
@@ -1619,17 +1581,17 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       notes: partNoteCount(preview.source, partId), edited: trackIndex === 0 });
   }
   function removePart() {
-    const partId = partRemoval && preview?.partIds?.[partRemoval.index];
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!preview || !partRemoval || !partId) return;
+    const current = preview!;
+    const removal = partRemoval!;
+    const partId = current.partIds?.[removal.index];
     try {
-      const nextSource = removeMusicXmlPart(preview.source, partId);
-      const nextPreview = withPreviewTitle(readMusicXml(nextSource, preview.filename, preview.sourceFormat,
-        preview.sourceIdentity ? { source: preview.source, map: preview.sourceIdentity } : undefined), preview.score.title);
-      const after = partRemoval.edited ? null : selection;
-      remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: after, sourceIdentity: nextPreview.sourceIdentity }, `Remove ${partRemoval.name}`);
-      setPreview(nextPreview); setSelection(after); if (partRemoval.edited) setPassage(null);
-      setMessage(`${partRemoval.name} removed.`); setPartsNotice(`${partRemoval.name} removed.`); setError('');
+      const nextSource = removeMusicXmlPart(current.source, partId!);
+      const nextPreview = withPreviewTitle(readMusicXml(nextSource, current.filename, current.sourceFormat,
+        current.sourceIdentity ? { source: current.source, map: current.sourceIdentity } : undefined), current.score.title);
+      const after = removal.edited ? null : selection;
+      remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: after, sourceIdentity: nextPreview.sourceIdentity }, `Remove ${removal.name}`);
+      setPreview(nextPreview); setSelection(after); if (removal.edited) setPassage(null);
+      setMessage(`${removal.name} removed.`); setPartsNotice(`${removal.name} removed.`); setError('');
     } catch (failure) { setError((failure as Error).message); }
     setPartRemoval(null);
   }
@@ -1644,10 +1606,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   }
   function applySettings(candidate: { source: string; tuningRange: { first: number; last: number } }, settingsDraft: SettingsDraft): string | null {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!settingsTarget) return null;
-    const { base } = settingsTarget;
-    if (settingsTarget.originalKey !== documentKey(currentDocument)) { setSettingsTarget(null); setError('The score changed since settings were opened. Open them again.'); return null; }
+    const { base } = settingsTarget!;
+    if (settingsTarget!.originalKey !== documentKey(currentDocument)) { setSettingsTarget(null); setError('The score changed since settings were opened. Open them again.'); return null; }
     try {
       const title = settingsDraft.title.trim();
       const nextPreview = withPreviewTitle(readMusicXml(candidate.source, base.filename, base.sourceFormat,
@@ -1679,9 +1639,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     setError('');
   }
   function applyPartSettings(candidate: { source: string; tuningRange: { first: number; last: number } }, partDraft: PartsDraft): string | null {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!partsTarget) return null;
-    const { base, info } = partsTarget;
+    const { base, info } = partsTarget!;
     try {
       const tuningChanged = partDraft.tuning.some((value, index) => Number(value) !== info.tuning[index]);
       const nextPreview = withPreviewTitle(readMusicXml(candidate.source, base.filename, base.sourceFormat,
@@ -1705,22 +1663,18 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   });
   function applyFeel(feel: Feel | null): string | null {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!feelTarget) return null;
-    const { base, selection: target, measure } = feelTarget;
-    if (feelTarget.originalKey !== documentKey(currentDocument)) { setFeelTarget(null); setError('The score changed since this feel was opened. Open it again.'); return null; }
+    const { base, selection: target, measure } = feelTarget!;
+    if (feelTarget!.originalKey !== documentKey(currentDocument)) { setFeelTarget(null); setError('The score changed since this feel was opened. Open it again.'); return null; }
     try {
       const nextSource = setMusicXmlFeel(base.source, measure - 1, feel);
       const name = { straight: 'straight', swing: 'swung', dotted: 'dotted' };
       commitText(base, target, nextSource, feel === null ? `Remove feel change at measure ${measure}` : `Set ${name[feel]} feel from measure ${measure}`,
-        feel === null ? `Feel change removed at measure ${measure}; ${name[feelTarget.info.inherited]} eighths continue.` : `${name[feel][0].toUpperCase()}${name[feel].slice(1)} eighths from measure ${measure}.`);
+        feel === null ? `Feel change removed at measure ${measure}; ${name[feelTarget!.info.inherited]} eighths continue.` : `${name[feel][0].toUpperCase()}${name[feel].slice(1)} eighths from measure ${measure}.`);
       setFeelTarget(null);
       return null;
     } catch (failure) { return (failure as Error).message; }
   }
-  function openTempoDialog(opener: HTMLElement) {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!selection || selection.graceIndex !== null) { setError('Select an ordinary beat to set its tempo.'); return; }
+  const openTempoDialog = whenSelected((selection, opener: HTMLElement) => {
     if (pendingFret) { setError('Apply the pending fret before changing the tempo.'); return; }
     try {
       const base = textBase();
@@ -1729,18 +1683,16 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       setTempoTarget({ originalKey: documentKey(currentDocument), base, selection, info });
       setError('');
     } catch (failure) { setError((failure as Error).message); }
-  }
+  });
   function applyTempo(tempo: number | null, duration = 0): string | null {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!tempoTarget) return null;
-    const { base, selection: target } = tempoTarget;
+    const { base, selection: target } = tempoTarget!;
     const remove = tempo === null;
-    if (tempoTarget.originalKey !== documentKey(currentDocument)) { setTempoTarget(null); setError('The score changed since this tempo was opened. Open it again.'); return null; }
+    if (tempoTarget!.originalKey !== documentKey(currentDocument)) { setTempoTarget(null); setError('The score changed since this tempo was opened. Open it again.'); return null; }
     try {
       const nextSource = setMusicXmlLocalTempo(base.source, base.score, anchorPosition(target), tempo, duration);
       const where = `measure ${target.measure}, beat ${target.beat}`;
       commitText(base, target, nextSource, remove ? `Remove local tempo at ${where}` : `Set tempo ${tempo} BPM at ${where}`,
-        remove ? `Local tempo removed at ${where}; ${tempoTarget.info.inherited} BPM continues.` : `Tempo ${tempo} BPM set at ${where}${duration ? `, reached over ${duration} quarter notes` : ''}.`);
+        remove ? `Local tempo removed at ${where}; ${tempoTarget!.info.inherited} BPM continues.` : `Tempo ${tempo} BPM set at ${where}${duration ? `, reached over ${duration} quarter notes` : ''}.`);
       setTempoTarget(null);
       return null;
     } catch (failure) { return (failure as Error).message; }
@@ -1774,8 +1726,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // Clears the selected range to rests after the Cut-style confirmation:
   // whole measures through the measure cut, partial ranges beat by beat.
   function openClearRange(opener: HTMLElement | null) {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!passage) return;
     if (pendingFret) { setError('Apply the pending fret before clearing the range.'); return; }
     textOpener.current = opener;
     try {
@@ -1786,7 +1736,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
         setCutTarget({ originalKey: documentKey(currentDocument), base, first: whole.first, last: whole.last, cut, mode: 'clear' });
         setError(''); return;
       }
-      const { start, end } = passage;
+      const { start, end } = passage!;
       let current = base;
       let notes = 0;
       const dependencies = new Set<string>();
@@ -1811,17 +1761,15 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   }
   function confirmCut() {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!cutTarget) return;
-    const { base, first, last, cut } = cutTarget;
-    const clearing = cutTarget.mode === 'clear';
+    const { base, first, last, cut } = cutTarget!;
+    const clearing = cutTarget!.mode === 'clear';
     setCutTarget(null);
-    if (cutTarget.originalKey !== documentKey(currentDocument)) { setError('The score changed since Cut was opened. Select the measures again.'); return; }
+    if (cutTarget!.originalKey !== documentKey(currentDocument)) { setError('The score changed since Cut was opened. Select the measures again.'); return; }
     try {
       const nextPreview = withPreviewTitle(readMusicXml(cut.source, base.filename, base.sourceFormat,
         base.sourceIdentity ? { source: base.source, map: base.sourceIdentity } : undefined), base.score.title);
       const after = selection ? selectionAtPosition(selection, score, nextPreview, {}) : null;
-      const range = cutTarget.label ?? (first === last ? `measure ${first}` : `measures ${first}–${last}`);
+      const range = cutTarget!.label ?? (first === last ? `measure ${first}` : `measures ${first}–${last}`);
       remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: after, sourceIdentity: nextPreview.sourceIdentity }, `${clearing ? 'Clear' : 'Cut'} ${range}`);
       if (!clearing && cut.clipboard) setClipboard({ ...cut.clipboard, title: base.score.title });
       setPreview(nextPreview); setSelection(after); setPassage(null); setError('');
@@ -1829,9 +1777,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   }
   function copyPassage() {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!passage) return;
-    const { start, end } = passage;
+    const { start, end } = passage!;
     if (!wholeMeasurePassage()) {
       setError('Select whole measures to copy. Use Select measure, or set the range from a first beat to a last beat.'); return;
     }
@@ -1843,9 +1789,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       setMessage(`Copied ${count} measure${count === 1 ? '' : 's'} (${start.measure}${count > 1 ? `–${end.measure}` : ''}).`); setError('');
     } catch (failure) { setError((failure as Error).message); }
   }
-  function openPasteDialog(opener: HTMLElement) {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!clipboard || !selection) return;
+  const openPasteDialog = whenSelected((selection, opener: HTMLElement) => {
     if (pendingFret) { setError('Apply the pending fret before pasting.'); return; }
     try {
       textOpener.current = opener;
@@ -1854,15 +1798,13 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
         replaceFrom: range?.first ?? null, replaceCount: range ? range.last - range.first + 1 : 0 });
       setError('');
     } catch (failure) { setError((failure as Error).message); }
-  }
+  });
   function applyPaste(candidate: string, replacing: boolean): string | null {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!pasteTarget || !clipboard) return null;
-    const { base } = pasteTarget;
-    const measure = replacing ? pasteTarget.replaceFrom! : pasteTarget.measure;
-    if (pasteTarget.originalKey !== documentKey(currentDocument)) { setPasteTarget(null); setError('The score changed since paste was opened. Open it again.'); return null; }
+    const { base } = pasteTarget!;
+    const measure = replacing ? pasteTarget!.replaceFrom! : pasteTarget!.measure;
+    if (pasteTarget!.originalKey !== documentKey(currentDocument)) { setPasteTarget(null); setError('The score changed since paste was opened. Open it again.'); return null; }
     try {
-      const count = clipboard.measures.length;
+      const count = clipboard!.measures.length;
       const nextPreview = withPreviewTitle(readMusicXml(candidate, base.filename, base.sourceFormat,
         base.sourceIdentity ? { source: base.source, map: base.sourceIdentity, carries: replacing ? [] : shiftedMeasureCarries(base, measure - 1) } : undefined), base.score.title);
       const first = selectionAtPosition({ ...(selection ?? passage!.start), measure, beat: 1 }, score, nextPreview, { measure, beat: 1 });
@@ -1926,13 +1868,11 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   }
   function confirmPickupChange(nextSource: string): string | null {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!pickupTarget) return null;
-    if (pickupTarget.originalKey !== documentKey(currentDocument)) {
+    if (pickupTarget!.originalKey !== documentKey(currentDocument)) {
       setPickupTarget(null); setError('The score changed since this pickup preview. Open it again.'); return null;
     }
     try {
-      const { base } = pickupTarget;
+      const { base } = pickupTarget!;
       const nextPreview = withPreviewTitle(readMusicXml(nextSource, base.filename, base.sourceFormat,
         base.sourceIdentity ? { source: base.source, map: base.sourceIdentity } : undefined), base.score.title);
       remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: null,
@@ -1962,17 +1902,15 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   }
   function completeTransition(destination: ScoreSelection) {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!pendingTie) return;
-    const name = TRANSITION_NAMES[pendingTie.kind];
+    const name = TRANSITION_NAMES[pendingTie!.kind];
     if (destination.kind !== 'note' || destination.string === null || destination.fret === null) {
       setError(`${capitalized(name)} destination must be a pitched note. Choose another note or cancel.`); return;
     }
-    if (pendingTie.originalKey !== documentKey(currentDocument)) {
+    if (pendingTie!.originalKey !== documentKey(currentDocument)) {
       setPendingTie(null); setError(`The score changed since the ${name} origin was selected. Start again.`); return;
     }
     try {
-      const { base, origin, kind } = pendingTie;
+      const { base, origin, kind } = pendingTie!;
       const nextSource = connectMusicXmlTransition(base.source, base.score, kind, tiePosition(origin), tiePosition(destination));
       const nextPreview = withPreviewTitle(readMusicXml(nextSource, base.filename, base.sourceFormat,
         base.sourceIdentity ? { source: base.source, map: base.sourceIdentity } : undefined), base.score.title);
@@ -1983,40 +1921,34 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       setMessage(`${capitalized(name)} added between the selected notes.`); setError('');
     } catch (failure) { setError((failure as Error).message); }
   }
-  function removeTransition(transition: NoteTransition) {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!preview || !selection || selection.kind !== 'note' || selection.string === null || selection.fret === null) return;
+  const removeTransition = whenSelected((selection, transition: NoteTransition) => {
     const name = TRANSITION_NAMES[transition.kind];
     if (pendingFret) { setError(`Apply the pending fret before removing a ${name}.`); return; }
     try {
-      const nextSource = removeMusicXmlTransition(preview.source, preview.score, tiePosition(selection), transition.kind, transition.direction);
-      const nextPreview = withPreviewTitle(readMusicXml(nextSource, preview.filename, preview.sourceFormat,
-        preview.sourceIdentity ? { source: preview.source, map: preview.sourceIdentity } : undefined), preview.score.title);
+      const nextSource = removeMusicXmlTransition(preview!.source, preview!.score, tiePosition(selection), transition.kind, transition.direction);
+      const nextPreview = withPreviewTitle(readMusicXml(nextSource, preview!.filename, preview!.sourceFormat,
+        preview!.sourceIdentity ? { source: preview!.source, map: preview!.sourceIdentity } : undefined), preview!.score.title);
       const after = selectionAtPosition(selection, score, nextPreview, {});
       remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: after,
         sourceIdentity: nextPreview.sourceIdentity }, `Remove ${name}`);
       setPreview(nextPreview); setSelection(after); setPassage(null); setMessage(`${capitalized(name)} removed.`); setError('');
     } catch (failure) { setError((failure as Error).message); }
-  }
-  function removeSelectedTie() {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!preview || !selection || selection.kind !== 'note' || selection.string === null || selection.fret === null) return;
+  });
+  const removeSelectedTie = whenSelected((selection) => {
     if (pendingFret) { setError('Apply the pending fret before removing a tie.'); return; }
     try {
-      const nextSource = removeMusicXmlTie(preview.source, preview.score, tiePosition(selection));
-      const nextPreview = withPreviewTitle(readMusicXml(nextSource, preview.filename, preview.sourceFormat,
-        preview.sourceIdentity ? { source: preview.source, map: preview.sourceIdentity } : undefined), preview.score.title);
+      const nextSource = removeMusicXmlTie(preview!.source, preview!.score, tiePosition(selection));
+      const nextPreview = withPreviewTitle(readMusicXml(nextSource, preview!.filename, preview!.sourceFormat,
+        preview!.sourceIdentity ? { source: preview!.source, map: preview!.sourceIdentity } : undefined), preview!.score.title);
       const after = selectionAtPosition(selection, score, nextPreview, {});
       remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: after,
         sourceIdentity: nextPreview.sourceIdentity }, 'Remove tie');
       setPreview(nextPreview); setSelection(after); setPassage(null); setMessage('Tie removed.'); setError('');
     } catch (failure) { setError((failure as Error).message); }
-  }
+  });
   // Moves the selected note to another string (the inspector's string
   // buttons pass the string; the command uses the chosen one).
-  function moveSelectedString(target?: number) {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!selection || selection.kind !== 'note' || selection.string === null) return;
+  const moveSelectedString = whenSelected((selection, target?: number) => {
     const destination = target ?? Number(moveString);
     if (!Number.isInteger(destination) || destination < 1 || destination > editedStrings || destination === selection.string) return;
     const outcome = target === undefined ? moveOutcome : inspectSelection(selection, preview, score, String(target), moveMode).moveOutcome;
@@ -2032,19 +1964,17 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     }, note => { note.string = destination; note.fret = fret; }, after,
     `Move note to string ${destination}${moveMode === 'pitch' ? ` keeping pitch (fret ${fret})` : ''}`, undefined, destination)) return;
     setSelection(after);
-  }
+  });
   function commitImportedRemoval(nextSource: string, selectionToDelete: ScoreSelection, mode: RemovalMode) {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!preview) return;
     if (selectionToDelete.graceIndex !== null) { commitGraceRemoval(nextSource, selectionToDelete, mode); return; }
     try {
-      const beat = tabStaffOf(preview.score.tracks[0])?.bars[selectionToDelete.measure - 1]?.voices[selectionToDelete.voice - 1]?.beats[selectionToDelete.beat - 1];
+      const beat = tabStaffOf(preview!.score.tracks[0])?.bars[selectionToDelete.measure - 1]?.voices[selectionToDelete.voice - 1]?.beats[selectionToDelete.beat - 1];
       const lastMember = mode === 'rest' || beat?.notes.length === 1;
-      const carryBeat = sourceBeatCount(preview.source, selectionToDelete.measure - 1, selectionToDelete.voice)
+      const carryBeat = sourceBeatCount(preview!.source, selectionToDelete.measure - 1, selectionToDelete.voice)
         === sourceBeatCount(nextSource, selectionToDelete.measure - 1, selectionToDelete.voice);
-      const nextPreview = withPreviewTitle(readMusicXml(nextSource, preview.filename, preview.sourceFormat,
-        preview.sourceIdentity ? { source: preview.source, map: preview.sourceIdentity,
-          carries: structuralCarries(preview, selectionToDelete, carryBeat) } : undefined), preview.score.title);
+      const nextPreview = withPreviewTitle(readMusicXml(nextSource, preview!.filename, preview!.sourceFormat,
+        preview!.sourceIdentity ? { source: preview!.source, map: preview!.sourceIdentity,
+          carries: structuralCarries(preview!, selectionToDelete, carryBeat) } : undefined), preview!.score.title);
       const nextBeats = tabStaffOf(nextPreview.score.tracks[0])?.bars[selectionToDelete.measure - 1]?.voices[selectionToDelete.voice - 1]?.beats ?? [];
       const matchingBeat = beat ? nextBeats.findIndex(candidate => !candidate.graceType && candidate.playbackStart === beat.playbackStart) : -1;
       const after: ScoreSelection = { ...selectionToDelete, beat: matchingBeat < 0 ? selectionToDelete.beat : matchingBeat + 1,
@@ -2058,14 +1988,12 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     } catch (failure) { setError((failure as Error).message); }
   }
   function commitGraceRemoval(nextSource: string, selectionToDelete: ScoreSelection, mode: RemovalMode) {
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!preview) return;
     try {
-      const carryBeat = sourceBeatCount(preview.source, selectionToDelete.measure - 1, selectionToDelete.voice)
+      const carryBeat = sourceBeatCount(preview!.source, selectionToDelete.measure - 1, selectionToDelete.voice)
         === sourceBeatCount(nextSource, selectionToDelete.measure - 1, selectionToDelete.voice);
-      const nextPreview = withPreviewTitle(readMusicXml(nextSource, preview.filename, preview.sourceFormat,
-        preview.sourceIdentity ? { source: preview.source, map: preview.sourceIdentity,
-          carries: structuralCarries(preview, selectionToDelete, carryBeat) } : undefined), preview.score.title);
+      const nextPreview = withPreviewTitle(readMusicXml(nextSource, preview!.filename, preview!.sourceFormat,
+        preview!.sourceIdentity ? { source: preview!.source, map: preview!.sourceIdentity,
+          carries: structuralCarries(preview!, selectionToDelete, carryBeat) } : undefined), preview!.score.title);
       // A removed grace note hands its index to the next grace note or to
       // the ordinary destination, so the selection stays beside the edit.
       const after = selectionAtPosition(selectionToDelete, score, nextPreview, {});
@@ -2122,14 +2050,12 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   }
   function confirmRemoval() {
     const pending = pendingRemoval;
-    /* v8 ignore next -- @preserve unreachable: only called while its selection or dialog target exists */
-    if (!pending) return;
     setPendingRemoval(null);
-    if (!preview || preview.source !== pending.beforeSource) {
+    if (!preview || preview.source !== pending!.beforeSource) {
       setError('The score changed while removal was pending. Select the beat again.');
       return;
     }
-    commitImportedRemoval(pending.afterSource, pending.selection, pending.mode);
+    commitImportedRemoval(pending!.afterSource, pending!.selection, pending!.mode);
   }
   // The score's own typeface and text size take effect with the score.
   function applyDisplay(display: ScoreDisplay) {
