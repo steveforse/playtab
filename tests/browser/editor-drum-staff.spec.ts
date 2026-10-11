@@ -83,3 +83,19 @@ test('drags a hit on the percussion staff up to another drum’s line', async ({
   await page.mouse.up();
   await expect(status).toContainText('Hi-Hat');
 });
+
+test('a notehead chosen for a hit is drawn on the percussion staff', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  const { notation } = await drumPartWithSnare(page);
+  await page.locator('.edit-notation').click();
+  await page.waitForTimeout(1500);
+  const glyphs = async () => (await notation.locator('svg text').allTextContents()).map(text => [...text].map(char => char.codePointAt(0)!.toString(16)).join(',')).filter(code => /^e0/.test(code));
+  const before = await glyphs();
+  await page.getByRole('button', { name: 'X notehead', exact: true }).click();
+  await page.waitForTimeout(1500);
+  const after = await glyphs();
+  // The whole-note head becomes the X whole-note head.
+  expect(before).toContain('e0a2');
+  expect(after).toContain('e0a7');
+  expect(after).not.toContain('e0a2');
+});

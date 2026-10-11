@@ -1,6 +1,6 @@
 # Drum staff notation: plan
 
-Status: **steps 1–4 done (the map, the derived staff, selecting/marking, and entering/moving hits); the rest is proposal.** Agreed (2026-10-11) as its own project, to begin after the other notation follow-ups in `TODO.md` item 34. Decision 25 of `notation-editing.md` left drum parts as tab-only. This is the plan for changing that, for review before any code.
+Status: **steps 1–5 done apart from sticking marks; the rest is proposal.** Agreed (2026-10-11) as its own project, to begin after the other notation follow-ups in `TODO.md` item 34. Decision 25 of `notation-editing.md` left drum parts as tab-only. This is the plan for changing that, for review before any code.
 
 ## The problem
 
@@ -24,7 +24,7 @@ Give the render model a second, cloned staff for a drum track:
 | 2 | `drums/render-staff` | **Done.** `music/percussionStaff.ts` derives a second, percussion staff for every drum part when a score is read (the lanes' hits as percussion notes, serialized through alphaTab's JSON converter, five lines, percussion clef), appended after the tab, silent in playback, shown only while Notation is on. It sits below the tab (alphaTab draws staves in order; notation above tab is the usual convention and is an open question). Verified in the browser |
 | 3 | `drums/select-and-mark` | **Done.** A click on a hit on the percussion staff selects the tab note it was derived from (`tabNoteOf`), a click elsewhere on it selects the beat, and the selection is outlined on both staves (`percussionTwins`). The percussion staff is skipped when navigating by keyboard. Marks set on the hit are drawn on the percussion staff because it is rebuilt from the tab. Verified in the browser |
 | 4 | `drums/enter-and-move` | **Done.** A click on an empty spot of the percussion staff names the drum written at that line (among the part's lanes) and the inspector offers `Add <drum>`, as a click on a pitched staff offers a note; Delete removes a selected hit; dragging a hit up or down to another drum's line moves it to that drum's lane on the same beat, as one undo step. Verified in the browser. Two drums on one line (open and closed hi-hat) resolve to the first lane; the notehead is not yet used to tell them apart |
-| 5 | `drums/palette` | Percussion-specific noteheads (x, diamond, triangle) and sticking marks in the palette |
+| 5 | `drums/palette` | **Mostly done.** The notehead commands (x, diamond, triangle, …) already reach the percussion staff, because the derived staff copies each hit's style: choosing X on a hit turns its whole-note head into the X whole-note head (browser-verified). Not done: sticking marks (R/L) and a drum-specific palette group |
 
 ## Risks
 
