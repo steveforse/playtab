@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import { createBlankMusicXml, OPEN_G_TUNING, readMusicXml } from '../../../app/frontend/music/musicxml';
 import { addMusicXmlPart } from '../../../app/frontend/music/editor/parts';
-import { changeMusicXmlPickup, insertMusicXmlMeasure, duplicateMusicXmlMeasure, removeMusicXmlNotes, setMusicXmlBend, connectMusicXmlTie, connectMusicXmlTransition } from '../../../app/frontend/music/musicxml-editor';
+import { changeMusicXmlPickup, insertMusicXmlMeasure, duplicateMusicXmlMeasure, createMusicXmlTriplet, removeMusicXmlNotes, removeMusicXmlTriplet, setMusicXmlBend, connectMusicXmlTie, connectMusicXmlTransition } from '../../../app/frontend/music/musicxml-editor';
 import { linkedStaffNotes } from '../../../app/frontend/music/editor/records';
 import { parseDocument } from '../../../app/frontend/music/editor/xml';
 import { MAX_MEASURES } from '../../../app/frontend/music/score';
@@ -61,6 +61,16 @@ describe('measure limits and pickups across parts', () => {
     expect(ringing).not.toBe(tie);
     const score = load(ringing);
     expect(removeMusicXmlNotes(ringing, score, { measure: 0, beat: 0, voice: 0, string: 4 } as never)).not.toBeNull();
+  });
+
+  it('refuses to remove a triplet whose first note no longer fits it', () => {
+    const tie = fs.readFileSync('tests/fixtures/editor-tie.musicxml', 'utf8');
+    const position = { measure: 1, beat: 0, voice: 0 };
+    const triplet = createMusicXmlTriplet(tie, load(tie), position);
+    const first = triplet.match(/<note>(?:(?!<\/note>)[\s\S])*?<time-modification>[\s\S]*?<\/note>/)!;
+    const wrong = triplet.replace(first[0], first[0].replace(/<type>[^<]*<\/type>/, '<type>half</type>'));
+    expect(wrong).not.toBe(triplet);
+    expect(() => removeMusicXmlTriplet(wrong, load(triplet), position)).toThrow('unsupported source duration');
   });
 
   it('resizes the pickup in every part of a band', () => {
