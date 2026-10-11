@@ -31,6 +31,16 @@ describe('entering a note from the staff', () => {
     expect(staffSuggestion(20, null, demo)).toBeNull();
   });
 
+  it('names a drum lane for the drum a percussion-staff click writes', () => {
+    // Lanes as the editor holds them: string 1 is the first lane (hi-hat), then snare, kick.
+    const kit = { score: { tracks: [{ playbackInfo: { primaryChannel: 9 }, staves: [{ tuning: [42, 38, 36], capo: 0 }] }] } } as never;
+    expect(staffSuggestion(38, kit, demo)).toEqual({ string: 2, fret: 0 });
+    expect(staffSuggestion(36, kit, demo)).toEqual({ string: 3, fret: 0 });
+    // A drum that is no lane's open drum comes from the lane with the lowest fret that reaches it.
+    expect(staffSuggestion(39, kit, demo)).toEqual({ string: 2, fret: 1 });
+    expect(staffSuggestion(20, kit, demo)).toBeNull();
+  });
+
   it('offers the note a staff click names, and adds it from the inspector', () => {
     const selection = { noteId: null, track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: null, kind: 'empty' as const, graceIndex: null, graceGroupId: null };
     const onAdd = vi.fn();

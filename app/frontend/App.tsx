@@ -92,6 +92,7 @@ import { Fingerboard } from './editor/Fingerboard';
 import { TechniqueTools } from './editor/sidebar/TechniqueTools';
 import { NotationTools } from './editor/sidebar/NotationTools';
 import { MARKS } from './music/editor/notation';
+import { drumName } from './music/drums';
 import { altCommandFor } from './editor/keymap';
 import { CLEF_NAMES, keyName, NAVIGATION_NAMES, BEAM_NAMES, NOTEHEAD_NAMES, PITCH_MOVES, SPELLING_NAMES, STEM_NAMES } from './editor/notationEntries';
 import { InsertBeatDialog, type InsertBeatDraft } from './editor/dialogs/InsertBeatDialog';
@@ -1335,7 +1336,23 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       `${name} at measure ${selection.measure}`, `${name}: done.`);
   }
   // A notehead dragged on the staff: the selected note moves to that pitch.
+  // A drum hit dragged on the percussion staff to another drum's line: it moves to the lane
+  // that plays that drum, on the same beat, as one undo step.
+  function moveDrumHit(target: ScoreSelection, key: number) {
+    const found = staffSuggestion(key, preview, score);
+    if (target.kind !== 'note' || target.string === null || !found || found.string === target.string) return;
+    const position = { measure: target.measure - 1, beat: target.beat - 1, voice: target.voice - 1 };
+    changeNotation({ ...target, string: found.string, fret: found.fret, noteId: null }, base => {
+      const added = addMusicXmlNote(base.source, base.score, { ...position, string: found.string, fret: found.fret });
+      const between = readMusicXml(added, base.filename, base.sourceFormat, base.sourceIdentity ? { source: base.source, map: base.sourceIdentity } : undefined);
+      const removed = removeMusicXmlNotes(added, between.score, { ...position, string: target.string! });
+      if (!removed) throw new Error('The hit to move could not be found.');
+      if (removed.dependencies.length) throw new Error(`This hit has ${removed.dependencies.join(', ')}; remove that before moving it.`);
+      return removed.source;
+    }, `Move hit to ${drumName(key)}`, 'Hit moved.');
+  }
   function dragNoteToPitch(target: ScoreSelection, pitch: number) {
+    if (preview?.score.tracks?.[0]?.playbackInfo?.primaryChannel === 9) { moveDrumHit(target, pitch); return; }
     if (target.kind !== 'note' || !selectedDetails || selectedDetails.pitchValue === null || pitch === selectedDetails.pitchValue) return;
     movePitch(pitch - selectedDetails.pitchValue);
   }

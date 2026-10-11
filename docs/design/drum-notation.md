@@ -1,6 +1,6 @@
 # Drum staff notation: plan
 
-Status: **steps 1–3 done (the map, the derived staff, and selecting/marking through it); the rest is proposal.** Agreed (2026-10-11) as its own project, to begin after the other notation follow-ups in `TODO.md` item 34. Decision 25 of `notation-editing.md` left drum parts as tab-only. This is the plan for changing that, for review before any code.
+Status: **steps 1–4 done (the map, the derived staff, selecting/marking, and entering/moving hits); the rest is proposal.** Agreed (2026-10-11) as its own project, to begin after the other notation follow-ups in `TODO.md` item 34. Decision 25 of `notation-editing.md` left drum parts as tab-only. This is the plan for changing that, for review before any code.
 
 ## The problem
 
@@ -23,7 +23,7 @@ Give the render model a second, cloned staff for a drum track:
 | 1 | `drums/percussion-map` | **Done.** `music/percussionMap.ts` places every General MIDI key (35–81) on a five-line staff with a notehead and stem direction, plus `keyAt` for the reverse lookup. The positions are alphaTab's own (its Guitar Pro derived articulation table: line = 8 − staffLine), so a click on the staff will mean what is drawn; the less usual drums (congas, guiros) sit far out on ledger lines because alphaTab draws them there |
 | 2 | `drums/render-staff` | **Done.** `music/percussionStaff.ts` derives a second, percussion staff for every drum part when a score is read (the lanes' hits as percussion notes, serialized through alphaTab's JSON converter, five lines, percussion clef), appended after the tab, silent in playback, shown only while Notation is on. It sits below the tab (alphaTab draws staves in order; notation above tab is the usual convention and is an open question). Verified in the browser |
 | 3 | `drums/select-and-mark` | **Done.** A click on a hit on the percussion staff selects the tab note it was derived from (`tabNoteOf`), a click elsewhere on it selects the beat, and the selection is outlined on both staves (`percussionTwins`). The percussion staff is skipped when navigating by keyboard. Marks set on the hit are drawn on the percussion staff because it is rebuilt from the tab. Verified in the browser |
-| 4 | `drums/enter-and-move` | Click to add or remove a hit; move a hit to another drum |
+| 4 | `drums/enter-and-move` | **Done.** A click on an empty spot of the percussion staff names the drum written at that line (among the part's lanes) and the inspector offers `Add <drum>`, as a click on a pitched staff offers a note; Delete removes a selected hit; dragging a hit up or down to another drum's line moves it to that drum's lane on the same beat, as one undo step. Verified in the browser. Two drums on one line (open and closed hi-hat) resolve to the first lane; the notehead is not yet used to tell them apart |
 | 5 | `drums/palette` | Percussion-specific noteheads (x, diamond, triangle) and sticking marks in the palette |
 
 ## Risks
