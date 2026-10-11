@@ -333,7 +333,6 @@ export function createMusicXmlTuplet(source: string, score: model.Score, positio
   return serializeDocument(document);
 }
 
-export const isThreeTwo = (group: Element[]) => tupletSizeOf(group) === 3;
 
 // Where the tuplet the selected beat is in begins, and how many notes it holds, or null.
 export function tupletStart(groups: Element[][], selected: number): { start: number; size: TupletSize } | null {
