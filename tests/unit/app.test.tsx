@@ -786,6 +786,37 @@ describe('workspace application', () => {
     expect(screen.getByRole('alert').textContent).toContain('A score keeps at least one part.');
   });
 
+  it('adds, switches and removes parts from the Parts dialog, and cancels the dialogs it opens', async () => {
+    const source = '<score-partwise version="4.0"><part id="P1"/><part id="P2"/></score-partwise>';
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, partIds: ['P1', 'P2'],
+      score: { ...preview.score, masterBars: [{}], tracks: [{ name: 'Banjo', staves: [{ tuning: [62, 59, 55, 50, 67], bars: [] }] }, { name: 'Guitar', staves: [{ tuning: [64, 59, 55, 50, 45, 40], bars: [] }] }] } }));
+    inspectMusicXmlScoreSettings.mockReturnValue({ title: 'Imported tune', tempo: 96, tuning: [62, 59, 55, 50, 67], tuningRange: { first: 1, last: 1 },
+      capo: 0, fifthCapo: null, fifthNut: 5, subtitle: '', composer: '', arranger: '', keyFifths: 0, feel: 'straight' });
+    applyMusicXmlScoreSettings.mockImplementation((value: string) => ({ source: value, tuningRange: { first: 1, last: 1 } }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('band.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    partMocks.removeMusicXmlPart.mockClear();
+    partMocks.setEditedPart.mockClear();
+    runCommand('Parts…');
+    const parts = screen.getByRole('dialog', { name: 'Parts', hidden: true });
+    fireEvent.click(within(parts).getByRole('button', { name: /Add part/, hidden: true }));
+    const add = screen.getByRole('dialog', { name: 'Add part', hidden: true });
+    fireEvent.click(within(add).getByRole('button', { name: 'Cancel', hidden: true }));
+    fireEvent.change(within(parts).getByLabelText('Part', { selector: 'select' }), { target: { value: '1' } });
+    expect(partMocks.setEditedPart).toHaveBeenCalled();
+    fireEvent.click(within(parts).getByRole('button', { name: /Remove part/, hidden: true }));
+    const removal = screen.getByRole('dialog', { name: 'Remove part', hidden: true });
+    fireEvent.click(within(removal).getByRole('button', { name: 'Cancel', hidden: true }));
+    expect(partMocks.removeMusicXmlPart).not.toHaveBeenCalled();
+    fireEvent(parts, new Event('cancel', { cancelable: true }));
+  });
+
   it('reports a refused rename, edit-part switch and added part instead of applying them', async () => {
     const source = '<score-partwise version="4.0"><part id="P1"/><part id="P2"/></score-partwise>';
     readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, partIds: ['P1', 'P2'],
@@ -1619,6 +1650,11 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
     expect(screen.getByText('Fret 4')).toBeTruthy();
     expect(screen.getByText('Changed in another tab')).toBeTruthy();
+    // Saving a copy from the conflict opens the copy dialog (and a typed fret would hold it back).
+    fireEvent.click(screen.getByRole('button', { name: 'Resolve conflict…' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Score changed in another tab' })).getByRole('button', { name: 'Save as copy…' }));
+    await waitFor(() => expect(screen.getByRole('dialog', { name: /Save a copy/, hidden: true })).toBeTruthy());
+    fireEvent.click(within(screen.getByRole('dialog', { name: /Save a copy/, hidden: true })).getByRole('button', { name: 'Cancel', hidden: true }));
     fireEvent.click(screen.getByRole('button', { name: 'Resolve conflict…' }));
     fireEvent.click(screen.getByRole('button', { name: 'Reload saved version…' }));
     await screen.findByRole('dialog', { name: 'Discard unsaved changes' });
@@ -3637,6 +3673,30 @@ describe('workspace application', () => {
     fireEvent(screen.getByRole('dialog', { name: 'Paste passage', hidden: true }), new Event('cancel', { cancelable: true }));
   }, 60000);
 
+  it('clears part of a bar beat by beat, skipping rests, and says so when there is nothing to clear', async () => {
+    const source = '<score-partwise version="4.0"><part/></score-partwise>';
+    const beats = [{ notes: [{ string: 3, fret: 0, id: 1 }], graceType: 0, isRest: false }, { notes: [], graceType: 0, isRest: true }, { notes: [{ string: 3, fret: 2, id: 3 }], graceType: 0, isRest: false }];
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, masterBars: [{}, {}], tracks: [{ staves: [{ bars: [{ voices: [{ beats }] }, { voices: [{ beats }] }] }] }] } }));
+    removeMusicXmlNotes.mockReturnValue({ source: '<score-partwise cleared="true"/>', dependencies: ['slide'] });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('import.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    fireEvent.click(screen.getByTestId('choose-range'));
+    runCommand('Clear to rests…');
+    const dialog = screen.getByRole('dialog', { name: 'Clear range', hidden: true });
+    expect(dialog.textContent).toContain('slide');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel', hidden: true }));
+    // The engine finds nothing at those beats: the range already holds only rests.
+    removeMusicXmlNotes.mockReturnValue(null);
+    runCommand('Clear to rests…');
+    expect(screen.getByText('The selected range already holds only rests.')).toBeTruthy();
+  });
+
   it('moves a dragged drum hit to the lane that plays its new drum, and says why it cannot', async () => {
     const source = '<score-partwise version="4.0"><part/></score-partwise>';
     // A drum part: lanes tuned to General MIDI keys, the selected hit on lane 3 (key 42).
@@ -3845,5 +3905,18 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
     expect(screen.getByRole('alert').textContent).toContain('no unique source identity');
     expect(applyMusicXmlEdits).not.toHaveBeenCalled();
+  });
+});
+
+describe('appearance settings', () => {
+  afterEach(() => { cleanup(); try { localStorage.clear(); } catch { /* storage unavailable */ } document.documentElement.removeAttribute('data-theme'); });
+
+  it('applies a colour mode chosen in the Appearance panel', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
+    fireEvent.click(screen.getByLabelText('Dark', { selector: 'input', exact: false }));
+    expect((screen.getByLabelText('Dark', { selector: 'input', exact: false }) as HTMLInputElement).checked).toBe(true);
   });
 });
