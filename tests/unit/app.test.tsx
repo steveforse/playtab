@@ -47,7 +47,7 @@ vi.mock('../../app/frontend/Player', () => ({
     <button type="button" data-testid="move-part" onClick={() => onMovePart?.(1, 'up')}>Move part 2</button>
     <button type="button" data-testid="remove-part" onClick={event => onRemovePart?.(1, event.currentTarget)}>Remove part 2</button>
     <button type="button" data-testid="rename-part" onClick={() => onPartChange?.(1, { name: 'Lead' })}>Rename part 2</button>
-    {controlsRef && (controlsRef.current = { canPlay: true, playFrom: () => { (window as any).__played = 'from'; }, playSelection: () => { (window as any).__played = 'selection'; } }) && null}
+    {controlsRef && (controlsRef.current = { canPlay: true, playFrom: () => { (window as any).__played = 'from'; }, playSelection: () => { (window as any).__played = 'selection'; }, playPitch: (pitch: number) => { (window as any).__pitchPlayed = pitch; } }) && null}
     <button type="button" data-testid="context-beat" onClick={() => onContextMenu?.({ x: 5, y: 5, scope: 'beat' })}>Context beat</button>
     <button type="button" data-testid="context-range" onClick={() => onContextMenu?.({ x: 5, y: 5, scope: 'range' })}>Context range</button>
     <button type="button" data-testid="choose-range" onClick={() => onPassageChange?.({
@@ -931,6 +931,57 @@ describe('workspace application', () => {
       expect(screen.getByRole('alert').textContent ?? '', message).toContain(message);
     }
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('enters notes from the piano keyboard and the fingerboard, sounding each, as undoable edits', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    // The piano keyboard: a key the instrument can sound enters its pitch on the selected beat.
+    runCommand('Piano keyboard');
+    const key = document.querySelector<HTMLButtonElement>('.piano-key:not([disabled])')!;
+    expect(key).toBeTruthy();
+    fireEvent.click(key);
+    expect((window as any).__pitchPlayed).toEqual(expect.any(Number));
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    // The fingerboard replaces it: a cell enters its string and fret.
+    runCommand('Fingerboard');
+    expect(document.querySelector('.piano-keys')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'String 3, fret 4' }));
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
+    // Choosing the open panel again closes it.
+    runCommand('Fingerboard');
+    expect(screen.queryByRole('group', { name: 'Fingerboard' })).toBeNull();
+  });
+
+  it('steps the fret, dots the beat, sets and clears the range, and opens the help, each from its own command', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-next-note'));
+    const undo = () => fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    const undoEnabled = () => !screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled');
+    // The fret steps up and down by one.
+    fireEvent.click(screen.getByRole('button', { name: 'Raise fret' }));
+    expect(undoEnabled()).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Lower fret' }));
+    undo();
+    undo();
+    // A dotted value, and a range set from its two ends and cleared again.
+    runCommand('Dotted');
+    undo();
+    runCommand('Set range start');
+    fireEvent.click(screen.getByTestId('choose-note'));
+    runCommand('Set range end');
+    expect(commandDisabled('Clear selection')).toBe(false);
+    runCommand('Clear selection');
+    expect(commandDisabled('Clear selection')).toBe(true);
+    runCommand('Keyboard help…');
+    expect(screen.getByRole('dialog', { name: 'Keyboard help', hidden: true })).toBeTruthy();
   });
 
   it('connects a pointer-chosen tie endpoint and removes it as separate undoable edits', async () => {

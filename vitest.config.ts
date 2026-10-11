@@ -14,8 +14,8 @@ export default defineConfig({
       reportsDirectory: 'coverage/javascript',
       // Keep the gate high enough to catch regressions while leaving room for
       // browser-only alphaTab integration paths that are not practical to
-      // exercise in the jsdom unit suite.
-      thresholds: { lines: 90, statements: 90, functions: 90 },
+      // exercise in the jsdom unit suite. It only goes up: raise it when coverage does.
+      thresholds: { lines: 93, statements: 93, functions: 93 },
       include: ['app/frontend/**/*.ts', 'app/frontend/**/*.tsx'],
       // This bootstrap only mounts App; the application and player are covered directly.
       exclude: ['app/frontend/entrypoints/**'],

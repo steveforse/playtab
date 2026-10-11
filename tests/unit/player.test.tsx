@@ -794,6 +794,30 @@ describe('notation player', () => {
     expect(api.player.playOneTimeMidiFile).toHaveBeenCalledTimes(1);
   });
 
+  it('reports a selection that cannot be played, and stops the player before it starts another passage', () => {
+    const selection = { noteId: null, track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 0, kind: 'note' as const, graceIndex: null, graceGroupId: null };
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={selection} />);
+    const api = alphaTab.FakeAlphaTabApi.latest as any;
+    api.score = { tracks: [], masterBars: [] };
+    act(() => api.playerReady.emit());
+    // A passage or beat that maps to no ticks says so, and does not start playing.
+    audition.writtenPlaybackRange.mockReturnValueOnce(null as any);
+    fireEvent.click(screen.getByRole('button', { name: 'Play selection' }));
+    expect(screen.getByText('The selected passage cannot be mapped to playable score beats.')).toBeTruthy();
+    expect(api.play).not.toHaveBeenCalled();
+    audition.writtenPlaybackRange.mockReturnValueOnce(null as any);
+    act(() => exportControls.current!.playFrom());
+    expect(screen.getByText('The selected beat cannot be mapped to a playable position.')).toBeTruthy();
+    // While the player is running, starting another passage stops it first.
+    act(() => api.playerStateChanged.emit({ state: 1 }));
+    act(() => exportControls.current!.playSelection());
+    expect(api.stop).toHaveBeenCalled();
+    api.stop.mockClear();
+    act(() => exportControls.current!.playFrom());
+    expect(api.stop).toHaveBeenCalled();
+    expect(api.play).toHaveBeenCalledTimes(2);
+  });
+
   it('selects an empty staff string from a point inside a beat', () => {
     const root = document.createElement('div');
     const surface = document.createElement('div');
@@ -1585,6 +1609,51 @@ describe('notation player', () => {
     vi.useFakeTimers();
     downloadBytes(btoa('timer'), 'timer.tef');
     vi.runAllTimers();
+  });
+
+  it('refuses a TEF export of a long-neck banjo, and an export while input is pending', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    readyPlayer({ ...preview, score: { ...preview.score, playtabFifthStringNut: 8 } });
+    exportScore('tef2');
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('does not support a long-neck banjo'));
+    expect(fetchMock).not.toHaveBeenCalled();
+    cleanup();
+    // A pending fret in the editor blocks every export until it is applied.
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} preview={preview} exportBlockedReason="Apply or clear the pending fret before exporting." />);
+    const api = alphaTab.FakeAlphaTabApi.latest;
+    act(() => { api.playerReady.emit(); api.renderFinished.emit(); });
+    act(() => exportControls.current?.openExport());
+    expect(screen.getByRole('alert').textContent).toContain('Apply or clear the pending fret');
+  });
+
+  it('measures its chrome when the browser reports resizes, and stops observing when it goes', () => {
+    const observed: Element[] = [];
+    const disconnect = vi.fn();
+    vi.stubGlobal('ResizeObserver', class { constructor(public callback: () => void) {} observe(element: Element) { observed.push(element); } disconnect = disconnect; });
+    const chrome = document.createElement('div');
+    chrome.className = 'edit-chrome';
+    document.body.append(chrome);
+    try {
+      const { unmount } = render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing />);
+      expect(observed).toContain(chrome);
+      unmount();
+      expect(disconnect).toHaveBeenCalled();
+    } finally {
+      chrome.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('combines empty measures when asked, and renders again', () => {
+    const onPreferencesChange = vi.fn();
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} onPreferencesChange={onPreferencesChange} />);
+    const api = alphaTab.FakeAlphaTabApi.latest;
+    act(() => api.playerReady.emit());
+    openControls();
+    api.render.mockClear();
+    fireEvent.click(screen.getByLabelText('Combine empty measures'));
+    expect(onPreferencesChange).toHaveBeenLastCalledWith(expect.objectContaining({ multiRests: true }));
   });
 
   it('reports TEF export request and response failures', async () => {
