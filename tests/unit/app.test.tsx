@@ -786,6 +786,30 @@ describe('workspace application', () => {
     expect(screen.getByRole('alert').textContent).toContain('A score keeps at least one part.');
   });
 
+  it('reports a refused rename, edit-part switch and added part instead of applying them', async () => {
+    const source = '<score-partwise version="4.0"><part id="P1"/><part id="P2"/></score-partwise>';
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, partIds: ['P1', 'P2'],
+      score: { ...preview.score, tracks: [{ name: 'Banjo', staves: [{ tuning: [62, 59, 55, 50, 67], bars: [] }] }, { name: 'Guitar', staves: [{ tuning: [64, 59, 55, 50, 45, 40], bars: [] }] }] } }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('band.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    partMocks.setEditedPart.mockImplementationOnce(() => { throw new Error('That part cannot be edited.'); });
+    fireEvent.click(screen.getByTestId('edit-part'));
+    expect(screen.getByRole('alert').textContent).toContain('That part cannot be edited.');
+    fireEvent.click(screen.getByTestId('edit-part'));
+    partMocks.setPartInstrument.mockImplementationOnce(() => { throw new Error('That name is taken.'); });
+    fireEvent.click(screen.getByTestId('rename-part'));
+    expect(screen.getByRole('alert').textContent).toContain('That name is taken.');
+    partMocks.addMusicXmlPart.mockImplementationOnce(() => { throw new Error('No room for another part.'); });
+    fireEvent.click(screen.getByTestId('add-part'));
+    const add = screen.getByRole('dialog', { name: 'Add part' });
+    fireEvent.click(within(add).getByRole('button', { name: 'Add part' }));
+    expect(add.textContent).toContain('No room for another part.');
+  });
+
   it('edits an existing grace group, and keeps a read-only one unless it is removed whole', async () => {
     const source = '<score-partwise version="4.0"><part/></score-partwise>';
     const grace = { notes: [{ string: 3, fret: 2, id: 5 }], playbackStart: 0, graceType: 1, graceIndex: 0, graceGroup: { id: 'g1' }, isRest: false };
@@ -2045,6 +2069,29 @@ describe('workspace application', () => {
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByText('Fret 0')).toBeTruthy();
+  });
+
+  it('reports a confirmed removal whose result cannot be read back, and keeps the note', async () => {
+    const source = '<score-partwise version="4.0"><part/></score-partwise>';
+    const beat = { notes: [{ fret: 0 }], playbackStart: 0, graceType: 0, isRest: false };
+    readMusicXml.mockImplementation((value: string) => {
+      if (value.includes('unreadable')) throw new Error('The edited score could not be rendered.');
+      return { ...preview, source: value, score: { ...preview.score, tracks: [{ staves: [{ bars: [{ voices: [{ beats: [beat] }] }] }] }] } };
+    });
+    removeMusicXmlNotes.mockReturnValue({ source: '<score-partwise unreadable="true"/>', dependencies: ['hammer-on'] });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('import.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    runCommand('Make rest');
+    fireEvent.click(screen.getByRole('dialog', { name: 'Confirm note removal' }).querySelector('button:last-child')!);
+    expect(screen.getByRole('alert').textContent).toContain('could not be rendered');
+    expect(screen.getByText('Fret 0')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
   });
 
   it('removes a grace note after span confirmation and a grace string directly, each as one Undo step', async () => {
