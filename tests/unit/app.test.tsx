@@ -323,7 +323,6 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Export…' }));
     expect((window as any).__exported).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
-    fireEvent.click(screen.getByLabelText('Dark', { selector: 'input', exact: false }));
     // Two scores open (the first has changes, so it stays): each can be switched to by its tab.
     fireEvent.click(screen.getByRole('button', { name: 'Staccato', exact: true }));
     createBlankMusicXml.mockReturnValue('<score-partwise blank="yes"/>');
@@ -802,6 +801,8 @@ describe('workspace application', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
+    partMocks.removeMusicXmlPart.mockClear();
+    partMocks.setEditedPart.mockClear();
     runCommand('Parts…');
     const parts = screen.getByRole('dialog', { name: 'Parts', hidden: true });
     fireEvent.click(within(parts).getByRole('button', { name: /Add part/, hidden: true }));
@@ -3904,5 +3905,18 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
     expect(screen.getByRole('alert').textContent).toContain('no unique source identity');
     expect(applyMusicXmlEdits).not.toHaveBeenCalled();
+  });
+});
+
+describe('appearance settings', () => {
+  afterEach(() => { cleanup(); try { localStorage.clear(); } catch { /* storage unavailable */ } document.documentElement.removeAttribute('data-theme'); });
+
+  it('applies a colour mode chosen in the Appearance panel', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
+    fireEvent.click(screen.getByLabelText('Dark', { selector: 'input', exact: false }));
+    expect((screen.getByLabelText('Dark', { selector: 'input', exact: false }) as HTMLInputElement).checked).toBe(true);
   });
 });
