@@ -170,6 +170,25 @@ describe('ED-19 score settings and local tempo', () => {
     expect(applyMusicXmlScoreSettings(open, readMusicXml(open, 'tie.musicxml').score, { ...settingsOf(open), mode: 'frets', fifthNut: 8 }).source).toContain('<fret>3</fret>');
   });
 
+  it('writes the tuning into the first measure when the source gives it only later, with or without attributes there', () => {
+    const tie = fs.readFileSync('tests/fixtures/editor-tie.musicxml', 'utf8');
+    const details = tie.match(/<staff-details>[\s\S]*?<\/staff-details>/)![0];
+    const apply = (source: string) => {
+      const loaded = readMusicXml(source, 'x.musicxml').score;
+      const info = inspectMusicXmlScoreSettings(source, loaded);
+      return applyMusicXmlScoreSettings(source, loaded, { ...info, mode: 'frets', tuning: [62, 59, 55, 50, 66] }).source;
+    };
+    // Attributes in the first measure, the staff details only in the second.
+    const later = tie.replace(details, '').replace('<measure number="2">', `<measure number="2"><attributes>${details}</attributes>`);
+    const written = apply(later);
+    const firstMeasure = (source: string) => source.slice(0, source.indexOf('<measure number="2">'));
+    expect(firstMeasure(written)).toContain('<staff-details');
+    expect(firstMeasure(written)).toContain('<staff-lines>5</staff-lines>');
+    // No attributes at all in the first measure.
+    const bare = tie.replace(/<attributes>[\s\S]*?<\/attributes>/, '').replace('<measure number="2">', `<measure number="2"><attributes>${details}</attributes>`);
+    expect(firstMeasure(apply(bare))).toContain('<staff-details');
+  });
+
   it('reads an opening tempo from a metronome mark when there is no sound element', () => {
     const marked = rich.replace('<sound tempo="96"/>', '<direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>96</per-minute></metronome></direction-type>');
     expect(marked).not.toContain('<sound tempo="96"/>');

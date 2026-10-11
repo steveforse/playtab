@@ -3455,6 +3455,69 @@ describe('workspace application', () => {
     fireEvent.click(within(pickup).getByRole('button', { name: 'Cancel', hidden: true }));
   }, 60000);
 
+  it('runs the remaining ribbon commands: another tuplet, a split rest and a system break', async () => {
+    const source = '<score-partwise version="4.0"><part/></score-partwise>';
+    const beats = [0, 1].map(index => ({ notes: [{ string: 3, fret: index, id: index + 1 }], playbackStart: index * 480, graceType: 0, isRest: false }));
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, masterBars: [{}, {}], tracks: [{ staves: [{ bars: [{ voices: [{ beats }] }, { voices: [{ beats }] }] }] }] } }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('import.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-next-note'));
+    const undo = () => fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    // Another tuplet than the triplet, on an undotted beat.
+    createMusicXmlTriplet.mockReturnValue('<score-partwise><tuplet/></score-partwise>');
+    runCommand('Quintuplet');
+    // A rest can be split into two of half its length.
+    inspectMusicXmlDuration.mockReturnValue({ denominator: 4, dots: 0, rest: true });
+    changeMusicXmlDuration.mockReturnValue('<score-partwise><split/></score-partwise>');
+    fireEvent.click(screen.getByTestId('choose-next-note'));
+    runCommand('Split rest');
+    expect(changeMusicXmlDuration).toHaveBeenLastCalledWith(expect.any(String), expect.anything(), expect.anything(), 8, false);
+    undo();
+    // A system break at a measure after the first, and the hairpin the beat is under taken out.
+    fireEvent.click(screen.getByRole('button', { name: 'System break', exact: true }));
+  }, 60000);
+
+  it('changes the grace position and transition choices, the voice and move mode in the inspector, and escapes the cut and paste dialogs', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    promoteNativeScore.mockReturnValue('<score-partwise/>');
+    inspectMusicXmlGraceGroup.mockReturnValue({ destination: 0, graceBeats: [{ denominator: 16, notes: [{ string: 3, fret: 2, transition: 'none' }] }], readOnly: [], connections: [] });
+    cutMusicXmlMeasures.mockReturnValue({ source: '<score-partwise><cut/></score-partwise>', notes: 1, labels: 0, lyrics: 0, spans: [],
+      clipboard: { measures: ['<measure/>'], meters: ['4/4'], staves: [1], tabStaff: 1, title: 'x', excluded: [] } });
+    copyMusicXmlMeasures.mockReturnValue({ measures: ['<measure/>'], meters: ['4/4'], staves: [1], tabStaff: 1, title: 'x', excluded: [] });
+    readMusicXml.mockImplementation((source: string, filename: string) => ({ ...preview, source, filename,
+      score: { title: score.title, masterBars: [{}, {}], tracks: [{ staves: [{ bars: [{ voices: [{ beats: [{ notes: [{ id: 1, string: 3, fret: 0 }], graceType: 0 }] }] }, { voices: [{ beats: [{ notes: [{ id: 2, string: 3, fret: 0 }], graceType: 0 }] }] }] }] }] } }));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    // The inspector: another voice, and keeping the fret or the pitch when a note moves strings.
+    fireEvent.change(screen.getByLabelText('Selection voice'), { target: { value: '2' } });
+    fireEvent.click(screen.getByTestId('choose-note'));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep pitch' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep fret' }));
+    // The grace dialog: where the group goes, and how its notes join the one before.
+    runCommand('Add grace…');
+    const grace = screen.getByRole('dialog', { name: /grace group/i, hidden: true });
+    fireEvent.change(within(grace).getByLabelText('Grace position'), { target: { value: 'after' } });
+    fireEvent.change(within(grace).getByLabelText('Grace position'), { target: { value: 'before' } });
+    fireEvent.change(within(grace).getByLabelText('Grace note 1 from earlier note 1'), { target: { value: 'slide' } });
+    fireEvent.click(within(grace).getByRole('button', { name: 'Cancel', hidden: true }));
+    // Escape closes the cut, clear and paste dialogs through their own handlers.
+    runCommand('Select measure');
+    runCommand('Cut passage…');
+    fireEvent(screen.getByRole('dialog', { name: 'Cut passage', hidden: true }), new Event('cancel', { cancelable: true }));
+    runCommand('Clear to rests…');
+    fireEvent(screen.getByRole('dialog', { name: 'Clear range', hidden: true }), new Event('cancel', { cancelable: true }));
+    runCommand('Copy passage');
+    runCommand('Paste passage…');
+    fireEvent(screen.getByRole('dialog', { name: 'Paste passage', hidden: true }), new Event('cancel', { cancelable: true }));
+  }, 60000);
+
   it('rejects a rendered imported note without a unique source identity', async () => {
     const imported = { ...preview, source: '<score-partwise version="4.0"><part/></score-partwise>' };
     readMusicXml.mockReturnValue(imported);
