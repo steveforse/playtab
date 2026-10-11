@@ -845,6 +845,11 @@ describe('notation player', () => {
     fireEvent.mouseUp(window);
     fireEvent.contextMenu(root, { button: 2, clientX: 20, clientY: -5 });
     expect(onPassageChange).not.toHaveBeenCalledWith(expect.objectContaining({ start: expect.anything() }));
+    // With nothing listening for a menu, a right-click opens none.
+    rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={{ ...scene.emptySelection, string: 3 }} onSelectionChange={onSelectionChange} onPassageChange={onPassageChange} />);
+    onContextMenu.mockClear();
+    fireEvent.contextMenu(root, { button: 2, clientX: 20, clientY: 20 });
+    expect(onContextMenu).not.toHaveBeenCalled();
   });
 
   it('projects and removes a blue written-passage overlay independently of note selection', () => {
@@ -1941,6 +1946,13 @@ describe('notation player', () => {
     if (original) Object.defineProperty(window, 'requestAnimationFrame', original);
     else delete (window as any).requestAnimationFrame;
     expect(api.renderScore).toHaveBeenCalled();
+    // A press on the paginated score asks whether the score is being edited before it selects a playback range.
+    const page = document.createElement('div');
+    page.className = 'score-page';
+    vi.spyOn(page, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 200, top: 0, bottom: 200 } as DOMRect);
+    surface.append(page);
+    fireEvent.mouseDown(screen.getByTestId('notation'), { button: 0, clientX: 20, clientY: 20 });
+    fireEvent.mouseUp(window);
   });
 
   it('scrolls fixed horizontal pages only when playback crosses a page', () => {
