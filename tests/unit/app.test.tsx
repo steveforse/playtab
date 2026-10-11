@@ -786,6 +786,27 @@ describe('workspace application', () => {
     expect(screen.getByRole('alert').textContent).toContain('A score keeps at least one part.');
   });
 
+  it('leaves cut and paste to the browser when there is no range and nothing on the clipboard', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    expect(fireEvent.keyDown(document.body, { key: 'x', ctrlKey: true })).toBe(true);
+    expect(fireEvent.keyDown(document.body, { key: 'v', ctrlKey: true })).toBe(true);
+    expect(screen.queryByRole('dialog', { name: /Cut passage|Paste passage/, hidden: true })).toBeNull();
+  });
+
+  it('asks for a beat when a piano key or fingerboard fret is pressed with nothing selected', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    runCommand('Piano keyboard');
+    fireEvent.click(screen.getByRole('button', { name: 'Enter C4' }));
+    expect(screen.getByRole('alert').textContent).toContain('Select a beat to enter a note.');
+  });
+
   it('moves a note to another string of a native score, keeping its fret or its pitch, as one Undo step each', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
     render(<App />);
@@ -3299,6 +3320,10 @@ describe('workspace application', () => {
       fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
       expect(screen.queryByRole('complementary', { name: 'Properties' })).toBeNull();
       expect(document.activeElement).toBe(toggle);
+      // Asking to edit the fret opens the sheet that holds the field.
+      runCommand('Edit fret…');
+      expect(screen.getByRole('complementary', { name: 'Properties' })).toBeTruthy();
+      fireEvent.click(within(screen.getByRole('complementary', { name: 'Properties' })).getByRole('button', { name: 'Close' }));
       fireEvent.click(toggle);
       expect(screen.getAllByLabelText('Selection inspector')).toHaveLength(1);
       expect(screen.getByLabelText<HTMLInputElement>('Fret').value).toBe('7');

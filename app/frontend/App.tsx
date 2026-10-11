@@ -94,7 +94,7 @@ import { ContextMenu } from './editor/ContextMenu';
 import { EditorToolbar } from './editor/EditorToolbar';
 import { DurationSummary } from './editor/sidebar/RhythmTools';
 import { fifthStringNeck, fifthStringNut, openTabTuning, writtenFretPitch } from './music/editor/tuning';
-import { keyboardPitches, pitchName, placementFor } from './music/editor/pitchEntry';
+import { keyboardPitches, placementFor } from './music/editor/pitchEntry';
 import { PianoKeyboard } from './editor/PianoKeyboard';
 import { Fingerboard } from './editor/Fingerboard';
 import { TechniqueTools } from './editor/sidebar/TechniqueTools';
@@ -728,8 +728,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // A piano key enters its pitch at the selected beat, on the selected string
   // when that can sound it, otherwise on the string needing the lowest fret.
   function enterPitch(pitch: number) {
-    const placement = placementFor(pitch, entryTuning, entryNeck, selection?.string ?? null, entryNut);
-    if (!placement) { setError(`${pitchName(pitch)} is outside this instrument's range.`); return; }
+    // The keyboard disables a key with no placement, so a key that is pressed has one.
+    const placement = placementFor(pitch, entryTuning, entryNeck, selection?.string ?? null, entryNut)!;
     enterPosition(placement.string, placement.fret);
   }
   // A string and fret, from the fingerboard or a piano key's placement: sounds
