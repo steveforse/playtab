@@ -48,9 +48,14 @@ export type NoteStyleInfo = {
   cue: boolean | null;
   // The colour every note carries ("#RRGGBB"), 'auto' for none; null when they differ.
   color: string | null;
+  // How far the stem end is moved from where the staff puts it, in tenths of a staff space (up is
+  // positive), the same for every note of the beat; null when they differ. 0 is the staff's own length.
+  stemShift: number | null;
   // A rest has neither.
   rest: boolean;
 };
+
+const shiftOf = (note: Element) => Number(child(note, 'stem')?.getAttribute('relative-y') ?? 0) || 0;
 
 const stemOf = (note: Element): StemDirection => {
   const value = text(child(note, 'stem'));
@@ -65,9 +70,9 @@ const headOf = (note: Element): Notehead => {
 export function inspectMusicXmlNoteStyle(source: string, score: model.Score, position: RhythmPosition): NoteStyleInfo {
   const { lanes } = beatLaneGroups(readDocument(source), score, position, true);
   const notes = lanes[0].group.filter(note => !child(note, 'rest'));
-  if (!notes.length) return { stem: null, notehead: null, beam: null, cue: null, color: null, rest: true };
+  if (!notes.length) return { stem: null, notehead: null, beam: null, cue: null, color: null, stemShift: null, rest: true };
   const same = <T,>(values: T[]) => values.every(value => value === values[0]) ? values[0] : null;
-  return { stem: same(notes.map(stemOf)), notehead: same(notes.map(headOf)), beam: same(notes.map(beamOf)), cue: same(notes.map(note => Boolean(child(note, 'cue')))), color: same(notes.map(note => note.getAttribute('color') ?? 'auto')), rest: false };
+  return { stem: same(notes.map(stemOf)), notehead: same(notes.map(headOf)), beam: same(notes.map(beamOf)), cue: same(notes.map(note => Boolean(child(note, 'cue')))), color: same(notes.map(note => note.getAttribute('color') ?? 'auto')), stemShift: same(notes.map(shiftOf)), rest: false };
 }
 
 function pitchedNotes(document: Document, score: model.Score, positions: RhythmPosition[]) {
@@ -80,7 +85,37 @@ function pitchedNotes(document: Document, score: model.Score, positions: RhythmP
 export function setMusicXmlStems(source: string, score: model.Score, positions: RhythmPosition[], stem: StemDirection): string {
   if (!STEMS.includes(stem)) throw new Error('Choose automatic, up or down.');
   const document = parseDocument(source);
-  for (const note of pitchedNotes(document, score, positions)) setNoteChild(note, 'stem', stem === 'auto' ? null : stem);
+  for (const note of pitchedNotes(document, score, positions)) {
+    // A manual stem length (relative-y) belongs to the direction it was made for; keep it with the new one.
+    const shift = shiftOf(note);
+    setNoteChild(note, 'stem', stem === 'auto' ? null : stem, shift && stem !== 'auto' ? { 'relative-y': String(shift) } : {});
+  }
+  return serializeDocument(document);
+}
+
+export const STEM_SHIFT_STEP = 5;
+export const STEM_SHIFT_LIMIT = 40;
+
+// Moves the stem end of each beat's notes: by 'up' or 'down' (raw, so a beam's slant is made by
+// moving its last beat), by 'longer' or 'shorter' (along the stem's own direction), or back to the
+// staff's own length ('reset'). The staff chooses a direction only when drawing, so the stem must
+// have an explicit one first. On a beamed group the first and last beats set the beam's ends.
+export type StemShiftMove = 'up' | 'down' | 'longer' | 'shorter' | 'reset';
+export function setMusicXmlStemShift(source: string, score: model.Score, positions: RhythmPosition[], move: StemShiftMove): string {
+  const document = parseDocument(source);
+  for (const note of pitchedNotes(document, score, positions)) {
+    const direction = stemOf(note);
+    if (move === 'reset') {
+      const stem = child(note, 'stem');
+      stem?.removeAttribute('relative-y');
+      continue;
+    }
+    if (direction === 'auto') throw new Error('Set the stem direction (up or down) before changing its length.');
+    const sign = move === 'up' ? 1 : move === 'down' ? -1 : (move === 'longer') === (direction === 'up') ? 1 : -1;
+    const next = Math.max(-STEM_SHIFT_LIMIT, Math.min(STEM_SHIFT_LIMIT, shiftOf(note) + sign * STEM_SHIFT_STEP));
+    const stem = child(note, 'stem')!;
+    if (next === 0) stem.removeAttribute('relative-y'); else stem.setAttribute('relative-y', String(next));
+  }
   return serializeDocument(document);
 }
 
