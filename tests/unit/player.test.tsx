@@ -726,8 +726,9 @@ describe('notation player', () => {
       emptySelection: { ...place, noteId: null, string: 2, fret: null, kind: 'empty' as const } };
   }
 
-  async function outlined(selection: any, withGlyph: boolean, glyphs = 1, renders = 1) {
+  async function outlined(selection: any, withGlyph: boolean, glyphs = 1, renders = 1, augment: (scene: ReturnType<typeof outlineScene>) => void = () => undefined) {
     const scene = outlineScene();
+    augment(scene);
     render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={selection} />);
     const api = alphaTab.FakeAlphaTabApi.latest as any;
     api.score = scene.score;
@@ -754,6 +755,27 @@ describe('notation player', () => {
     }
     return surface;
   }
+
+  it('outlines the same note on a drum part’s percussion staff as well as on its tab', async () => {
+    const scene = outlineScene();
+    const overlay = await outlined(scene.noteSelection, false, 1, 1, twinScene => {
+      const track = twinScene.score.tracks[0] as any;
+      const tab = track.staves[0];
+      const twinStaff: any = { index: 1, tuning: tab.tuning, bars: [], track, playtabPercussionOf: tab };
+      const twinBar: any = { index: 0, staff: twinStaff, voices: [], clef: 4, clefOttava: 2, masterBar: { keySignature: 0 } };
+      const twinVoice: any = { index: 0, bar: twinBar, beats: [] };
+      const twinBeat: any = { index: 0, voice: twinVoice, notes: [], isRest: false, graceType: 0, graceGroup: null };
+      const twinNote: any = { id: 70, string: 3, fret: 2, beat: twinBeat };
+      twinBeat.notes.push(twinNote);
+      twinVoice.beats.push(twinBeat);
+      twinBar.voices.push(twinVoice);
+      twinStaff.bars.push(twinBar);
+      track.staves.push(twinStaff);
+      const twinBounds = { beat: twinBeat, notes: [{ note: twinNote, noteHeadBounds: { x: 30, y: 140, w: 10, h: 8 } }], visualBounds: { x: 28, y: 130, w: 20, h: 60 }, onNotesX: 30 };
+      (twinScene.lookup.staffSystems[0].bars[0].bars as any[]).push({ realBounds: { y: 120, h: 100 }, beats: [twinBounds] });
+    });
+    expect(overlay.querySelectorAll('.editor-note-selection-html-note').length).toBeGreaterThanOrEqual(2);
+  });
 
   it('frames the nearest of several matching fret numbers, and draws the outline again without doubling it', async () => {
     const scene = outlineScene();
