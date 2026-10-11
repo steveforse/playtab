@@ -624,8 +624,29 @@ describe('notation player', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
     expect(api.pause).toHaveBeenCalled();
     expect(api.stop).toHaveBeenCalled();
+    // Space while the score is updating pauses instead of starting.
+    api.pause.mockClear();
+    api.playPause.mockClear();
+    fireEvent.keyDown(screen.getByTestId('notation'), { key: ' ', code: 'Space' });
+    expect(api.pause).toHaveBeenCalledTimes(1);
+    expect(api.playPause).not.toHaveBeenCalled();
     act(() => { api.renderFinished.emit(); api.postRenderFinished.emit(); });
     expect((screen.getByRole('button', { name: 'Play selection' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('draws the selection straight away after rendering where there is no animation frame', () => {
+    const selection = { noteId: null, track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 0, kind: 'note' as const, graceIndex: null, graceGroupId: null };
+    const original = Object.getOwnPropertyDescriptor(window, 'requestAnimationFrame');
+    Object.defineProperty(window, 'requestAnimationFrame', { configurable: true, value: undefined });
+    try {
+      render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={selection} />);
+      const api = alphaTab.FakeAlphaTabApi.latest as any;
+      api.score = { tracks: [], masterBars: [] };
+      act(() => { api.renderFinished.emit(); api.postRenderFinished.emit(); });
+      expect(screen.getByTestId('notation')).toBeTruthy();
+    } finally {
+      if (original) Object.defineProperty(window, 'requestAnimationFrame', original); else delete (window as any).requestAnimationFrame;
+    }
   });
 
   it('auditions and clears a written range without replacing normal MIDI when there are no repeats', () => {
@@ -644,6 +665,21 @@ describe('notation player', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear playback range' }));
     expect(api.playbackRange).toBeNull();
     expect(api.loadMidiForScore).not.toHaveBeenCalled();
+  });
+
+  it('drops the playback range when an edit leaves it nothing to play', () => {
+    const selection = { noteId: null, track: 1, staff: 1, measure: 1, beat: 1, voice: 1,
+      string: 3, fret: 0, kind: 'note' as const, graceIndex: null, graceGroupId: null };
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={selection} />);
+    const api = alphaTab.FakeAlphaTabApi.latest;
+    (api as any).score = { tracks: [], masterBars: [] };
+    act(() => api.playerReady.emit());
+    fireEvent.click(screen.getByRole('button', { name: 'Play selection' }));
+    expect(screen.getByText('Playing range: M1 B1–M1 B1')).toBeTruthy();
+    audition.writtenPlaybackRange.mockReturnValueOnce(null as any);
+    act(() => api.renderFinished.emit());
+    expect(api.playbackRange).toBeNull();
+    expect(screen.queryByText('Playing range: M1 B1–M1 B1')).toBeNull();
   });
 
   it('loads linear MIDI for repeats, restores full-score MIDI on clear, and retains the range after an edit', () => {
@@ -1062,6 +1098,26 @@ describe('notation player', () => {
     expect(api.play).toHaveBeenCalled();
     exportControls.current!.playPitch(60);
     expect(api.player.playOneTimeMidiFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('extends a range given from outside from its first beat when Shift+Arrow is pressed', () => {
+    const onSelectionChange = vi.fn();
+    const onPassageChange = vi.fn();
+    const staff = { index: 0, tuning: [60, 60, 60, 60, 60], track: { index: 0 } } as any;
+    const bar = { index: 0, staff } as any;
+    const voice = { index: 0, beats: [], bar } as any;
+    const beats = [0, 1, 2].map(index => ({ index, graceType: 0, graceGroup: null, isRest: false, notes: [], voice })) as any[];
+    beats.forEach(beat => beat.notes.push({ id: beat.index + 1, string: 3, fret: beat.index, beat }));
+    voice.beats = beats;
+    bar.voices = [voice];
+    staff.bars = [bar];
+    const scoreModel = { tracks: [{ staves: [staff], playbackInfo: { primaryChannel: 0 } }] } as any;
+    const at = (beat: number) => selectionFromNote(beats[beat].notes[0]);
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={at(0)} passage={{ start: at(0), end: at(1) }}
+      onSelectionChange={onSelectionChange} onPassageChange={onPassageChange} />);
+    (alphaTab.FakeAlphaTabApi.latest as any).score = scoreModel;
+    fireEvent.keyDown(screen.getByTestId('notation'), { key: 'ArrowRight', shiftKey: true });
+    expect(onPassageChange).toHaveBeenLastCalledWith(expect.objectContaining({ start: expect.objectContaining({ beat: 1 }) }));
   });
 
   it('ignores editing keys and the menu key when the score is not being edited or nothing is selected', () => {

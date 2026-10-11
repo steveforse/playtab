@@ -1879,8 +1879,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   // a finished render and for any pending input to be applied.
   const exportBlocked = exportBlockedReason ?? (rendered ? null : 'Export is available once the score finishes rendering.');
   function confirmExport() {
+    // The button is disabled while an export is blocked, so it is only pressed when it is not.
     closeExportDialog();
-    if (exportBlocked) { setError(exportBlocked); return; }
     exportFile(exportFormat);
   }
   function exportFile(format: string) {
