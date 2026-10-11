@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { bindingOf } from './keymap';
 
 export type ShortcutHandlers = {
   save: () => void;
@@ -16,7 +17,7 @@ export function useEditorShortcuts(editMode: boolean, handlers: ShortcutHandlers
   current.current = handlers;
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 's') return;
+      if (bindingOf(event)?.id !== 'save') return;
       event.preventDefault();
       current.current.save();
     };
@@ -28,16 +29,16 @@ export function useEditorShortcuts(editMode: boolean, handlers: ShortcutHandlers
     const keydown = (event: KeyboardEvent) => {
       const target = event.target;
       if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"]')) return;
-      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
-      const key = event.key.toLowerCase();
-      if ((key === 'c' || key === 'x' || key === 'v') && !event.shiftKey) {
+      const binding = bindingOf(event);
+      if (!binding) return;
+      if (binding.id === 'clipboard') {
         if (target instanceof HTMLElement && target.closest('dialog')) return;
-        if (current.current.clipboard(key)) event.preventDefault();
+        if (current.current.clipboard(event.key.toLowerCase() as 'c' | 'x' | 'v')) event.preventDefault();
         return;
       }
-      if (key !== 'z' && key !== 'y') return;
+      if (binding.id !== 'undo' && binding.id !== 'redo') return;
       event.preventDefault();
-      current.current.history(key === 'y' || event.shiftKey ? 'redo' : 'undo');
+      current.current.history(binding.id === 'redo' ? 'redo' : 'undo');
     };
     document.addEventListener('keydown', keydown, true);
     return () => document.removeEventListener('keydown', keydown, true);

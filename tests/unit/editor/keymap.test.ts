@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KEY_BINDINGS, altCommandFor, keyConflicts, normalizeChord, shortcutOfCommand } from '../../../app/frontend/editor/keymap';
+import { KEY_BINDINGS, altCommandFor, bindingOf, chordOf, keyConflicts, normalizeChord, shortcutOfCommand } from '../../../app/frontend/editor/keymap';
 
 describe('keyboard registry', () => {
   it('has no two bindings on one chord', () => {
@@ -28,5 +28,25 @@ describe('keyboard registry', () => {
     // Every command a binding names is unique.
     const commands = KEY_BINDINGS.flatMap(binding => binding.command ? [binding.command] : []);
     expect(new Set(commands).size).toBe(commands.length);
+  });
+
+  it('resolves keyboard events to the bindings the handlers act on', () => {
+    expect(chordOf({ key: 'z', ctrlKey: true, shiftKey: true })).toBe('Ctrl+Shift+Z');
+    expect(chordOf({ key: ' ' })).toBe('Space');
+    expect(bindingOf({ key: 's', metaKey: true })?.id).toBe('save');
+    expect(bindingOf({ key: 'z', ctrlKey: true })?.id).toBe('undo');
+    expect(bindingOf({ key: 'Z', ctrlKey: true, shiftKey: true })?.id).toBe('redo');
+    expect(bindingOf({ key: 'y', ctrlKey: true })?.id).toBe('redo');
+    expect(bindingOf({ key: 'x', ctrlKey: true })?.id).toBe('clipboard');
+    expect(bindingOf({ key: 'x', ctrlKey: true, shiftKey: true })).toBeUndefined();
+    expect(bindingOf({ key: 'a', ctrlKey: true })?.id).toBe('select-all');
+    expect(bindingOf({ key: 'ArrowRight', shiftKey: true })?.id).toBe('extend-beat');
+    expect(bindingOf({ key: 'ArrowLeft', ctrlKey: true, shiftKey: true })?.id).toBe('extend-measure');
+    expect(bindingOf({ key: 'ArrowLeft' })).toBeUndefined();
+  });
+
+  it('gives every id to one binding only', () => {
+    const ids = KEY_BINDINGS.flatMap(binding => binding.id ? [binding.id] : []);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });
