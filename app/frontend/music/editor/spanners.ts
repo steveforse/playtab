@@ -1,6 +1,7 @@
 // Spanners between notes: slurs and glissandi (a start and a stop on two
 // notes, written on every staff the note is paired on) and octave lines (a
 // direction range, like a hairpin).
+import { principalBeat } from '../../editor/passage';
 import type { model } from '@coderline/alphatab';
 import { child, children, directMeasures, ensureNotations, parseDocument, readDocument, scorePart, sourceTabStaff, serializeDocument } from './xml';
 import { linkedStaffNotes, sourceBeatGroups } from './records';
@@ -171,7 +172,10 @@ export function inspectMusicXmlSpanners(source: string, score: model.Score, posi
   const document = readDocument(source);
   if (score.tracks?.[0]?.staves?.[0]?.bars?.[position.measure]?.voices?.[position.voice]?.beats?.[position.beat]?.graceType) {
     const { lead } = graceSlurContext(document, score, position);
-    return { slur: slurNumbers(lead, 'start').length > 0, glissando: slurNumbers(lead, 'start', 'glissando').length > 0, ottava: null };
+    // The octave line is the one over the note the grace leads to.
+    const principal = principalBeat(score, position);
+    const ottava = principal ? inspectMusicXmlSpanners(source, score, principal).ottava : null;
+    return { slur: slurNumbers(lead, 'start').length > 0, glissando: slurNumbers(lead, 'start', 'glissando').length > 0, ottava };
   }
   const { beats, at } = context(document, score, position);
   const under = (name: Pair['name']) => pairs(beats, name).some(pair => pair.startAt <= at && (pair.stopAt === null || at <= pair.stopAt));

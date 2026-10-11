@@ -175,13 +175,13 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     bend: { label: 'Bend…', disabled: !selectedTechniques, reason: 'Select a note first', run: opener => openBendDialog(opener) },
     ...Object.fromEntries(DYNAMICS.map(dynamic => {
       const on = selectedDynamics?.dynamic === dynamic;
-      const unavailable = !selection ? 'Select a beat first' : selection.graceIndex !== null ? 'Not available on a grace note' : undefined;
+      const unavailable = !selection ? 'Select a beat first' : undefined;
       return [dynamicCommandId(dynamic), { label: DYNAMIC_NAMES[dynamic], pressed: on, disabled: Boolean(unavailable), reason: unavailable,
         run: () => changeDynamic(on ? null : dynamic) } satisfies EditorCommand];
     })),
     ...Object.fromEntries((['crescendo', 'diminuendo'] as HairpinKind[]).map(kind => {
       const on = selectedDynamics?.hairpin === kind;
-      const unavailable = !selection ? 'Select a beat first' : selection.graceIndex !== null ? 'Not available on a grace note' : undefined;
+      const unavailable = !selection ? 'Select a beat first' : undefined;
       return [`hairpin-${kind}`, { label: capitalized(kind), pressed: on, disabled: Boolean(unavailable), reason: unavailable,
         title: `${capitalized(kind)} hairpin over the selected beat or range`, run: () => changeHairpin(kind, !on) } satisfies EditorCommand];
     })),
@@ -194,7 +194,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     })),
     ...Object.fromEntries(OTTAVA_KINDS.map(kind => {
       const on = selectedSpanners?.ottava === kind;
-      const unavailable = !selection ? 'Select a beat first' : selection.graceIndex !== null ? 'Not available on a grace note' : undefined;
+      const unavailable = !selection ? 'Select a beat first' : undefined;
       return [`ottava-${kind}`, { label: OTTAVA_NAMES[kind], pressed: on, disabled: Boolean(unavailable), reason: unavailable,
         run: () => changeOttava(kind, !on) } satisfies EditorCommand];
     })),

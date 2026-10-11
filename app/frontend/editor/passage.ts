@@ -51,3 +51,12 @@ export function passagePositionsAllVoices(score: model.Score, passage: PlaybackE
   }
   return [...own, ...others];
 }
+
+// The ordinary beat a grace note leads to: the first beat after it in its bar and voice that is
+// not itself a grace note. A dynamic, hairpin or octave line set on a grace note belongs there
+// (they are placed in time, and a grace note has none of its own).
+export function principalBeat(score: model.Score, position: RhythmPosition): RhythmPosition | null {
+  const beats = score.tracks?.[0]?.staves?.[0]?.bars?.[position.measure]?.voices?.[position.voice]?.beats ?? [];
+  for (let beat = position.beat + 1; beat < beats.length; beat++) if (!beats[beat].graceType) return { ...position, beat };
+  return null;
+}
