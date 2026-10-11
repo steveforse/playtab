@@ -269,6 +269,20 @@ describe('measure limits and pickups across parts', () => {
       .toThrow('selected beat cannot be anchored safely');
   });
 
+  it('removes a tied note without mistaking another voice’s note for its other end', () => {
+    const tie = fs.readFileSync('tests/fixtures/editor-tie.musicxml', 'utf8');
+    const joined = tie
+      .replace('<type>whole</type><staff>1</staff><notations>', '<tie type="start"/><type>whole</type><staff>1</staff><notations><tied type="start"/>')
+      .replace('<voice>1</voice><type>quarter</type><staff>1</staff><notations>', '<tie type="stop"/><voice>1</voice><type>quarter</type><staff>1</staff><notations><tied type="stop"/>');
+    expect(joined).not.toBe(tie);
+    // A whole note of voice 2 opens the second measure, then the clock goes back for voice 1.
+    const other = '<note><pitch><step>E</step><octave>3</octave></pitch><duration>4</duration><voice>2</voice><type>whole</type><staff>1</staff><notations><technical><string>3</string><fret>2</fret></technical></notations></note><backup><duration>4</duration></backup>';
+    const crowded = joined.replace('<measure number="2">', `<measure number="2">${other}`);
+    expect(crowded).not.toBe(joined);
+    const removed = removeMusicXmlNotes(crowded, load(crowded), { measure: 0, beat: 0, voice: 0, string: 4 } as never);
+    expect(removed).not.toBeNull();
+  });
+
   it('resizes the pickup in every part of a band', () => {
     const pickup = fs.readFileSync('tests/fixtures/editor-pickup.musicxml', 'utf8');
     const { source } = addMusicXmlPart(pickup, load(pickup), { name: 'Mandolin', tuning: [76, 69, 62, 55], program: 25 });

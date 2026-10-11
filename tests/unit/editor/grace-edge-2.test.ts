@@ -42,6 +42,23 @@ describe('a grace note and its notation partner', () => {
 });
 
 describe('techniques that start at the note before a grace group', () => {
+  it('refuses a technique from a note whose notation partner has changed', () => {
+    const paired = fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8');
+    // The notation staff's first G3 (the one under the tab chord's string 3) is now an A3.
+    const changed = paired.replace('<note><pitch><step>G</step><octave>3</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>',
+      '<note><pitch><step>A</step><octave>3</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>');
+    expect(changed).not.toBe(paired);
+    expect(() => addMusicXmlGraceGroup(changed, load(paired), { measure: 0, beat: 1, voice: 1 }, [{ string: 3, fret: 5, from: 'hammer-on' }] as never, 16))
+      .toThrow(/main note cannot be matched on the notation staff|cannot be uniquely matched/);
+  });
+  it('refuses a technique from a note that already starts one', () => {
+    const paired = fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8');
+    const started = paired.replace('<string>3</string><fret>0</fret></technical>', '<string>3</string><fret>0</fret><hammer-on type="start" number="1">H</hammer-on></technical>');
+    expect(started).not.toBe(paired);
+    expect(() => addMusicXmlGraceGroup(started, load(paired), { measure: 0, beat: 1, voice: 1 }, [{ string: 3, fret: 5, from: 'hammer-on' }] as never, 16))
+      .toThrow('already starts a technique');
+  });
+
   it('numbers two slides into one group apart', () => {
     const paired = fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8');
     const slid = addMusicXmlGraceGroup(paired, load(paired), { measure: 0, beat: 1, voice: 1 },
