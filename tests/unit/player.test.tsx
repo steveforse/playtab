@@ -11,7 +11,8 @@ import soundFontBanks from 'playtab:soundfonts';
 const alphaTab = vi.hoisted(() => {
   class EventBus<T = unknown> {
     listeners: ((event: T) => void)[] = [];
-    on(listener: (event: T) => void) { this.listeners.push(listener); }
+    // Like alphaTab's, subscribing returns the function that unsubscribes.
+    on(listener: (event: T) => void) { this.listeners.push(listener); return () => { this.listeners = this.listeners.filter(item => item !== listener); }; }
     emit(event: T = {} as T) { this.listeners.forEach(listener => listener(event)); }
   }
   class FakeAlphaTabApi {
