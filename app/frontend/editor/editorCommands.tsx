@@ -97,6 +97,7 @@ export type EditorCommandContext = {
   changeStem: (stem: StemDirection) => void;
   changeNotehead: (shape: Notehead) => void;
   changeBeam: (beam: BeamMode) => void;
+  changeCue: (cue: boolean) => void;
   selectedSpelling: SpellingInfo | null;
   // Spells the selected notes (or the range's) with an accidental.
   changeSpelling: (spelling: Spelling) => void;
@@ -131,7 +132,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
-    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, changeCue, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleMark, toggleSecondVoice, tupletReason, updateSelectionFret } = context;
   const commands: EditorCommands = {
     undo: { label: 'Undo', shortcut: 'Ctrl+Z', disabled: !history.undo.length,
@@ -224,6 +225,13 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
       return [`beam-${beam}`, { label: BEAM_NAMES[beam], pressed: selectedNoteStyle?.beam === beam, disabled: Boolean(unavailable), reason: unavailable,
         run: () => changeBeam(beam) } satisfies EditorCommand];
     })),
+    'cue-note': (() => {
+      const unavailable = !selection ? 'Select a note first'
+        : !selectedNoteStyle || selectedNoteStyle.rest ? 'Select a note, not a rest' : undefined;
+      return { label: 'Cue note', pressed: selectedNoteStyle?.cue === true, disabled: Boolean(unavailable), reason: unavailable,
+        title: 'A cue note is drawn small and does not sound: it shows another part\'s line',
+        run: () => changeCue(selectedNoteStyle?.cue !== true) } satisfies EditorCommand;
+    })(),
     ...Object.fromEntries(NOTEHEADS.map(shape => {
       const unavailable = !selection ? 'Select a note first'
         : !selectedNoteStyle || selectedNoteStyle.rest ? 'Select a note, not a rest' : undefined;
