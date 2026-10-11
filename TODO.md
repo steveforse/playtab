@@ -326,7 +326,7 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
   - [x] **Dynamics, hairpins and octave lines on grace notes**: settled (decision 24). They are placed in time, so on a selected grace note they apply to the ordinary note it leads to; they are no longer refused.
   - [x] **Keyboard shortcut registry**: `app/frontend/editor/keymap.ts` is the one table of bindings and every key handler dispatches from it (`bindingOf`); a unit test refuses a repeated chord (decision 27).
   - **Flaky test**: the "guards navigation, preserves the draft on Cancel…" App test (`tests/unit/app.test.tsx`) once failed in CI with "multiple Close buttons". Not reproduced since: 5 of 5 alone, six full-file runs in parallel under CPU load (all 74 passed), and every CI run after it. The likely cause is the closing tab's "Close <title>" button still being in the DOM when the next score's opens (a slow unmount); the test now waits up to 5 s for it. If it fails again, capture the DOM at failure rather than raising timeouts.
-  - Beams on grace notes remain refused (alphaTab groups grace notes itself).
+  - [x] Beams on grace notes: allowed (alphaTab reads the beam onto the grace beat; tested at the model level).
 
 ## Project rules
 
