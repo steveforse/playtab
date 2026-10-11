@@ -369,3 +369,19 @@ test('writes a measure as a % repeat of the one before it, and brings its notes 
   await expect.poll(() => heads.count()).toBe(before);
 });
 
+test('gives a measure a double barline and takes it off again', async ({ page }) => {
+  await showNotation(page);
+  const notation = page.getByTestId('notation');
+  const lines = notation.locator('svg path, svg rect');
+  await clickNotehead(page, 4);
+  const pressed = (name: string) => page.getByRole('button', { name, exact: true });
+  await expect(pressed('Single barline')).toHaveAttribute('aria-pressed', 'true');
+  await pressed('Double barline').click();
+  await expect(page.getByText('Double barline set.')).toBeVisible();
+  await expect(pressed('Double barline')).toHaveAttribute('aria-pressed', 'true');
+  await expect(pressed('Single barline')).toHaveAttribute('aria-pressed', 'false');
+  await expect(lines.first()).toBeVisible();
+  await pressed('Single barline').click();
+  await expect(pressed('Single barline')).toHaveAttribute('aria-pressed', 'true');
+});
+

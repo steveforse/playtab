@@ -209,6 +209,8 @@ Decisions made without asking, in order. Each is easy to reverse.
 
 38. **Tuplets beyond the triplet.** The editor only made 3:2 triplets. A `Quintuplet`, `Sextuplet`, `Septuplet` and `Nonuplet` command (Note menu, beside Triplet) now split a beat into 5 in the time of 4, 6 in 4, 7 in 4 or 9 in 8, as one undo step; `Remove tuplet` takes any of them out again. The code is the triplet code made general (`TUPLET_RATIOS` in `time.ts`, `createMusicXmlTuplet`, `tupletStart`), the written child note is the parent shortened by the normal count (a quarter beat's quintuplet is sixteenths) and may not be shorter than 1/64. Notes can be put on and taken off a quintuplet child without moving anything (tested). A ratio outside this set (4:3 for instance) is still preserved read-only. Duplets and quadruplets (compound-time ratios) are not offered.
 
+39. **Barline styles.** A `Barline` palette group (single, double, final, dashed, dotted, heavy) sets the closing barline of the selected measure, or of every measure of a selected range, as `<bar-style>` in the measure's right `<barline>`; single takes it off again. alphaTab already reads and draws all of them (looked at in a browser: double, dashed and final). A measure that ends in a repeat sign keeps it and refuses the change, since the barline then belongs to the repeat. It applies to the edited part's measures.
+
 ## Not done, and where to pick it up
 
 - Courtesy accidentals: the parentheses are drawn with an estimated width (half a staff space each) because alphaTab's loaded font metrics omit those two glyphs. Looked at in a browser (2026-10-11, with the patch applied to the served bundle): "(♯)" reads correctly beside its note; refine the width from Bravura's metadata if it ever looks tight.

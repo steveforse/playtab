@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { BARLINE_NAMES } from './editor/notationEntries';
+import { setMusicXmlBarlines, type BarlineStyle } from './music/editor/barlines';
 import { tupletName, type TupletSize } from './music/editor/durations';
 import { setMusicXmlMeasureRepeat } from './music/editor/measureRepeat';
 import { flushSync } from 'react-dom';
@@ -1241,6 +1243,15 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       return addMusicXmlHairpin(base.source, base.score, positions[0], positions[positions.length - 1], kind);
     }, `${on ? 'Add' : 'Remove'} ${kind} at measure ${selection.measure}`, `${capitalized(kind)} ${on ? 'added' : 'removed'}.`);
   }
+  // The closing barline of the selected measure (or of every measure of the range).
+  function changeBarline(style: BarlineStyle) {
+    if (!selection) return;
+    const first = withinPassage(passage, selection) && passage ? passage.start.measure : selection.measure;
+    const last = withinPassage(passage, selection) && passage ? passage.end.measure : selection.measure;
+    const measures = Array.from({ length: last - first + 1 }, (_, index) => first - 1 + index);
+    changeNotation(selection, base => setMusicXmlBarlines(base.source, measures, style),
+      `${BARLINE_NAMES[style]} barline at measure ${first}${last > first ? `–${last}` : ''}`, `${BARLINE_NAMES[style]} barline set.`);
+  }
   // The selected measure (or every measure of the range) written as a "%" repeat of the one before it, or back.
   function changeMeasureRepeat(on: boolean) {
     if (!selection) return;
@@ -2137,7 +2148,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // Read-only facts about the selected location: exact offset from the bar
   // start, sounding pitch, grace-group navigation, and string-move outcome.
   const { selectedDetails, moveOutcome, selectedBeatCount, selectedRhythm, selectedTriplet, selectedTupletLocked,
-    selectedTransitions, selectedTie, selectedTechniques, staffNote, staffAlternatives, selectedPedal, selectedMeasureRepeat, selectedMarks, selectedDynamics, selectedSpanners, selectedNavigation, selectedClef, selectedKey, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace } = inspectSelection(selection, preview, score, moveString, moveMode);
+    selectedTransitions, selectedTie, selectedTechniques, staffNote, staffAlternatives, selectedPedal, selectedMeasureRepeat, selectedBarline, selectedMarks, selectedDynamics, selectedSpanners, selectedNavigation, selectedClef, selectedKey, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace } = inspectSelection(selection, preview, score, moveString, moveMode);
   const measureCount = preview?.score.masterBars.length ?? score.measures.length;
   const onSelection = (run: (current: ScoreSelection) => void) => (_opener: HTMLElement) => { if (selection) run(selection); };
   const noteSelected = selection?.kind === 'note';
@@ -2176,7 +2187,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
-    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, changeCue, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeMeasureRepeat, selectedMeasureRepeat, drumPart: preview?.score.tracks?.[0]?.playbackInfo?.primaryChannel === 9, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeNotehead, changeBeam, changeCue, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeMeasureRepeat, selectedMeasureRepeat, changeBarline, selectedBarline, drumPart: preview?.score.tracks?.[0]?.playbackInfo?.primaryChannel === 9, selectedSpelling, changeSpelling, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleMark, toggleSecondVoice, toggleEntryPanel, entryPanel, noteInput, toggleNoteInput: () => { setNoteInput(on => !on); inputDuration.current = null; setError(''); setMessage(noteInput ? 'Note input off.' : 'Note input on: type A–G to enter a note, R for a rest.'); }, tupletReason, updateSelectionFret
   });
   const contextEntries = CONTEXT_ENTRIES[contextTarget(contextMenu?.scope, selection)];

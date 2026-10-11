@@ -1,5 +1,6 @@
 // The notation commands, grouped as submenus for the ribbon's Notation menu
 // and the right-click menu, and as a palette in the Properties panel.
+import { BARLINE_STYLES, type BarlineStyle } from '../music/editor/barlines';
 import type { MenuEntry } from './ContextMenu';
 import { MARKS, type MarkGroup, type MarkId } from '../music/editor/notation';
 import { DYNAMICS, type DynamicId } from '../music/editor/dynamics';
@@ -68,6 +69,9 @@ export const NOTEHEAD_NAMES: Record<Notehead, string> = { normal: 'Normal notehe
 const NOTEHEAD_GLYPHS: Record<Notehead, string> = { normal: '', x: '', diamond: '', triangle: '', 'inverted triangle': '',
   square: '', slash: '', 'circle-x': '', cross: '' };
 
+export const BARLINE_NAMES: Record<BarlineStyle, string> = { regular: 'Single', double: 'Double', final: 'Final', dashed: 'Dashed', dotted: 'Dotted', heavy: 'Heavy' };
+const BARLINE_GLYPHS: Record<BarlineStyle, string> = { regular: '\uE030', double: '\uE031', final: '\uE032', dashed: '\uE036', dotted: '\uE037', heavy: '\uE034' };
+
 export const NAVIGATION_NAMES: Record<NavigationMark, string> = { segno: 'Segno sign', coda: 'Coda sign', 'to-coda': 'To Coda', fine: 'Fine',
   dacapo: 'D.C. (back to the start)', dalsegno: 'D.S. (back to the segno)' };
 
@@ -95,6 +99,7 @@ export const NOTATION_GROUPS: PaletteGroup[] = [
   { label: 'Navigation', commands: NAVIGATION.map(mark => ({ id: `nav-${mark}`, glyph: NAVIGATION_GLYPHS[mark] })) },
   { label: 'Stem', commands: STEMS.map(stem => ({ id: `stem-${stem}`, glyph: STEM_GLYPHS[stem] })) },
   { label: 'Beam', commands: BEAMS.map(beam => ({ id: `beam-${beam}`, glyph: BEAM_GLYPHS[beam] })) },
+  { label: 'Barline', commands: BARLINE_STYLES.map(style => ({ id: `barline-${style}`, glyph: BARLINE_GLYPHS[style] })) },
   { label: 'Measure repeat', commands: [{ id: 'measure-repeat', glyph: '\uE500' }] },
   { label: 'Pedal', commands: [{ id: 'pedal', glyph: '\uE650' }] },
   { label: 'Sticking', commands: [{ id: 'sticking-r', glyph: 'R' }, { id: 'sticking-l', glyph: 'L' }] },
