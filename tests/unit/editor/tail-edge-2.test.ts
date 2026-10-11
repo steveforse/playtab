@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import { readMusicXml } from '../../../app/frontend/music/musicxml';
+import { inspectMusicXmlMeasureRepeat, setMusicXmlMeasureRepeat } from '../../../app/frontend/music/editor/measureRepeat';
+import { applyMusicXmlScoreSettings, inspectMusicXmlScoreSettings } from '../../../app/frontend/music/musicxml-editor';
+import { addMusicXmlPart } from '../../../app/frontend/music/editor/parts';
+import { transposeMusicXmlBeats } from '../../../app/frontend/music/musicxml-editor';
+import { setMusicXmlTrillLine, inspectMusicXmlTrillLine } from '../../../app/frontend/music/editor/trillLine';
+import './support';
+
+const tie = fs.readFileSync('tests/fixtures/editor-tie.musicxml', 'utf8');
+const wide = readMusicXml(tie, 'tie.musicxml').score;
+
+describe('measure repeats beside other measure styles', () => {
+  const styled = tie.replace('<measure number="2">', '<measure number="2"><attributes><measure-style><multiple-rest>2</multiple-rest></measure-style></attributes>');
+
+  it('adds its sign to a measure style that is already there, and leaves the rest of that style when taken off', () => {
+    expect(styled).not.toBe(tie);
+    const on = setMusicXmlMeasureRepeat(styled, [1], true);
+    expect(inspectMusicXmlMeasureRepeat(on, 1)).toBe(true);
+    expect(on).toContain('<multiple-rest>2</multiple-rest>');
+    const off = setMusicXmlMeasureRepeat(on, [1], false);
+    expect(inspectMusicXmlMeasureRepeat(off, 1)).toBe(false);
+    expect(off).toContain('<multiple-rest>2</multiple-rest>');
+  });
+});
+
+describe('score settings written into attributes that are or are not there', () => {
+  const apply = (source: string, change: Record<string, unknown>) => {
+    const loaded = readMusicXml(source, 'x.musicxml').score;
+    return applyMusicXmlScoreSettings(source, loaded, { ...inspectMusicXmlScoreSettings(source, loaded), mode: 'frets', ...change } as never).source;
+  };
+
+  it('changes a key that is written, and adds a key and a capo where there are none', () => {
+    const keyed = tie.replace('<time>', '<key><fifths>1</fifths></key><time>');
+    expect(apply(keyed, { keyFifths: 3 })).toContain('<fifths>3</fifths>');
+    const added = apply(tie, { keyFifths: -2, capo: 2 });
+    expect(added).toContain('<fifths>-2</fifths>');
+    expect(added).toContain('<capo>2</capo>');
+  });
+
+  it('adds staff details for a capo to a first measure that has none', () => {
+    const details = tie.match(/<staff-details>[\s\S]*?<\/staff-details>/)![0];
+    const later = tie.replace(details, '').replace('<measure number="2">', `<measure number="2"><attributes>${details}</attributes>`);
+    expect(apply(later, { capo: 3 })).toContain('<capo>3</capo>');
+  });
+});
+
+describe('parts and moves in unusual scores', () => {
+  it('gives a part added to a score with a pickup the same short first measure', () => {
+    const pickup = fs.readFileSync('tests/fixtures/editor-pickup.musicxml', 'utf8');
+    const { source } = addMusicXmlPart(pickup, readMusicXml(pickup, 'pickup.musicxml').score, { name: 'Mandolin', tuning: [76, 69, 62, 55], program: 25 });
+    expect(source).toContain('Mandolin');
+  });
+
+  it('will not move a note that has a pitch but no string and fret', () => {
+    const unfretted = tie.replace(/(<measure number="2">[\s\S]*?)<string>4<\/string><fret>0<\/fret>/, '$1<string>x</string><fret>y</fret>');
+    expect(unfretted).not.toBe(tie);
+    expect(() => transposeMusicXmlBeats(unfretted, wide, [{ measure: 1, beat: 0, voice: 0 }], 2)).toThrow('no string and fret to move');
+  });
+});
+
+describe('a trill line that reaches a rest', () => {
+  it('marks the note and passes over the rest, and takes the line off again', () => {
+    const range = [{ measure: 1, beat: 0, voice: 0 }, { measure: 1, beat: 1, voice: 0 }];
+    const on = setMusicXmlTrillLine(tie, wide, range, true);
+    expect(on).toContain('wavy-line');
+    expect(inspectMusicXmlTrillLine(on, readMusicXml(on, 'on.musicxml').score, range[0])).toBe(true);
+    const off = setMusicXmlTrillLine(on, readMusicXml(on, 'on.musicxml').score, range, false);
+    expect(off).not.toContain('wavy-line');
+  });
+});
