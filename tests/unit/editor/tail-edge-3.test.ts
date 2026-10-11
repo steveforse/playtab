@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import { createBlankMusicXml, OPEN_G_TUNING, readMusicXml } from '../../../app/frontend/music/musicxml';
 import { addMusicXmlPart } from '../../../app/frontend/music/editor/parts';
-import { changeMusicXmlPickup, insertMusicXmlMeasure, duplicateMusicXmlMeasure, changeMusicXmlDuration, addMusicXmlNote, addMusicXmlGraceGroup, removeMusicXmlTie, addMusicXmlHairpin, addMusicXmlSlur, insertMusicXmlBeat, changeMusicXmlAnchor, createMusicXmlTriplet, removeMusicXmlNotes, removeMusicXmlTriplet, setMusicXmlBend, connectMusicXmlTie, connectMusicXmlTransition } from '../../../app/frontend/music/musicxml-editor';
+import { changeMusicXmlPickup, insertMusicXmlMeasure, duplicateMusicXmlMeasure, applyMusicXmlGraceGroup, inspectMusicXmlGraceGroup, removeMusicXmlGrace, removeMusicXmlGraceGroup, changeMusicXmlDuration, addMusicXmlNote, addMusicXmlGraceGroup, removeMusicXmlTie, addMusicXmlHairpin, addMusicXmlSlur, insertMusicXmlBeat, changeMusicXmlAnchor, createMusicXmlTriplet, removeMusicXmlNotes, removeMusicXmlTriplet, setMusicXmlBend, connectMusicXmlTie, connectMusicXmlTransition } from '../../../app/frontend/music/musicxml-editor';
 import { linkedStaffNotes } from '../../../app/frontend/music/editor/records';
 import { parseDocument } from '../../../app/frontend/music/editor/xml';
 import { MAX_MEASURES } from '../../../app/frontend/music/score';
@@ -159,6 +159,25 @@ describe('measure limits and pickups across parts', () => {
     [[children[1], 1], [children[2], -1]].forEach(([match, by]) => { uneven = uneven.replace((match as RegExpMatchArray)[0], change((match as RegExpMatchArray)[0], by as number)); });
     expect(uneven).not.toBe(triplet);
     expect(() => removeMusicXmlTriplet(uneven, load(triplet), position)).toThrow(/children do not have matching durations|matched/);
+  });
+
+  it('refuses to inspect, edit or remove a grace group the notation staff does not carry', () => {
+    const paired = fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8');
+    const graced = addMusicXmlGraceGroup(paired, load(paired), { measure: 0, beat: 1, voice: 1 }, [{ string: 2, fret: 2, from: 'none' } as never], 16);
+    const scoreGraced = load(graced);
+    // Take the grace note off the notation staff only.
+    const damaged = graced.replace(/(<note>)<grace[^>]*\/>((?:(?!<\/note>)[\s\S])*?<staff>1<\/staff>)/, '$1$2'.replace('$2', '$2'));
+    expect(damaged).not.toBe(graced);
+    const destination = { measure: 0, beat: 2, voice: 1 };
+    const messages = [
+      () => inspectMusicXmlGraceGroup(damaged, scoreGraced, destination, 'before'),
+      () => removeMusicXmlGraceGroup(damaged, scoreGraced, destination, 'before'),
+      () => removeMusicXmlGrace(damaged, scoreGraced, { measure: 0, beat: 1, voice: 1, string: 2 }),
+      () => applyMusicXmlGraceGroup(damaged, scoreGraced, destination, [{ denominator: 16, notes: [{ string: 2, fret: 3, transition: 'none' }] }], 'before'),
+    ].map(run => { try { run(); return 'ok'; } catch (error) { return (error as Error).message; } });
+    expect(messages.filter(message => message !== 'ok').length).toBeGreaterThan(0);
+    messages.forEach(message => expect(message).not.toMatch(/undefined|Cannot read/));
+    expect(messages.join(' | ')).toMatch(/cannot be matched safely|cannot be identified safely/);
   });
 
   it('resizes the pickup in every part of a band', () => {
