@@ -41,12 +41,23 @@ function writeSpelling(note: Element, midi: number, spelling: Spelling) {
   setText(pitch, 'octave', String(spelled.octave));
   removeChildren(note, 'accidental');
   if (spelling === 'auto') return;
+  insertAccidental(note, ACCIDENTAL[spelling]);
+}
+
+function insertAccidental(note: Element, value: string) {
   const accidental = note.ownerDocument!.createElement('accidental');
-  accidental.textContent = ACCIDENTAL[spelling];
+  accidental.textContent = value;
   // After the note's type and dots, before the elements MusicXML puts later.
   const later = children(note).find(item => ['time-modification', 'stem', 'notehead', 'staff', 'beam', 'notations', 'lyric', 'play'].includes(item.localName));
   note.insertBefore(accidental, later ?? null);
 }
+
+// Quarter-tone accidentals (MusicXML's names). The written pitch stays on its semitone: alphaTab
+// (patched) draws the sign and plays the note a quarter or three quarters of a tone off.
+export const QUARTER_TONES = { 'quarter-flat': 'Quarter flat', 'quarter-sharp': 'Quarter sharp', 'three-quarters-flat': 'Three-quarters flat', 'three-quarters-sharp': 'Three-quarters sharp' } as const;
+export type QuarterTone = keyof typeof QUARTER_TONES;
+export const QUARTER_TONE_IDS = Object.keys(QUARTER_TONES) as QuarterTone[];
+const quarterOf = (note: Element): QuarterTone | null => QUARTER_TONE_IDS.find(item => item === text(child(note, 'accidental'))) ?? null;
 
 const spellingOf = (note: Element): Spelling => {
   const accidental = text(child(note, 'accidental'));
@@ -134,13 +145,15 @@ export type SpellingInfo = {
   // Whether the accidentals drawn are in parentheses (a courtesy accidental); null when the
   // beat's notes differ, or none has an accidental written to put in parentheses.
   courtesy: boolean | null;
+  // The quarter-tone accidental every note of the beat carries; null when none, or they differ.
+  quarter: QuarterTone | null;
 };
 
 export function inspectMusicXmlSpelling(source: string, score: model.Score, position: RhythmPosition): SpellingInfo {
   const document = readDocument(source);
   const { lanes } = beatLaneGroups(document, score, position, true);
   const notes = lanes[0].group.filter(note => Boolean(child(note, 'pitch')));
-  if (!notes.length) return { spelling: null, available: [], courtesy: null };
+  if (!notes.length) return { spelling: null, available: [], courtesy: null, quarter: null };
   const spellings = notes.map(spellingOf);
   const marked = notes.flatMap(note => child(note, 'accidental') ? [child(note, 'accidental')!.getAttribute('parentheses') === 'yes'] : []);
   const courtesy = marked.length && marked.every(item => item === marked[0]) ? marked[0] : null;
@@ -148,7 +161,10 @@ export function inspectMusicXmlSpelling(source: string, score: model.Score, posi
     const midi = pitchMidi(child(note, 'pitch'));
     return midi !== null && spellPitch(midi, option) !== null;
   }));
-  return { spelling: spellings.every(item => item === spellings[0]) ? spellings[0] : null, available, courtesy };
+  const quarters = notes.map(quarterOf);
+  const quarter = quarters.every(item => item === quarters[0]) ? quarters[0] : null;
+  // A quarter tone is not one of the semitone spellings.
+  return { spelling: quarter === null && spellings.every(item => item === spellings[0]) ? spellings[0] : null, available, courtesy, quarter };
 }
 
 // Spells the notes of each beat (and the notes tied to them) with an
@@ -166,6 +182,27 @@ export function setMusicXmlSpelling(source: string, score: model.Score, position
   for (const note of spellable) {
     const midi = pitchMidi(child(note, 'pitch'))!;
     for (const item of [note, ...partnersOf(note)]) writeSpelling(item, midi, spelling);
+  }
+  return serializeDocument(document);
+}
+
+// Gives the notes of each beat (and the notes tied to them) a quarter-tone accidental, in every staff
+// lane, or takes it away. It is written from a natural note: a note with a sharp or flat spelling
+// must be made natural first.
+export function setMusicXmlQuarterTone(source: string, score: model.Score, positions: RhythmPosition[], quarter: QuarterTone | null): string {
+  if (quarter !== null && !QUARTER_TONE_IDS.includes(quarter)) throw new Error('Choose a quarter-tone accidental from the list.');
+  const document = parseDocument(source);
+  const { tab, partnersOf } = targetNotes(document, score, positions);
+  const notes = tab.filter(note => Boolean(child(note, 'pitch')));
+  if (!notes.length) throw new Error('Select a note; a rest has no accidental.');
+  if (quarter !== null && notes.some(note => Number(text(child(child(note, 'pitch')!, 'alter')) || 0) !== 0)) {
+    throw new Error('A quarter tone is written from a natural note: choose the natural spelling first.');
+  }
+  for (const note of notes) for (const item of [note, ...partnersOf(note)]) {
+    // Only a quarter-tone accidental is replaced here; a semitone spelling is left to the spelling commands.
+    if (quarter === null && quarterOf(item) === null) continue;
+    removeChildren(item, 'accidental');
+    if (quarter !== null) insertAccidental(item, quarter);
   }
   return serializeDocument(document);
 }

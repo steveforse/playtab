@@ -241,7 +241,7 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     // A native score has no accidentals to read yet: everything is left to the key.
     if (!preview) {
       const midi = selection.kind === 'note' ? selectedDetails?.pitchValue ?? null : null;
-      return midi === null ? null : { spelling: 'auto', available: SPELLINGS.filter(option => spellPitch(midi, option) !== null), courtesy: null };
+      return midi === null ? null : { spelling: 'auto', available: SPELLINGS.filter(option => spellPitch(midi, option) !== null), courtesy: null, quarter: null };
     }
     try { return inspectMusicXmlSpelling(preview.source, preview.score, { measure: selection.measure - 1, beat: selection.beat - 1, voice: selection.voice - 1 }); }
     catch { return null; }

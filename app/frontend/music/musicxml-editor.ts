@@ -34,7 +34,7 @@ export { STICKINGS, inspectSticking, toggleSticking } from './editor/sticking';
 export type { Sticking } from './editor/sticking';
 export { STEMS, NOTEHEADS, BEAMS, inspectMusicXmlNoteStyle, setMusicXmlStems, setMusicXmlNoteheads, setMusicXmlBeams, setMusicXmlCues, setMusicXmlColors } from './editor/noteStyle';
 export type { StemDirection, Notehead, BeamMode, NoteStyleInfo, NoteColor } from './editor/noteStyle';
-export { SPELLINGS, spellPitch, inspectMusicXmlSpelling, setMusicXmlSpelling, transposeMusicXmlBeats, setMusicXmlCourtesy } from './editor/pitchSpelling';
+export { SPELLINGS, spellPitch, inspectMusicXmlSpelling, setMusicXmlSpelling, transposeMusicXmlBeats, setMusicXmlCourtesy, setMusicXmlQuarterTone } from './editor/pitchSpelling';
 export type { Spelling, SpellingInfo } from './editor/pitchSpelling';
 export { OTTAVA_KINDS, inspectMusicXmlSpanners, addMusicXmlSlur, removeMusicXmlSlur, addMusicXmlGlissando, removeMusicXmlGlissando, addMusicXmlOttava, removeMusicXmlOttava, addMusicXmlGraceSlur, removeMusicXmlGraceSlur } from './editor/spanners';
 export type { OttavaKind, SpannerInfo } from './editor/spanners';

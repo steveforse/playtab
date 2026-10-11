@@ -1,5 +1,6 @@
 // The notation commands, grouped as submenus for the ribbon's Notation menu
 // and the right-click menu, and as a palette in the Properties panel.
+import { QUARTER_TONE_IDS } from '../music/editor/pitchSpelling';
 import { TWO_NOTE_TREMOLO_STROKES } from '../music/editor/twoNoteTremolo';
 import { NOTE_COLOR_IDS, NOTE_COLORS } from '../music/editor/noteStyle';
 import { BARLINE_STYLES, type BarlineStyle } from '../music/editor/barlines';
@@ -95,6 +96,7 @@ export type PaletteGroup = { label: string; commands: { id: string; glyph: strin
 export const NOTATION_GROUPS: PaletteGroup[] = [
   ...MARK_GROUPS.slice(0, 1).map(([group, label]) => ({ label, commands: marksOf(group).map(mark => ({ id: markCommandId(mark), glyph: MARK_GLYPHS[mark] })) })),
   { label: 'Accidental', commands: [...SPELLINGS.map(spelling => ({ id: `spell-${spelling}`, glyph: SPELLING_GLYPHS[spelling] })), { id: 'courtesy-accidental', glyph: '(\u266F)' }] },
+  { label: 'Quarter tone', commands: QUARTER_TONE_IDS.map(quarter => ({ id: `quarter-${quarter}`, glyph: { 'quarter-flat': '\uE280', 'quarter-sharp': '\uE282', 'three-quarters-flat': '\uE281', 'three-quarters-sharp': '\uE283' }[quarter] })) },
   { label: 'Pitch', commands: PITCH_MOVES.map(move => ({ id: move.id, glyph: move.glyph })) },
   { label: 'Clef', commands: [...CLEFS, 'auto' as const].map(clef => ({ id: `clef-${clef}`, glyph: CLEF_GLYPHS[clef] })) },
   { label: 'Key signature', commands: [...KEY_FIFTHS.map(fifths => ({ id: keyCommandId(fifths), glyph: MAJOR_KEYS[fifths + 7] })), { id: 'key-remove', glyph: '✕' }] },

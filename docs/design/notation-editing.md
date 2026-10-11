@@ -98,7 +98,7 @@ at in the real app). Where something is not offered the reason is given, so each
 | Spanners | slur above/below placement | not offered; alphaTab places slurs from the stems |
 | Pitch | sharp, flat, natural, double sharp/flat, courtesy accidentals, enharmonic respelling | built (courtesy via the patch) |
 | Pitch | transpose by semitone or octave (selection, range, or Ctrl+A for the whole voice) | built |
-| Pitch | quarter-tone accidentals | not built; needs a deep patch, not a small one: alphaTab's pitch model is whole semitones (`<alter>` is truncated with `semitones \| 0`, a note is an octave and a tone), so quarter tones need a fractional pitch through the model, the renderer, the MIDI (pitch bend) and this editor's fret arithmetic. Fretted instruments play them with bends, which are built |
+| Pitch | quarter-tone accidentals | built (alphaTab patch), as a sign and a bend rather than a fractional pitch: quarter/three-quarters flat and sharp, on a natural note; see decision 48 |
 | Staff | clefs (treble, 8vb/8va treble, bass, alto, tenor, percussion) and mid-score clef changes | built |
 | Staff | key signatures (all 15) and key changes | built |
 | Staff | time signatures, pickup measures | built before this work |
@@ -277,6 +277,8 @@ Decisions made without asking, in order. Each is easy to reverse.
 46. **Two-note (fingered) tremolo.** `Tremolo between notes` (1, 2 or 3 strokes) pairs the selected note with the next one in its voice: `<tremolo type="start">N</tremolo>` on the first and `stop` on the second, in every lane; pressing it again, or on either note of the pair, takes it out, and it replaces a one-note tremolo. Upstream treated start/stop as a one-note tremolo on each note, so the patch keeps the pair, draws the strokes between the stems and alternates the pitches in the MIDI (unit-tested: two keys, alternating). The pair must last the same time. Looked at in the real app on quarter notes (strokes joining the stems) and beamed eighths (short strokes mid-gap).
 
 47. **Schleifer.** `Schleifer` joins the ornaments (exclusive with the others) and writes MusicXML's `<schleifer/>` in every lane. I had left it out believing MusicXML has no element for it; MusicXML 4.0 does. It reuses the shake patch (an ornament value, an importer case, SMuFL's slide glyph E5E2 in place of the tremblement) and plays as the plain note. Browser-checked with the other patched marks.
+
+48. **Quarter tones.** I had called this a deep patch (a fractional pitch through the model), and left it out. A narrow one works: the note keeps its natural semitone in the model, MusicXML's `quarter-flat`, `quarter-sharp`, `three-quarters-flat` and `three-quarters-sharp` accidentals are read onto the note (`playtabQuarter`), drawn with SMuFL's signs (E280 to E283), and played with a pitch bend of a half or one and a half semitones. Because a bend on the shared channel would bend every note, a quarter-tone note goes on the secondary channel. The editor's fret arithmetic is untouched: the commands (palette group "Quarter tone") only work on a natural note, and say so otherwise. Unit-tested (written, read, the 8192+256 wheel value on a non-shared channel) and checked in the real app. A tab fret still shows the natural fret, since a fret number cannot say "a quarter tone sharp".
 
 ## Not done, and where to pick it up
 
