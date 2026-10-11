@@ -341,6 +341,16 @@ test('draws the marks the alphaTab patch adds: cue note, courtesy accidental, st
     await expect(glyph(code)).toHaveCount(1);
   }
 
+  // A colour: the head and the tab's fret number are drawn in it.
+  await clickNotehead(page, 14);
+  await press('Red notes');
+  await expect(page.getByText('Colour red set.')).toBeVisible();
+  const reds = () => notation.locator('svg text').filter({ hasText: /^[\uE0A2-\uE0A4]$/ }).evaluateAll(elements => elements.filter(element => {
+    const fill = getComputedStyle(element).fill;
+    return fill === 'rgb(211, 47, 47)';
+  }).length);
+  await expect.poll(reds, { timeout: 10000 }).toBeGreaterThan(0);
+
   // A natural harmonic: the "N.H." label over the staff.
   await clickNotehead(page, 12);
   await press('Natural harmonic');

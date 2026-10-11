@@ -46,6 +46,8 @@ export type NoteStyleInfo = {
   notehead: Notehead | null;
   // Whether every note is a cue note (drawn small, silent); null when they differ.
   cue: boolean | null;
+  // The colour every note carries ("#RRGGBB"), 'auto' for none; null when they differ.
+  color: string | null;
   // A rest has neither.
   rest: boolean;
 };
@@ -63,9 +65,9 @@ const headOf = (note: Element): Notehead => {
 export function inspectMusicXmlNoteStyle(source: string, score: model.Score, position: RhythmPosition): NoteStyleInfo {
   const { lanes } = beatLaneGroups(readDocument(source), score, position, true);
   const notes = lanes[0].group.filter(note => !child(note, 'rest'));
-  if (!notes.length) return { stem: null, notehead: null, beam: null, cue: null, rest: true };
+  if (!notes.length) return { stem: null, notehead: null, beam: null, cue: null, color: null, rest: true };
   const same = <T,>(values: T[]) => values.every(value => value === values[0]) ? values[0] : null;
-  return { stem: same(notes.map(stemOf)), notehead: same(notes.map(headOf)), beam: same(notes.map(beamOf)), cue: same(notes.map(note => Boolean(child(note, 'cue')))), rest: false };
+  return { stem: same(notes.map(stemOf)), notehead: same(notes.map(headOf)), beam: same(notes.map(beamOf)), cue: same(notes.map(note => Boolean(child(note, 'cue')))), color: same(notes.map(note => note.getAttribute('color') ?? 'auto')), rest: false };
 }
 
 function pitchedNotes(document: Document, score: model.Score, positions: RhythmPosition[]) {
@@ -111,3 +113,20 @@ export function setMusicXmlCues(source: string, score: model.Score, positions: R
   }
   return serializeDocument(document);
 }
+
+// The colours a note can be given: MusicXML's `color` attribute on the note, which alphaTab draws on
+// its head, accidental and fret number and other programs read too. Auto takes it away.
+export const NOTE_COLORS = { auto: null, red: '#D32F2F', orange: '#F57C00', gold: '#F9A825', green: '#388E3C', blue: '#1976D2', purple: '#7B1FA2', grey: '#757575' } as const;
+export type NoteColor = keyof typeof NOTE_COLORS;
+export const NOTE_COLOR_IDS = Object.keys(NOTE_COLORS) as NoteColor[];
+
+export function setMusicXmlColors(source: string, score: model.Score, positions: RhythmPosition[], color: NoteColor): string {
+  if (!(color in NOTE_COLORS)) throw new Error('Choose a colour from the list.');
+  const document = parseDocument(source);
+  for (const note of pitchedNotes(document, score, positions)) {
+    const value = NOTE_COLORS[color];
+    if (value === null) note.removeAttribute('color'); else note.setAttribute('color', value);
+  }
+  return serializeDocument(document);
+}
+
