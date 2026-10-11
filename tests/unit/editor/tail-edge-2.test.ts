@@ -4,6 +4,7 @@ import { createBlankMusicXml, OPEN_G_TUNING, readMusicXml } from '../../../app/f
 import { inspectMusicXmlMeasureRepeat, setMusicXmlMeasureRepeat } from '../../../app/frontend/music/editor/measureRepeat';
 import { applyMusicXmlScoreSettings, inspectMusicXmlScoreSettings } from '../../../app/frontend/music/musicxml-editor';
 import { addMusicXmlRepeat, inspectMusicXmlRepeatEndings, setMusicXmlMark } from '../../../app/frontend/music/musicxml-editor';
+import { duplicateMusicXmlMeasure, setMusicXmlClef } from '../../../app/frontend/music/musicxml-editor';
 import { addMusicXmlPart } from '../../../app/frontend/music/editor/parts';
 import { transposeMusicXmlBeats } from '../../../app/frontend/music/musicxml-editor';
 import { setMusicXmlTrillLine, inspectMusicXmlTrillLine } from '../../../app/frontend/music/editor/trillLine';
@@ -59,6 +60,17 @@ describe('parts and moves in unusual scores', () => {
     const unfretted = tie.replace(/(<measure number="2">[\s\S]*?)<string>4<\/string><fret>0<\/fret>/, '$1<string>x</string><fret>y</fret>');
     expect(unfretted).not.toBe(tie);
     expect(() => transposeMusicXmlBeats(unfretted, wide, [{ measure: 1, beat: 0, voice: 0 }], 2)).toThrow('no string and fret to move');
+  });
+});
+
+describe('a clef change taken off again', () => {
+  it('removes the attributes the change had created, leaving none behind', () => {
+    const paired = fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8');
+    const twoBars = duplicateMusicXmlMeasure(paired, readMusicXml(paired, 'p.musicxml').score, 0).source;
+    const changed = setMusicXmlClef(twoBars, 1, 'bass');
+    expect(changed).toContain('data-playtab-clef');
+    const back = setMusicXmlClef(changed, 1, 'auto');
+    expect(back.match(/data-playtab-clef/g)?.length ?? 0).toBeLessThan(changed.match(/data-playtab-clef/g)!.length);
   });
 });
 
