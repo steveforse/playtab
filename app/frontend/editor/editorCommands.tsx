@@ -18,7 +18,8 @@ import { type PlaybackEndpoints } from './audition';
 import { type EditorCommand, type EditorCommands } from './commands';
 import { type History } from './history';
 import { ANCHOR_NAMES, TRANSITION_NAMES, capitalized } from './labels';
-import { dynamicCommandId, DYNAMIC_NAMES, markCommandId, OTTAVA_NAMES, PITCH_MOVES, SPELLING_NAMES, STEM_NAMES, BEAM_NAMES, NOTEHEAD_NAMES, notehead, CLEF_NAMES, KEY_FIFTHS, keyCommandId, keyName, NAVIGATION_NAMES, NOTATION_SHORTCUTS, shortcutOf } from './notationEntries';
+import { dynamicCommandId, DYNAMIC_NAMES, markCommandId, OTTAVA_NAMES, PITCH_MOVES, SPELLING_NAMES, STEM_NAMES, BEAM_NAMES, NOTEHEAD_NAMES, notehead, CLEF_NAMES, KEY_FIFTHS, keyCommandId, keyName, NAVIGATION_NAMES } from './notationEntries';
+import { KEY_BINDINGS, shortcutOfCommand } from './keymap';
 import { DURATION_DENOMINATORS, type DurationDenominator } from './rhythm';
 import { TRANSITION_COMMANDS } from './sidebar/TechniqueTools';
 import { type Dispatch, type RefObject, type SetStateAction } from 'react';
@@ -298,6 +299,6 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     'piano-keyboard': { label: 'Piano keyboard', icon: 'piano', title: 'Show a piano keyboard that enters notes by pitch', pressed: context.entryPanel === 'piano', run: () => context.toggleEntryPanel('piano') },
     fingerboard: { label: 'Fingerboard', icon: 'fretboard', title: 'Show a fingerboard that enters notes by string and fret', pressed: context.entryPanel === 'fingerboard', run: () => context.toggleEntryPanel('fingerboard') },
   };
-  for (const id of Object.values(NOTATION_SHORTCUTS)) if (commands[id]) commands[id].shortcut = shortcutOf(id);
+  for (const { command } of KEY_BINDINGS) if (command && commands[command]) commands[command].shortcut = shortcutOfCommand(command);
   return commands;
 }

@@ -1,6 +1,6 @@
 # Drum staff notation: plan
 
-Status: **proposal, not started.** Decision 25 of `notation-editing.md` left drum parts as tab-only. This is the plan for changing that, for review before any code.
+Status: **proposal, not started.** Agreed (2026-10-11) as its own project, to begin after the other notation follow-ups in `TODO.md` item 34. Decision 25 of `notation-editing.md` left drum parts as tab-only. This is the plan for changing that, for review before any code.
 
 ## The problem
 
