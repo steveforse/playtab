@@ -25,7 +25,8 @@ type MarkSpec = {
 };
 
 export const MARKS = {
-  staccato: { label: 'Staccato', group: 'articulation', container: 'articulations', element: 'staccato' },
+  staccato: { label: 'Staccato', group: 'articulation', container: 'articulations', element: 'staccato', exclusive: 'staccato' },
+  staccatissimo: { label: 'Staccatissimo', group: 'articulation', container: 'articulations', element: 'staccatissimo', exclusive: 'staccato' },
   accent: { label: 'Accent', group: 'articulation', container: 'articulations', element: 'accent', exclusive: 'accent' },
   marcato: { label: 'Marcato', group: 'articulation', container: 'articulations', element: 'strong-accent', exclusive: 'accent' },
   tenuto: { label: 'Tenuto', group: 'articulation', container: 'articulations', element: 'tenuto', exclusive: 'accent' },

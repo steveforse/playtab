@@ -29,6 +29,7 @@ const LETTERS: Record<string, string> = { p: '', m: '', f: '', r: ''
 const dynamicGlyph = (dynamic: DynamicId) => [...dynamic].map(letter => LETTERS[letter]).join('');
 
 const MARK_GLYPHS: Record<MarkId, string> = {
+  staccatissimo: '\uE4A6',
   staccato: '', accent: '', marcato: '', tenuto: '',
   trill: '', turn: '', 'inverted-turn': '', mordent: '', 'inverted-mordent': '',
   'tremolo-1': '', 'tremolo-2': '', 'tremolo-3': '',
