@@ -5,8 +5,7 @@ import { useEffect, useRef, type RefObject } from 'react';
 export function useModalDialog(open: boolean, returnFocus?: RefObject<HTMLElement | null>, focusSelector = '[data-dialog-first]', onFocusFallback?: () => void) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
+    const dialog = ref.current!;
     if (open && !dialog.open) {
       dialog.showModal();
       dialog.querySelector<HTMLElement>(focusSelector)?.focus();

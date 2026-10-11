@@ -34,6 +34,15 @@ describe('tuning picker presets', () => {
     expect(onChange).toHaveBeenLastCalledWith([62, 60, 55, 50, 67], 3);
   });
 
+  it('passes a preset’s own nut back, and changes the nut alone from the 5th string menu', () => {
+    const onChange = vi.fn();
+    render(<TuningPicker tuning={OPEN_G} capo={0} nut={5} onChange={onChange} />);
+    fireEvent.change(screen.getByLabelText('Tuning preset'), { target: { value: 'Long neck (E)' } });
+    expect(onChange).toHaveBeenLastCalledWith([59, 56, 52, 47, 64], 0, 8);
+    fireEvent.change(screen.getByLabelText('5th string start'), { target: { value: '8' } });
+    expect(onChange).toHaveBeenLastCalledWith(OPEN_G, 0, 8);
+  });
+
   it('offers only plain presets where there is no capo', () => {
     const onChange = vi.fn();
     render(<TuningPicker label="new score" tuning={OPEN_G} onChange={onChange} />);
