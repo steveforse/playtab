@@ -102,8 +102,10 @@ const staffDamage: [string, (source: string) => string][] = [
     ? (note.includes('<chord/>') ? '' : note.replace(/<pitch>[\s\S]*?<\/pitch>/, '<rest/>').replace(/<notations>[\s\S]*?<\/notations>/, '')) : note)],
 ];
 
-describe('a damaged file is refused with an Error, whatever the edit', () => {
+export function defineMatrix(only: string) {
+  describe('a damaged file is refused with an Error, whatever the edit', () => {
   for (const [name, source] of Object.entries(fixtures)) {
+    if (name !== only) continue;
     it(`${name}: every whole-staff damage, in each of two measures, under every edit`, () => {
       const failures: string[] = [];
       for (const [damage, rewrite] of staffDamage) {
@@ -150,3 +152,4 @@ describe('a damaged file is refused with an Error, whatever the edit', () => {
     }, 120000);
   }
 });
+}
