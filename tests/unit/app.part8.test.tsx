@@ -365,6 +365,26 @@ describe('workspace application', () => {
     expect(fetchMock.mock.calls.filter(call => call[0] === '/api/songs/7' && call[1]?.method === 'PATCH')).toHaveLength(2);
   });
 
+  it('saves the score size it was opened with, since it differs from the default', async () => {
+    const sized = { ...score, display: { scoreFace: 'arimo', scoreScale: 1.25 } };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response([{ id: 7, title: score.title }]))
+      .mockResolvedValueOnce(response({ id: 7, title: score.title, score: sized, source_text: null, revision: 2 }))
+      .mockResolvedValueOnce(response({ id: 7, title: score.title, revision: 3 }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<App />);
+    await screen.findByRole('button', { name: score.title });
+    fireEvent.click(screen.getByRole('button', { name: score.title }));
+    await screen.findByText('Saved');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy());
+    expect(JSON.parse(fetchMock.mock.lastCall![1].body).score.display).toEqual({ scoreFace: 'arimo', scoreScale: 1.25 });
+  });
+
   it('saves a titled copy under a new id and retries a failed update without losing the draft', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(response([{ id: 7, title: score.title }]))
