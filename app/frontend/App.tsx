@@ -325,7 +325,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const [fretEdit, setFretEdit] = useState<{ key: string; value: string; buffer: boolean } | null>(null);
   const fretDraft = fretEdit?.key === selectionFretKey ? fretEdit.value : selectionFretText;
   const setFretDraft = (value: string, buffer = false) => setFretEdit({ key: selectionFretKey, value, buffer });
-  const [moveString, setMoveString] = useState('');
   const [moveMode, setMoveMode] = useState<'fret' | 'pitch'>('fret');
   const [helpOpen, setHelpOpen] = useState(false);
   // Note input mode: the letters A–G enter notes at the selected beat, R a rest.
@@ -494,9 +493,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // Enter, Tab, navigation or another editor action commits it.
   const fretDraftRef = useRef(fretDraft);
   fretDraftRef.current = fretDraft;
-  useEffect(() => {
-    setMoveString(selection?.string ? String(selection.string) : '');
-  }, [selection?.noteId, selection?.measure, selection?.beat, selection?.string, selection?.fret]);
   // Typing a digit on a selected string changes the fret at once. A second
   // digit typed quickly on the same position makes a two-digit fret (up to
   // 36); both digits form one undo step. Other keys are left to the caller.
@@ -1942,10 +1938,9 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   });
   // Moves the selected note to another string (the inspector's string
   // buttons pass the string; the command uses the chosen one).
-  const moveSelectedString = whenSelected((selection, target?: number) => {
-    const destination = target ?? Number(moveString);
+  const moveSelectedString = whenSelected((selection, destination: number) => {
     if (!Number.isInteger(destination) || destination < 1 || destination > editedStrings || destination === selection.string) return;
-    const outcome = target === undefined ? moveOutcome : inspectSelection(selection, preview, score, String(target), moveMode).moveOutcome;
+    const outcome = inspectSelection(selection, preview, score, String(destination), moveMode).moveOutcome;
     if (!outcome || outcome.reason) { if (outcome?.reason) setError(outcome.reason); return; }
     const fret = outcome.fret;
     const after = { ...selection, string: destination, fret };
@@ -2121,8 +2116,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   }
   // Read-only facts about the selected location: exact offset from the bar
   // start, sounding pitch, grace-group navigation, and string-move outcome.
-  const { selectedDetails, moveOutcome, selectedBeatCount, selectedRhythm, selectedTriplet, selectedTupletLocked,
-    selectedTransitions, selectedTie, selectedTechniques, staffNote, staffAlternatives, selectedPedal, selectedTrillLine, selectedTwoNoteTremolo, selectedMeasureRepeat, selectedBarline, selectedSystemBreak, selectedMarks, selectedDynamics, selectedSpanners, selectedNavigation, selectedClef, selectedKey, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace } = inspectSelection(selection, preview, score, moveString, moveMode);
+  const { selectedDetails, selectedBeatCount, selectedRhythm, selectedTriplet, selectedTupletLocked,
+    selectedTransitions, selectedTie, selectedTechniques, staffNote, staffAlternatives, selectedPedal, selectedTrillLine, selectedTwoNoteTremolo, selectedMeasureRepeat, selectedBarline, selectedSystemBreak, selectedMarks, selectedDynamics, selectedSpanners, selectedNavigation, selectedClef, selectedKey, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace } = inspectSelection(selection, preview, score, null, moveMode);
   const measureCount = preview?.score.masterBars.length ?? score.measures.length;
   const onSelection = (run: (current: ScoreSelection) => void) => (_opener: HTMLElement) => { if (selection) run(selection); };
   const noteSelected = selection?.kind === 'note';
@@ -2157,7 +2152,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const typingHere = typedFret !== null && selection !== null && typedFret.key === positionKey(selection);
   const commands = buildEditorCommands({
     beginTransition, changeSelectedDuration, changeSelectedTriplet, checkFret, clipboard, confirmSelectedFret, copyPassage, focusFretEntry, fretDraft, graceReason, history,
-    insertSelectedMeasure, measureCount, moveHistory, moveOutcome, moveSelectedString, noteSelected, onSelection, openAnchorDialog, openBendDialog,
+    insertSelectedMeasure, measureCount, moveHistory, noteSelected, onSelection, openAnchorDialog, openBendDialog,
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,

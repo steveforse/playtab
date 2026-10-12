@@ -7,7 +7,7 @@ import { DURATION_COMMANDS } from './sidebar/RhythmTools';
 
 // Commands that belong to another control: fret entry's stepper and Apply,
 // and moving a note to another string.
-export const RIBBON_EXEMPT: readonly string[] = ['apply-fret', 'fret-lower', 'fret-higher', 'move-string'];
+export const RIBBON_EXEMPT: readonly string[] = ['apply-fret', 'fret-lower', 'fret-higher'];
 
 type RibbonItem = { command: string; name?: string } | { menu: string; entries: readonly MenuEntry[] };
 

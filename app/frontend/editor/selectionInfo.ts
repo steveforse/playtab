@@ -54,7 +54,7 @@ export function staffSuggestion(pitch: number, preview: MusicXmlPreview | null, 
 // Everything the inspector, toolbar, menus and status bar show about the
 // current selection, derived from the score without side effects.
 export function inspectSelection(selection: ScoreSelection | null, preview: MusicXmlPreview | null, score: Score,
-  moveString: string, moveMode: 'fret' | 'pitch') {
+  moveString: string | null, moveMode: 'fret' | 'pitch') {
   const selectedBeats = selection ? tabStaffOf(preview?.score.tracks?.[0])?.bars?.[selection.measure - 1]?.voices?.[selection.voice - 1]?.beats : undefined;
   // A drum part's notes are drums, named rather than pitched.
   const drums = preview?.score.tracks?.[0]?.playbackInfo?.primaryChannel === 9;
@@ -97,7 +97,7 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     return { offset, pitch: pitch === null ? (drums ? 'Rest / empty lane' : 'Rest / empty string') : noteName(pitch), pitchValue: pitch, tuning, grace, drums };
   })();
   const moveOutcome = (() => {
-    if (!selection || selection.kind !== 'note' || selection.fret === null || !selectedDetails || selectedDetails.pitchValue === null) return null;
+    if (!selection || selection.kind !== 'note' || selection.fret === null || !selectedDetails || selectedDetails.pitchValue === null || moveString === null) return null;
     const destination = Number(moveString);
     if (!Number.isInteger(destination) || destination === selection.string) return null;
     // A fretted 5th-string note is written at its neck fret (7 for 2 frets

@@ -46,3 +46,12 @@ describe('selection details on the edge', () => {
     expect(inspectSelection(grace as never, lost, demo, '2', 'fret').selectedGracePlacement).toBeDefined();
   });
 });
+
+describe('moving a note to a string', () => {
+  // The inspector once offered a "Move" command that moved to the string already selected; this pins why it was dropped.
+  it('offers no outcome for the string the note is already on, or for none', () => {
+    expect(inspectSelection(note as never, preview, demo, null, 'fret').moveOutcome).toBeNull();
+    expect(inspectSelection(note as never, preview, demo, String(note.string), 'fret').moveOutcome).toBeNull();
+    expect(inspectSelection(note as never, preview, demo, '3', 'fret').moveOutcome).not.toBeNull();
+  });
+});

@@ -307,6 +307,8 @@ Decisions made without asking, in order. Each is easy to reverse.
 
 **58. Two more removals, both proven by the compiler or by the control flow (2026-10-12).** (1) `Player.tsx` `outlineSelection` began with `if (!target || !root) return;` only because TypeScript drops narrowing inside a hoisted function declaration. It is now a `const` arrow defined after the checks, and `tsc` accepts it without the guard, so nothing can reach it with a missing target. (2) `App.tsx` `removeSelected` passed `updateSelectedScore` an imported-score callback (`note.deleted = true`) that never ran: the imported branch returns at `commitImportedRemoval` before the native `updateSelectedScore` call is reached. The parameter is now `undefined` there and the call site uses `editImported?.(note)`. Also found and fixed on the way: cancelling the unsaved-changes dialog never returned focus, because the leave guard was registered with a `null` opener (decision 53's rule: a line that cannot run is a bug or dead code; this one was a bug). It is tested now.
 
+(3) The `move-string` command, `moveString` state and the `moveOutcome` returned for it: `moveString` was reset to the selected note's own string on every selection change, and `moveOutcome` is `null` when the destination equals the string, so the command was always disabled and never rendered (it sat in `RIBBON_EXEMPT`). Moving goes through the inspector's string buttons, which pass the destination. Pinned by `small-ui.test.ts` (no outcome for the same string or none, an outcome for another string).
+
 Everything else that was uncovered is being tested, not removed.
 
 ## Not done, and where to pick it up
