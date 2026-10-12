@@ -8,7 +8,7 @@ export type { TechniqueChoice, EditableMusicXmlNote, SourceNoteIdentity, MusicXm
 export { removeMusicXmlNotes, addMusicXmlNote } from './editor/notes';
 export { inspectMusicXmlDuration, changeMusicXmlDuration, insertMusicXmlBeat, createMusicXmlTriplet, createMusicXmlTuplet, inspectMusicXmlTriplet, removeMusicXmlTriplet } from './editor/durations';
 export type { MusicXmlDurationInfo, InsertBeatOptions, MusicXmlTripletInfo } from './editor/durations';
-export { insertMusicXmlMeasure, duplicateMusicXmlMeasure, deleteMusicXmlMeasure, inspectMusicXmlMeterRange, changeMusicXmlMeter, changeMusicXmlPickup } from './editor/measures';
+export { insertMusicXmlMeasure, duplicateMusicXmlMeasure, deleteMusicXmlMeasure, inspectMusicXmlMeterRange, changeMusicXmlMeter, changeMusicXmlMeasureLength, changeMusicXmlPickup, restoreMusicXmlMeasureLength } from './editor/measures';
 export type { MeasureDuplication, MeasureDeletion, MeterScope, MeterChange } from './editor/measures';
 export { inspectMusicXmlFeel, setMusicXmlFeel } from './editor/feel';
 export type { FeelInfo } from './editor/feel';

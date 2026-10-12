@@ -397,7 +397,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     'delete-measure': { label: 'Delete measure…', disabled: !selection || measureCount <= 1, reason: 'The last remaining measure cannot be deleted', run: opener => previewDeleteMeasure(opener) },
     'time-signature': { label: 'Time signature…', disabled: !selection, run: opener => openMeterDialog(opener) },
     repeat: { label: 'Repeat / endings…', disabled: !selection, run: opener => openRepeatDialog(opener) },
-    pickup: { label: 'Pickup…', disabled: selection?.measure !== 1, reason: 'Only the first measure can be a pickup', run: opener => openPickupDialog(opener) },
+    pickup: { label: selection?.measure === 1 ? 'Pickup…' : 'Measure length…', disabled: !selection, reason: 'Select a measure first', run: opener => openPickupDialog(opener) },
     'edit-fret': { label: noteSelected ? 'Edit fret…' : 'Add a note…', icon: noteSelected ? 'edit-tools' : 'add-note', disabled: selection?.string == null,
       reason: 'Select a string position first', run: () => focusFretEntry() },
     'play-from-here': { label: 'Play from here', icon: 'play', disabled: !selection || Boolean(playReason), reason: playReason, run: () => playerControls.current?.playFrom() },

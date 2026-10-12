@@ -5,7 +5,7 @@ import { midi, Settings } from '@coderline/alphatab';
 import { linearAuditionMidi, writtenPlaybackRange } from '../../../app/frontend/editor/audition';
 import { selectionFromBeat } from '../../../app/frontend/Player';
 import { createBlankMusicXml, OPEN_G_TUNING, readMusicXml } from '../../../app/frontend/music/musicxml';
-import { addMusicXmlEndings, addMusicXmlGraceGroup, addMusicXmlRepeat, applyMusicXmlEdits, applyMusicXmlGraceGroup, inspectMusicXmlGraceGroup, removeMusicXmlGrace, removeMusicXmlGraceGroup, changeMusicXmlMeter, changeMusicXmlPickup, connectMusicXmlTie, deleteMusicXmlMeasure, duplicateMusicXmlMeasure, insertMusicXmlMeasure,
+import { addMusicXmlEndings, addMusicXmlGraceGroup, addMusicXmlRepeat, applyMusicXmlEdits, applyMusicXmlGraceGroup, inspectMusicXmlGraceGroup, removeMusicXmlGrace, removeMusicXmlGraceGroup, changeMusicXmlMeter, changeMusicXmlMeasureLength, changeMusicXmlPickup, restoreMusicXmlMeasureLength, connectMusicXmlTie, deleteMusicXmlMeasure, duplicateMusicXmlMeasure, insertMusicXmlMeasure,
   inspectMusicXmlRepeatEndings, inspectMusicXmlRepeats, removeMusicXmlRepeat,
   inspectMusicXmlTie, removeMusicXmlTie,
   inspectMusicXmlMeterRange, musicXmlEditorState, addMusicXmlNote, inspectMusicXmlNoteTechniques, setMusicXmlBend, setMusicXmlHand, changeMusicXmlAnchor, inspectMusicXmlAnchor, removeMusicXmlNotes,
@@ -359,7 +359,68 @@ describe('ED-13 pickup length', () => {
 
   it('rejects nonpositive pickup values and a source without a first measure', () => {
     const original = readMusicXml(rich, 'rich.musicxml');
-    expect(() => changeMusicXmlPickup(rich, original.score, 0, 8)).toThrow('positive pickup length');
+    expect(() => changeMusicXmlPickup(rich, original.score, 0, 8)).toThrow('positive length');
     expect(() => changeMusicXmlPickup('<score-partwise/>', original.score, 1, 8)).toThrow('first source measure');
+  });
+});
+
+describe('irregular measure length', () => {
+  const blank = fs.readFileSync('tests/fixtures/editor-pickup.musicxml', 'utf8');
+
+  it('shortens and restores a measure in every part of a band score', () => {
+    const band = fs.readFileSync('tests/fixtures/editor-band.musicxml', 'utf8');
+    const measureTwo = (source: string) => [...new DOMParser().parseFromString(source, 'application/xml').getElementsByTagName('part')]
+      .map(part => part.getElementsByTagName('measure')[1]);
+    const short = changeMusicXmlMeasureLength(band, readMusicXml(band, 'band.musicxml').score, 1, 1, 2);
+    expect(measureTwo(short).map(measure => measure.getAttribute('implicit'))).toEqual(measureTwo(short).map(() => 'yes'));
+    const restored = restoreMusicXmlMeasureLength(short, readMusicXml(short, 'band.musicxml').score, 1);
+    expect(measureTwo(restored).map(measure => measure.getAttribute('implicit'))).toEqual(measureTwo(restored).map(() => null));
+    const score = readMusicXml(restored, 'band.musicxml').score;
+    expect(score.masterBars[1].isAnacrusis).not.toBe(true);
+    expect(score.masterBars[2].start - score.masterBars[1].start).toBe(score.masterBars[1].calculateDuration());
+  });
+
+  it('shortens a later measure, re-reads it as an anacrusis, and restores it to full length', () => {
+    const original = readMusicXml(blank, 'pickup.musicxml');
+    const three = insertMusicXmlMeasure(blank, original.score, 1, 'before');
+    const threeScore = readMusicXml(three, 'pickup.musicxml').score;
+    expect(threeScore.masterBars).toHaveLength(3);
+    const half = changeMusicXmlMeasureLength(three, threeScore, 1, 1, 2);
+    const shortened = readMusicXml(half, 'pickup.musicxml').score;
+    expect(shortened.masterBars[0].isAnacrusis).not.toBe(true);
+    expect(shortened.masterBars[1].isAnacrusis).toBe(true);
+    expect(shortened.masterBars[1].calculateDuration()).toBe(1920);
+    expect(shortened.masterBars[2].start).toBe(shortened.masterBars[1].start + 1920);
+
+    const restored = restoreMusicXmlMeasureLength(half, shortened, 1);
+    const full = readMusicXml(restored, 'pickup.musicxml').score;
+    expect(full.masterBars[1].isAnacrusis).not.toBe(true);
+    expect(full.masterBars[1].calculateDuration()).toBe(3840);
+    expect(full.masterBars[2].start).toBe(full.masterBars[1].start + 3840);
+    expect(() => restoreMusicXmlMeasureLength(restored, full, 1)).toThrow('already full length');
+  });
+
+  it('keeps a shortened later measure’s actual length when its nominal signature changes', () => {
+    const original = readMusicXml(blank, 'pickup.musicxml');
+    const three = insertMusicXmlMeasure(blank, original.score, 1, 'before');
+    const threeScore = readMusicXml(three, 'pickup.musicxml').score;
+    const half = changeMusicXmlMeasureLength(three, threeScore, 1, 1, 2);
+    const score = readMusicXml(half, 'pickup.musicxml').score;
+    const changed = changeMusicXmlMeter(half, score, 1, 3, 4, 'this');
+    const after = readMusicXml(changed.source, 'pickup.musicxml').score;
+    expect(after.masterBars[1].timeSignatureNumerator).toBe(3);
+    expect(after.masterBars[1].isAnacrusis).toBe(true);
+    expect(after.masterBars[1].calculateDuration()).toBe(1920);
+    expect(() => changeMusicXmlMeter(half, score, 1, 1, 2, 'this')).toThrow('short measure must remain shorter');
+  });
+
+  it('refuses a length that is not shorter than the measure, or a measure that does not exist', () => {
+    const original = readMusicXml(blank, 'pickup.musicxml');
+    const three = insertMusicXmlMeasure(blank, original.score, 1, 'before');
+    const threeScore = readMusicXml(three, 'pickup.musicxml').score;
+    expect(() => changeMusicXmlMeasureLength(three, threeScore, 1, 4, 4)).toThrow('shorter');
+    expect(() => changeMusicXmlMeasureLength(three, threeScore, 1, 0, 4)).toThrow('positive length');
+    expect(() => changeMusicXmlMeasureLength(three, threeScore, 5, 1, 8)).toThrow('Source measure 6 cannot be identified safely');
+    expect(() => restoreMusicXmlMeasureLength(three, threeScore, 1)).toThrow('already full length');
   });
 });
