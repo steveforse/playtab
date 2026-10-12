@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
 
 test('printing from edit mode prints the score paper only', async ({ page }, testInfo) => {

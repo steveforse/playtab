@@ -1,5 +1,5 @@
 import { openFile } from './support/file';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 async function exportAs(page: import('@playwright/test').Page, format: string) {
   const dialog = page.locator('.export-dialog');

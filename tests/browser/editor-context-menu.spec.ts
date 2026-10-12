@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import { enterEditMode } from './support/edit';
 
 async function editDemo(page: Page) {

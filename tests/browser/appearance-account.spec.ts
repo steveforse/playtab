@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import { enterEditMode } from './support/edit';
 import { openLibrary } from './support/library';
 import { runCommand } from './support/ribbon';

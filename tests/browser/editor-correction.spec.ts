@@ -1,7 +1,7 @@
 import { expectSaved } from './support/save';
 import { importAscii, openFile } from './support/file';
 import { openLibrary } from './support/library';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
 import { exportAscii } from '../../app/frontend/music/ascii';
 import { demo } from '../../app/frontend/music/score';

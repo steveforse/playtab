@@ -1,5 +1,5 @@
 import { openFile } from './support/file';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { enterEditMode } from './support/edit';
 
 // BW-02: a score with no banjo edits its guitar part on six strings.

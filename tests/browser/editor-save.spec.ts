@@ -1,7 +1,7 @@
 import { openFile } from './support/file';
 import { expectSaved } from './support/save';
 import { openLibrary } from './support/library';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
 
 test('ED-07 saves changes to the same song and switches to a separately titled copy', async ({ page }) => {

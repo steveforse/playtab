@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "coverage:browser": "rm -rf tmp/browser-coverage && PLAYTAB_COVERAGE=1 playwright test; node script/merge-browser-coverage.mjs"
   },
   "dependencies": {
     "@coderline/alphatab": "1.8.4",

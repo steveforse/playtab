@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import { enterEditMode } from './support/edit';
 
 // Standard notation while editing (docs/design/notation-editing.md): the notehead

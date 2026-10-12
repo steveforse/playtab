@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { openFile } from './support/file';
 import { runCommand } from './support/ribbon';
 

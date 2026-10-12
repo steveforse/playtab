@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
 
 test('UI-04 extends a blue range band by beat and measure from the keyboard', async ({ page }) => {

@@ -1,5 +1,5 @@
 import { openFile } from './support/file';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { enterEditMode } from './support/edit';
 
 // BW-06: move a part above the edited one, then remove it; undo restores it.

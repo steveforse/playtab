@@ -1,5 +1,5 @@
 import { asciiBars, importAscii } from './support/file';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
 
 test('editing leaves the page where it is, and playback keeps the playing line below the edit toolbar', async ({ page }) => {
