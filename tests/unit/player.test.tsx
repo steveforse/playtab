@@ -1633,6 +1633,14 @@ describe('notation player', () => {
     fireEvent.contextMenu(root, { button: 2, clientX: 20, clientY: 110 });
     expect(onContext).toHaveBeenCalledWith(expect.objectContaining({ track: 1 }), 'beat', 20, 110);
     detach();
+
+    // A beat alphaTab has no bounds for cannot be selected.
+    (api as any).boundsLookup.findBeat = vi.fn((beat: any) => (beat === guitar ? bounds(beat) : null));
+    const later = vi.fn();
+    const again = createEditingStaffInteractionHandler(root, api as any, 'continuous', later, onContext, () => false, onOtherPart);
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: 104 });
+    expect(later).not.toHaveBeenCalled();
+    again();
   });
 
   it('opens the editor menu from a right-click, a long-press or the keyboard, and leaves other menus alone', () => {
@@ -1685,6 +1693,10 @@ describe('notation player', () => {
       expect(onContext).toHaveBeenLastCalledWith(expect.anything(), 'beat', 40, 40);
       pointer('pointerup', 40, 40);
       detach();
+      // Without a keyboard-menu check, a menu event that is not a right-click is left alone.
+      const plain = createEditingStaffInteractionHandler(root, api as any, 'continuous', vi.fn(), onContext);
+      expect(menu({ button: 0, clientX: 0, clientY: 0 }).defaultPrevented).toBe(false);
+      plain();
       root.remove();
     } finally {
       vi.useRealTimers();
@@ -2026,6 +2038,7 @@ describe('notation player', () => {
     const page = document.createElement('div');
     page.className = 'score-page';
     vi.spyOn(page, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 200, top: 0, bottom: 200 } as DOMRect);
+    surface.dataset.playtabOriginalPageTops = JSON.stringify([0]);
     surface.append(page);
     fireEvent.mouseDown(screen.getByTestId('notation'), { button: 0, clientX: 20, clientY: 20 });
     fireEvent.mouseUp(window);
