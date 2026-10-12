@@ -43,3 +43,17 @@ describe('replacing measures from the clipboard', () => {
       .toThrow(/does not have the same measures/);
   });
 });
+
+describe('replacing measures that hold a positioned direction', () => {
+  it('refuses when the copied measures count time in other units than the destination', () => {
+    const tie = fs.readFileSync('tests/fixtures/editor-tie.musicxml', 'utf8');
+    // The same exercise written in divisions of 2 per quarter.
+    const finer = tie.replace('<divisions>1</divisions>', '<divisions>2</divisions>').replace(/<duration>(\d+)<\/duration>/g, (_, ticks) => `<duration>${Number(ticks) * 2}</duration>`);
+    const clipboard = copyMusicXmlMeasures(finer, load(finer), 0, 0);
+    // The destination's first measure opens with a dynamic that carries an offset.
+    const dynamic = '<direction placement="below"><direction-type><dynamics><p/></dynamics></direction-type><offset>0</offset></direction>';
+    const marked = tie.replace('</attributes>', `</attributes>${dynamic}`);
+    expect(marked).not.toBe(tie);
+    expect(() => pasteMusicXmlMeasures(marked, load(marked), clipboard, 0, 'replace', 'frets')).toThrow('positioned direction in different timing units');
+  });
+});
