@@ -371,10 +371,11 @@ describe('workspace application', () => {
     render(<App />);
     await screen.findByRole('button', { name: /Practice demo/ });
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
-    // Beat 1 gets a second note, on string 2, so it is a chord of strings 2 and 3.
-    fireEvent.click(screen.getByTestId('choose-empty'));
-    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '1' } });
-    fireEvent.click(screen.getByRole('button', { name: /^(Apply|Add note)$/ }));
+    // Beat 1 gets a second note from the piano keyboard, so it is a chord.
+    fireEvent.click(screen.getByTestId('choose-note'));
+    runCommand('Piano keyboard');
+    fireEvent.click(screen.getByRole('button', { name: 'Enter C4' }));
+    console.log('UNDO', screen.getByRole('button', { name: 'Undo' }).getAttribute('title'), screen.queryAllByRole('alert').map(a => a.textContent));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.click(screen.getByRole('button', { name: 'String 4' }));
     expect(screen.getByRole('button', { name: 'Undo' }).getAttribute('title')).toMatch(/Move note to string 4/);

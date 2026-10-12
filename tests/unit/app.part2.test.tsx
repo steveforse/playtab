@@ -412,6 +412,12 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/session', expect.objectContaining({ method: 'DELETE' })));
     expect(assign).toHaveBeenCalledWith('/session/new');
+    // A sign-out the server refuses is reported and leaves the page where it is.
+    assign.mockClear();
+    fetchMock.mockResolvedValueOnce(response({ error: 'Could not sign out.' }, false, 500));
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not sign out');
+    expect(assign).not.toHaveBeenCalled();
     Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
     root.remove();
   });
