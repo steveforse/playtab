@@ -283,12 +283,14 @@ describe('workspace application', () => {
     // Leaving with unsaved work asks first; Cancel keeps the work and returns focus.
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
-    fireEvent.click(screen.getByRole('link', { name: 'Playtab home' }));
+    const home = screen.getByRole('link', { name: 'Playtab home' });
+    home.focus();
+    fireEvent.click(home);
     const leave = await screen.findByRole('dialog', { name: 'Unsaved changes', hidden: true });
     fireEvent.click(within(leave).getByRole('button', { name: 'Cancel', hidden: true }));
     expect(assign).not.toHaveBeenCalled();
     // Focus goes back to where it was once the next frame is drawn.
-    await new Promise(resolve => setTimeout(resolve, 60));
+    await waitFor(() => expect(document.activeElement).toBe(home));
     // A fret typed wrong at that moment stops "Save and continue" before anything is saved.
     fireEvent.click(screen.getByRole('link', { name: 'Playtab home' }));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '2b' } });

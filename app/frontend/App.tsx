@@ -437,7 +437,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     untouched: savedId === null && preview === null && !hasUnsavedWork() && history.undo.length === 0,
   });
   useLayoutEffect(() => {
-    register({ leave: action => requestLeave(action, null), open: applyRequest, status });
+    register({ leave: action => requestLeave(action), open: applyRequest, status });
   });
   useEffect(() => {
     onInfo(status());
