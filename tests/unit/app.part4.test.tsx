@@ -313,10 +313,10 @@ describe('workspace application', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     inspectMusicXmlGraceGroup.mockImplementationOnce(() => { throw new Error('The paired grace group cannot be matched safely.'); });
     runCommand('Add grace…');
-    expect(screen.getByRole('alert').textContent).toContain('cannot be matched safely');
+    expect(screen.getByRole('alert', { hidden: false }).textContent).toContain('cannot be matched safely');
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '3' } });
     runCommand('Add grace…');
-    expect(screen.getByRole('alert').textContent).toContain('Apply the pending fret');
+    expect(screen.getByRole('alert', { hidden: false }).textContent).toContain('Apply the pending fret');
   });
 
   it('leaves the score alone when a part change changes nothing, clears the range with the part it was in, and reports a refusal', async () => {
@@ -420,7 +420,7 @@ describe('workspace application', () => {
     const undo = () => screen.getByRole('button', { name: 'Undo' });
     // Raise then lower the fret by the ribbon-less buttons: the same fret is not a step.
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '0' } });
-    const apply = screen.queryByRole('button', { name: 'Apply', exact: true });
+    const apply = screen.queryByRole('button', { name: 'Apply', exact: true, hidden: false });
     if (apply && !apply.hasAttribute('disabled')) fireEvent.click(apply);
     expect(undo().hasAttribute('disabled')).toBe(true);
     // A staff position that no string plays has no fret to write.
@@ -452,14 +452,14 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-empty'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '25' } });
-    fireEvent.click(screen.getByRole('button', { name: /^(Apply|Add note)$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^(Apply|Add note)$/, hidden: false }));
     expect(addMusicXmlNote).toHaveBeenCalledWith('<score-partwise/>', expect.anything(), expect.objectContaining({ fret: 25 }));
     expect(screen.getByRole('button', { name: 'Undo' }).getAttribute('title')).toMatch(/Promote score and change fret to 25/);
     // Now imported: an add the engine refuses is reported.
     addMusicXmlNote.mockImplementation(() => { throw new Error('That beat has no room for another note.'); });
     fireEvent.click(screen.getByTestId('choose-empty'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: /^(Apply|Add note)$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^(Apply|Add note)$/, hidden: false }));
     expect(screen.getByRole('alert').textContent).toContain('no room for another note');
   });
 
@@ -576,7 +576,7 @@ describe('workspace application', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported' })).toBeTruthy());
     expect(screen.getByText('warning')).toBeTruthy();
     expect(screen.queryByLabelText('Score editor')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Broken' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Broken', hidden: false }));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('library unavailable'));
   });
 

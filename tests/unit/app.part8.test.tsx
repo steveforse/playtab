@@ -137,7 +137,7 @@ function selectFile(name: string, contents = '', size = contents.length) {
 }
 
 function openImport() {
-  fireEvent.click(screen.getByRole('button', { name: /Import a tab/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Import a tab/, hidden: false }));
 }
 
 
@@ -263,12 +263,12 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('choose-note'));
     runCommand('Time signature…');
     const meter = screen.getByRole('dialog', { name: 'Time signature' });
-    fireEvent.click(within(meter).getByRole('button', { name: 'Apply' }));
+    fireEvent.click(within(meter).getByRole('button', { name: 'Apply', hidden: false }));
     expect(within(meter).getByText('The candidate cannot be loaded.')).toBeTruthy();
     fireEvent.click(within(meter).getByRole('button', { name: 'Cancel' }));
     runCommand('Pickup…');
     const pickup = screen.getByRole('dialog', { name: 'Pickup' });
-    fireEvent.click(within(pickup).getByRole('button', { name: 'Apply' }));
+    fireEvent.click(within(pickup).getByRole('button', { name: 'Apply', hidden: false }));
     expect(within(pickup).getByText('The candidate cannot be loaded.')).toBeTruthy();
     fireEvent.click(within(pickup).getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
@@ -344,7 +344,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(fetchMock).toHaveBeenLastCalledWith('/api/songs/7', expect.objectContaining({ method: 'PATCH' }));
     expect(fetchMock.mock.calls.filter(call => call[1]?.method === 'PATCH')).toHaveLength(1);
@@ -352,7 +352,7 @@ describe('workspace application', () => {
     expect(firstSave.revision).toBe(2);
     expect(firstSave.score.measures[0].beats[0].notes[0].fret).toBe(4);
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '5' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
     expect(screen.getAllByText('Saving…')).toHaveLength(1);
     // Ctrl+S while the save is still out does not send a second one.
     fireEvent.keyDown(document.body, { key: 's', ctrlKey: true });
@@ -379,7 +379,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy());
     expect(JSON.parse(fetchMock.mock.lastCall![1].body).score.display).toEqual({ scoreFace: 'arimo', scoreScale: 1.25 });
@@ -407,7 +407,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(screen.getByText('Could not save')).toBeTruthy());
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
@@ -453,19 +453,19 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
     const beforeUnload = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(beforeUnload);
     expect(beforeUnload.defaultPrevented).toBe(true);
     fireEvent.click(screen.getByRole('link', { name: 'Playtab home' }));
     await screen.findByRole('dialog', { name: 'Unsaved changes' });
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel', hidden: false }));
     expect(screen.getByRole('heading', { name: score.title })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: secondScore.title }));
-    await screen.findByRole('button', { name: `Close ${score.title}` }, { timeout: 5000 });
+    await screen.findByRole('button', { name: `Close ${score.title}`, hidden: false }, { timeout: 5000 });
     expect(screen.queryByRole('dialog', { name: 'Unsaved changes' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: `Close ${score.title}` }));
+    fireEvent.click(screen.getByRole('button', { name: `Close ${score.title}`, hidden: false }));
     await screen.findByRole('dialog', { name: 'Unsaved changes' });
     fireEvent.click(screen.getByRole('button', { name: 'Discard', exact: true }));
     await waitFor(() => expect(screen.queryByRole('button', { name: `Close ${score.title}` })).toBeNull());
@@ -484,14 +484,14 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
     fireEvent.click(screen.getByRole('button', { name: 'Practice', exact: true }));
     fireEvent.click(screen.getByRole('link', { name: 'Playtab home' }));
     await screen.findByRole('dialog', { name: 'Unsaved changes' });
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel', hidden: false }));
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     await screen.findByRole('dialog', { name: 'Unsaved changes' });
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel', hidden: false }));
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(screen.getByText('Unsaved changes')).toBeTruthy();
   });
@@ -531,7 +531,7 @@ describe('workspace application', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/tef_imports', expect.objectContaining({ method: 'POST' })));
     await waitFor(() => expect(screen.getByText('TEF warning')).toBeTruthy());
 
-    fireEvent.click(screen.getByRole('button', { name: /Import a tab/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Import a tab/, hidden: false }));
     fetchMock.mockRejectedValueOnce(new Error('TEF failed'));
     selectFile('notes.tef', 'raw tef');
     expect((await screen.findByRole('alert')).textContent).toContain('TEF failed');
@@ -556,7 +556,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('choose-note'));
     runCommand('Make rest');
     expect(screen.getByRole('dialog', { name: 'Confirm note removal' }).textContent).toContain('hammer-on');
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel', hidden: false }));
     expect(screen.getByText('Fret 0')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
     runCommand('Make rest');

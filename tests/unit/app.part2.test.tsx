@@ -142,6 +142,15 @@ function file(name: string, contents = '', size = contents.length) {
   return value;
 }
 
+// The button with this exact name: by its aria-label, or its text when it has none. A role
+// query computes every button's accessible name, which this test does dozens of times;
+// anything this cannot settle (no match, or several) goes to the role query.
+function buttonNamed(name: string) {
+  const matches = [...document.querySelectorAll<HTMLButtonElement>('button')]
+    .filter(button => (button.getAttribute('aria-label') ?? button.textContent?.trim()) === name);
+  return matches.length === 1 ? matches[0] : screen.getByRole('button', { name, exact: true, hidden: false });
+}
+
 function selectFile(name: string, contents = '', size = contents.length) {
   const input = screen.getAllByLabelText('Choose tablature file').at(-1)!;
   fireEvent.change(input, { target: { files: [file(name, contents, size)] } });
@@ -293,7 +302,7 @@ describe('workspace application', () => {
     expect(screen.getByRole('alert').textContent).toContain('Enter a whole-number fret');
     // Leaving with unsaved work asks first; Cancel keeps the work and returns focus.
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
     const home = screen.getByRole('link', { name: 'Playtab home' });
     home.focus();
     fireEvent.click(home);
@@ -526,9 +535,9 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     const at = { measure: 0, beat: 0, voice: 0 };
-    const press = (name: string) => fireEvent.click(screen.getByRole('button', { name, exact: true }));
-    const pressed = (name: string) => screen.getByRole('button', { name, exact: true }).getAttribute('aria-pressed');
-    const undo = () => fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    const press = (name: string) => fireEvent.click(buttonNamed(name));
+    const pressed = (name: string) => buttonNamed(name).getAttribute('aria-pressed');
+    const undo = () => fireEvent.click(buttonNamed('Undo'));
     const reselect = () => fireEvent.click(screen.getByTestId('choose-note'));
     try {
       // A mark, then the same mark taken off.
@@ -710,16 +719,16 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
     expect(screen.getByRole('alert').textContent).toContain('The selected source note is no longer available');
     // The engine cannot read the source, or refuses the edit.
     musicXmlEditorState.mockImplementation(() => { throw new Error('This source cannot be read.'); });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
     expect(screen.getByRole('alert').textContent).toContain('This source cannot be read.');
     // A fret out of range, or the one already there, is not applied.
     musicXmlEditorState.mockReturnValue({ notes: [] });
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '40' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
     expect(screen.getByRole('alert').textContent).toContain('Frets must be whole numbers from 0 to 36.');
   });
 

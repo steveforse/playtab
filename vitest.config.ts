@@ -7,6 +7,7 @@ export default defineConfig({
   plugins: [playtabSoundfonts()],
   test: {
     include: ['tests/unit/**/*.test.{ts,tsx}'],
+    setupFiles: ['tests/unit/setup.ts'],
     // One worker per physical core (this machine has 12, with hyperthreading to 24).
     // Each worker holds jsdom, React, alphaTab and coverage, about half a gigabyte;
     // more workers than physical cores only added contention.

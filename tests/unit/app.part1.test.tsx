@@ -210,13 +210,16 @@ describe('workspace application', () => {
     expect(labels.length).toBeGreaterThan(100);
     let ran = 0;
     const skipped: string[] = [];
+    // The toolbar's Undo button is the same element throughout; it is looked up once.
+    const undo = screen.getByRole('button', { name: 'Undo' }) as HTMLButtonElement;
     for (const label of labels) {
       fireEvent.click(screen.getByTestId('choose-note'));
-      const button = screen.queryAllByRole('button', { name: label, exact: true }).find(item => item.classList.contains('notation-palette-button'));
+      // Found by its label directly: a role query here computes every button's accessible name, 100+ times over.
+      const button = [...document.querySelectorAll<HTMLButtonElement>('.notation-palette-button')].find(item => item.getAttribute('aria-label') === label);
       if (!button || (button as HTMLButtonElement).disabled) { skipped.push(`${label}${button ? ' (disabled)' : ' (missing)'}`); continue; }
       fireEvent.click(button);
       ran++;
-      const undo = screen.getByRole('button', { name: 'Undo' }) as HTMLButtonElement;
+      expect(undo.isConnected).toBe(true);
       if (!undo.disabled) fireEvent.click(undo);
     }
 
