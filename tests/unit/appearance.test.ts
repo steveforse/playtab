@@ -185,6 +185,17 @@ describe('the account store', () => {
     expect(JSON.parse(String(options.body))).toEqual({ preferences: { colorMode: 'dark' } });
     vi.unstubAllGlobals();
   });
+
+  it('keeps the local copy when the account cannot be written', async () => {
+    const fetchMock = vi.fn(async () => { throw new Error('offline'); });
+    vi.stubGlobal('fetch', fetchMock);
+    vi.useFakeTimers();
+    writeColourMode('light');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(window.localStorage.getItem('playtab:appearance')).toBe(JSON.stringify({ colorMode: 'light' }));
+    vi.unstubAllGlobals();
+  });
 });
 
 describe('colour mode', () => {

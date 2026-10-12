@@ -1419,12 +1419,15 @@ describe('notation player', () => {
     fireEvent.mouseUp(window, { clientX: 20, clientY: y });
     fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: y + 30 });
     fireEvent.mouseUp(window, { clientX: 20, clientY: y });
-    expect(onPitchDrag).toHaveBeenCalledWith(expect.objectContaining({ noteId: 20 }), expect.any(Number));
-    // An empty spot names the drum written there.
+    // The drag is reported for the hit it started on: always a note on a lane (App relies on this; decision 64).
+    expect(onPitchDrag).toHaveBeenCalledWith(expect.objectContaining({ noteId: 20, kind: 'note', string: expect.any(Number) }), expect.any(Number));
+    // An empty spot names the drum written there; a drag from it is not a hit being moved.
     noteAt = null;
     fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: y });
     expect(onSelection).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'empty' }), false, 'beat');
-    fireEvent.mouseUp(window);
+    const drags = onPitchDrag.mock.calls.length;
+    fireEvent.mouseUp(window, { clientX: 20, clientY: y + 30 });
+    expect(onPitchDrag).toHaveBeenCalledTimes(drags);
     // A spot above the staff (the measure number) is the measure.
     fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: -20 });
     detach();

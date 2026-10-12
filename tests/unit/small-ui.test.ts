@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 import fs from 'node:fs';
-import { demo } from '../../app/frontend/music/score';
+import { demo, validateScore } from '../../app/frontend/music/score';
 import { readMusicXml } from '../../app/frontend/music/musicxml';
 import { inspectSelection, suggestFret } from '../../app/frontend/editor/selectionInfo';
 import { queryShown } from '../../app/frontend/ui/shown';
@@ -66,3 +66,24 @@ describe('moving a note to a string', () => {
     expect(inspectSelection(note as never, preview, demo, '3', 'fret').moveOutcome).not.toBeNull();
   });
 });
+
+// Decision 64: two App checks removed because these hold.
+describe('what the native move and removal rely on', () => {
+  it('offers no move for a selected string that has no note in the beat', () => {
+    const stale = { ...note, string: 1, fret: 3 };
+    const info = inspectSelection(stale as never, preview, demo, '2', 'fret');
+    // String 1 has no note in the tie fixture's first beat, so there is no pitch to move.
+    expect(info.selectedDetails?.pitchValue).toBeNull();
+    expect(info.moveOutcome).toBeNull();
+  });
+
+  it('keeps a valid native score valid when any one note, or any whole beat, is taken out', () => {
+    demo.measures.forEach((measure, measureIndex) => measure.beats.forEach((beat, beatIndex) => {
+      const without = (keep: (notes: typeof beat.notes) => typeof beat.notes) => ({ ...demo, measures: demo.measures.map((m, mi) => mi !== measureIndex ? m
+        : { ...m, beats: m.beats.map((b, bi) => bi !== beatIndex ? b : { ...b, notes: keep(b.notes.map(n => ({ ...n }))) }) }) });
+      beat.notes.forEach((_, noteIndex) => expect(() => validateScore(without(notes => notes.filter((__, index) => index !== noteIndex)))).not.toThrow());
+      expect(() => validateScore(without(() => []))).not.toThrow();
+    }));
+  });
+});
+

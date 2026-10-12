@@ -44,4 +44,22 @@ describe('score session defensive checks', () => {
     await act(async () => { finish(response({ id: 3, title: demo.title, revision: 1 })); });
     expect(await first).toBe(true);
   });
+
+  it('drops a save that returns after another document has opened in the session', async () => {
+    let finish!: (value: unknown) => void;
+    const pending = new Promise(resolve => { finish = resolve; });
+    const fetchMock = vi.fn((_path: string, options?: RequestInit) => options?.method ? pending : Promise.resolve(response([])));
+    vi.stubGlobal('fetch', fetchMock);
+    const setScore = vi.fn();
+    const { result } = renderHook(() => useScoreSession({ ...inputs, setScore }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    let saved!: Promise<boolean>;
+    act(() => { saved = result.current.save('A copy'); });
+    // Another document begins its session before the response arrives.
+    act(() => { result.current.beginSession({ document: demo, original: null, diagnostics: [], id: null, revision: null }, demo); });
+    await act(async () => { finish(response({ id: 9, title: 'A copy', revision: 1 })); });
+    expect(await saved).toBe(false);
+    // The late response renames nothing in the document now open.
+    expect(setScore).not.toHaveBeenCalled();
+  });
 });
