@@ -305,6 +305,8 @@ Decisions made without asking, in order. Each is easy to reverse.
 | `ContextMenu.tsx` "key from outside the menu" | React only delivers keys from inside the menu; the next line's check still rejects other menus | existing context-menu tests |
 | `grace.ts` grace partner count and main-note partner count | a missing or doubled partner throws "cannot be uniquely matched" first, and a notation staff of only rests throws "voice cannot be matched" in `rhythmLanes` first | both refusals asserted in `damaged-reach.test.ts` |
 
+**58. Two more removals, both proven by the compiler or by the control flow (2026-10-12).** (1) `Player.tsx` `outlineSelection` began with `if (!target || !root) return;` only because TypeScript drops narrowing inside a hoisted function declaration. It is now a `const` arrow defined after the checks, and `tsc` accepts it without the guard, so nothing can reach it with a missing target. (2) `App.tsx` `removeSelected` passed `updateSelectedScore` an imported-score callback (`note.deleted = true`) that never ran: the imported branch returns at `commitImportedRemoval` before the native `updateSelectedScore` call is reached. The parameter is now `undefined` there and the call site uses `editImported?.(note)`. Also found and fixed on the way: cancelling the unsaved-changes dialog never returned focus, because the leave guard was registered with a `null` opener (decision 53's rule: a line that cannot run is a bug or dead code; this one was a bug). It is tested now.
+
 Everything else that was uncovered is being tested, not removed.
 
 ## Not done, and where to pick it up

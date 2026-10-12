@@ -665,7 +665,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       return true;
     },
   });
-  function updateSelectedScore(selectionToEdit: ScoreSelection, editNative: (notes: { string: number; fret: number }[]) => void, editImported: (note: ReturnType<typeof musicXmlEditorState>['notes'][number]) => void, afterSelection: ScoreSelection, description: string, group?: string, movedToString?: number) {
+  function updateSelectedScore(selectionToEdit: ScoreSelection, editNative: (notes: { string: number; fret: number }[]) => void, editImported: undefined | ((note: ReturnType<typeof musicXmlEditorState>['notes'][number]) => void), afterSelection: ScoreSelection, description: string, group?: string, movedToString?: number) {
     if (preview) {
       try {
         if (selectionToEdit.kind === 'note' && selectionToEdit.noteId !== null && !selectionToEdit.sourceId) {
@@ -681,7 +681,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
           setError(selectionToEdit.sourceId ? 'The selected source note is no longer available. Select it again before editing.' : 'This imported position has no source note to edit yet.');
           return false;
         }
-        editImported(note);
+        editImported?.(note);
         const nextSource = applyMusicXmlEdits(preview.source, state, [note.index]);
         const carries: IdentityCarry[] = note.sourceIdentity?.address && preview.sourceIdentity
           ? [...structuralCarries(preview, selectionToEdit), { id: note.sourceIdentity.id, address: movedToString === undefined
@@ -2038,7 +2038,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
         const index = notes.findIndex(note => note.string === selectionToDelete.string);
         if (index >= 0) notes.splice(index, 1);
       }
-    }, note => { note.deleted = true; }, after, mode === 'rest' ? 'Make rest' : 'Remove note')) return;
+    }, undefined, after, mode === 'rest' ? 'Make rest' : 'Remove note')) return;
     setSelection(after);
     documentRefocus();
   }
