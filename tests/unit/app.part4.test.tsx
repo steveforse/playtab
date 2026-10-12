@@ -366,6 +366,20 @@ describe('workspace application', () => {
     expect(screen.getByRole('alert').textContent).toContain('Select a beat to enter a note.');
   });
 
+  it('keeps the strings of a native chord in order when one of its notes moves', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    // Beat 1 gets a second note, on string 2, so it is a chord of strings 2 and 3.
+    fireEvent.click(screen.getByTestId('choose-empty'));
+    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: /^(Apply|Add note)$/ }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    fireEvent.click(screen.getByRole('button', { name: 'String 4' }));
+    expect(screen.getByRole('button', { name: 'Undo' }).getAttribute('title')).toMatch(/Move note to string 4/);
+  });
+
   it('moves a note to another string of a native score, keeping its fret or its pitch, as one Undo step each', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
     render(<App />);
