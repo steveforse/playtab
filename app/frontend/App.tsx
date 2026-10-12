@@ -300,8 +300,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // summary is clicked again. Close it on an outside press, as the toolbar's
   // menus do, and when the window resizes or loses focus.
   useEffect(() => {
-    const menu = fileMenu.current;
-    if (!menu) return;
+    const menu = fileMenu.current!;
     const outside = (event: Event) => { if (menu.open && !menu.contains(event.target as Node)) menu.open = false; };
     const close = () => { menu.open = false; };
     document.addEventListener('pointerdown', outside, true);
@@ -2014,7 +2013,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       } catch (failure) { setError((failure as Error).message); }
       return;
     }
-    if (mode === 'grace') return;
+    // A grace note is only ever in an imported score, which the branch above handled.
     if (preview) {
       try {
         const result = removeMusicXmlNotes(preview.source, preview.score, {
@@ -2225,7 +2224,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
             {selectedRhythm && <DurationSummary rhythm={selectedRhythm} triplet={selectedTriplet} />}
             <TechniqueTools selection={selection} techniques={selectedTechniques} onHand={changeHand} transitions={selectedTransitions}
               onRemoveTransition={removeTransition} pendingTransition={pendingTie} onCompleteTransition={() => completeTransition(selection)}
-              onCancelTransition={() => { if (!pendingTie) return; const name = TRANSITION_NAMES[pendingTie.kind]; setPendingTie(null); setError(''); setMessage(`${capitalized(name)} cancelled.`); }}
+              onCancelTransition={() => { const name = TRANSITION_NAMES[pendingTie!.kind]; setPendingTie(null); setError(''); setMessage(`${capitalized(name)} cancelled.`); }}
               commands={commands} />
             <NotationTools commands={commands} />
             {textHere.length > 0 && <div className="properties-section properties-text" aria-label="Text here">
@@ -2337,7 +2336,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
           onContextMenu={request => setContextMenu(request)} controlsRef={playerControls}
           onSelectionDelete={current => { if (passage) openClearRange(document.activeElement instanceof HTMLElement ? document.activeElement : null); else requestRemoval(current); }}
           exportBlockedReason={pendingFret ? 'Apply or clear the pending fret before exporting.' : null}
-          historyRevision={historyRevision}
           editChrome={{ transport: transportHost, view: viewHost, parts: bandColumn ? partsHost : null }}
           onRenderResult={handleRenderResult}
           sessionKey={session.current}

@@ -93,8 +93,40 @@ const operations: Record<string, (source: string, score: ReturnType<typeof readM
   feel: (s, c) => ed.setMusicXmlFeel(s, 0, 'swing' as never),
 };
 
+// Whole-staff damage: a staff that has lost its notes, or only rests, in a measure.
+const staffDamage: [string, (source: string) => string][] = [
+  ['notation staff only rests', source => source.replace(/<note>(?:<chord\/>)?<pitch>[\s\S]*?<\/note>/g, note => note.includes('<staff>1</staff>')
+    ? (note.includes('<chord/>') ? '' : note.replace(/<pitch>[\s\S]*?<\/pitch>/, '<rest/>')) : note)],
+  ['notation staff gone', source => source.replace(/<note>(?:(?!<\/note>)[\s\S])*?<staff>1<\/staff>[\s\S]*?<\/note>/g, '')],
+  ['tab staff only rests', source => source.replace(/<note>(?:<chord\/>)?<pitch>[\s\S]*?<\/note>/g, note => note.includes('<staff>2</staff>')
+    ? (note.includes('<chord/>') ? '' : note.replace(/<pitch>[\s\S]*?<\/pitch>/, '<rest/>').replace(/<notations>[\s\S]*?<\/notations>/, '')) : note)],
+];
+
 describe('a damaged file is refused with an Error, whatever the edit', () => {
   for (const [name, source] of Object.entries(fixtures)) {
+    it(`${name}: every whole-staff damage, in each of two measures, under every edit`, () => {
+      const failures: string[] = [];
+      for (const [damage, rewrite] of staffDamage) {
+        for (const twoBars of [false, true]) {
+          let base = source;
+          let baseScore;
+          try { baseScore = readMusicXml(base, 'base.musicxml').score; if (twoBars) { base = ed.duplicateMusicXmlMeasure(base, baseScore, 0).source; } } catch { continue; }
+          const damaged = twoBars ? (() => { const [head, tail] = base.split('<measure number="2"'); return tail === undefined ? base : `${head}<measure number="2"${rewrite(tail)}`; })() : rewrite(base);
+          if (damaged === base) continue;
+          let score;
+          try { score = readMusicXml(base, 'base.musicxml').score; } catch { continue; }
+          for (const [operation, run] of Object.entries(operations)) {
+            try { run(damaged, score); } catch (error) {
+              if (!(error instanceof Error) || error instanceof TypeError || error instanceof RangeError || error instanceof ReferenceError) {
+                failures.push(`${damage} (${twoBars ? 'second measure' : 'whole score'}) / ${operation}: ${String(error)}`);
+              }
+            }
+          }
+        }
+      }
+      expect(failures.slice(0, 20)).toEqual([]);
+    }, 120000);
+
     it(`${name}: every mutation of every note, under every edit`, () => {
       const notes = noteBlocks(source).slice(0, 14);
       const failures: string[] = [];

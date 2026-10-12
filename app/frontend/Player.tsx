@@ -899,7 +899,7 @@ function applyMix(instance: AlphaTabApi, mix: PartMix[]) {
   });
 }
 
-export function Player({ score, preview, preferences, appearance = defaultAppearance, colorModeRevision = 0, onPreferencesChange, onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, editing = false, active = true, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onNotationKey, onPitchDrag, onNoteMove, onBeforeNavigate, onSelectionDelete, historyRevision = 0, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, controlsRef }: {
+export function Player({ score, preview, preferences, appearance = defaultAppearance, colorModeRevision = 0, onPreferencesChange, onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, editing = false, active = true, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onNotationKey, onPitchDrag, onNoteMove, onBeforeNavigate, onSelectionDelete, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, controlsRef }: {
   score: Score;
   preview?: MusicXmlPreview | null;
   preferences?: PlayerPreferences;
@@ -939,7 +939,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   onContextMenu?: (request: ContextMenuRequest) => void;
   controlsRef?: MutableRefObject<PlayerControls | null>;
   onSelectionDelete?: (selection: ScoreSelection) => void;
-  historyRevision?: number;
   sessionKey?: number;
   // Bumped when the colour mode resolves differently (the OS flips while the
   // page is set to match system), so the score re-renders in the new ink.
@@ -971,7 +970,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   const notationKeyCallbackRef = useRef(onNotationKey);
   const beforeNavigateRef = useRef(onBeforeNavigate);
   const selectionDeleteCallbackRef = useRef(onSelectionDelete);
-  const previousHistoryRevision = useRef(historyRevision);
   const previousSessionKey = useRef(sessionKey);
   const [playbackEndpoints, setPlaybackEndpoints] = useState<PlaybackEndpoints | null>(null);
   const playbackEndpointsRef = useRef<PlaybackEndpoints | null>(null);
@@ -999,7 +997,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   updatingScoreRef.current = updatingScore;
   const [playbackMessage, setPlaybackMessage] = useState('');
   playbackEndpointsRef.current = playbackEndpoints;
-  if (previousHistoryRevision.current !== historyRevision) previousHistoryRevision.current = historyRevision;
   editingRef.current = editing;
   selectionRef.current = selection;
   passageRef.current = passage;
@@ -1292,8 +1289,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   }, [score, currentPreview, showChordDiagrams, hideTabClef]);
 
   useEffect(() => {
-    const instance = api.current;
-    if (!instance) return;
+    // The renderer is created by the effect before this one.
+    const instance = api.current!;
     instance.settings.player.enableUserInteraction = !editing;
     const shown = instance.settings.notation.elements.get(NotationElement.ScoreTitle) !== false;
     if (shown === !editing) return;
@@ -1308,8 +1305,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   useEffect(() => {
     // Playback scrolls the current system to the top of the window; in the
     // edit workspace that top is covered by the sticky title bar and ribbon.
-    const instance = api.current;
-    if (!instance) return;
+    const instance = api.current!;
     const chrome = editChrome ? queryShown<HTMLElement>(".edit-chrome") : null;
     const update = () => { instance.settings.player.scrollOffsetY = chrome ? -Math.ceil(chrome.getBoundingClientRect().height + 12) : 0; };
     if (!chrome || typeof ResizeObserver !== 'function') {
@@ -1326,8 +1322,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   // Draws a range as one band per system row spanning the staff height,
   // like alphaTab's playback highlight, and outlines its first and last beats.
   function renderRangeOverlay(endpoints: PlaybackEndpoints | null, className: string, endpointClass?: string) {
-    const root = element.current;
-    if (!root) return;
+    const root = element.current!;
     root.querySelectorAll(`.${className}${endpointClass ? `, .${endpointClass}` : ''}`).forEach(node => node.remove());
     const instance = api.current;
     if (!editingRef.current || !instance?.score || !endpoints || !instance.boundsLookup) return;
@@ -1400,6 +1395,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
       .flatMap(beatBounds => (beatBounds.notes ?? []).filter(item => item.note === twin.note).map(noteBounds => ({ beatBounds, noteBounds })))) : [];
     for (const { beatBounds, noteBounds } of matches.length ? [...matches, ...twinMatches] : [{ beatBounds: firstBounds, noteBounds: undefined }]) outlineSelection(beatBounds, noteBounds);
     function outlineSelection(beatBounds: NonNullable<typeof firstBounds>, noteBounds: (typeof matches)[number]['noteBounds'] | undefined) {
+    // outlineSelection is only called once the target and root have been found above.
     if (!target || !root) return;
     const bounds = noteBounds?.noteHeadBounds ?? { ...beatBounds.visualBounds };
     if (!noteBounds && currentSelection!.string !== null && lookup) {
@@ -1526,7 +1522,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   }
 
   function navigateSelection(direction: 'left' | 'right' | 'up' | 'down') {
-    if (!editingRef.current) return;
     // A valid buffered fret is committed once before moving; an invalid one
     // keeps the selection so the error can be corrected.
     if (beforeNavigateRef.current && !beforeNavigateRef.current()) return;
@@ -1560,7 +1555,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   }
 
   function handleEditorKeyDown(event: { key: string; preventDefault: () => void; target?: EventTarget | null; shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; code?: string }) {
-    if (!editingRef.current) return;
     const key = event.key.toLowerCase();
     const binding = bindingOf(event);
     if (binding?.id === 'select-all') {
@@ -1717,8 +1711,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     setPlaybackEndpoints(null);
   }
   function restartPlayback() {
-    const instance = api.current;
-    if (!instance) return;
+    const instance = api.current!;
     instance.stop();
     const ticks = playbackEndpoints && instance.score ? writtenPlaybackRange(instance.score, playbackEndpoints) : null;
     instance.tickPosition = ticks?.startTick ?? 0;

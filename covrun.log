@@ -1,0 +1,24 @@
+
+> test:coverage
+> vitest run --coverage
+
+
+ RUN  v4.1.11 /home/sforse/git/playtab/.claude/worktrees/practice-view
+      Coverage enabled with v8
+
+
+⎯⎯⎯⎯⎯⎯ Unhandled Error ⎯⎯⎯⎯⎯⎯⎯
+Error: EACCES: permission denied, mkdir '/home/sforse/git/playtab/.claude/worktrees/practice-view/coverage/javascript'
+ ❯ Object.mkdir node:internal/fs/promises:1564:10
+ ❯ V8CoverageProvider.clean node_modules/vitest/dist/chunks/coverage.DM_a_rWm.js:724:3
+ ❯ node_modules/vitest/dist/chunks/cli-api.CnMVyzaz.js:13504:6
+ ❯ node_modules/vitest/dist/chunks/cli-api.CnMVyzaz.js:13502:5
+ ❯ startVitest node_modules/vitest/dist/chunks/cli-api.CnMVyzaz.js:14621:8
+ ❯ start node_modules/vitest/dist/chunks/cac.uFydS1Z4.js:2340:15
+ ❯ CAC.run node_modules/vitest/dist/chunks/cac.uFydS1Z4.js:2318:2
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { errno: -13, code: 'EACCES', syscall: 'mkdir', path: '/home/sforse/git/playtab/.claude/worktrees/practice-view/coverage/javascript' }
+
+
+

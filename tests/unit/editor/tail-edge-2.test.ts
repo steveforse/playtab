@@ -4,6 +4,7 @@ import { createBlankMusicXml, OPEN_G_TUNING, readMusicXml } from '../../../app/f
 import { inspectMusicXmlMeasureRepeat, setMusicXmlMeasureRepeat } from '../../../app/frontend/music/editor/measureRepeat';
 import { applyMusicXmlScoreSettings, inspectMusicXmlScoreSettings } from '../../../app/frontend/music/musicxml-editor';
 import { addMusicXmlRepeat, inspectMusicXmlRepeatEndings, setMusicXmlMark } from '../../../app/frontend/music/musicxml-editor';
+import { duplicateMusicXmlMeasure, setMusicXmlClef } from '../../../app/frontend/music/musicxml-editor';
 import { addMusicXmlPart } from '../../../app/frontend/music/editor/parts';
 import { transposeMusicXmlBeats } from '../../../app/frontend/music/musicxml-editor';
 import { setMusicXmlTrillLine, inspectMusicXmlTrillLine } from '../../../app/frontend/music/editor/trillLine';
@@ -11,6 +12,7 @@ import './support';
 
 const tie = fs.readFileSync('tests/fixtures/editor-tie.musicxml', 'utf8');
 const wide = readMusicXml(tie, 'tie.musicxml').score;
+const load = (source: string) => readMusicXml(source, 'x.musicxml').score;
 
 describe('measure repeats beside other measure styles', () => {
   const styled = tie.replace('<measure number="2">', '<measure number="2"><attributes><measure-style><multiple-rest>2</multiple-rest></measure-style></attributes>');
@@ -58,6 +60,42 @@ describe('parts and moves in unusual scores', () => {
     const unfretted = tie.replace(/(<measure number="2">[\s\S]*?)<string>4<\/string><fret>0<\/fret>/, '$1<string>x</string><fret>y</fret>');
     expect(unfretted).not.toBe(tie);
     expect(() => transposeMusicXmlBeats(unfretted, wide, [{ measure: 1, beat: 0, voice: 0 }], 2)).toThrow('no string and fret to move');
+  });
+});
+
+describe('a clef change taken off again', () => {
+  it('removes the attributes the change had created, leaving none behind', () => {
+    const paired = fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8');
+    const twoBars = duplicateMusicXmlMeasure(paired, readMusicXml(paired, 'p.musicxml').score, 0).source;
+    const changed = setMusicXmlClef(twoBars, 1, 'bass');
+    expect(changed).toContain('data-playtab-clef');
+    const back = setMusicXmlClef(changed, 1, 'auto');
+    expect(back.match(/data-playtab-clef/g)?.length ?? 0).toBeLessThan(changed.match(/data-playtab-clef/g)!.length);
+  });
+});
+
+describe('a 5th-string capo that matches the capo of the other strings', () => {
+  it('leaves the 5th string tuning as written', () => {
+    const marked = tie.replace('<work>', '<identification><miscellaneous><miscellaneous-field name="playtab-fifth-string-capo">none</miscellaneous-field></miscellaneous></identification><work>');
+    expect(marked).not.toBe(tie);
+    expect(readMusicXml(marked, 'x.musicxml').score.tracks[0].staves[0].tuning).toEqual(readMusicXml(tie, 'x.musicxml').score.tracks[0].staves[0].tuning);
+  });
+});
+
+describe('score settings for a source that states its attributes late', () => {
+  const apply = (source: string, change: Record<string, unknown>) => {
+    const loaded = readMusicXml(source, 'x.musicxml').score;
+    return applyMusicXmlScoreSettings(source, loaded, { ...inspectMusicXmlScoreSettings(source, loaded), mode: 'frets', ...change } as never).source;
+  };
+
+  it('creates the first measure’s attributes for a key when only a later measure states them', () => {
+    const attributes = tie.match(/<attributes>[\s\S]*?<\/attributes>/)![0];
+    const late = tie.replace(attributes, '').replace('<measure number="2">', `<measure number="2">${attributes}`);
+    expect(apply(late, { keyFifths: 2 })).toContain('<fifths>2</fifths>');
+  });
+
+  it('has no settings to read from a file with no part', () => {
+    expect(() => inspectMusicXmlScoreSettings('<score-partwise><part-list/></score-partwise>', load('<score-partwise><part-list/></score-partwise>' as never))).toThrow();
   });
 });
 

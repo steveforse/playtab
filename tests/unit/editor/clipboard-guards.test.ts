@@ -7,6 +7,24 @@ import './support';
 const band = fs.readFileSync('tests/fixtures/editor-band.musicxml', 'utf8');
 const load = (source: string) => readMusicXml(source, 'x.musicxml').score;
 
+describe('inserting measures at the start of a part', () => {
+  const tie = fs.readFileSync('tests/fixtures/editor-tie.musicxml', 'utf8');
+  const wide = load(tie);
+
+  it('takes the attributes of a copied measure that has none, and adds those the first measure lacks', () => {
+    // The second measure carries no attributes of its own.
+    const plain = pasteMusicXmlMeasures(tie, wide, copyMusicXmlMeasures(tie, wide, 1, 1), 0, 'insert', 'frets');
+    expect(readMusicXml(plain, 'x.musicxml').score.masterBars).toHaveLength(3);
+    // The first measure of another score states a key that this one does not.
+    const keyed = tie.replace('<time>', '<key><fifths>2</fifths></key><time>');
+    const adds = pasteMusicXmlMeasures(tie, wide, copyMusicXmlMeasures(keyed, load(keyed), 0, 0), 0, 'insert', 'frets');
+    expect(adds).toContain('<fifths>2</fifths>');
+    // And one that states a different time signature's key where this one already has one replaces it.
+    const both = pasteMusicXmlMeasures(keyed, load(keyed), copyMusicXmlMeasures(keyed.replace('<fifths>2</fifths>', '<fifths>3</fifths>'), load(keyed), 0, 0), 0, 'insert', 'frets');
+    expect(both).toContain('<fifths>3</fifths>');
+  });
+});
+
 describe('replacing measures from the clipboard', () => {
   const score = load(band);
   const clipboard = copyMusicXmlMeasures(band, score, 0, 0);

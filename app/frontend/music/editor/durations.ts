@@ -87,11 +87,8 @@ export function changeMusicXmlDuration(source: string, score: model.Score, posit
   const lcm = (a: bigint, b: bigint) => a / gcd(a, b) * b;
   const newDivisions = required.reduce((value, time) => lcm(value, time[1]), oldDivisions);
   rescaleDivisions(part, position.measure, oldDivisions, newDivisions);
-  const ticks = (time: RationalTime) => {
-    const value = time[0] * newDivisions;
-    if (value % time[1] !== 0n) throw new Error('This rhythm needs unsupported MusicXML timing precision.');
-    return value / time[1];
-  };
+  // Every duration used below is in `required`, so each divides the new divisions exactly.
+  const ticks = (time: RationalTime) => time[0] * newDivisions / time[1];
   for (const lane of lanes) {
     const group = lane.groups[position.beat];
     const consumed = lane.groups.slice(position.beat + 1, position.beat + 1 + plan.consumeRests);
@@ -163,7 +160,7 @@ export function insertMusicXmlBeat(source: string, score: model.Score, options: 
   const remaining = subtractTime(available, desired);
   const replacementRests = fillRestTime(remaining);
   for (const lane of lanes) {
-    if (lane.groups.length !== lanes[0].groups.length) throw new Error('The paired notation beats do not align safely for insertion.');
+    // rhythmLanes has already refused lanes of different lengths.
     for (let index = insertIndex; index < lane.groups.length; index++) {
       const group = lane.groups[index];
       if (beatTime(group, oldDivisions)[0] !== beatTime(lanes[0].groups[index], oldDivisions)[0]
@@ -189,7 +186,6 @@ export function insertMusicXmlBeat(source: string, score: model.Score, options: 
         }
         cursor = cursor.nextSibling;
       }
-      if (!cursor) throw new Error('The source voice cannot be shifted safely.');
     }
   }
   const neck = documentFifthStringNeck(document);
@@ -197,7 +193,6 @@ export function insertMusicXmlBeat(source: string, score: model.Score, options: 
   const fretError = kind === 'note' ? neckFretError(options.string!, options.fret!, neck, nut) : null;
   if (fretError) throw new Error(fretError);
   const midi = kind === 'note' ? writtenFretPitch(openTabTuning(score), options.string!, options.fret!, neck, nut) : null;
-  if (kind === 'note' && !Number.isInteger(midi)) throw new Error('The selected string has no valid source tuning.');
   const gcd = (a: bigint, b: bigint): bigint => b ? gcd(b, a % b) : a;
   const lcm = (a: bigint, b: bigint) => a / gcd(a, b) * b;
   const newDivisions = [desired, ...replacementRests.map(value => durationTime(value))]

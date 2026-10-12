@@ -11,7 +11,8 @@ import soundFontBanks from 'playtab:soundfonts';
 const alphaTab = vi.hoisted(() => {
   class EventBus<T = unknown> {
     listeners: ((event: T) => void)[] = [];
-    on(listener: (event: T) => void) { this.listeners.push(listener); }
+    // Like alphaTab's, subscribing returns the function that unsubscribes.
+    on(listener: (event: T) => void) { this.listeners.push(listener); return () => { this.listeners = this.listeners.filter(item => item !== listener); }; }
     emit(event: T = {} as T) { this.listeners.forEach(listener => listener(event)); }
   }
   class FakeAlphaTabApi {
@@ -725,8 +726,9 @@ describe('notation player', () => {
       emptySelection: { ...place, noteId: null, string: 2, fret: null, kind: 'empty' as const } };
   }
 
-  async function outlined(selection: any, withGlyph: boolean, glyphs = 1, renders = 1) {
+  async function outlined(selection: any, withGlyph: boolean, glyphs = 1, renders = 1, augment: (scene: ReturnType<typeof outlineScene>) => void = () => undefined) {
     const scene = outlineScene();
+    augment(scene);
     render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={selection} />);
     const api = alphaTab.FakeAlphaTabApi.latest as any;
     api.score = scene.score;
@@ -753,6 +755,27 @@ describe('notation player', () => {
     }
     return surface;
   }
+
+  it('outlines the same note on a drum part’s percussion staff as well as on its tab', async () => {
+    const scene = outlineScene();
+    const overlay = await outlined(scene.noteSelection, false, 1, 1, twinScene => {
+      const track = twinScene.score.tracks[0] as any;
+      const tab = track.staves[0];
+      const twinStaff: any = { index: 1, tuning: tab.tuning, bars: [], track, playtabPercussionOf: tab };
+      const twinBar: any = { index: 0, staff: twinStaff, voices: [], clef: 4, clefOttava: 2, masterBar: { keySignature: 0 } };
+      const twinVoice: any = { index: 0, bar: twinBar, beats: [] };
+      const twinBeat: any = { index: 0, voice: twinVoice, notes: [], isRest: false, graceType: 0, graceGroup: null };
+      const twinNote: any = { id: 70, string: 3, fret: 2, beat: twinBeat };
+      twinBeat.notes.push(twinNote);
+      twinVoice.beats.push(twinBeat);
+      twinBar.voices.push(twinVoice);
+      twinStaff.bars.push(twinBar);
+      track.staves.push(twinStaff);
+      const twinBounds = { beat: twinBeat, notes: [{ note: twinNote, noteHeadBounds: { x: 30, y: 140, w: 10, h: 8 } }], visualBounds: { x: 28, y: 130, w: 20, h: 60 }, onNotesX: 30 };
+      (twinScene.lookup.staffSystems[0].bars[0].bars as any[]).push({ realBounds: { y: 120, h: 100 }, beats: [twinBounds] });
+    });
+    expect(overlay.querySelectorAll('.editor-note-selection-html-note').length).toBeGreaterThanOrEqual(2);
+  });
 
   it('frames the nearest of several matching fret numbers, and draws the outline again without doubling it', async () => {
     const scene = outlineScene();
@@ -783,7 +806,7 @@ describe('notation player', () => {
     const onSelectionChange = vi.fn();
     const onPassageChange = vi.fn();
     const onContextMenu = vi.fn();
-    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={{ ...scene.emptySelection, string: 3 }} onSelectionChange={onSelectionChange}
+    const { rerender } = render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={{ ...scene.emptySelection, string: 3 }} onSelectionChange={onSelectionChange}
       onPassageChange={onPassageChange} onContextMenu={onContextMenu} />);
     const api = alphaTab.FakeAlphaTabApi.latest as any;
     const root = screen.getByTestId('notation');
@@ -836,6 +859,19 @@ describe('notation player', () => {
     onPassageChange.mockClear();
     fireEvent.contextMenu(root, { button: 2, clientX: 20, clientY: -5 });
     expect(onPassageChange).toHaveBeenLastCalledWith(expect.objectContaining({ start: expect.anything() }));
+    // When the selected voice has no beats in that measure there is no measure to take.
+    rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={{ ...scene.emptySelection, string: 3, voice: 4 }} onSelectionChange={onSelectionChange}
+      onPassageChange={onPassageChange} onContextMenu={onContextMenu} />);
+    onPassageChange.mockClear();
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: -5 });
+    fireEvent.mouseUp(window);
+    fireEvent.contextMenu(root, { button: 2, clientX: 20, clientY: -5 });
+    expect(onPassageChange).not.toHaveBeenCalledWith(expect.objectContaining({ start: expect.anything() }));
+    // With nothing listening for a menu, a right-click opens none.
+    rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={{ ...scene.emptySelection, string: 3 }} onSelectionChange={onSelectionChange} onPassageChange={onPassageChange} />);
+    onContextMenu.mockClear();
+    fireEvent.contextMenu(root, { button: 2, clientX: 20, clientY: 20 });
+    expect(onContextMenu).not.toHaveBeenCalled();
   });
 
   it('projects and removes a blue written-passage overlay independently of note selection', () => {
@@ -1134,6 +1170,24 @@ describe('notation player', () => {
     expect(onPassageChange).toHaveBeenLastCalledWith(expect.objectContaining({ start: expect.objectContaining({ beat: 1 }) }));
   });
 
+  it('gives the editor the selection the score actually draws when it names a position that now holds a note', () => {
+    const onSelectionChange = vi.fn();
+    const staff = { index: 0, tuning: [60, 60, 60, 60, 60], track: { index: 0 } } as any;
+    const bar = { index: 0, staff } as any;
+    const voice = { index: 0, beats: [], bar } as any;
+    const beat = { index: 0, graceType: 0, graceGroup: null, isRest: false, notes: [], voice } as any;
+    beat.notes.push({ id: 1, string: 3, fret: 0, beat });
+    voice.beats = [beat];
+    bar.voices = [voice];
+    staff.bars = [bar];
+    const scoreModel = { tracks: [{ staves: [staff], playbackInfo: { primaryChannel: 0 } }] } as any;
+    const drawn = selectionFromNote(beat.notes[0]);
+    const { rerender } = render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={null} onSelectionChange={onSelectionChange} />);
+    (alphaTab.FakeAlphaTabApi.latest as any).score = scoreModel;
+    rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={{ ...drawn, kind: 'empty', noteId: null, fret: null }} onSelectionChange={onSelectionChange} />);
+    expect(onSelectionChange).toHaveBeenLastCalledWith(expect.objectContaining({ noteId: 1, kind: 'note' }));
+  });
+
   it('ignores editing keys and the menu key when the score is not being edited or nothing is selected', () => {
     const onSelectionChange = vi.fn();
     const onContextMenu = vi.fn();
@@ -1145,6 +1199,15 @@ describe('notation player', () => {
     rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={null} onSelectionChange={onSelectionChange} onContextMenu={onContextMenu} />);
     fireEvent.keyDown(notation, { key: 'ContextMenu' });
     expect(onContextMenu).not.toHaveBeenCalled();
+    // Delete with nothing selected has nothing to act on.
+    const onSelectionDelete = vi.fn();
+    rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={null} onSelectionDelete={onSelectionDelete} onSelectionChange={onSelectionChange} onContextMenu={onContextMenu} />);
+    fireEvent.keyDown(notation, { key: 'Delete' });
+    expect(onSelectionDelete).not.toHaveBeenCalled();
+    // Playing from the selection or sounding a pitch waits for the player to be ready.
+    exportControls.current!.playFrom();
+    exportControls.current!.playPitch(60);
+    expect((alphaTab.FakeAlphaTabApi.latest as any).play).not.toHaveBeenCalled();
   });
 
   it('reports a selection that cannot be played, and stops the player before it starts another passage', () => {
@@ -1463,7 +1526,7 @@ describe('notation player', () => {
   });
 
   it('places a click on an empty tablature beat from the beat’s own bounds, or by default when there are none', () => {
-    const run = (barHeight: number) => {
+    const run = (barHeight: number, notes: (beat: any) => any = () => []) => {
       const root = document.createElement('div');
       const surface = document.createElement('div');
       surface.className = 'at-surface';
@@ -1479,13 +1542,17 @@ describe('notation player', () => {
       const beat: any = { index: 0, voice, notes: [], isRest: false, graceType: 0, graceGroup: null };
       voice.beats.push(beat);
       const tabBar: any = { realBounds: { y: 0, h: barHeight }, visualBounds: { y: 0, h: barHeight }, beats: [] };
-      tabBar.beats.push({ beat, barBounds: tabBar, onNotesX: 30, visualBounds: { x: 20, y: 0, w: 30, h: barHeight }, notes: [] });
+      tabBar.beats.push({ beat, barBounds: tabBar, onNotesX: 30, visualBounds: { x: 20, y: 0, w: 30, h: barHeight }, notes: notes(beat) });
       const api = new alphaTab.FakeAlphaTabApi() as any;
       api.boundsLookup = { staffSystems: [{ bars: [{ bars: [tabBar] }] }], getBeatAtPos: vi.fn(() => beat), findBeat: vi.fn(() => tabBar.beats[0]), getNoteAtPos: vi.fn(() => null) };
       const onSelection = vi.fn();
-      const detach = createEditingStaffInteractionHandler(root, api, 'continuous', onSelection);
+      const onContext = vi.fn(() => true);
+      const detach = createEditingStaffInteractionHandler(root, api, 'continuous', onSelection, onContext);
       fireEvent.mouseDown(root, { button: 0, clientX: 35, clientY: 50 });
       fireEvent.mouseUp(window);
+      // The menu key's context-menu event (button 0) is for the keyboard, not for this handler, unless nothing says otherwise.
+      fireEvent.contextMenu(root, { button: 2, clientX: 35, clientY: 50 });
+      expect(onContext).toHaveBeenCalled();
       detach();
       return onSelection.mock.lastCall![0];
     };
@@ -1493,6 +1560,9 @@ describe('notation player', () => {
     expect(run(80)).toMatchObject({ kind: 'empty', string: 4 });
     // With none the strings sit 14 px apart from the top: 50 px rounds to the fifth.
     expect(run(0)).toMatchObject({ kind: 'empty', string: 5 });
+    // A beat drawn without a notes list, and a note that is on none of the part's strings, give no row to measure from.
+    expect(run(80, () => undefined)).toMatchObject({ kind: 'empty', string: 4 });
+    expect(run(80, beat => [{ note: { string: 0, fret: 0, beat }, noteHeadBounds: { x: 30, y: 10, w: 10, h: 8 } }])).toMatchObject({ kind: 'empty', string: 4 });
   });
 
   it('finds the part under the pointer when other parts are drawn around the edited one', () => {
@@ -1923,6 +1993,13 @@ describe('notation player', () => {
     if (original) Object.defineProperty(window, 'requestAnimationFrame', original);
     else delete (window as any).requestAnimationFrame;
     expect(api.renderScore).toHaveBeenCalled();
+    // A press on the paginated score asks whether the score is being edited before it selects a playback range.
+    const page = document.createElement('div');
+    page.className = 'score-page';
+    vi.spyOn(page, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 200, top: 0, bottom: 200 } as DOMRect);
+    surface.append(page);
+    fireEvent.mouseDown(screen.getByTestId('notation'), { button: 0, clientX: 20, clientY: 20 });
+    fireEvent.mouseUp(window);
   });
 
   it('scrolls fixed horizontal pages only when playback crosses a page', () => {

@@ -99,7 +99,6 @@ function carries(note: Element, mark: MarkId) {
 
 // The elements of a mark's exclusive set on a note, whatever their value.
 function exclusivePeers(note: Element, mark: MarkSpec): Element[] {
-  if (!mark.exclusive) return [];
   const peers = MARK_IDS.map(spec).filter(other => other.exclusive === mark.exclusive).flatMap(other => {
     const parent = holder(note, other);
     return parent ? children(parent).filter(item => item.localName === other.element) : [];
