@@ -89,4 +89,17 @@ describe('multi-part MusicXML from other programs', () => {
     expect(after.P2).not.toBe(before.P2);
     expect([after.P1, after.P3]).toEqual([before.P1, before.P3]);
   });
+
+  it('still draws another instrument whose marks cannot be placed, without the marks', () => {
+    // The guitar's first note is struck twice on one string and fret, so its bend belongs to neither.
+    const guitarNote = /<note><pitch>((?:(?!<\/note>)[\s\S])*?)<\/note>/;
+    const end = source.indexOf('<part id="P2">');
+    const part = source.slice(source.indexOf('<part id="P1">'), end);
+    const first = part.match(guitarNote)![0];
+    const bent = first.replace('</technical>', '<bend><bend-alter>2</bend-alter></bend></technical>');
+    const twice = source.replace(part, part.replace(first, bent + first.replace('<note>', '<note><chord/>')));
+    expect(twice).not.toBe(source);
+    const { score } = readMusicXml(twice, 'two.musicxml');
+    expect(score.tracks.map(track => track.name)).toEqual(['Banjo', 'Guitar']);
+  });
 });

@@ -43,4 +43,14 @@ describe('pasting in a band score', () => {
     expect(within(dialog).queryByLabelText('Also paste Guitar')).toBeNull();
     expect(dialog.textContent).toContain('The other parts get rests in the new measures.');
   });
+
+  it('says why when the other parts cannot be read from the score, instead of offering them', () => {
+    const base = readMusicXml(band, 'band.musicxml');
+    const clipboard = copyMusicXmlMeasures(band, base.score, 0, 0);
+    expect(clipboard.parts?.length).toBeGreaterThan(0);
+    render(<PasteDialog target={{ base: { ...base, source: '<score-partwise>' }, measure: 2, replaceFrom: null, replaceCount: 0 }} clipboard={clipboard} onApply={() => null} onClose={() => undefined} />);
+    const dialog = screen.getByRole('dialog', { name: 'Paste passage' });
+    expect(within(dialog).queryByLabelText('Also paste Guitar')).toBeNull();
+    expect(within(dialog).getByRole('alert')).toBeTruthy();
+  });
 });
