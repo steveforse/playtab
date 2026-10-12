@@ -160,4 +160,39 @@ describe('part settings', () => {
     fireEvent.change(drum, { target: { value: '40' } });
     expect(onDrum).toHaveBeenCalledWith(40);
   });
+
+  it('runs Apply on Enter in the Fret field only while Apply is enabled', () => {
+    const selection = { track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 2, kind: 'note' as const, noteId: 1, graceIndex: null, graceGroupId: null };
+    const commandsWith = (disabled: boolean) => {
+      const run = vi.fn();
+      const commands = new Proxy({}, { get: (_, key) => key === 'apply-fret' ? { label: 'Apply', disabled, run } : { label: 'Command', run: () => undefined } }) as never;
+      return { run, commands };
+    };
+    const renderWith = (commands: unknown) => render(<SelectionInspector selection={selection} details={{ offset: 'Offset 0', pitch: 'E2', grace: null }}
+      measureCount={1} beatCount={1} onNavigate={() => undefined} fretDraft="5" onFretDraft={() => undefined} onMoveTo={() => undefined}
+      moveMode="fret" onMoveMode={() => undefined} commands={commands as never} strings={5} />);
+    const disabled = commandsWith(true);
+    const first = renderWith(disabled.commands);
+    fireEvent.keyDown(screen.getByLabelText('Fret'), { key: 'Enter' });
+    expect(disabled.run).not.toHaveBeenCalled();
+    first.unmount();
+    const enabled = commandsWith(false);
+    renderWith(enabled.commands);
+    fireEvent.keyDown(screen.getByLabelText('Fret'), { key: 'Enter' });
+    expect(enabled.run).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers every string but the selected one as a move target, from 1 to the score\'s strings', () => {
+    const selection = { track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 2, kind: 'note' as const, noteId: 1, graceIndex: null, graceGroupId: null };
+    const onMoveTo = vi.fn();
+    const commands = new Proxy({}, { get: () => ({ label: 'Command', run: () => undefined }) }) as never;
+    render(<SelectionInspector selection={selection} details={{ offset: 'Offset 0', pitch: 'G3', grace: null }}
+      measureCount={1} beatCount={1} onNavigate={() => undefined} fretDraft="2" onFretDraft={() => undefined} onMoveTo={onMoveTo}
+      moveMode="fret" onMoveMode={() => undefined} commands={commands} strings={4} />);
+    const targets = screen.getAllByRole('button', { name: /^String \d$/ });
+    expect(targets.map(button => button.getAttribute('aria-label'))).toEqual(['String 1', 'String 2', 'String 3', 'String 4']);
+    expect(screen.getByRole('button', { name: 'String 3' }).hasAttribute('disabled')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'String 1' }));
+    expect(onMoveTo).toHaveBeenCalledWith(1);
+  });
 });

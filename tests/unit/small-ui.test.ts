@@ -47,6 +47,17 @@ describe('selection details on the edge', () => {
   });
 });
 
+describe('note techniques are offered only for a note with a string and fret', () => {
+  // The hand pickers and the Bend command exist only when this is non-null; the handlers rely on that.
+  it('gives no technique info for a rest or an empty position', () => {
+    const rest = { ...note, kind: 'rest' as const, string: null, fret: null, noteId: null };
+    const empty = { ...note, kind: 'empty' as const, fret: null, noteId: null };
+    expect(inspectSelection(rest as never, preview, demo, null, 'fret').selectedTechniques).toBeNull();
+    expect(inspectSelection(empty as never, preview, demo, null, 'fret').selectedTechniques).toBeNull();
+    expect(inspectSelection(note as never, preview, demo, null, 'fret').selectedTechniques).not.toBeNull();
+  });
+});
+
 describe('moving a note to a string', () => {
   // The inspector once offered a "Move" command that moved to the string already selected; this pins why it was dropped.
   it('offers no outcome for the string the note is already on, or for none', () => {

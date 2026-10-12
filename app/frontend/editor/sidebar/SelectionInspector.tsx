@@ -71,7 +71,7 @@ export function SelectionInspector({ selection, details, measureCount, beatCount
         onClick={() => onAddStaffAlternative(alternative)} title={`Add ${alternative.pitch}, also written on this line: lane ${alternative.string}, fret ${alternative.fret}`}>Add {alternative.pitch} · fret {alternative.fret}</button>)}
       <div className="properties-fret"><label className="properties-field-label" htmlFor={fretId}>{selection.kind === 'note' ? 'Fret' : 'Add fret'}</label><span className="properties-stepper">
         <CommandButton id="fret-lower" command={commands['fret-lower']} />
-        <input id={fretId} aria-label="Fret" inputMode="numeric" min={0} max={36} value={fretDraft} onChange={event => onFretDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); commands['apply-fret'].run(event.currentTarget); } }} />
+        <input id={fretId} aria-label="Fret" inputMode="numeric" min={0} max={36} value={fretDraft} onChange={event => onFretDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); if (!commands['apply-fret'].disabled) commands['apply-fret'].run(event.currentTarget); } }} />
         <CommandButton id="fret-higher" command={commands['fret-higher']} />
         <CommandButton id="apply-fret" command={commands['apply-fret']} />
       </span></div>
