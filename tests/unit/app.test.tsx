@@ -1037,6 +1037,36 @@ describe('workspace application', () => {
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
   });
 
+  it('does nothing when Delete is pressed on a native position that holds no note', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-empty'));
+    fireEvent.click(screen.getByTestId('key-Backspace'));
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('does not switch to another part while a typed fret is not a number', async () => {
+    const source = '<score-partwise version="4.0"><part id="P1"/><part id="P2"/></score-partwise>';
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, partIds: ['P1', 'P2'],
+      score: { ...preview.score, tracks: [{ name: 'Banjo', staves: [{ tuning: [62, 59, 55, 50, 67], bars: [] }] }, { name: 'Guitar', staves: [{ tuning: [64, 59, 55, 50, 45, 40], bars: [] }] }] } }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('band.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    fireEvent.click(screen.getByTestId('edit-part'));
+    partMocks.setEditedPart.mockClear();
+    fireEvent.click(screen.getByTestId('choose-note'));
+    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '1a' } });
+    fireEvent.click(screen.getByTestId('edit-part'));
+    expect(partMocks.setEditedPart).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toContain('Enter a whole-number fret');
+  });
+
   it('keeps the strings of a chord in order when one of its notes moves to another string', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
     render(<App />);
