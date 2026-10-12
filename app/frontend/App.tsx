@@ -47,7 +47,7 @@ type PendingDuplication = { originalKey: string; base: MusicXmlPreview; source: 
 type PendingMeasureDeletion = { originalKey: string; base: MusicXmlPreview; source: string; measureIndex: number;
   noteCount: number; restCount: number; labelCount: number };
 type MeterTarget = { originalKey: string; base: MusicXmlPreview; measureIndex: number };
-type PickupTarget = { originalKey: string; base: MusicXmlPreview };
+type PickupTarget = { originalKey: string; base: MusicXmlPreview; measure: number };
 type RepeatTarget = { originalKey: string; base: MusicXmlPreview; measure: number };
 type RepeatRemoval = RepeatTarget & { region: RepeatRegion; endings: RepeatEndings | null };
 type GraceTarget = { originalKey: string; base: MusicXmlPreview; selection: ScoreSelection; destination: number; placement: GracePlacement; sides: Record<GracePlacement, GraceSide> };
@@ -1855,28 +1855,28 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       setMessage(`New score “${title}” created. It is not saved until you choose Save to library.`);
     } catch (failure) { setError((failure as Error).message); }
   }
-  function openPickupDialog(opener: HTMLElement) {
-    if (!selection || selection.measure !== 1) return;
-    if (pendingFret) { setError('Apply the pending fret before changing the pickup.'); return; }
+  // Any measure can be shortened (an irregular measure); the first one is the pickup.
+  const openPickupDialog = whenSelected((selection, opener: HTMLElement) => {
+    if (pendingFret) { setError('Apply the pending fret before changing the measure length.'); return; }
     try {
       const base = preview ?? withPreviewTitle(readMusicXml(promoteNativeScore(score), `${score.title.slice(0, 148)}.musicxml`), score.title);
       pickupOpener.current = opener;
-      setPickupTarget({ originalKey: documentKey(currentDocument), base });
+      setPickupTarget({ originalKey: documentKey(currentDocument), base, measure: selection.measure });
       setError('');
     } catch (failure) { setError((failure as Error).message); }
-  }
+  });
   function confirmPickupChange(nextSource: string): string | null {
     if (pickupTarget!.originalKey !== documentKey(currentDocument)) {
       setPickupTarget(null); setError('The score changed since this pickup preview. Open it again.'); return null;
     }
     try {
-      const { base } = pickupTarget!;
+      const { base, measure } = pickupTarget!;
       const nextPreview = withPreviewTitle(readMusicXml(nextSource, base.filename, base.sourceFormat,
         base.sourceIdentity ? { source: base.source, map: base.sourceIdentity } : undefined), base.score.title);
       remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: null,
-        sourceIdentity: nextPreview.sourceIdentity }, 'Change pickup length');
+        sourceIdentity: nextPreview.sourceIdentity }, 'Change measure length');
       setPreview(nextPreview); setSelection(null); setPickupTarget(null); setPassage(null);
-      setMessage('Pickup length changed. Edit and playback selections cleared.'); setError('');
+      setMessage(`${measure === 1 ? 'Pickup length' : `Measure ${measure} length`} changed. Edit and playback selections cleared.`); setError('');
       return null;
     } catch (failure) { return (failure as Error).message; }
   }

@@ -448,12 +448,13 @@ export function changeMusicXmlMeter(source: string, score: model.Score, measureI
   }
   for (let index = measureIndex; index <= lastMeasure; index++) {
     const master = score.masterBars[index];
-    const pickupLength = index === 0 && measures[index].getAttribute('implicit') === 'yes'
+    // A shortened measure at any index keeps its actual length; only its nominal signature changes.
+    const pickupLength = measures[index].getAttribute('implicit') === 'yes'
       ? firstLaneLength(measures[index], sourceDivisions(part, index)) : null;
     const oldCapacity = pickupLength ?? rationalTime(BigInt(master.timeSignatureNumerator) * 4n, BigInt(master.timeSignatureDenominator));
     const nominalNewCapacity = rationalTime(BigInt(numerator) * 4n, BigInt(denominator));
     if (pickupLength && compareTime(pickupLength, nominalNewCapacity) >= 0) {
-      throw new Error('The existing pickup must remain shorter than the new first-measure signature.');
+      throw new Error(`The existing ${index === 0 ? 'pickup' : 'short measure'} must remain shorter than the new time signature.`);
     }
     const newCapacity = pickupLength ?? nominalNewCapacity;
     resizeMeterBar(document, part, index, oldCapacity, newCapacity);
@@ -487,33 +488,65 @@ export function firstLaneLength(measure: Element, divisions: bigint): RationalTi
   return result;
 }
 
-export function changeMusicXmlPickup(source: string, score: model.Score, numerator: number,
-  denominator: 2 | 4 | 8 | 16 | 32 | 64): string {
+// Shortens any measure (an irregular measure; the pickup is measure index 0) to an actual length
+// in every part. MusicXML marks it implicit="yes", which alphaTab reads as an anacrusis.
+export function changeMusicXmlMeasureLength(source: string, score: model.Score, measureIndex: number,
+  numerator: number, denominator: 2 | 4 | 8 | 16 | 32 | 64): string {
   if (!Number.isInteger(numerator) || numerator < 1 || ![2, 4, 8, 16, 32, 64].includes(denominator)) {
-    throw new Error('Choose a positive pickup length with denominator 2, 4, 8, 16, 32, or 64.');
+    throw new Error('Choose a positive length with denominator 2, 4, 8, 16, 32, or 64.');
   }
-  const document = parseDocument(source);
-  const part = scorePart(document);
-  const measures = part ? directMeasures(part) : [];
-  if (!part || !measures[0] || measures.length !== score.masterBars.length) {
-    throw new Error('The first source measure cannot be identified safely.');
-  }
-  const master = score.masterBars[0];
+  const { document, part, measures } = identifyMeasure(source, score, measureIndex);
+  const master = score.masterBars[measureIndex];
   const nominal = rationalTime(BigInt(master.timeSignatureNumerator) * 4n, BigInt(master.timeSignatureDenominator));
   const actual = rationalTime(BigInt(numerator) * 4n, BigInt(denominator));
   if (compareTime(actual, rationalTime(0n)) <= 0 || compareTime(actual, nominal) >= 0) {
-    throw new Error('Pickup length must be positive and shorter than the first measure’s time signature.');
+    throw new Error('Measure length must be positive and shorter than the measure’s time signature.');
   }
-  const first = measures[0];
-  const oldLength = first.getAttribute('implicit') === 'yes' ? firstLaneLength(first, sourceDivisions(part, 0)) : nominal;
+  const measure = measures[measureIndex];
+  const oldLength = measure.getAttribute('implicit') === 'yes'
+    ? firstLaneLength(measure, sourceDivisions(part, measureIndex)) : nominal;
   const others = alignedOtherParts(document, measures.length);
-  resizeMeterBar(document, part, 0, oldLength, actual);
-  first.setAttribute('implicit', 'yes');
+  resizeMeterBar(document, part, measureIndex, oldLength, actual);
+  measure.setAttribute('implicit', 'yes');
   for (const other of others) {
-    resizeOtherPart(document, other, 0, oldLength, actual);
-    directMeasures(other)[0].setAttribute('implicit', 'yes');
+    resizeOtherPart(document, other, measureIndex, oldLength, actual);
+    directMeasures(other)[measureIndex].setAttribute('implicit', 'yes');
   }
   return serializeDocument(document);
+}
+
+export function changeMusicXmlPickup(source: string, score: model.Score, numerator: number,
+  denominator: 2 | 4 | 8 | 16 | 32 | 64): string {
+  return changeMusicXmlMeasureLength(source, score, 0, numerator, denominator);
+}
+
+// Restores a shortened measure to its full time signature in every part.
+export function restoreMusicXmlMeasureLength(source: string, score: model.Score, measureIndex: number): string {
+  const { document, part, measures } = identifyMeasure(source, score, measureIndex);
+  const measure = measures[measureIndex];
+  if (measure.getAttribute('implicit') !== 'yes') throw new Error(`Measure ${measureIndex + 1} is already full length.`);
+  const master = score.masterBars[measureIndex];
+  const nominal = rationalTime(BigInt(master.timeSignatureNumerator) * 4n, BigInt(master.timeSignatureDenominator));
+  const shortLength = firstLaneLength(measure, sourceDivisions(part, measureIndex));
+  const others = alignedOtherParts(document, measures.length);
+  resizeMeterBar(document, part, measureIndex, shortLength, nominal);
+  measure.removeAttribute('implicit');
+  for (const other of others) {
+    resizeOtherPart(document, other, measureIndex, shortLength, nominal);
+    directMeasures(other)[measureIndex].removeAttribute('implicit');
+  }
+  return serializeDocument(document);
+}
+
+function identifyMeasure(source: string, score: model.Score, measureIndex: number) {
+  const document = parseDocument(source);
+  const part = scorePart(document);
+  const measures = part ? directMeasures(part) : [];
+  if (!part || !Number.isInteger(measureIndex) || !measures[measureIndex] || measures.length !== score.masterBars.length) {
+    throw new Error(measureIndex === 0 ? 'The first source measure cannot be identified safely.'
+      : `Source measure ${measureIndex + 1} cannot be identified safely.`);
+  }
+  return { document, part, measures };
 }
 
 // Another part follows a meter change where its measure ends in rests;
