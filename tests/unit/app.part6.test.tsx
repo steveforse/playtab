@@ -74,6 +74,7 @@ vi.mock('../../app/frontend/Player', () => ({
       <button type="button" data-testid="note-move-voice" onClick={() => onNoteMove?.(selection, { ...selection, measure: 2, voice: 2, noteId: 2 })}>Move note voice</button>
       <button type="button" data-testid="note-move-grace" onClick={() => onNoteMove?.(selection, { ...selection, graceIndex: 0 })}>Move note grace</button>
       <button type="button" data-testid="pitch-drag" onClick={() => onPitchDrag?.(selection, 57)}>Drag pitch</button>
+      {([['pitch-drag-same-drum', 42], ['pitch-drag-same-lane', 44], ['pitch-drag-none', 20]] as [string, number][]).map(([testId, key]) => <button key={testId} type="button" data-testid={testId} onClick={() => onPitchDrag?.(selection, key)}>Drag {testId}</button>)}
       <button type="button" data-testid="delete-empty" onClick={() => onSelectionDelete?.({ track: 1, staff: 1, measure: 1, beat: 2, voice: 1, string: 2, fret: null, kind: 'empty', noteId: null, graceIndex: null, graceGroupId: null })}>Delete empty</button>
     </>}
   </>,
@@ -741,6 +742,37 @@ describe('workspace application', () => {
     removeMusicXmlNotes.mockReturnValue(null);
     runCommand('Clear to rests…');
     expect(screen.getByText('The selected range already holds only rests.')).toBeTruthy();
+  });
+
+  it('changes the fret when a hit is dragged to another drum on its own lane, and says when no lane plays the drum', async () => {
+    const source = '<score-partwise version="4.0"><part/></score-partwise>';
+    // Lane 3 is tuned to key 42, so key 44 is its fret 2 and key 42 is its fret 0 (the hit's own drum).
+    const beats = [0, 1].map(index => ({ notes: [{ string: 3, fret: 0, id: index + 1 }], playbackStart: index * 480, graceType: 0, isRest: false }));
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, masterBars: [{}],
+      tracks: [{ playbackInfo: { primaryChannel: 9 }, staves: [{ tuning: [36, 38, 42, 46, 49], capo: 0, bars: [{ voices: [{ beats }] }] }] }] } }));
+    const note = { index: 0, measure: 0, beat: 0, voice: 0, string: 3, fret: 0 };
+    musicXmlEditorState.mockReturnValue({ notes: [note] });
+    applyMusicXmlEdits.mockReturnValue('<fretted/>');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('drums.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    // The same drum: nothing changes.
+    fireEvent.click(screen.getByTestId('pitch-drag-same-drum'));
+    expect(applyMusicXmlEdits).not.toHaveBeenCalled();
+    // Another drum on the same lane: its fret is changed, as one undo step.
+    fireEvent.click(screen.getByTestId('pitch-drag-same-lane'));
+    expect(applyMusicXmlEdits).toHaveBeenLastCalledWith(source, expect.anything(), [0]);
+    expect(note.fret).toBe(2);
+    expect(screen.getByText('Hit moved.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
+    // A drum no lane plays is named as such.
+    fireEvent.click(screen.getByTestId('pitch-drag-none'));
+    expect(screen.getByRole('alert').textContent).toContain('No lane of this drum part plays that drum.');
   });
 
   it('moves a dragged drum hit to the lane that plays its new drum, and says why it cannot', async () => {

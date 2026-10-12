@@ -738,12 +738,13 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   }
   // One entry panel at a time: choosing the open one closes it.
   function toggleEntryPanel(panel: 'piano' | 'fingerboard') { setEntryPanel(current => current === panel ? null : panel); }
-  function updateSelectionFret(selectionToEdit: ScoreSelection, fret: number, group?: string) {
+  // Returns whether the fret was changed.
+  function updateSelectionFret(selectionToEdit: ScoreSelection, fret: number, group?: string): boolean {
     if (!Number.isInteger(fret) || fret < 0 || fret > 36) {
       setError('Frets must be whole numbers from 0 to 36.');
-      return;
+      return false;
     }
-    if (selectionToEdit.kind === 'note' && selectionToEdit.fret === fret) return;
+    if (selectionToEdit.kind === 'note' && selectionToEdit.fret === fret) return false;
     const after: ScoreSelection = { ...selectionToEdit, kind: 'note', noteId: null, fret };
     if (!preview && fret > 22) {
       try {
@@ -768,8 +769,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
         refreshStructuralSelection(after, nextPreview);
         remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: after, sourceIdentity: nextPreview.sourceIdentity }, `Promote score and change fret to ${fret}`);
         setPreview(nextPreview); setSelection(after); setError('');
-      } catch (error) { setError((error as Error).message); }
-      return;
+        return true;
+      } catch (error) { setError((error as Error).message); return false; }
     }
     if (preview && selectionToEdit.kind !== 'note') {
       try {
@@ -786,16 +787,17 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
         setPreview(nextPreview);
         setSelection(after);
         setError('');
-      } catch (error) { setError((error as Error).message); }
-      return;
+        return true;
+      } catch (error) { setError((error as Error).message); return false; }
     }
     if (!updateSelectedScore(selectionToEdit, notes => {
       const existing = notes.find(note => note.string === selectionToEdit.string);
       if (existing) existing.fret = fret;
       else notes.push({ string: selectionToEdit.string!, fret });
       notes.sort((left, right) => left.string - right.string);
-    }, note => { note.fret = fret; }, after, `Change fret to ${fret}`, group)) return;
+    }, note => { note.fret = fret; }, after, `Change fret to ${fret}`, group)) return false;
     setSelection(after);
+    return true;
   }
   // Another part becomes the one edited (from the parts list, a click on
   // one of its notes, or Alt+Up/Down); the selection moves into it at the
@@ -1380,7 +1382,13 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // that plays that drum, on the same beat, as one undo step.
   function moveDrumHit(target: ScoreSelection, key: number) {
     const found = staffSuggestion(key, preview, score);
-    if (target.kind !== 'note' || target.string === null || !found || found.string === target.string) return;
+    if (target.kind !== 'note' || target.string === null) return;
+    if (!found) { setError('No lane of this drum part plays that drum.'); return; }
+    // The same lane plays the other drum at another fret: only the fret changes.
+    if (found.string === target.string) {
+      if (found.fret !== target.fret && updateSelectionFret({ ...target, noteId: null }, found.fret)) setMessage('Hit moved.');
+      return;
+    }
     const position = { measure: target.measure - 1, beat: target.beat - 1, voice: target.voice - 1 };
     changeNotation({ ...target, string: found.string, fret: found.fret, noteId: null }, base => {
       const added = addMusicXmlNote(base.source, base.score, { ...position, string: found.string, fret: found.fret });
