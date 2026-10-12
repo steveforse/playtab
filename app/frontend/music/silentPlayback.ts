@@ -10,11 +10,9 @@ export type SilentNote = model.Note & { playtabSilent?: boolean };
 type Generator = { _generateNote: (note: model.Note, beatStart: number, beatDuration: number, ...rest: unknown[]) => void };
 
 function nextOnString(note: model.Note) {
-  for (let beat = note.beat.nextBeat; beat; beat = beat.nextBeat) {
-    const next = beat.notes.find(item => item.string === note.string);
-    if (next) return next;
-  }
-  return null;
+  const following: model.Beat[] = [];
+  for (let beat = note.beat.nextBeat; beat; beat = beat.nextBeat) following.push(beat);
+  return following.map(beat => beat.notes.find(item => item.string === note.string)).find(Boolean) ?? null;
 }
 
 const prototype = midi?.MidiFileGenerator?.prototype as unknown as Generator | undefined;

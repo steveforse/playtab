@@ -3,7 +3,7 @@ import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import fs from 'node:fs';
 import { midi, Settings } from '@coderline/alphatab';
 import { readMusicXml } from '../../app/frontend/music/musicxml';
-import { removeMusicXmlGrace, addMusicXmlGraceGroup, addMusicXmlHairpin, connectMusicXmlTie, copyMusicXmlMeasures, inspectMusicXmlDynamics, applyMusicXmlScoreSettings, inspectMusicXmlScoreSettings, pasteMusicXmlMeasures } from '../../app/frontend/music/musicxml-editor';
+import { removeMusicXmlGrace, addMusicXmlGraceGroup, addMusicXmlHairpin, connectMusicXmlTie, copyMusicXmlMeasures, inspectMusicXmlDynamics, applyMusicXmlScoreSettings, inspectMusicXmlScoreSettings, setMusicXmlClef, pasteMusicXmlMeasures } from '../../app/frontend/music/musicxml-editor';
 import { inspectSelection, suggestFret } from '../../app/frontend/editor/selectionInfo';
 import { demo } from '../../app/frontend/music/score';
 import { createBlankMusicXml, OPEN_G_TUNING } from '../../app/frontend/music/musicxml';
@@ -87,6 +87,20 @@ describe('a grace note whose notation partners cannot be paired with it', () => 
     expect(() => removeMusicXmlGrace(allRests, score, { measure: 0, beat: 1, voice: 1, string: 2 })).toThrow('paired notation voice cannot be matched safely for rhythm editing');
     expect(() => addMusicXmlGraceGroup(allRests, score, { measure: 0, beat: 2, voice: 1 }, [{ string: 3, fret: 5, from: 'hammer-on' }] as never, 16))
       .toThrow('paired notation voice cannot be matched safely for rhythm editing');
+  });
+});
+
+describe('a clef change on a measure that had no attributes', () => {
+  it('leaves no empty attributes behind when the change is taken off', () => {
+    const attributes = paired.match(/<attributes>[\s\S]*?<\/attributes>/)![0];
+    const g3 = (voice: number, staff: number, tab: boolean) => `<note><pitch><step>G</step><octave>3</octave></pitch><duration>1</duration><voice>${voice}</voice><type>quarter</type><staff>${staff}</staff>${tab ? '<notations><technical><string>3</string><fret>0</fret></technical></notations>' : ''}</note>`.repeat(4);
+    const header = paired.slice(0, paired.indexOf('<part id="P1">'));
+    const bar = (number: number, extra: string) => `<measure number="${number}">${extra}${g3(1, 1, false)}<backup><duration>4</duration></backup>${g3(2, 2, true)}</measure>`;
+    const source = `${header}<part id="P1">${bar(1, attributes)}${bar(2, '')}</part></score-partwise>`;
+    const changed = setMusicXmlClef(source, 1, 'bass');
+    expect(changed.match(/<attributes>/g)).toHaveLength(2);
+    const back = setMusicXmlClef(changed, 1, 'auto');
+    expect(back.match(/<attributes>/g)).toHaveLength(1);
   });
 });
 
