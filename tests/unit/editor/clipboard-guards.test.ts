@@ -57,3 +57,17 @@ describe('replacing measures that hold a positioned direction', () => {
     expect(() => pasteMusicXmlMeasures(marked, load(marked), clipboard, 0, 'replace', 'frets')).toThrow('positioned direction in different timing units');
   });
 });
+
+describe('restating the key after copied measures', () => {
+  it('puts the restated key before whatever the following measure already states', () => {
+    const tie = fs.readFileSync('tests/fixtures/editor-tie.musicxml', 'utf8');
+    const clipboard = copyMusicXmlMeasures(tie, load(tie), 0, 0);
+    // The destination is in a key the copied measures are not, and its second measure states only a clef.
+    const keyed = tie.replace('<time>', '<key><fifths>2</fifths></key><time>').replace('<measure number="2">', '<measure number="2"><attributes><clef><sign>TAB</sign><line>5</line></clef></attributes>');
+    expect(keyed).not.toBe(tie);
+    const pasted = pasteMusicXmlMeasures(keyed, load(keyed), clipboard, 1, 'insert', 'frets');
+    const afterPaste = pasted.slice(pasted.indexOf('<measure number="3"'));
+    expect(afterPaste).toContain('<fifths>2</fifths>');
+    expect(afterPaste.indexOf('<fifths>2</fifths>')).toBeLessThan(afterPaste.indexOf('<clef>'));
+  });
+});
