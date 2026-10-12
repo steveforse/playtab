@@ -1,0 +1,672 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { App } from '../../app/frontend/App';
+import { demo } from '../../app/frontend/music/score';
+import { exportAscii } from '../../app/frontend/music/ascii';
+
+// Full App renders take about five seconds each under a loaded coverage run.
+vi.setConfig({ testTimeout: 15000 });
+
+const { readMusicXml, promoteNativeScore, musicXmlEditorState, applyMusicXmlEdits, addMusicXmlNote, addMusicXmlRepeat, addMusicXmlEndings, inspectMusicXmlRepeats, inspectMusicXmlRepeatEndings, removeMusicXmlRepeat, removeMusicXmlNotes, changeMusicXmlDuration, changeMusicXmlMeter, changeMusicXmlPickup, connectMusicXmlTie, inspectMusicXmlTie, removeMusicXmlTie, inspectMusicXmlDuration, inspectMusicXmlMeterRange, insertMusicXmlBeat, createMusicXmlTriplet, removeMusicXmlTriplet, inspectMusicXmlTriplet, insertMusicXmlMeasure, duplicateMusicXmlMeasure, deleteMusicXmlMeasure, sourceTabNoteRecords } = vi.hoisted(() => ({ readMusicXml: vi.fn(), promoteNativeScore: vi.fn(), musicXmlEditorState: vi.fn(), applyMusicXmlEdits: vi.fn(), addMusicXmlNote: vi.fn(), addMusicXmlRepeat: vi.fn(), addMusicXmlEndings: vi.fn(), inspectMusicXmlRepeats: vi.fn(() => []), inspectMusicXmlRepeatEndings: vi.fn(() => null), removeMusicXmlRepeat: vi.fn(), removeMusicXmlNotes: vi.fn(), changeMusicXmlDuration: vi.fn(), changeMusicXmlMeter: vi.fn(), changeMusicXmlPickup: vi.fn(), connectMusicXmlTie: vi.fn(), inspectMusicXmlTie: vi.fn(() => ({ canRemove: false })), removeMusicXmlTie: vi.fn(), inspectMusicXmlDuration: vi.fn(() => ({ denominator: 4, dots: 0, rest: false })), inspectMusicXmlMeterRange: vi.fn(() => ({ firstMeasure: 1, lastMeasure: 2 })), insertMusicXmlBeat: vi.fn(), createMusicXmlTriplet: vi.fn(), removeMusicXmlTriplet: vi.fn(), inspectMusicXmlTriplet: vi.fn(() => ({ triplet: false, canRemove: false })), insertMusicXmlMeasure: vi.fn(), duplicateMusicXmlMeasure: vi.fn(), deleteMusicXmlMeasure: vi.fn(), sourceTabNoteRecords: vi.fn(() => []) }));
+const { createBlankMusicXml } = vi.hoisted(() => ({ createBlankMusicXml: vi.fn() }));
+const { copyMusicXmlMeasures, pasteMusicXmlMeasures, cutMusicXmlMeasures } = vi.hoisted(() => ({ copyMusicXmlMeasures: vi.fn(), pasteMusicXmlMeasures: vi.fn(), cutMusicXmlMeasures: vi.fn() }));
+const { connectMusicXmlTransition, inspectMusicXmlTransitions, removeMusicXmlTransition } = vi.hoisted(() => ({
+  connectMusicXmlTransition: vi.fn(), inspectMusicXmlTransitions: vi.fn(() => []), removeMusicXmlTransition: vi.fn() }));
+const { inspectMusicXmlScoreSettings, applyMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo } = vi.hoisted(() => ({
+  inspectMusicXmlScoreSettings: vi.fn(), applyMusicXmlScoreSettings: vi.fn(), inspectMusicXmlTempo: vi.fn(), setMusicXmlLocalTempo: vi.fn() }));
+const { inspectMusicXmlAnchor, changeMusicXmlAnchor, inspectMusicXmlLyrics, setMusicXmlLyric, setMusicXmlStandaloneLyrics } = vi.hoisted(() => ({
+  inspectMusicXmlAnchor: vi.fn(), changeMusicXmlAnchor: vi.fn(), inspectMusicXmlLyrics: vi.fn(), setMusicXmlLyric: vi.fn(), setMusicXmlStandaloneLyrics: vi.fn() }));
+const { inspectMusicXmlNoteTechniques, setMusicXmlBend, setMusicXmlHand } = vi.hoisted(() => ({
+  inspectMusicXmlNoteTechniques: vi.fn(() => ({ picking: 'none', fretting: 'none', bend: 'none' })), setMusicXmlBend: vi.fn(), setMusicXmlHand: vi.fn() }));
+const { applyMusicXmlGraceGroup, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, removeMusicXmlGrace } = vi.hoisted(() => ({
+  applyMusicXmlGraceGroup: vi.fn(), inspectMusicXmlGraceGroup: vi.fn(), removeMusicXmlGraceGroup: vi.fn(), removeMusicXmlGrace: vi.fn() }));
+// Each notation edit returns the source with a mark of its own so the score changes.
+const notationMocks = vi.hoisted(() => {
+  const edit = (name: string) => vi.fn((source: string) => `${source}<!--${name}-->`);
+  return {
+    inspectMusicXmlMarks: vi.fn(() => ({ rest: false, marks: [] as string[] })), setMusicXmlMarks: edit('marks'),
+    inspectMusicXmlDynamics: vi.fn(() => ({ dynamic: null as string | null, hairpin: null as string | null })), setMusicXmlDynamic: edit('dynamic'),
+    addMusicXmlHairpin: edit('hairpin'), removeMusicXmlHairpin: edit('no-hairpin'),
+    inspectMusicXmlSpanners: vi.fn(() => ({ slur: false, glissando: false, ottava: null as string | null })),
+    addMusicXmlSlur: edit('slur'), removeMusicXmlSlur: edit('no-slur'), addMusicXmlGraceSlur: edit('grace-slur'), removeMusicXmlGraceSlur: edit('no-grace-slur'), addMusicXmlGlissando: edit('glissando'), removeMusicXmlGlissando: edit('no-glissando'),
+    addMusicXmlOttava: edit('ottava'), removeMusicXmlOttava: edit('no-ottava'),
+    inspectMusicXmlSpelling: vi.fn(() => ({ spelling: 'auto', available: ['auto', 'sharp', 'flat'] })), setMusicXmlSpelling: edit('spelling'), transposeMusicXmlBeats: edit('moved'),
+    inspectMusicXmlNoteStyle: vi.fn(() => ({ stem: 'auto', notehead: 'normal', cue: false, rest: false })), setMusicXmlStems: edit('stems'), setMusicXmlNoteheads: edit('noteheads'), setMusicXmlBeams: edit('beams'), setMusicXmlCues: edit('cues'), setMusicXmlColors: edit('colors'), setMusicXmlCourtesy: edit('courtesy'), inspectSticking: vi.fn(() => null), inspectMusicXmlPedal: vi.fn(() => false), addMusicXmlPedal: edit('pedal'), removeMusicXmlPedal: edit('no-pedal'), toggleSticking: edit('sticking'),
+    inspectMusicXmlClef: vi.fn(() => ({ here: null as string | null, effective: null as string | null })), setMusicXmlClef: edit('clef'),
+    inspectMusicXmlKey: vi.fn(() => ({ here: null as number | null, effective: 0 })), setMusicXmlKey: edit('key'),
+    inspectMusicXmlNavigation: vi.fn(() => [] as string[]), setMusicXmlNavigation: edit('navigation'),
+  };
+});
+vi.mock('../../app/frontend/Player', () => ({
+  Player: ({ onPreferencesChange, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, selection, onSelectionDelete, editing, exportBlockedReason, onRenderResult, onContextMenu, controlsRef,
+    onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, onPitchDrag, onNoteMove, onNotationKey }: any) => <>
+    <button type="button" data-testid="edit-part" onClick={() => onEditPart?.(1, selection)}>Edit part 2</button>
+    <button type="button" data-testid="add-part" onClick={event => onAddPart?.(event.currentTarget)}>Add part here</button>
+    <button type="button" data-testid="move-part" onClick={() => onMovePart?.(1, 'up')}>Move part 2</button>
+    <button type="button" data-testid="remove-part" onClick={event => onRemovePart?.(1, event.currentTarget)}>Remove part 2</button>
+    <button type="button" data-testid="remove-edited-part" onClick={event => onRemovePart?.(0, event.currentTarget)}>Remove part 1</button>
+    <button type="button" data-testid="rename-part" onClick={() => onPartChange?.(1, { name: 'Lead' })}>Rename part 2</button>
+    {controlsRef && (controlsRef.current = { canPlay: true, playFrom: () => { (window as any).__played = 'from'; }, playSelection: () => { (window as any).__played = 'selection'; }, playPitch: (pitch: number) => { (window as any).__pitchPlayed = pitch; }, openExport: () => { (window as any).__exported = true; } }) && null}
+    <button type="button" data-testid="context-beat" onClick={() => onContextMenu?.({ x: 5, y: 5, scope: 'beat' })}>Context beat</button>
+    <button type="button" data-testid="context-range" onClick={() => onContextMenu?.({ x: 5, y: 5, scope: 'range' })}>Context range</button>
+    <button type="button" data-testid="choose-range" onClick={() => onPassageChange?.({
+      start: { track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 0, kind: 'note', noteId: 1, graceIndex: null, graceGroupId: null },
+      end: { track: 1, staff: 1, measure: 1, beat: 2, voice: 1, string: 3, fret: 0, kind: 'note', noteId: 2, graceIndex: null, graceGroupId: null } })}>Choose range</button>
+    {['1', '2', '3', '4', '5', '9', '0', 'Enter', 'Escape', 'Backspace', 'Tab', 'c', 'r', 'h', '+', "'", '.', 'q'].map(key => <button key={key} type="button" data-testid={`key-${key}`} onClick={() => { if (!onFretKey?.(selection, key) && key === 'Backspace') onSelectionDelete?.(selection); }}>{`Key ${key}`}</button>)}
+    <button type="button" data-testid="navigate" onClick={() => onBeforeNavigate?.()}>Navigate</button>
+    <button type="button" data-testid="render-ok" onClick={() => onRenderResult?.({ ok: true })}>Rendered</button>
+    <button type="button" data-testid="render-fail" onClick={() => onRenderResult?.({ ok: false, message: 'Layout failed.' })}>Render failed</button>
+    <button type="button" data-testid="player" onClick={() => onPreferencesChange?.({ speed: 1.1 })}>Player</button>
+    <span data-testid="export-blocked">{exportBlockedReason ?? ''}</span>
+    {editing && <>
+      <button type="button" data-testid="choose-note" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 0, kind: 'note', noteId: 1, graceIndex: null, graceGroupId: null })}>Choose note</button>
+      <button type="button" data-testid="choose-grace" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 2, kind: 'note', noteId: 5, graceIndex: 0, graceGroupId: 'g1' })}>Choose grace</button>
+      <button type="button" data-testid="choose-next-note" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 2, beat: 1, voice: 1, string: 3, fret: 0, kind: 'note', noteId: 2, graceIndex: null, graceGroupId: null })}>Choose next note</button>
+      <button type="button" data-testid="choose-empty" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 2, voice: 1, string: 2, fret: null, kind: 'empty', noteId: null, graceIndex: null, graceGroupId: null })}>Choose empty</button>
+      <button type="button" data-testid="choose-notation-note" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: null, fret: null, kind: 'note', noteId: 1, graceIndex: null, graceGroupId: null })}>Choose notation note</button>
+      <button type="button" data-testid="choose-staff-alternatives" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 2, voice: 1, string: 3, fret: null, kind: 'empty', noteId: null, graceIndex: null, graceGroupId: null, staffPitch: 55, staffAlternatives: [62, 59] })}>Choose staff alternatives</button>
+      <button type="button" data-testid="choose-staff-pitch" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 2, voice: 1, string: null, fret: null, kind: 'empty', noteId: null, graceIndex: null, graceGroupId: null, staffPitch: 55 })}>Choose staff pitch</button>
+      <button type="button" data-testid="choose-staff-nowhere" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 2, voice: 1, string: null, fret: null, kind: 'empty', noteId: null, graceIndex: null, graceGroupId: null, staffPitch: 10 })}>Choose staff nowhere</button>
+      {['KeyS', 'KeyQ'].map(code => <button key={code} type="button" data-testid={`alt-${code}`} onClick={() => onNotationKey?.(code)}>Alt {code}</button>)}
+      <button type="button" data-testid="note-move" onClick={() => onNoteMove?.(selection, { ...selection, measure: 2, noteId: 2 })}>Move note</button>
+      <button type="button" data-testid="note-move-voice" onClick={() => onNoteMove?.(selection, { ...selection, measure: 2, voice: 2, noteId: 2 })}>Move note voice</button>
+      <button type="button" data-testid="note-move-grace" onClick={() => onNoteMove?.(selection, { ...selection, graceIndex: 0 })}>Move note grace</button>
+      <button type="button" data-testid="pitch-drag" onClick={() => onPitchDrag?.(selection, 57)}>Drag pitch</button>
+      <button type="button" data-testid="delete-empty" onClick={() => onSelectionDelete?.({ track: 1, staff: 1, measure: 1, beat: 2, voice: 1, string: 2, fret: null, kind: 'empty', noteId: null, graceIndex: null, graceGroupId: null })}>Delete empty</button>
+    </>}
+  </>,
+  defaultPlayerPreferences: () => ({
+    speed: 1, volume: 1, loop: false, metronome: false, barsPerRow: 4, lyricsColumns: 2,
+    scoreView: 'continuous', scrollDirection: 'vertical', showChordDiagrams: false,
+    hideTabClef: false, soundFontId: 'musescore-general-lite',
+  }),
+}));
+const partMocks = vi.hoisted(() => ({
+  setEditedPart: vi.fn((source: string) => `${source}<!--edited-->`),
+  addMusicXmlPart: vi.fn((source: string) => ({ source: `${source}<!--added-->`, partId: 'P3' })),
+  moveMusicXmlPart: vi.fn((source: string) => `${source}<!--moved-->`),
+  removeMusicXmlPart: vi.fn((source: string) => `${source}<!--removed-->`),
+  partNoteCount: vi.fn(() => 8),
+  setPartInstrument: vi.fn((source: string) => `${source}<!--renamed-->`),
+}));
+vi.mock('../../app/frontend/music/editor/parts', async importOriginal => ({ ...(await importOriginal<object>()), ...partMocks }));
+vi.mock('../../app/frontend/music/musicxml', () => ({
+  readMusicXml, promoteNativeScore, createBlankMusicXml, OPEN_G_TUNING: [62, 59, 55, 50, 67],
+  toImportedScoreDocument: (preview: any, warnings: string[]) => ({
+    version: 2, kind: 'musicxml', title: preview.score.title, sourceName: preview.filename,
+    sourceFormat: preview.sourceFormat, source: preview.source, warnings,
+  }),
+}));
+const feelMocks = vi.hoisted(() => ({
+  inspectMusicXmlFeel: vi.fn(() => ({ feel: 'straight', inherited: 'straight', local: false, opening: false })),
+  setMusicXmlFeel: vi.fn((source: string) => source),
+  measureTabVoices: vi.fn(() => ['1']),
+  addMusicXmlVoice: vi.fn((): { source: string; voice: string } => { throw new Error('This measure uses other voices, which Playtab does not edit.'); }),
+  removeMusicXmlVoice: vi.fn((source: string) => source),
+}));
+vi.mock('../../app/frontend/music/musicxml-editor', () => ({ musicXmlEditorState, applyMusicXmlEdits, addMusicXmlNote, copyMusicXmlMeasures, pasteMusicXmlMeasures, cutMusicXmlMeasures, inspectMusicXmlTransitions, removeMusicXmlTransition,
+  connectMusicXmlTransition: (source: string, score: unknown, kind: string, origin: unknown, destination: unknown) =>
+    kind === 'tie' ? connectMusicXmlTie(source, score, origin, destination) : connectMusicXmlTransition(source, score, kind, origin, destination),
+  inspectMusicXmlScoreSettings, applyMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo,
+  TEMPO_LIMITS: { min: 30, max: 240 }, TEMPO_DURATION_LIMIT: 64, TUNING_LIMITS: { min: 36, max: 96 }, CAPO_LIMIT: 12, graceBeatPlacement: () => null, defaultFifthCapo: (capo: number) => capo > 0 ? capo + 5 : null, inspectMusicXmlAnchor, changeMusicXmlAnchor, ANCHOR_TEXT_LIMIT: 160, LYRIC_VERSES: 8, STANDALONE_LYRICS_LIMIT: 20000,
+  inspectMusicXmlLyrics, setMusicXmlLyric, setMusicXmlStandaloneLyrics,
+  inspectMusicXmlFeel: feelMocks.inspectMusicXmlFeel, setMusicXmlFeel: feelMocks.setMusicXmlFeel,
+  measureTabVoices: feelMocks.measureTabVoices, addMusicXmlVoice: feelMocks.addMusicXmlVoice, removeMusicXmlVoice: feelMocks.removeMusicXmlVoice,
+  chordSpellingName: (chord: { step: string; alter: number; quality: string; bass: { step: string } | null }) => `${chord.step}${chord.alter === -1 ? '♭' : chord.alter === 1 ? '♯' : ''}${chord.quality === 'minor' ? 'm' : chord.quality === 'major' ? '' : chord.quality}${chord.bass ? `/${chord.bass.step}` : ''}`,
+  inspectMusicXmlNoteTechniques, setMusicXmlBend, setMusicXmlHand, applyMusicXmlGraceGroup, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, removeMusicXmlGrace, addMusicXmlRepeat, addMusicXmlEndings, inspectMusicXmlRepeats, inspectMusicXmlRepeatEndings, removeMusicXmlRepeat, removeMusicXmlNotes, changeMusicXmlDuration, changeMusicXmlMeter, changeMusicXmlPickup, connectMusicXmlTie, inspectMusicXmlTie, removeMusicXmlTie, inspectMusicXmlDuration, inspectMusicXmlMeterRange, insertMusicXmlBeat, createMusicXmlTriplet, removeMusicXmlTriplet, inspectMusicXmlTriplet, insertMusicXmlMeasure, duplicateMusicXmlMeasure, deleteMusicXmlMeasure, sourceTabNoteRecords, ...notationMocks }));
+
+const response = (body: unknown, ok = true, status = 200) => ({ ok, status, json: async () => body });
+const score = structuredClone(demo);
+const preview = {
+  id: 'preview-1', source: '<score-partwise version="4.0"/>', filename: 'import.musicxml', sourceFormat: 'musicxml',
+  score: { title: 'Imported tune', masterBars: [{}] }, tuningLabel: 'g C G C D', lyricsSection: 'VERSE\nThere once was a ship',
+};
+
+function file(name: string, contents = '', size = contents.length) {
+  const value = new File([contents], name);
+  Object.defineProperty(value, 'text', { value: async () => contents });
+  Object.defineProperty(value, 'size', { value: size });
+  return value;
+}
+
+function selectFile(name: string, contents = '', size = contents.length) {
+  const input = screen.getAllByLabelText('Choose tablature file').at(-1)!;
+  fireEvent.change(input, { target: { files: [file(name, contents, size)] } });
+}
+
+function openImport() {
+  fireEvent.click(screen.getByRole('button', { name: /Import a tab/ }));
+}
+
+
+// Finds an editor command in the ribbon: its own button, or the item in
+// the ribbon menu that lists it (the Properties panel no longer offers
+// commands). A menu left open is closed with its button again.
+function withRibbonCommand<T>(name: string, use: (element: HTMLElement, close: () => void) => T): T {
+  const toolbar = screen.getByRole('toolbar', { name: 'Editing toolbar' });
+  const button = within(toolbar).queryByRole('button', { name });
+  if (button) return use(button, () => {});
+  const start = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
+  for (const menu of ['Note', 'Techniques', 'Measure', 'Text', 'Selection', 'Score']) {
+    const trigger = within(toolbar).getByRole('button', { name: menu });
+    fireEvent.click(trigger);
+    const item = screen.queryByRole('menuitem', { name: start });
+    if (item) return use(item, () => { if (screen.queryByRole('menu')) fireEvent.click(trigger); });
+    fireEvent.click(trigger);
+  }
+  throw new Error(`No ribbon command named ${name}`);
+}
+
+function runCommand(name: string) {
+  withRibbonCommand(name, element => fireEvent.click(element));
+}
+
+// Whether a ribbon command is unavailable; its menu is closed again.
+function commandDisabled(name: string) {
+  return withRibbonCommand(name, (element, close) => {
+    const disabled = element.hasAttribute('disabled') || element.getAttribute('aria-disabled') === 'true';
+    close();
+    return disabled;
+  });
+}
+
+// A ribbon command's text, with the reason shown when it is unavailable.
+function commandText(name: string) {
+  return withRibbonCommand(name, (element, close) => {
+    const value = `${element.textContent ?? ''} ${element.getAttribute('title') ?? ''}`;
+    close();
+    return value;
+  });
+}
+
+describe('workspace application', () => {
+  beforeAll(() => {
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value() { this.open = true; } });
+    Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value() { this.open = false; } });
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+  });
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); readMusicXml.mockReset(); promoteNativeScore.mockReset(); musicXmlEditorState.mockReset(); applyMusicXmlEdits.mockReset(); addMusicXmlNote.mockReset(); addMusicXmlRepeat.mockReset(); inspectMusicXmlRepeats.mockReset(); removeMusicXmlNotes.mockReset(); changeMusicXmlDuration.mockReset(); changeMusicXmlMeter.mockReset(); changeMusicXmlPickup.mockReset(); connectMusicXmlTie.mockReset(); inspectMusicXmlTie.mockReset(); removeMusicXmlTie.mockReset(); inspectMusicXmlDuration.mockReset(); inspectMusicXmlMeterRange.mockReset(); insertMusicXmlBeat.mockReset(); createMusicXmlTriplet.mockReset(); removeMusicXmlTriplet.mockReset(); inspectMusicXmlTriplet.mockReset(); insertMusicXmlMeasure.mockReset(); duplicateMusicXmlMeasure.mockReset(); deleteMusicXmlMeasure.mockReset(); sourceTabNoteRecords.mockReset(); sourceTabNoteRecords.mockReturnValue([]); inspectMusicXmlRepeats.mockReturnValue([]); inspectMusicXmlTie.mockReturnValue({ canRemove: false }); inspectMusicXmlDuration.mockReturnValue({ denominator: 4, dots: 0, rest: false }); inspectMusicXmlMeterRange.mockReturnValue({ firstMeasure: 1, lastMeasure: 2 }); inspectMusicXmlTriplet.mockReturnValue({ triplet: false, canRemove: false }); });
+  afterEach(() => { addMusicXmlEndings.mockReset(); inspectMusicXmlRepeatEndings.mockReset(); inspectMusicXmlRepeatEndings.mockReturnValue(null); removeMusicXmlRepeat.mockReset(); });
+  afterEach(() => { createBlankMusicXml.mockReset(); copyMusicXmlMeasures.mockReset(); pasteMusicXmlMeasures.mockReset(); cutMusicXmlMeasures.mockReset(); connectMusicXmlTransition.mockReset(); removeMusicXmlTransition.mockReset(); inspectMusicXmlTransitions.mockReset(); inspectMusicXmlTransitions.mockReturnValue([]); inspectMusicXmlScoreSettings.mockReset(); applyMusicXmlScoreSettings.mockReset(); inspectMusicXmlTempo.mockReset(); setMusicXmlLocalTempo.mockReset(); inspectMusicXmlAnchor.mockReset(); changeMusicXmlAnchor.mockReset(); inspectMusicXmlLyrics.mockReset(); setMusicXmlLyric.mockReset(); setMusicXmlStandaloneLyrics.mockReset(); inspectMusicXmlNoteTechniques.mockReset(); inspectMusicXmlNoteTechniques.mockReturnValue({ picking: 'none', fretting: 'none', bend: 'none' }); setMusicXmlBend.mockReset(); setMusicXmlHand.mockReset(); applyMusicXmlGraceGroup.mockReset(); inspectMusicXmlGraceGroup.mockReset(); removeMusicXmlGraceGroup.mockReset(); removeMusicXmlGrace.mockReset(); });
+  afterAll(() => { vi.unstubAllGlobals(); });
+
+  it('opens target-specific context menus that run shared commands', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    fireEvent.click(screen.getByTestId('context-beat'));
+    const menu = screen.getByRole('menu', { name: 'Score actions' });
+    expect(within(menu).getByRole('menuitem', { name: /Edit fret/ })).toBeTruthy();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /Play from here/ }));
+    expect((window as any).__played).toBe('from');
+    expect(screen.queryByRole('menu')).toBeNull();
+    fireEvent.click(screen.getByTestId('choose-range'));
+    fireEvent.click(screen.getByTestId('context-range'));
+    const range = screen.getByRole('menu', { name: 'Score actions' });
+    expect(within(range).getByRole('menuitem', { name: /Copy passage/ }).getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(within(range).getByRole('menuitem', { name: /Play range/ }));
+    expect((window as any).__played).toBe('selection');
+    fireEvent.click(screen.getByTestId('choose-empty'));
+    fireEvent.click(screen.getByTestId('context-beat'));
+    const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => { callback(0); return 0; });
+    fireEvent.click(within(screen.getByRole('menu', { name: 'Score actions' })).getByRole('menuitem', { name: /Add a note/ }));
+    expect(document.activeElement).toBe(screen.getByLabelText('Add fret'));
+    frame.mockRestore();
+    delete (window as any).__played;
+  });
+
+  it('loads the library, opens plaintext and saves the native score', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response([]))
+      .mockResolvedValueOnce(response({ id: 7, title: 'My banjo tab' }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<App />);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/songs', expect.anything()));
+    fireEvent.click(screen.getByRole('button', { name: /Practice demo/ }));
+    fireEvent.click(screen.getByTestId('player'));
+    fireEvent.click(screen.getByRole('button', { name: /Import a tab/ }));
+    selectFile('Morning tune.txt', exportAscii(demo));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Morning tune' })).toBeTruthy());
+    expect(screen.queryByLabelText('Score editor')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Save to library/ }));
+    await waitFor(() => expect(screen.getByText('Saved to your library.')).toBeTruthy());
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/songs', expect.objectContaining({ method: 'POST' }));
+    expect(screen.queryByRole('button', { name: /Practice demo/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'My banjo tab' }));
+  });
+
+  it('leaves cut and paste to the browser when there is no range and nothing on the clipboard', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    expect(fireEvent.keyDown(document.body, { key: 'x', ctrlKey: true })).toBe(true);
+    expect(fireEvent.keyDown(document.body, { key: 'v', ctrlKey: true })).toBe(true);
+    expect(screen.queryByRole('dialog', { name: /Cut passage|Paste passage/, hidden: true })).toBeNull();
+  });
+
+  it('runs the notation command bound to an Alt+letter on the selected beat, and ignores a letter with no command or an unavailable one', async () => {
+    promoteNativeScore.mockReturnValue('<score-partwise/>');
+    readMusicXml.mockImplementation((source: string, filename: string) => ({ ...preview, source, filename, score: { title: score.title, masterBars: [{}, {}] } }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    // With nothing selected the mark commands are unavailable.
+    fireEvent.click(screen.getByTestId('alt-KeyS'));
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+    fireEvent.click(screen.getByTestId('choose-note'));
+    fireEvent.click(screen.getByTestId('alt-KeyS'));
+    fireEvent.click(screen.getByTestId('alt-KeyQ'));
+    expect(screen.queryByRole('alert')?.textContent ?? '').toBe('');
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
+  });
+
+  it('holds back saving while a typed fret is not a number, and cancels or continues from the unsaved-changes dialog', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    // Ctrl+S with a fret that is not a number saves nothing and says why.
+    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '1a' } });
+    fireEvent.keyDown(document.body, { key: 's', ctrlKey: true });
+    expect(screen.getByRole('alert').textContent).toContain('Enter a whole-number fret');
+    // Leaving with unsaved work asks first; Cancel keeps the work and returns focus.
+    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    fireEvent.click(screen.getByRole('link', { name: 'Playtab home' }));
+    const leave = await screen.findByRole('dialog', { name: 'Unsaved changes', hidden: true });
+    fireEvent.click(within(leave).getByRole('button', { name: 'Cancel', hidden: true }));
+    expect(assign).not.toHaveBeenCalled();
+    // Focus goes back to where it was once the next frame is drawn.
+    await new Promise(resolve => setTimeout(resolve, 60));
+    // A fret typed wrong at that moment stops "Save and continue" before anything is saved.
+    fireEvent.click(screen.getByRole('link', { name: 'Playtab home' }));
+    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '2b' } });
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Unsaved changes', hidden: true })).getByRole('button', { name: 'Save and continue', hidden: true }));
+    expect(assign).not.toHaveBeenCalled();
+    // If the work is undone while the dialog is open, continuing needs no save and goes on its way.
+    fireEvent.click(screen.getByRole('link', { name: 'Playtab home' }));
+    const again = await screen.findByRole('dialog', { name: 'Unsaved changes', hidden: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(within(again).getByRole('button', { name: 'Save and continue', hidden: true }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/'));
+    vi.unstubAllGlobals();
+  });
+
+  it('ignores a notehead dragged when the selected note has no pitch of its own to move from', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-notation-note'));
+    fireEvent.click(screen.getByTestId('pitch-drag'));
+    fireEvent.click(screen.getByTestId('choose-grace'));
+    fireEvent.click(screen.getByTestId('pitch-drag'));
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('carries original measure, beat, and note IDs past a duplicated bar', async () => {
+    const source = '<score-partwise><part><measure number="1"><note><rest/></note></measure><measure number="2"><note><rest/></note></measure></part></score-partwise>';
+    const copied = source.replace('</part>', '<measure number="3"><note><rest/></note></measure></part>');
+    const identity = { nextId: 3, noteIds: ['n1', 'n2'], nextMeasureId: 3, measureIds: ['m1', 'm2'],
+      nextBeatId: 3, beatIds: ['e1', 'e2'] };
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, sourceIdentity: identity,
+      sourceBeatIdByAddress: new Map([['0:1:0', 'e1'], ['1:1:0', 'e2']]),
+      score: { title: 'Imported tune', masterBars: value === copied ? [{}, {}, {}] : [{}, {}] } }));
+    sourceTabNoteRecords.mockReturnValue([
+      { id: '0:1:0:main:main:3', measure: 0 }, { id: '1:1:0:main:main:3', measure: 1 },
+    ]);
+    duplicateMusicXmlMeasure.mockReturnValue({ source: copied, excluded: [] });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    openImport(); selectFile('import.musicxml', source);
+    await screen.findByRole('heading', { name: 'Imported tune' });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    runCommand('Duplicate measure…');
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Duplicate measure' }))
+      .getByRole('button', { name: 'Duplicate measure', exact: true }));
+    const carries = readMusicXml.mock.calls.at(-1)?.[3]?.carries;
+    expect(carries).toEqual(expect.arrayContaining([
+      { kind: 'measure', id: 'm1', address: '0' }, { kind: 'measure', id: 'm2', address: '2' },
+      { kind: 'beat', id: 'e1', address: '0:1:0' }, { kind: 'beat', id: 'e2', address: '2:1:0' },
+      { kind: 'note', id: 'n1', address: '0:1:0:main:main:3' },
+      { kind: 'note', id: 'n2', address: '2:1:0:main:main:3' },
+    ]));
+  });
+
+  it('keeps surviving imported IDs and clears a playback range touching the deleted bar', async () => {
+    const source = '<score-partwise><part><measure number="1"><note><rest/></note></measure><measure number="2"><note><rest/></note></measure><measure number="3"><note><rest/></note></measure></part></score-partwise>';
+    const deleted = source.replace('<measure number="1"><note><rest/></note></measure>', '');
+    const identity = { nextId: 4, noteIds: ['n1', 'n2', 'n3'], nextMeasureId: 4, measureIds: ['m1', 'm2', 'm3'],
+      nextBeatId: 4, beatIds: ['e1', 'e2', 'e3'] };
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, sourceIdentity: identity,
+      sourceBeatIdByAddress: new Map([['0:1:0', 'e1'], ['1:1:0', 'e2'], ['2:1:0', 'e3']]),
+      score: { title: 'Imported tune', masterBars: value === deleted ? [{}, {}] : [{}, {}, {}] } }));
+    sourceTabNoteRecords.mockReturnValue([
+      { id: '0:1:0:main:main:3', measure: 0 }, { id: '1:1:0:main:main:3', measure: 1 },
+      { id: '2:1:0:main:main:3', measure: 2 },
+    ]);
+    deleteMusicXmlMeasure.mockReturnValue({ source: deleted, noteCount: 0, restCount: 1, labelCount: 0 });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    openImport(); selectFile('import.musicxml', source);
+    await screen.findByRole('heading', { name: 'Imported tune' });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    runCommand('Set range start');
+    runCommand('Delete measure…');
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Delete measure' }))
+      .getByRole('button', { name: 'Delete measure', exact: true }));
+    const carries = readMusicXml.mock.calls.at(-1)?.[3]?.carries;
+    expect(carries).toEqual(expect.arrayContaining([
+      { kind: 'measure', id: 'm2', address: '0' }, { kind: 'measure', id: 'm3', address: '1' },
+      { kind: 'beat', id: 'e2', address: '0:1:0' }, { kind: 'beat', id: 'e3', address: '1:1:0' },
+      { kind: 'note', id: 'n2', address: '0:1:0:main:main:3' },
+      { kind: 'note', id: 'n3', address: '1:1:0:main:main:3' },
+    ]));
+    expect(carries).not.toEqual(expect.arrayContaining([{ kind: 'measure', id: 'm1', address: '0' }]));
+    expect(screen.getByText('Playback selection cleared because it touched the deleted measure.')).toBeTruthy();
+  });
+
+  it('signs out the current account', async () => {
+    const root = document.createElement('div');
+    root.id = 'playtab-root';
+    root.dataset.userEmail = 'user@example.com';
+    document.body.append(root);
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response([]))
+      .mockResolvedValueOnce(response({}));
+    vi.stubGlobal('fetch', fetchMock);
+    const originalLocation = window.location;
+    const assign = vi.fn();
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...originalLocation, assign } });
+    render(<App />);
+
+    await waitFor(() => expect(screen.getByText('user@example.com')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/session', expect.objectContaining({ method: 'DELETE' })));
+    expect(assign).toHaveBeenCalledWith('/session/new');
+    Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
+    root.remove();
+  });
+
+  it('carries the duration typed in note input to each note entered after it', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    promoteNativeScore.mockReturnValue('<score-partwise/>');
+    changeMusicXmlDuration.mockReturnValue('<score-partwise><resized/></score-partwise>');
+    readMusicXml.mockImplementation((source: string, filename: string) => ({ ...preview, source, filename,
+      score: { title: score.title, masterBars: [{}], tracks: [{ staves: [{ tuning: [62, 57, 50, 45], capo: 0, bars: [] }] }] } }));
+    addMusicXmlNote.mockReturnValue('<score-partwise><resized/><note/></score-partwise>');
+    inspectMusicXmlDuration.mockReturnValue({ denominator: 4, dots: 0, rest: true });
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-empty'));
+    runCommand('Note input');
+    fireEvent.click(screen.getByTestId('key-3'));
+    changeMusicXmlDuration.mockClear();
+    fireEvent.click(screen.getByTestId('choose-empty'));
+    fireEvent.click(screen.getByTestId('key-c'));
+    // The empty beat is resized to a sixteenth first, then the note goes into that beat: one change.
+    expect(changeMusicXmlDuration).toHaveBeenCalledWith(expect.any(String), expect.anything(), { measure: 0, beat: 1, voice: 0 }, 16, false);
+    expect(addMusicXmlNote).toHaveBeenLastCalledWith('<score-partwise><resized/></score-partwise>', expect.anything(), expect.objectContaining({ measure: 0, beat: 1, voice: 0 }));
+    // A duration that does not fit leaves the beat as it was and still enters the note.
+    changeMusicXmlDuration.mockImplementation(() => { throw new Error('too long'); });
+    fireEvent.click(screen.getByTestId('choose-empty'));
+    fireEvent.click(screen.getByTestId('key-c'));
+    expect(addMusicXmlNote).toHaveBeenLastCalledWith('<score-partwise><resized/><note/></score-partwise>', expect.anything(), expect.objectContaining({ measure: 0 }));
+  });
+
+  it('marks, spans and spells the selected beat from the notation palette, each as one undo step', async () => {
+    const mocks = notationMocks;
+    const source = '<score-partwise version="4.0"><part/></score-partwise>';
+    const beats = [0, 1].map(index => ({ notes: [{ string: 3, fret: index, id: index + 1 }], playbackStart: index * 480, graceType: 0, isRest: false }));
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, tracks: [{ staves: [{ bars: [{ voices: [{ beats }] }] }] }] } }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('import.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    const at = { measure: 0, beat: 0, voice: 0 };
+    const press = (name: string) => fireEvent.click(screen.getByRole('button', { name, exact: true }));
+    const pressed = (name: string) => screen.getByRole('button', { name, exact: true }).getAttribute('aria-pressed');
+    const undo = () => fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    const reselect = () => fireEvent.click(screen.getByTestId('choose-note'));
+    try {
+      // A mark, then the same mark taken off.
+      press('Staccato');
+      expect(mocks.setMusicXmlMarks).toHaveBeenLastCalledWith(source, expect.anything(), [at], 'staccato', true);
+      expect(screen.getByText('Staccato added.')).toBeTruthy();
+      undo();
+      mocks.inspectMusicXmlMarks.mockReturnValue({ rest: false, marks: ['staccato'] });
+      reselect();
+      expect(pressed('Staccato')).toBe('true');
+      press('Staccato');
+      expect(mocks.setMusicXmlMarks).toHaveBeenLastCalledWith(source, expect.anything(), [at], 'staccato', false);
+      expect(screen.getByText('Staccato removed.')).toBeTruthy();
+      undo();
+      mocks.inspectMusicXmlMarks.mockReturnValue({ rest: false, marks: [] });
+
+      // Dynamics toggle on a beat.
+      press('Mezzo forte (mf)');
+      expect(mocks.setMusicXmlDynamic).toHaveBeenLastCalledWith(source, expect.anything(), at, 'mf');
+      expect(screen.getByText('Dynamic mf set.')).toBeTruthy();
+      undo();
+      mocks.inspectMusicXmlDynamics.mockReturnValue({ dynamic: 'mf', hairpin: 'crescendo' });
+      reselect();
+      expect(pressed('Mezzo forte (mf)')).toBe('true');
+      press('Mezzo forte (mf)');
+      expect(mocks.setMusicXmlDynamic).toHaveBeenLastCalledWith(source, expect.anything(), at, null);
+      expect(screen.getByText('Dynamic removed.')).toBeTruthy();
+      undo();
+      // A hairpin the beat is under is taken out by the same button.
+      expect(pressed('Crescendo')).toBe('true');
+      press('Crescendo');
+      expect(mocks.removeMusicXmlHairpin).toHaveBeenLastCalledWith(source, expect.anything(), at);
+      expect(screen.getByText('Crescendo removed.')).toBeTruthy();
+      undo();
+      mocks.inspectMusicXmlDynamics.mockReturnValue({ dynamic: null, hairpin: null });
+      reselect();
+      press('Diminuendo');
+      expect(mocks.addMusicXmlHairpin).toHaveBeenLastCalledWith(source, expect.anything(), at, at, 'diminuendo');
+      expect(screen.getByText('Diminuendo added.')).toBeTruthy();
+      undo();
+
+      // Slurs, glissandi and octave lines.
+      press('Slur');
+      expect(mocks.addMusicXmlSlur).toHaveBeenLastCalledWith(source, expect.anything(), at, null);
+      undo();
+      press('Glissando');
+      expect(mocks.addMusicXmlGlissando).toHaveBeenLastCalledWith(source, expect.anything(), at);
+      undo();
+      press('8va (octave higher)');
+      expect(mocks.addMusicXmlOttava).toHaveBeenLastCalledWith(source, expect.anything(), at, at, '8va');
+      expect(screen.getByText('8va line added.')).toBeTruthy();
+      undo();
+      mocks.inspectMusicXmlSpanners.mockReturnValue({ slur: true, glissando: true, ottava: '8va' });
+      reselect();
+      press('Slur');
+      expect(mocks.removeMusicXmlSlur).toHaveBeenLastCalledWith(source, expect.anything(), at);
+      undo();
+      press('Glissando');
+      expect(mocks.removeMusicXmlGlissando).toHaveBeenLastCalledWith(source, expect.anything(), at);
+      undo();
+      press('8va (octave higher)');
+      expect(mocks.removeMusicXmlOttava).toHaveBeenLastCalledWith(source, expect.anything(), at);
+      undo();
+      mocks.inspectMusicXmlSpanners.mockReturnValue({ slur: false, glissando: false, ottava: null });
+      reselect();
+
+      // Spelling and moving pitch.
+      press('Flat (♭)');
+      expect(mocks.setMusicXmlSpelling).toHaveBeenLastCalledWith(source, expect.anything(), [at], 'flat');
+      expect(screen.getByText('Spelled as flat (♭).')).toBeTruthy();
+      undo();
+      expect(screen.getByRole('button', { name: 'Natural (♮)', exact: true }).hasAttribute('disabled')).toBe(true);
+      press('Raise a semitone');
+      expect(mocks.transposeMusicXmlBeats).toHaveBeenLastCalledWith(source, expect.anything(), [at], 1);
+      undo();
+      press('Lower an octave');
+      expect(mocks.transposeMusicXmlBeats).toHaveBeenLastCalledWith(source, expect.anything(), [at], -12);
+      undo();
+
+      // Stem direction and notehead shape.
+      press('Stem down');
+      expect(mocks.setMusicXmlStems).toHaveBeenLastCalledWith(source, expect.anything(), [at], 'down');
+      expect(screen.getByText('Stem down set.')).toBeTruthy();
+      undo();
+      expect(pressed('Automatic stem')).toBe('true');
+      press('Break the beam after this beat');
+      expect(mocks.setMusicXmlBeams).toHaveBeenLastCalledWith(source, expect.anything(), [at], 'split');
+      undo();
+      press('X notehead');
+      expect(mocks.setMusicXmlNoteheads).toHaveBeenLastCalledWith(source, expect.anything(), [at], 'x');
+      undo();
+      mocks.inspectMusicXmlNoteStyle.mockReturnValue({ stem: 'up', notehead: 'inverted triangle', rest: false });
+      reselect();
+      expect(pressed('Stem up')).toBe('true');
+      expect(pressed('Inverted triangle notehead')).toBe('true');
+      mocks.inspectMusicXmlNoteStyle.mockReturnValue({ stem: 'auto', notehead: 'normal', rest: false });
+      reselect();
+
+      // A range takes a mark, a hairpin, a slur, an octave line and a move on every beat.
+      fireEvent.click(screen.getByTestId('choose-range'));
+      const both = [at, { measure: 0, beat: 1, voice: 0 }];
+      press('Accent');
+      expect(mocks.setMusicXmlMarks).toHaveBeenLastCalledWith(source, expect.anything(), both, 'accent', true);
+      expect(screen.getByText('Accent added on the range.')).toBeTruthy();
+      undo();
+      press('Crescendo');
+      expect(mocks.addMusicXmlHairpin).toHaveBeenLastCalledWith(source, expect.anything(), both[0], both[1], 'crescendo');
+      undo();
+      press('Slur');
+      expect(mocks.addMusicXmlSlur).toHaveBeenLastCalledWith(source, expect.anything(), both[0], both[1]);
+      undo();
+      press('15ma (two octaves higher)');
+      expect(mocks.addMusicXmlOttava).toHaveBeenLastCalledWith(source, expect.anything(), both[0], both[1], '15ma');
+      undo();
+      press('Raise an octave');
+      expect(mocks.transposeMusicXmlBeats).toHaveBeenLastCalledWith(source, expect.anything(), both, 12);
+      undo();
+
+      // An engine refusal is shown and nothing is recorded.
+      mocks.setMusicXmlMarks.mockImplementationOnce(() => { throw new Error('Staccato needs a note; a rest cannot take it.'); });
+      press('Staccato');
+      expect(screen.getAllByRole('alert').some(alert => alert.textContent?.includes('needs a note'))).toBe(true);
+      expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+
+      // Colour, courtesy accidental, cue note, pedal and sticking go through the same single-step path.
+      press('Red notes');
+      expect(mocks.setMusicXmlColors).toHaveBeenLastCalledWith(source, expect.anything(), both, 'red');
+      expect(screen.getByText('Colour red set.')).toBeTruthy();
+      undo();
+      press('Automatic colour');
+      expect(screen.getByText('Colour cleared.')).toBeTruthy();
+      undo();
+      press('Courtesy accidental (in parentheses)');
+      expect(mocks.setMusicXmlCourtesy).toHaveBeenCalled();
+      undo();
+      press('Cue note');
+      expect(mocks.setMusicXmlCues).toHaveBeenLastCalledWith(source, expect.anything(), both, true);
+      undo();
+      press('Pedal mark');
+      expect(screen.getByText(/Pedal added\.|A pedal mark needs at least two beats/)).toBeTruthy();
+      // The measure-level commands run the engines that read the real source, so a fake source is refused.
+      for (const name of ['Measure repeat (%)', 'Double barline', 'System break']) {
+        press(name);
+        expect(screen.getAllByRole('alert').length).toBeGreaterThan(0);
+      }
+      press('Trill line');
+
+      // A grace note takes its own marks and a slur to its note; its dynamics go on that note.
+      fireEvent.click(screen.getByTestId('choose-grace'));
+      expect(screen.getByRole('button', { name: 'Staccato', exact: true }).hasAttribute('disabled')).toBe(false);
+      expect(screen.getByRole('button', { name: 'Glissando', exact: true }).hasAttribute('disabled')).toBe(false);
+      expect(screen.getByRole('button', { name: 'Slur', exact: true }).hasAttribute('disabled')).toBe(false);
+      fireEvent.click(screen.getByRole('button', { name: 'Slur', exact: true }));
+      expect(mocks.addMusicXmlGraceSlur).toHaveBeenCalledTimes(1);
+      expect(mocks.addMusicXmlGraceSlur).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), expect.anything(), 'slur');
+      // A dynamic, hairpin or octave line set on a grace note goes on the note it leads to.
+      fireEvent.click(screen.getByTestId('choose-grace'));
+      fireEvent.click(screen.getByRole('button', { name: 'Mezzo forte (mf)', exact: true }));
+      expect(mocks.setMusicXmlDynamic).toHaveBeenLastCalledWith(expect.any(String), expect.anything(), { measure: 0, beat: 1, voice: 0 }, 'mf');
+    } finally {
+      for (const mock of Object.values(mocks)) mock.mockClear();
+      mocks.inspectMusicXmlMarks.mockReturnValue({ rest: false, marks: [] });
+      mocks.inspectMusicXmlDynamics.mockReturnValue({ dynamic: null, hairpin: null });
+      mocks.inspectMusicXmlSpanners.mockReturnValue({ slur: false, glissando: false, ottava: null });
+      mocks.inspectMusicXmlNoteStyle.mockReturnValue({ stem: 'auto', notehead: 'normal', rest: false });
+    }
+  }, 45000);
+
+  it('reports an imported note that has gone from the source, and an edit the engine refuses', async () => {
+    const imported = { ...preview, source: '<score-partwise version="4.0"><part/></score-partwise>', sourceIdByModelNoteId: new Map([[1, 'n1']]) };
+    readMusicXml.mockReturnValue(imported);
+    musicXmlEditorState.mockReturnValue({ notes: [] });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('import.musicxml', imported.source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    expect(screen.getByRole('alert').textContent).toContain('The selected source note is no longer available');
+    // The engine cannot read the source, or refuses the edit.
+    musicXmlEditorState.mockImplementation(() => { throw new Error('This source cannot be read.'); });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    expect(screen.getByRole('alert').textContent).toContain('This source cannot be read.');
+    // A fret out of range, or the one already there, is not applied.
+    musicXmlEditorState.mockReturnValue({ notes: [] });
+    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '40' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    expect(screen.getByRole('alert').textContent).toContain('Frets must be whole numbers from 0 to 36.');
+  });
+
+  it('will not set a duration by key inside a tuplet or on a value it cannot edit, and ignores a digit where there is no string', async () => {
+    const source = '<score-partwise version="4.0"><part/></score-partwise>';
+    const beats = [0, 1].map(index => ({ notes: [{ string: 3, fret: index, id: index + 1 }], playbackStart: index * 480, graceType: 0, isRest: false }));
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, masterBars: [{}], tracks: [{ staves: [{ bars: [{ voices: [{ beats }] }] }] }] } }));
+    inspectMusicXmlTriplet.mockReturnValue({ triplet: true, canRemove: true, size: 3, start: 0 });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('tuplet.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    runCommand('Note input');
+    fireEvent.click(screen.getByTestId('key-3'));
+    expect(screen.getAllByRole('alert').map(item => item.textContent).join(' ')).toContain('triplet');
+    // Outside a tuplet, a value the editor cannot read is left alone.
+    inspectMusicXmlTriplet.mockReturnValue({ triplet: false, canRemove: false });
+    inspectMusicXmlDuration.mockReturnValue({ denominator: null, dots: 0, rest: false, reason: 'Kept as written' });
+    fireEvent.click(screen.getByTestId('choose-next-note'));
+    fireEvent.click(screen.getByTestId('key-3'));
+    expect(changeMusicXmlDuration).not.toHaveBeenCalled();
+    // With note input off, a digit where there is no string is not a fret.
+    runCommand('Note input');
+    fireEvent.click(screen.getByTestId('choose-staff-pitch'));
+    fireEvent.click(screen.getByTestId('key-3'));
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+  }, 60000);
+});
