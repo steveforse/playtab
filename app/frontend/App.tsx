@@ -1381,8 +1381,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // A drum hit dragged on the percussion staff to another drum's line: it moves to the lane
   // that plays that drum, on the same beat, as one undo step.
   function moveDrumHit(target: ScoreSelection, key: number) {
+    // The Player reports a drag only when it starts on a hit, so the target is always a note on a lane.
     const found = staffSuggestion(key, preview, score);
-    if (target.kind !== 'note' || target.string === null) return;
     if (!found) { setError('No lane of this drum part plays that drum.'); return; }
     // The same lane plays the other drum at another fret: only the fret changes.
     if (found.string === target.string) {
@@ -1952,8 +1952,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     const fret = outcome.fret;
     const after = { ...selection, string: destination, fret };
     if (!updateSelectedScore(selection, notes => {
-      const existing = notes.find(note => note.string === selection.string);
-      if (!existing) return;
+      // A move is only offered for a note on the selected string (moveOutcome is null otherwise).
+      const existing = notes.find(note => note.string === selection.string)!;
       existing.string = destination;
       existing.fret = fret;
       notes.sort((left, right) => left.string - right.string);
@@ -2034,13 +2034,14 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     if (!beat?.notes.some(note => note.string === selectionToDelete.string)) return;
     const lastMember = mode === 'rest' || beat.notes.length === 1;
     const after: ScoreSelection = { ...selectionToDelete, kind: lastMember ? 'rest' : 'empty', noteId: null, fret: null };
-    if (!updateSelectedScore(selectionToDelete, notes => {
+    // Taking a note out of a valid native score cannot make it invalid, so this always applies.
+    updateSelectedScore(selectionToDelete, notes => {
       if (mode === 'rest') notes.splice(0);
       else {
         const index = notes.findIndex(note => note.string === selectionToDelete.string);
         if (index >= 0) notes.splice(index, 1);
       }
-    }, undefined, after, mode === 'rest' ? 'Make rest' : 'Remove note')) return;
+    }, undefined, after, mode === 'rest' ? 'Make rest' : 'Remove note');
     setSelection(after);
     documentRefocus();
   }

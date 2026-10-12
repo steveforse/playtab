@@ -100,8 +100,8 @@ test('Delete on an empty string of a native beat leaves the beat alone', async (
 for (const [command, message] of [
   ['Crescendo', 'Select the notes the hairpin covers.'],
   ['8va (octave higher)', 'Select the notes the octave line covers.'],
-  // A slur from a grace note is a grace slur, which is refused before the range is read.
-  ['Slur', 'A grace note needs the note it leads to for a slur.'],
+  // A slur over a range covers the range even from a grace note (decision 62); a range of only a grace note has no notes for it.
+  ['Slur', 'Select the notes the slur covers.'],
 ] as const) {
   test(`a ${command} over a range holding only a grace note asks for notes`, async ({ page }) => {
     await page.goto('/');

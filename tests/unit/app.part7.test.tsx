@@ -728,8 +728,12 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.click(screen.getByTestId('key-1'));
     expect(screen.getByText('Fret 1')).toBeTruthy();
-    // The status line shows a fret still being typed.
+    // The status line shows a fret still being typed, until the pause for a second digit has passed.
     expect(screen.getByText('Fret 1 — type another digit for a two-digit fret')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText(/type another digit/)).toBeNull(), { timeout: 3000 });
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    fireEvent.click(screen.getByTestId('key-1'));
     fireEvent.click(screen.getByTestId('key-2'));
     expect(screen.getByText('Fret 12')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
