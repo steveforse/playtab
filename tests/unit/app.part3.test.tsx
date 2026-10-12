@@ -204,7 +204,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '28' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
     expect(promoteNativeScore).toHaveBeenCalledOnce();
     expect(screen.getByText('Fret 28')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo', exact: true }));
@@ -422,7 +422,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
     expect(screen.getByText('Fret 4')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'String 2' }));
     expect(screen.getByText('String 2')).toBeTruthy();
@@ -603,7 +603,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '5' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
     expect(screen.getByText('Fret 5')).toBeTruthy();
     fireEvent.click(screen.getByTestId('render-fail'));
     expect(screen.getByRole('alert').textContent).toContain('“Change fret to 5” could not be displayed, so it was undone: Layout failed.');
@@ -658,11 +658,11 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-empty'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '1' } });
-    fireEvent.click(screen.getByRole('button', { name: /^(Apply|Add note)$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^(Apply|Add note)$/, hidden: false }));
     expect(addMusicXmlNote).toHaveBeenCalledWith(imported.source, imported.score, expect.objectContaining({ measure: 0, beat: 1, string: 2, fret: 1 }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '23' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
     await waitFor(() => expect(screen.getByText('Fret 23')).toBeTruthy());
     fireEvent.keyDown(document, { key: 'Delete' });
     fireEvent.keyDown(document, { key: 'z', ctrlKey: true });
@@ -752,7 +752,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('choose-note'));
     // Above fret 22 the score is promoted to MusicXML first; the note must be found there.
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '30' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
     expect(screen.getByRole('alert').textContent).toContain('could not be matched after promotion');
   }, 60000);
 });

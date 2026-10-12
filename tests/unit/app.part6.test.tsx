@@ -516,16 +516,16 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
     createBlankMusicXml.mockReturnValue('<score-partwise blank="yes"/>');
     readMusicXml.mockReturnValue({ ...preview, source: '<score-partwise blank="yes"/>', score: { title: 'Untitled', masterBars: [{}], tracks: [{ staves: [{ bars: [{ voices: [{ beats: [] }] }] }] }] } });
     fireEvent.click(screen.getByRole('button', { name: 'New score…' }));
     fireEvent.click(screen.getByRole('button', { name: 'Create score' }));
-    fireEvent.click(screen.getByRole('button', { name: `Close ${score.title}` }));
+    fireEvent.click(screen.getByRole('button', { name: `Close ${score.title}`, hidden: false }));
     await screen.findByRole('dialog', { name: 'Unsaved changes' });
     fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
     fireEvent.change(screen.getAllByLabelText('Fret')[0], { target: { value: '5' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
     finish(response({ id: 1, title: score.title, revision: 1 }));
     await waitFor(() => expect(screen.getByText('More changes were made while saving. Save and continue again.')).toBeTruthy());
     expect(screen.getByText('Fret 5')).toBeTruthy();
@@ -548,7 +548,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
     const save = screen.getByRole('button', { name: 'Save changes' });
     fireEvent.click(save);
     fireEvent.click(save);

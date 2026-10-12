@@ -282,7 +282,7 @@ describe('workspace application', () => {
     // A second note on the beat that has one, then that note moved to another string.
     fireEvent.click(screen.getByTestId('choose-empty'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: /^(Apply|Add note)$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^(Apply|Add note)$/, hidden: false }));
     const undo = () => screen.getByRole('button', { name: 'Undo' });
     const steps = undo().getAttribute('title');
     fireEvent.click(screen.getByRole('button', { name: 'String 4' }));
@@ -388,12 +388,12 @@ describe('workspace application', () => {
     const dialog = screen.getByRole('dialog', { name: 'Time signature' });
     expect(within(dialog).getByText('Affects measures 1–2 (2 total).')).toBeTruthy();
     expect(within(dialog).getByText('Measure 2, voice 1: final time is not removable rest.')).toBeTruthy();
-    expect(within(dialog).getByRole('button', { name: 'Apply' }).hasAttribute('disabled')).toBe(true);
+    expect(within(dialog).getByRole('button', { name: 'Apply', hidden: false }).hasAttribute('disabled')).toBe(true);
     fireEvent.change(within(dialog).getByLabelText('Numerator'), { target: { value: '4' } });
     fireEvent.change(within(dialog).getByLabelText('Apply to'), { target: { value: 'from' } });
     expect(within(dialog).getByText('Affects measures 1–2 (2 total).')).toBeTruthy();
     expect(changeMusicXmlMeter).toHaveBeenLastCalledWith('<score-partwise/>', expect.anything(), 0, 4, 4, 'from');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply', hidden: false }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
@@ -417,9 +417,9 @@ describe('workspace application', () => {
     const dialog = screen.getByRole('dialog', { name: 'Pickup' });
     fireEvent.change(within(dialog).getByLabelText('Numerator'), { target: { value: '4' } });
     expect(within(dialog).getByText('Pickup length must be shorter.')).toBeTruthy();
-    expect(within(dialog).getByRole('button', { name: 'Apply' }).hasAttribute('disabled')).toBe(true);
+    expect(within(dialog).getByRole('button', { name: 'Apply', hidden: false }).hasAttribute('disabled')).toBe(true);
     fireEvent.change(within(dialog).getByLabelText('Numerator'), { target: { value: '1' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply', hidden: false }));
     expect(changeMusicXmlPickup).toHaveBeenLastCalledWith('<score-partwise/>', expect.anything(), 1, 8);
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
@@ -444,17 +444,17 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'New score…' }));
     fireEvent.click(screen.getByRole('button', { name: 'Create score' }));
     // Leaving with work in hand asks first; Cancel keeps it.
-    const close = screen.getByRole('button', { name: `Close ${score.title}` });
+    const close = screen.getByRole('button', { name: `Close ${score.title}`, hidden: false });
     close.focus();
     fireEvent.click(close);
     await screen.findByRole('dialog', { name: 'Unsaved changes' });
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel', hidden: false }));
     // A fret that is not a whole number is not saved or carried away.
     fireEvent.click(close);
     await screen.findByRole('dialog', { name: 'Unsaved changes' });
     fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
     await waitFor(() => expect(screen.getByText('Enter a whole-number fret before saving or leaving.')).toBeTruthy());
-    expect(screen.getByRole('button', { name: `Close ${score.title}` })).toBeTruthy();
+    expect(screen.getByRole('button', { name: `Close ${score.title}`, hidden: false })).toBeTruthy();
     frame.mockRestore();
   });
 
@@ -472,7 +472,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await screen.findByRole('dialog', { name: 'Score changed in another tab' });
     fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
@@ -486,7 +486,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Resolve conflict…' }));
     fireEvent.click(screen.getByRole('button', { name: 'Reload saved version…' }));
     await screen.findByRole('dialog', { name: 'Discard unsaved changes' });
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel', hidden: false }));
     expect(screen.getByText('Fret 4')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Resolve conflict…' }));
     await screen.findByRole('dialog', { name: 'Score changed in another tab' });
@@ -528,11 +528,11 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-empty'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '1' } });
-    fireEvent.click(screen.getByRole('button', { name: /^(Apply|Add note)$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^(Apply|Add note)$/, hidden: false }));
     expect(screen.getByText('String 2')).toBeTruthy();
     expect(screen.getByText('Fret 1')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '2' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
     expect(screen.getByText('Fret 2')).toBeTruthy();
   });
 

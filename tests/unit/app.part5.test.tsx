@@ -419,7 +419,7 @@ describe('workspace application', () => {
     readMusicXml.mockReturnValue({ ...preview, source: '<score-partwise blank="yes"/>', score: { title: 'Untitled', masterBars: [{}], tracks: [{ staves: [{ bars: [{ voices: [{ beats: [] }] }] }] }] } });
     fireEvent.click(screen.getByRole('button', { name: 'New score…' }));
     fireEvent.click(screen.getByRole('button', { name: 'Create score' }));
-    fireEvent.click(screen.getByRole('button', { name: `Close ${score.title}` }));
+    fireEvent.click(screen.getByRole('button', { name: `Close ${score.title}`, hidden: false }));
     await screen.findByRole('dialog', { name: 'Unsaved changes' });
     fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
     await waitFor(() => expect(screen.getByText('Save failed. Your work is still here; retry or cancel.')).toBeTruthy());
@@ -467,7 +467,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
     expect(screen.getByText('Unsaved changes')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Practice', exact: true }));
     openImport();
@@ -477,7 +477,7 @@ describe('workspace application', () => {
     expect(screen.queryByRole('dialog', { name: 'Unsaved changes' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     await screen.findByRole('dialog', { name: 'Discard unsaved changes' });
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel', hidden: false }));
     expect(screen.getByText('Unsaved changes')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Discard unsaved changes' })).getByRole('button', { name: 'Discard changes' }));
@@ -545,19 +545,23 @@ describe('workspace application', () => {
     fireEvent.click(within(standalone).getByRole('button', { name: 'Apply text' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
     runCommand('Lyrics & chords…');
-    fireEvent.change(area, { target: { value: 'VERSE\nNew words' } });
-    expect(within(standalone).getByText('15 / 20,000 characters')).toBeTruthy();
-    fireEvent.click(within(standalone).getByRole('button', { name: 'Apply text' }));
+    // Closed dialogs unmount their contents, so re-query after reopening.
+    const reopened = screen.getByRole('dialog', { name: 'Lyrics and chords text' });
+    fireEvent.change(within(reopened).getByLabelText<HTMLTextAreaElement>('Lyrics and chords text'), { target: { value: 'VERSE\nNew words' } });
+    expect(within(reopened).getByText('15 / 20,000 characters')).toBeTruthy();
+    fireEvent.click(within(reopened).getByRole('button', { name: 'Apply text' }));
     expect(screen.getByText('Lyrics & chords text updated.')).toBeTruthy();
     runCommand('Lyrics & chords…');
-    fireEvent.change(area, { target: { value: '' } });
-    fireEvent.click(within(standalone).getByRole('button', { name: 'Apply text' }));
+    const cleared = screen.getByRole('dialog', { name: 'Lyrics and chords text' });
+    fireEvent.change(within(cleared).getByLabelText<HTMLTextAreaElement>('Lyrics and chords text'), { target: { value: '' } });
+    fireEvent.click(within(cleared).getByRole('button', { name: 'Apply text' }));
     expect(screen.getByText('Lyrics & chords text removed.')).toBeTruthy();
     setMusicXmlStandaloneLyrics.mockImplementationOnce(() => { throw new Error('Lyrics & chords text is limited to 20,000 characters.'); });
     runCommand('Lyrics & chords…');
-    fireEvent.click(within(standalone).getByRole('button', { name: 'Apply text' }));
-    expect(within(standalone).getByRole('alert').textContent).toContain('20,000');
-    fireEvent.click(within(standalone).getByRole('button', { name: 'Cancel' }));
+    const limited = screen.getByRole('dialog', { name: 'Lyrics and chords text' });
+    fireEvent.click(within(limited).getByRole('button', { name: 'Apply text' }));
+    expect(within(limited).getByRole('alert').textContent).toContain('20,000');
+    fireEvent.click(within(limited).getByRole('button', { name: 'Cancel' }));
     inspectMusicXmlLyrics.mockImplementationOnce(() => { throw new Error('Select an ordinary beat to edit its lyric.'); });
     runCommand('Lyric syllable…');
     expect(screen.getByRole('alert').textContent).toContain('Select an ordinary beat');
@@ -784,7 +788,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
     expect(screen.getByRole('alert').textContent).toContain('no unique source identity');
     expect(applyMusicXmlEdits).not.toHaveBeenCalled();
   });
