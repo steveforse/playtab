@@ -1013,6 +1013,30 @@ describe('workspace application', () => {
     expect(screen.getByRole('alert').textContent).toContain('A pedal mark needs at least two beats');
   });
 
+  it('keeps the current draft and says why when an undone step cannot be restored', async () => {
+    const source = '<score-partwise version="4.0"><part/></score-partwise>';
+    const beat = { notes: [{ string: 3, fret: 0, id: 1 }], playbackStart: 0, graceType: 0, isRest: false };
+    let broken = false;
+    readMusicXml.mockImplementation((value: string) => {
+      if (broken) throw new Error('That earlier version could not be read.');
+      return { ...preview, source: value, score: { ...preview.score, tracks: [{ staves: [{ bars: [{ voices: [{ beats: [beat] }] }] }] }] } };
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('import.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    fireEvent.click(screen.getByRole('button', { name: 'Staccato', exact: true }));
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
+    broken = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByRole('alert').textContent).toContain('could not be read');
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
+  });
+
   it('keeps the strings of a chord in order when one of its notes moves to another string', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
     render(<App />);
@@ -3899,7 +3923,7 @@ describe('workspace application', () => {
   it('moves an imported note to another string through the source edit', async () => {
     const imported = { ...preview, source: '<score-partwise version="4.0"><part/></score-partwise>', sourceIdByModelNoteId: new Map([[1, 'n1']]),
       score: { ...preview.score, tracks: [{ staves: [{ tuning: [62, 59, 55, 50, 67], capo: 0, bars: [{ voices: [{ beats: [{ notes: [{ string: 3, fret: 0, id: 1 }], playbackStart: 0, graceType: 0, isRest: false }] }] }] }] }] } };
-    readMusicXml.mockImplementation((value: string) => ({ ...imported, source: value }));
+    readMusicXml.mockImplementation((value: string) => ({ ...imported, source: value, sourceLocationById: new Map([['n1', { measure: 1, beat: 1, voice: 1, string: 4 }]]) }));
     const notes = [{ index: 0, measure: 0, beat: 0, voice: 0, string: 3, fret: 0, technique: 'none', sourceIdentity: { id: 'n1', address: '0:1:0:main:main:3' } }];
     musicXmlEditorState.mockReturnValue({ notes });
     applyMusicXmlEdits.mockReturnValue('<moved/>');
