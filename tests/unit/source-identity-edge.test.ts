@@ -56,4 +56,32 @@ describe('source identity on files it cannot map', () => {
     const reconciled = reconcileSourceIdentityMap(graced, before, after);
     expect(reconciled.noteIds.filter(id => before.noteIds.includes(id)).length).toBeGreaterThan(0);
   });
+
+  it('follows a chord whose two notes end up on different beats, giving the moved note the carried id', () => {
+    const score = (second: string) => `<score-partwise><part-list><score-part id="P1"/></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions>`
+      + `<staff-details><staff-lines>5</staff-lines></staff-details></attributes>`
+      + `<note><pitch><step>G</step><octave>3</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><notations><technical><string>3</string><fret>0</fret></technical></notations></note>`
+      + `${second}</measure></part></score-partwise>`;
+    const note = (chord: boolean) => `<note>${chord ? '<chord/>' : ''}<pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><notations><technical><string>2</string><fret>3</fret></technical></notations></note>`;
+    const chordSource = score(note(true));
+    const splitSource = score(note(false));
+    const before = createSourceIdentityMap(chordSource);
+    expect(before.noteIds).toHaveLength(2);
+    const after = reconcileSourceIdentityMap(chordSource, before, splitSource, [{ kind: 'note', id: before.noteIds[1], address: '0:1:1:main:main:2' }]);
+    expect(after.noteIds).toEqual(before.noteIds);
+    expect(new Set(after.beatIds).size).toBe(after.beatIds.length);
+  });
+
+  it('gives notes of a six-line tablature staff their ids even though its beats are not tracked', () => {
+    const build = (fret: number) => `<score-partwise><part-list><score-part id="P1"/></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions>`
+      + `<staves>2</staves><staff-details number="2"><staff-lines>6</staff-lines><staff-tuning line="1"><tuning-step>E</tuning-step><tuning-octave>2</tuning-octave></staff-tuning></staff-details></attributes>`
+      + `<note><pitch><step>G</step><octave>3</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><staff>2</staff><notations><technical><string>3</string><fret>${fret}</fret></technical></notations></note>`
+      + `<note><pitch><step>A</step><octave>3</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><staff>2</staff><notations><technical><string>3</string><fret>2</fret></technical></notations></note>`
+      + `</measure></part></score-partwise>`;
+    const before = createSourceIdentityMap(build(0));
+    expect(before.noteIds).toHaveLength(2);
+    const after = reconcileSourceIdentityMap(build(0), before, build(1));
+    expect(after.noteIds[1]).toBe(before.noteIds[1]);
+    expect(after.noteIds[0]).not.toBe(before.noteIds[0]);
+  });
 });
