@@ -305,7 +305,7 @@ Decisions made without asking, in order. Each is easy to reverse.
 | `ContextMenu.tsx` "key from outside the menu" | React only delivers keys from inside the menu; the next line's check still rejects other menus | existing context-menu tests |
 | `grace.ts` grace partner count and main-note partner count | a missing or doubled partner throws "cannot be uniquely matched" first, and a notation staff of only rests throws "voice cannot be matched" in `rhythmLanes` first | both refusals asserted in `damaged-reach.test.ts` |
 
-Everything else still uncovered is tested-or-testable and listed in the next paragraph of this file when found.
+Everything else that was uncovered is being tested, not removed.
 
 ## Not done, and where to pick it up
 
