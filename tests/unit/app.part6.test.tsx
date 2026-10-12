@@ -772,6 +772,11 @@ describe('workspace application', () => {
     removeMusicXmlNotes.mockReturnValueOnce({ source: '<moved/>', dependencies: ['a flam'] });
     fireEvent.click(screen.getByTestId('pitch-drag'));
     expect(screen.getByRole('alert').textContent).toContain('remove that before moving it');
+    // A drum hit whose sticking the engine cannot read is shown without one.
+    notationMocks.inspectSticking.mockImplementation(() => { throw new Error('unreadable'); });
+    fireEvent.click(screen.getByTestId('choose-note'));
+    expect(screen.getByRole('button', { name: 'Sticking: right hand (R)' }).getAttribute('aria-pressed')).not.toBe('true');
+    notationMocks.inspectSticking.mockImplementation(() => null);
     // Sticking is written over the hit; a source the engine cannot read is refused.
     fireEvent.click(screen.getByRole('button', { name: 'Sticking: right hand (R)' }));
     expect(screen.getByRole('button', { name: 'Sticking: right hand (R)' })).toBeTruthy();

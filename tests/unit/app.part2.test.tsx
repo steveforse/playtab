@@ -91,6 +91,17 @@ const partMocks = vi.hoisted(() => ({
   partNoteCount: vi.fn(() => 8),
   setPartInstrument: vi.fn((source: string) => `${source}<!--renamed-->`),
 }));
+// A trill line is read from the real source, which these fake sources do not hold; a test can say what is there.
+const trillLine = vi.hoisted(() => ({ under: false, extent: [] as unknown[] }));
+vi.mock('../../app/frontend/music/editor/trillLine', async importOriginal => {
+  const real = await importOriginal<typeof import('../../app/frontend/music/editor/trillLine')>();
+  return {
+    ...real,
+    inspectMusicXmlTrillLine: (...args: Parameters<typeof real.inspectMusicXmlTrillLine>) => trillLine.under || real.inspectMusicXmlTrillLine(...args),
+    trillLineExtent: (...args: Parameters<typeof real.trillLineExtent>) => (trillLine.under ? trillLine.extent : real.trillLineExtent(...args)) as ReturnType<typeof real.trillLineExtent>,
+    setMusicXmlTrillLine: (source: string, ...rest: unknown[]) => (trillLine.under ? `${source}<!--trill-line-removed-->` : (real.setMusicXmlTrillLine as (...a: unknown[]) => string)(source, ...rest)),
+  };
+});
 vi.mock('../../app/frontend/music/editor/parts', async importOriginal => ({ ...(await importOriginal<object>()), ...partMocks }));
 vi.mock('../../app/frontend/music/musicxml', () => ({
   readMusicXml, promoteNativeScore, createBlankMusicXml, OPEN_G_TUNING: [62, 59, 55, 50, 67],
@@ -430,6 +441,41 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('choose-empty'));
     fireEvent.click(screen.getByTestId('key-c'));
     expect(addMusicXmlNote).toHaveBeenLastCalledWith('<score-partwise><resized/><note/></score-partwise>', expect.anything(), expect.objectContaining({ measure: 0 }));
+  });
+
+  it('takes a pedal mark and a trill line off the selected beat, and says when no trill line is there', async () => {
+    const source = '<score-partwise version="4.0"><part/></score-partwise>';
+    const beats = [0, 1].map(index => ({ notes: [{ string: 3, fret: index, id: index + 1 }], playbackStart: index * 480, graceType: 0, isRest: false }));
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, tracks: [{ staves: [{ bars: [{ voices: [{ beats }] }] }] }] } }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('import.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    try {
+      notationMocks.inspectMusicXmlPedal.mockReturnValue(true);
+      fireEvent.click(screen.getByTestId('choose-note'));
+      fireEvent.click(screen.getByRole('button', { name: 'Pedal mark', exact: true }));
+      expect(notationMocks.removeMusicXmlPedal).toHaveBeenCalled();
+      expect(screen.getByText('Pedal removed.')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      trillLine.under = true;
+      trillLine.extent = [{ measure: 0, beat: 0, voice: 0 }];
+      fireEvent.click(screen.getByTestId('choose-note'));
+      fireEvent.click(screen.getByRole('button', { name: 'Trill line', exact: true }));
+      expect(screen.getByText('Trill line removed.')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      trillLine.extent = [];
+      fireEvent.click(screen.getByTestId('choose-note'));
+      fireEvent.click(screen.getByRole('button', { name: 'Trill line', exact: true }));
+      expect(screen.getAllByRole('alert').some(alert => alert.textContent?.includes('not under a trill line'))).toBe(true);
+    } finally {
+      notationMocks.inspectMusicXmlPedal.mockReturnValue(false);
+      trillLine.under = false;
+    }
   });
 
   it('marks, spans and spells the selected beat from the notation palette, each as one undo step', async () => {
