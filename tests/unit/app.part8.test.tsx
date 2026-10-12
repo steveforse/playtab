@@ -354,6 +354,8 @@ describe('workspace application', () => {
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '5' } });
     fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true }));
     expect(screen.getAllByText('Saving…')).toHaveLength(1);
+    // Ctrl+S while the save is still out does not send a second one.
+    fireEvent.keyDown(document.body, { key: 's', ctrlKey: true });
     expect(fetchMock.mock.calls.filter(call => call[1]?.method === 'PATCH')).toHaveLength(1);
     finishSave(response({ id: 7, title: score.title, revision: 3 }));
     await waitFor(() => expect(screen.getByText('Unsaved changes')).toBeTruthy());
