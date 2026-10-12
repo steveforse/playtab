@@ -48,8 +48,6 @@ export type EditorCommandContext = {
   insertSelectedMeasure: (placement: "before" | "after") => void;
   measureCount: number;
   moveHistory: (direction: "undo" | "redo") => void;
-  moveOutcome: { destination: number; fret: number; pitch: string; reason: string | null; } | null;
-  moveSelectedString: () => void;
   noteSelected: boolean;
   onSelection: (run: (current: ScoreSelection) => void) => (_opener: HTMLElement) => void;
   openAnchorDialog: (kind: AnchorKind, opener: HTMLElement) => void;
@@ -163,7 +161,7 @@ const STEM_SHIFTS: [StemShiftMove, string, string][] = [
 
 export function buildEditorCommands(context: EditorCommandContext): EditorCommands {
   const { beginTransition, changeSelectedDuration, changeSelectedTriplet, checkFret, clipboard, confirmSelectedFret, copyPassage, focusFretEntry, fretDraft, graceReason, history,
-    insertSelectedMeasure, measureCount, moveHistory, moveOutcome, moveSelectedString, noteSelected, onSelection, openAnchorDialog, openBendDialog,
+    insertSelectedMeasure, measureCount, moveHistory, noteSelected, onSelection, openAnchorDialog, openBendDialog,
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
@@ -180,7 +178,6 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
       run: onSelection(current => current.fret !== null && updateSelectionFret(current, current.fret - 1)) },
     'fret-higher': { label: 'Raise fret', icon: 'add-note', iconOnly: true, disabled: selection?.string == null || (selection.fret ?? -1) >= 36,
       run: onSelection(current => updateSelectionFret(current, (current.fret ?? -1) + 1)) },
-    'move-string': { label: 'Move', disabled: !moveOutcome || Boolean(moveOutcome.reason), run: () => moveSelectedString() },
     'confirm-fret': { label: 'Fret is correct', hidden: !checkFret, title: 'This fret was hard to read in the scan; keep it as written', run: () => confirmSelectedFret() },
     'remove-note': { label: 'Remove note', shortcut: 'Delete', disabled: !noteSelected, run: onSelection(current => requestRemoval(current)) },
     'make-rest': { label: 'Make rest', hidden: !noteSelected || selection?.graceIndex !== null, reason: 'Select a note first', run: onSelection(current => requestRemoval(current, 'rest')) },

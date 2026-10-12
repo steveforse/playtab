@@ -465,6 +465,15 @@ describe('workspace application', () => {
       expect(notationMocks.removeMusicXmlPedal).toHaveBeenCalled();
       expect(screen.getByText('Pedal removed.')).toBeTruthy();
       fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      // A hairpin the beat is under is taken off from the Hairpin menu.
+      notationMocks.inspectMusicXmlDynamics.mockReturnValue({ dynamic: null, hairpin: 'crescendo' });
+      fireEvent.click(screen.getByTestId('choose-note'));
+      fireEvent.click(within(screen.getByRole('toolbar', { name: 'Editing toolbar' })).getByRole('button', { name: 'Notation' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: /^Hairpin/ }));
+      fireEvent.click(screen.getByRole('menuitem', { name: /Remove hairpin/ }));
+      expect(notationMocks.removeMusicXmlHairpin).toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      notationMocks.inspectMusicXmlDynamics.mockReturnValue({ dynamic: null, hairpin: null });
       trillLine.under = true;
       trillLine.extent = [{ measure: 0, beat: 0, voice: 0 }];
       fireEvent.click(screen.getByTestId('choose-note'));

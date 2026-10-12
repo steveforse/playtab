@@ -28,7 +28,7 @@ export interface EditorCommand {
 export type EditorCommands = Record<string, EditorCommand>;
 
 const ICON_ALIASES: Record<string, IconName> = {
-  'apply-fret': 'apply', 'move-string': 'move', 'set-tempo': 'tempo', 'remove-triplet': 'clear', 'remove-grace': 'clear',
+  'apply-fret': 'apply', 'set-tempo': 'tempo', 'remove-triplet': 'clear', 'remove-grace': 'clear',
   'remove-tie': 'clear', 'clear-passage': 'clear', 'copy-passage': 'copy', 'cut-passage': 'cut', 'paste-passage': 'paste',
   'score-settings': 'settings', 'keyboard-help': 'keyboard',
 };
