@@ -68,6 +68,14 @@ describe('technique playback contract', () => {
     const rise = events(held).filter((e): e is midi.NoteBendEvent => e instanceof midi.NoteBendEvent && e.noteKey === played[2].noteKey && e.value > 2_147_483_648);
     expect(Math.min(...rise.map(e => e.tick))).toBeLessThan(2880);
   });
+  it('plays a bend on the last note of its string like any other bent note', () => {
+    let index = 0;
+    const last = plain.replace(/<\/technical>/g, end => (++index === 4 ? '<bend><bend-alter>2</bend-alter></bend>' + end : end));
+    const { score } = readMusicXml(last, 'test.xml');
+    expect(score.tracks[0].staves[0].bars[0].voices[0].beats[3].notes[0].hasBend).toBe(true);
+    const played = events(last).filter((e): e is midi.NoteOnEvent => e instanceof midi.NoteOnEvent);
+    expect(played).toHaveLength(4);
+  });
   it('spreads a bend and release over the silent note it is tied to', () => {
     let index = 0;
     const held = plain.replace(/<\/technical>/g, end => {

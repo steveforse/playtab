@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import fs from 'node:fs';
+import { readMusicXml } from '../../app/frontend/music/musicxml';
+import { addMusicXmlGraceGroup, addMusicXmlNote } from '../../app/frontend/music/musicxml-editor';
 import { createSourceIdentityMap, reconcileSourceIdentityMap, sourceBeatCount } from '../../app/frontend/music/source-identity';
 
 vi.stubGlobal('DOMParser', DOMParser);
@@ -22,5 +24,36 @@ describe('source identity on files it cannot map', () => {
       { kind: 'note', id: before.noteIds[0], address: '0:1:0:main:main:4' },
       { kind: 'note', id: before.noteIds[0], address: '0:2:0:main:main:4' },
     ])).toThrow(/carried source note cannot be identified uniquely|Source identity carry is ambiguous/);
+  });
+
+  it('gives a map to a source that gained a grace note, each note with its own id', () => {
+    const paired = fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8');
+    const before = createSourceIdentityMap(paired);
+    // A grace note is added before the second beat: its note has no beat of its own to link.
+    const graced = paired.replace('<note><pitch><step>G</step><octave>3</octave></pitch><duration>1</duration><voice>2</voice><type>quarter</type><staff>2</staff><notations><technical><string>3</string><fret>0</fret></technical></notations></note>\n    <note><rest/>',
+      '<note><grace slash="yes"/><pitch><step>A</step><octave>3</octave></pitch><voice>2</voice><type>eighth</type><staff>2</staff><notations><technical><string>3</string><fret>2</fret></technical></notations></note><note><pitch><step>G</step><octave>3</octave></pitch><duration>1</duration><voice>2</voice><type>quarter</type><staff>2</staff><notations><technical><string>3</string><fret>0</fret></technical></notations></note>\n    <note><rest/>');
+    expect(graced).not.toBe(paired);
+    const after = reconcileSourceIdentityMap(paired, before, graced);
+    expect(after.noteIds.length).toBeGreaterThan(before.noteIds.length);
+    expect(new Set(after.noteIds).size).toBe(after.noteIds.length);
+  });
+
+  it('keeps the identity of the notes of a chord that is split into two beats', () => {
+    const paired = fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8');
+    const before = createSourceIdentityMap(paired);
+    const split = paired.replace('<note><chord/><pitch><step>G</step><octave>3</octave></pitch><duration>1</duration><voice>2</voice>', '<note><pitch><step>G</step><octave>3</octave></pitch><duration>1</duration><voice>2</voice>');
+    expect(split).not.toBe(paired);
+    const after = reconcileSourceIdentityMap(paired, before, split);
+    expect(after.noteIds).toHaveLength(before.noteIds.length);
+  });
+
+  it('carries a grace note’s id through an edit elsewhere in the score', () => {
+    const paired = fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8');
+    const score = readMusicXml(paired, 'p.musicxml').score;
+    const graced = addMusicXmlGraceGroup(paired, score, { measure: 0, beat: 1, voice: 1 }, [{ string: 2, fret: 2, from: 'none' }] as never, 16);
+    const before = createSourceIdentityMap(graced);
+    const after = addMusicXmlNote(graced, readMusicXml(graced, 'g.musicxml').score, { measure: 0, beat: 3, voice: 1, string: 2, fret: 2 });
+    const reconciled = reconcileSourceIdentityMap(graced, before, after);
+    expect(reconciled.noteIds.filter(id => before.noteIds.includes(id)).length).toBeGreaterThan(0);
   });
 });

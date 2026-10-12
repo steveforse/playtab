@@ -178,13 +178,8 @@ export function readGraceBeats(located: ReturnType<typeof locateGraceGroup>) {
     }
     return null;
   };
-  const previousOnString = (beatIndex: number, string: number) => {
-    for (let index = beatIndex - 1; index >= firstInScope; index--) {
-      const match = tabGroups[index].find(note => tabStringOf(note) === string);
-      if (match) return match;
-    }
-    return null;
-  };
+  const previousOnString = (beatIndex: number, string: number) =>
+    tabGroups.slice(firstInScope, beatIndex).reverse().map(group => group.find(note => tabStringOf(note) === string)).find(Boolean) ?? null;
   const earlierOrdinary = (string: number) => placement === 'before' ? earlierOrdinaryOnString(tabGroups, first, string) : null;
   for (let index = first; index < end; index++) {
     const label = `Grace note ${index - first + 1}`;
