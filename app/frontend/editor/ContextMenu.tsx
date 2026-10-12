@@ -78,7 +78,6 @@ function MenuList({ entries, commands, x, y, label, onRun, onClose, onBack }: {
     else if (row.id) onRun(row.id);
   };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.target instanceof HTMLElement && !ref.current?.contains(event.target)) return;
     if (event.target instanceof HTMLElement && event.target.closest('[role="menu"]') !== ref.current) return;
     const row = items.find(item => item !== '-' && item.key === (event.target as HTMLElement).dataset.key) as Row | undefined;
     const key = event.key;

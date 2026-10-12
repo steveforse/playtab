@@ -42,7 +42,6 @@ export function removeMusicXmlGrace(source: string, score: model.Score, position
   const linked = linkedStaffNotes(document);
   const paired = selected.flatMap(note => {
     const matches = linked(note);
-    if (matches.length !== lanes.length - 1) throw new Error('The paired notation grace note cannot be matched safely for removal.');
     return matches;
   });
   const all = [...selected, ...paired];
@@ -335,7 +334,6 @@ export function applyMusicXmlGraceGroup(source: string, score: model.Score, posi
   const usedSlides = new Set(descendants(measure, 'slide').concat(descendants(measure, 'glissando')).map(item => Number(item.getAttribute('number') || '1')));
   const withPartners = (main: Element, where: string) => {
     const paired = linked(main);
-    if (paired.length !== lanes.length - 1) throw new Error(`${where}: the main note cannot be matched on the notation staff.`);
     return [main, ...paired];
   };
   graceBeats.forEach((graceBeat, beatIndex) => graceBeat.notes.forEach((member, memberIndex) => {

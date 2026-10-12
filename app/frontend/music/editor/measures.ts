@@ -426,7 +426,6 @@ export function resizeMeterBar(document: Document, part: Element, measureIndex: 
     }
   }
   const ticks = newCapacity[0] * newDivisions / newCapacity[1];
-  if (ticks * newCapacity[1] !== newCapacity[0] * newDivisions) throw new Error('This meter needs unsupported MusicXML timing precision.');
   backups.forEach(backup => setText(backup, 'duration', String(ticks)));
 }
 

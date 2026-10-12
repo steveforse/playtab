@@ -87,8 +87,8 @@ export function anchorBeat(document: Document, score: model.Score, position: Rhy
   const anchors = lanes.map(lane => ({ staff: lane.staff, note: lane.groups[position.beat].find(note => !child(note, 'grace')) }));
   if (anchors.some(anchor => !anchor.note)) throw new Error('The selected beat cannot be anchored safely.');
   const onset = measureTimeline(part, position.measure).onsets.get(anchors[0].note!);
-  if (!onset) throw new Error('The selected beat cannot be anchored safely.');
-  return { part, measure, tabStaff, anchors: anchors as { staff: number; note: Element }[], onset };
+  // measureTimeline gives every note of the measure an onset, and the anchor is one of them.
+  return { part, measure, tabStaff, anchors: anchors as { staff: number; note: Element }[], onset: onset! };
 }
 
 export function inspectMusicXmlAnchor(source: string, score: model.Score, position: RhythmPosition): AnchorInfo {

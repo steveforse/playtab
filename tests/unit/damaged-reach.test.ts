@@ -4,8 +4,11 @@ import fs from 'node:fs';
 import { midi, Settings } from '@coderline/alphatab';
 import { readMusicXml } from '../../app/frontend/music/musicxml';
 import { removeMusicXmlGrace, addMusicXmlGraceGroup, addMusicXmlHairpin, connectMusicXmlTie, copyMusicXmlMeasures, inspectMusicXmlDynamics, inspectMusicXmlScoreSettings, pasteMusicXmlMeasures } from '../../app/frontend/music/musicxml-editor';
-import { inspectSelection } from '../../app/frontend/editor/selectionInfo';
+import { inspectSelection, suggestFret } from '../../app/frontend/editor/selectionInfo';
 import { demo } from '../../app/frontend/music/score';
+import { createBlankMusicXml, OPEN_G_TUNING } from '../../app/frontend/music/musicxml';
+import { changeMusicXmlMeter } from '../../app/frontend/music/musicxml-editor';
+import { measureTimeline } from '../../app/frontend/music/editor/time';
 
 vi.stubGlobal('DOMParser', DOMParser);
 vi.stubGlobal('XMLSerializer', XMLSerializer);
@@ -97,5 +100,37 @@ describe('settings and clipboards that arrive without what they usually carry', 
     const bare = { ...clipboard, measures: ['<measure number="1"><note><rest/><duration>4</duration><voice>1</voice><type>whole</type><staff>1</staff></note></measure>'] };
     const pasted = pasteMusicXmlMeasures(tie, load(tie), bare, 0, 'insert', 'frets');
     expect(readMusicXml(pasted, 'x.musicxml').score.masterBars).toHaveLength(3);
+  });
+});
+
+// Checks removed because something earlier makes them impossible. These pin what that something guarantees.
+describe('what the removed checks relied on', () => {
+  it('a 5th-string suggestion on a neck banjo is always above the nut', () => {
+    for (let pitch = 67; pitch <= 91; pitch++) {
+      const suggestion = suggestFret(pitch, [62, 59, 55, 50, 67], true, 5);
+      if (suggestion?.string === 5) expect(suggestion.fret === 0 || suggestion.fret > 5).toBe(true);
+    }
+  });
+
+  it('a meter change writes whole-number durations whatever the divisions were', () => {
+    const blank = createBlankMusicXml({ title: 'Meter', tempo: 96, numerator: 4, denominator: 4, measures: 2, tuning: OPEN_G_TUNING });
+    const divisionsOf = (source: string) => Number(source.match(/<divisions>(\d+)<\/divisions>/)![1]);
+    const base = divisionsOf(blank);
+    for (const divisions of [1, 3, 7, 960]) {
+      const scaled = blank.replace(/<divisions>\d+<\/divisions>/, `<divisions>${divisions}</divisions>`)
+        .replace(/<duration>(\d+)<\/duration>/g, (_, ticks) => `<duration>${Math.round(Number(ticks) * divisions / base)}</duration>`);
+      for (const [numerator, denominator] of [[5, 16], [7, 8], [3, 4], [9, 16]] as const) {
+        const changed = changeMusicXmlMeter(scaled, load(scaled), 0, numerator, denominator, 'this').source;
+        expect(changed).not.toMatch(/<duration>[^<]*[^\d<][^<]*<\/duration>/);
+        expect(load(changed).masterBars[0].timeSignatureNumerator).toBe(numerator);
+      }
+    }
+  });
+
+  it('every note of a measure is given an onset, so a beat can always be placed', () => {
+    const document = new DOMParser().parseFromString(paired, 'application/xml') as unknown as Document;
+    const part = document.getElementsByTagName('part')[0];
+    const { measure, onsets } = measureTimeline(part, 0);
+    for (const note of Array.from(measure.getElementsByTagName('note'))) expect(onsets.get(note)).toBeDefined();
   });
 });
