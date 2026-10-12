@@ -6,6 +6,8 @@ import { useModalDialog } from '../useModalDialog';
 export function KeyboardHelpDialog({ open, onClose, returnFocus }: { open: boolean; onClose: () => void; returnFocus?: RefObject<HTMLElement | null> }) {
   const ref = useModalDialog(open, returnFocus);
   return <dialog ref={ref} className="duplicate-dialog keyboard-help" aria-label="Keyboard help" onCancel={event => { event.preventDefault(); onClose(); }}>
+    {/* The list is long; it is built only while the dialog is open. */}
+    {open && <>
     <h2>Keyboard help</h2>
     {(Object.keys(SCOPE_TITLES) as KeyScope[]).map(scope => <section key={scope}>
       <h3>{SCOPE_TITLES[scope]}</h3>
@@ -39,5 +41,6 @@ export function KeyboardHelpDialog({ open, onClose, returnFocus }: { open: boole
       <dt>In a menu</dt><dd>Up/Down move, Right opens a submenu, Enter runs, Escape closes. Type a letter to jump to an item.</dd>
     </dl>
     <div className="duplicate-dialog-actions"><button type="button" data-dialog-first="" onClick={onClose}>Close</button></div>
+    </>}
   </dialog>;
 }
