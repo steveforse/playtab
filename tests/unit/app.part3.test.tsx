@@ -69,6 +69,10 @@ vi.mock('../../app/frontend/Player', () => ({
       <button type="button" data-testid="choose-staff-alternatives" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 2, voice: 1, string: 3, fret: null, kind: 'empty', noteId: null, graceIndex: null, graceGroupId: null, staffPitch: 55, staffAlternatives: [62, 59] })}>Choose staff alternatives</button>
       <button type="button" data-testid="choose-staff-pitch" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 2, voice: 1, string: null, fret: null, kind: 'empty', noteId: null, graceIndex: null, graceGroupId: null, staffPitch: 55 })}>Choose staff pitch</button>
       <button type="button" data-testid="choose-staff-nowhere" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 2, voice: 1, string: null, fret: null, kind: 'empty', noteId: null, graceIndex: null, graceGroupId: null, staffPitch: 10 })}>Choose staff nowhere</button>
+      {/* Stale selections: a native string the demo beat lacks, a measure that does not exist, and an imported position with no source note. */}
+      <button type="button" data-testid="choose-stale-string" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 2, fret: 0, kind: 'note', noteId: 1, graceIndex: null, graceGroupId: null })}>Choose stale string</button>
+      <button type="button" data-testid="choose-missing-measure" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 9, beat: 1, voice: 1, string: 3, fret: 0, kind: 'note', noteId: 1, graceIndex: null, graceGroupId: null })}>Choose missing measure</button>
+      <button type="button" data-testid="choose-unlisted-position" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 0, kind: 'note', noteId: null, graceIndex: null, graceGroupId: null })}>Choose unlisted position</button>
       {['KeyS', 'KeyQ'].map(code => <button key={code} type="button" data-testid={`alt-${code}`} onClick={() => onNotationKey?.(code)}>Alt {code}</button>)}
       <button type="button" data-testid="note-move" onClick={() => onNoteMove?.(selection, { ...selection, measure: 2, noteId: 2 })}>Move note</button>
       <button type="button" data-testid="note-move-voice" onClick={() => onNoteMove?.(selection, { ...selection, measure: 2, voice: 2, noteId: 2 })}>Move note voice</button>
@@ -755,4 +759,49 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
     expect(screen.getByRole('alert').textContent).toContain('could not be matched after promotion');
   }, 60000);
+
+  // Defensive checks in App.tsx: each stale selection is forced into the guard and must change nothing.
+  it('leaves the score alone when a stale native selection is moved, fretted or deleted', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    // The demo's first beat has no note on string 2, so the selection is stale.
+    fireEvent.click(screen.getByTestId('choose-stale-string'));
+    fireEvent.click(screen.getByRole('button', { name: 'String 4' }));
+    fireEvent.click(screen.getByTestId('key-Backspace'));
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('leaves the score alone when a selection names a measure that does not exist', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-missing-measure'));
+    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('says an imported position with no source note cannot be edited yet', async () => {
+    const source = '<score-partwise version="4.0"><part/></score-partwise>';
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, tracks: [{ staves: [{ bars: [{ voices: [{ beats: [] }] }] }] }] } }));
+    // One listed note on string 1 at another position, so the lookup runs and finds nothing for string 3.
+    musicXmlEditorState.mockReturnValue({ notes: [{ index: 0, measure: 0, beat: 0, voice: 0, string: 1, fret: 0, technique: 'none' }] });
+    applyMusicXmlEdits.mockReturnValue('<moved/>');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('import.musicxml', source);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-unlisted-position'));
+    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
+    expect(screen.getByRole('alert').textContent).toContain('This imported position has no source note to edit yet.');
+    expect(applyMusicXmlEdits).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+  });
 });
