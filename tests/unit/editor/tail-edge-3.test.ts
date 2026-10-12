@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import { createBlankMusicXml, OPEN_G_TUNING, readMusicXml } from '../../../app/frontend/music/musicxml';
 import { addMusicXmlPart } from '../../../app/frontend/music/editor/parts';
-import { changeMusicXmlPickup, insertMusicXmlMeasure, duplicateMusicXmlMeasure, addMusicXmlGraceSlur, addMusicXmlVoice, inspectMusicXmlDynamics, removeMusicXmlHairpin, removeMusicXmlSlur, applyMusicXmlGraceGroup, inspectMusicXmlGraceGroup, removeMusicXmlGrace, removeMusicXmlGraceGroup, changeMusicXmlDuration, addMusicXmlNote, addMusicXmlGraceGroup, removeMusicXmlTie, addMusicXmlHairpin, addMusicXmlSlur, insertMusicXmlBeat, changeMusicXmlAnchor, createMusicXmlTriplet, removeMusicXmlNotes, removeMusicXmlTriplet, setMusicXmlBend, connectMusicXmlTie, connectMusicXmlTransition } from '../../../app/frontend/music/musicxml-editor';
+import { changeMusicXmlPickup, insertMusicXmlMeasure, duplicateMusicXmlMeasure, addMusicXmlPedal, addMusicXmlGraceSlur, addMusicXmlVoice, inspectMusicXmlDynamics, removeMusicXmlHairpin, removeMusicXmlSlur, applyMusicXmlGraceGroup, inspectMusicXmlGraceGroup, removeMusicXmlGrace, removeMusicXmlGraceGroup, changeMusicXmlDuration, addMusicXmlNote, addMusicXmlGraceGroup, removeMusicXmlTie, addMusicXmlHairpin, addMusicXmlSlur, insertMusicXmlBeat, changeMusicXmlAnchor, createMusicXmlTriplet, removeMusicXmlNotes, removeMusicXmlTriplet, setMusicXmlBend, connectMusicXmlTie, connectMusicXmlTransition } from '../../../app/frontend/music/musicxml-editor';
 import { linkedStaffNotes } from '../../../app/frontend/music/editor/records';
 import { parseDocument } from '../../../app/frontend/music/editor/xml';
 import { MAX_MEASURES } from '../../../app/frontend/music/score';
@@ -305,6 +305,20 @@ describe('measure limits and pickups across parts', () => {
     const from = { measure: 0, beat: 1, voice: 2, string: 3, fret: 0 };
     const to = { measure: 1, beat: 0, voice: 2, string: 3, fret: 2 };
     expect(() => connectMusicXmlTransition(damaged, load(two), 'hammer-on', from, to)).toThrow('Paired notation endpoints cannot be matched safely');
+  });
+
+  it('refuses a hairpin or pedal that ends in a measure where the notation staff has nothing', () => {
+    const paired = fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8');
+    const two = duplicateMusicXmlMeasure(paired, load(paired), 0).source;
+    const [head, tail] = two.split('<measure number="2"');
+    const rests = tail.replace(/<note>(?:<chord\/>)?<pitch>[\s\S]*?<\/note>/g, note => note.includes('<staff>1</staff>')
+      ? (note.includes('<chord/>') ? '' : note.replace(/<pitch>[\s\S]*?<\/pitch>/, '<rest/>')) : note);
+    const damaged = `${head}<measure number="2"${rests}`;
+    expect(damaged).not.toBe(two);
+    const from = { measure: 0, beat: 0, voice: 1 };
+    const to = { measure: 1, beat: 0, voice: 1 };
+    expect(() => addMusicXmlHairpin(damaged, load(two), from, to, 'crescendo')).toThrow('end of the hairpin cannot be placed safely');
+    expect(() => addMusicXmlPedal(damaged, load(two), from, to)).toThrow('end of the pedal cannot be placed safely');
   });
 
   it('resizes the pickup in every part of a band', () => {
