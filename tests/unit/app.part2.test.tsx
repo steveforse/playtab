@@ -455,6 +455,9 @@ describe('workspace application', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
+    // A full stop means a dotted duration only while entering notes; otherwise it is left alone.
+    fireEvent.click(screen.getByTestId('key-.'));
+    expect(screen.queryByRole('alert')).toBeNull();
     try {
       notationMocks.inspectMusicXmlPedal.mockReturnValue(true);
       fireEvent.click(screen.getByTestId('choose-note'));
@@ -476,6 +479,22 @@ describe('workspace application', () => {
       notationMocks.inspectMusicXmlPedal.mockReturnValue(false);
       trillLine.under = false;
     }
+  });
+
+  it('adds the note clicked on the staff at the string and fret it plays on', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-staff-pitch'));
+    const add = document.querySelector<HTMLButtonElement>('.properties-staff-note')!;
+    expect(add).toBeTruthy();
+    const label = add.getAttribute('title')!;
+    fireEvent.click(add);
+    // The note is on the page: the selection now names the string and fret that were offered.
+    const [, string, fret] = label.match(/on string (\d+), fret (\d+)/)!;
+    expect(screen.getByText(`Fret ${fret}`)).toBeTruthy();
+    expect(screen.getByText(`String ${string}`)).toBeTruthy();
   });
 
   it('marks, spans and spells the selected beat from the notation palette, each as one undo step', async () => {
