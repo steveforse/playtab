@@ -295,6 +295,18 @@ Decisions made without asking, in order. Each is easy to reverse.
 
 56. **Coverage stops at 99.43% (gate 99.3%); the last ~72 statements stay uncovered, by my decision.** I was told to go with my own recommendation and not wait. Since decision 54 I built damaged files for each remaining guard (a notation staff of only rests, a staff gone from one measure, doubled notes, notes moved to other voices, a hairpin ending in a bare measure, a chord diagram under a respelled chord, and more). Each refusal that could be reached became a test; the damaged-file matrix (`tests/unit/editor/mutation-matrix.test.ts`) now also runs whole-staff damage and requires a readable `Error` rather than a `TypeError`, and it finds none. What is left is (a) engine checks that an earlier check always pre-empts, (b) UI handlers the screen already disables, and (c) alphaTab layout code that needs a custom layout fake. Reaching exactly 100% would mean deleting (a) and (b); I recommend against it because a damaged file would then fail with a raw `TypeError` instead of a readable message, and a permission check also blocked that deletion. Anyone who wants it can delete the lines listed by `npx vitest run --coverage` and lower nothing else; the gate then rises to 100.
 
+57. **Seven checks removed after proving nothing before them can fail; nothing else deleted.** You said: delete or test, but lose nothing. For every uncovered check I first tried to build the input that reaches it (a source damaged against a good score, which is how the editing functions are called when the file and the drawing disagree). Reached and now tested: the tie into a measure whose notation staff lost its notes, settings with no part, an attribute-less clipboard, a positioned direction in other timing units, the key restated before an existing clef, an unreadable direction offset, and others (PRs #324–#335). Removed, each with what makes it impossible and the test that pins that:
+
+| Removed | Why nothing is lost | Pinned by |
+|---|---|---|
+| `measures.ts` meter precision check | `newDivisions = lcm(restDivisions, newCapacity[1])`, so the duration division is exact | meter changes across divisions 1, 3, 7, 960 write whole-number durations (`damaged-reach.test.ts`) |
+| `rangeDirections.ts` and `text.ts` "beat cannot be located/anchored" | `measureTimeline` gives every note of the measure an onset, and the anchor is one of them | every note of the fixture has an onset |
+| `selectionInfo.ts` neck-fret check in `suggestFret` | `writtenFret` returns `above + nut`, never in `1..nut` | suggestions on string 5 are 0 or above the nut |
+| `ContextMenu.tsx` "key from outside the menu" | React only delivers keys from inside the menu; the next line's check still rejects other menus | existing context-menu tests |
+| `grace.ts` grace partner count and main-note partner count | a missing or doubled partner throws "cannot be uniquely matched" first, and a notation staff of only rests throws "voice cannot be matched" in `rhythmLanes` first | both refusals asserted in `damaged-reach.test.ts` |
+
+Everything else that was uncovered is being tested, not removed.
+
 ## Not done, and where to pick it up
 
 - Courtesy accidentals: the parentheses are drawn with an estimated width (half a staff space each) because alphaTab's loaded font metrics omit those two glyphs. Looked at in a browser (2026-10-11, with the patch applied to the served bundle): "(♯)" reads correctly beside its note; refine the width from Bravura's metadata if it ever looks tight.

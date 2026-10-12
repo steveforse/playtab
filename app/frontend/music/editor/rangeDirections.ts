@@ -18,8 +18,8 @@ export function beatOnset(document: Document, score: model.Score, position: Rhyt
   const found = beatLaneGroups(document, score, position);
   const anchor = found.lanes[0].group.find(note => !child(note, 'grace')) ?? found.lanes[0].group[0];
   const onset = measureTimeline(found.part!, position.measure).onsets.get(anchor);
-  if (!onset) throw new Error('The selected beat cannot be located safely.');
-  return { ...found, onset, moment: [position.measure, onset] as Moment };
+  // measureTimeline gives every note of the measure an onset, and the anchor is one of them.
+  return { ...found, onset: onset!, moment: [position.measure, onset!] as Moment };
 }
 
 // What a start or a stop marking means; null leaves a marking out of the spans.

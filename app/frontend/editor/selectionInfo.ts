@@ -6,7 +6,7 @@ import { inspectMusicXmlBarline, type BarlineStyle } from '../music/editor/barli
 import { inspectMusicXmlMeasureRepeat } from '../music/editor/measureRepeat';
 import { principalBeat } from './passage';
 import { FIFTH_STRING_NUT, pitch as nativePitch, type Score } from '../music/score';
-import { fifthStringNeck, fifthStringNut, neckFretError, writtenFret } from '../music/editor/tuning';
+import { fifthStringNeck, fifthStringNut, writtenFret } from '../music/editor/tuning';
 import { playerString } from '../music/editor/strings';
 import { SPELLINGS, spellPitch } from '../music/editor/pitchSpelling';
 import type { MusicXmlPreview } from '../music/musicxml';
@@ -30,7 +30,6 @@ export function suggestFret(pitch: number, tuning: number[], neck: boolean, nut:
     const above = pitch - open;
     if (above < 0 || above > 24) return;
     const fret = writtenFret(string, above, neck, nut);
-    if (neckFretError(string, fret, neck, nut)) return;
     if (!best || fret < best.fret || (fret === best.fret && string > best.string)) best = { string, fret };
   });
   return best;
