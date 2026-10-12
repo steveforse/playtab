@@ -743,7 +743,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       setError('Frets must be whole numbers from 0 to 36.');
       return;
     }
-    if (selectionToEdit.string === null) return;
     if (selectionToEdit.kind === 'note' && selectionToEdit.fret === fret) return;
     const after: ScoreSelection = { ...selectionToEdit, kind: 'note', noteId: null, fret };
     if (!preview && fret > 22) {
@@ -759,8 +758,9 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
           note.fret = fret;
           nextSource = applyMusicXmlEdits(promoted.source, state, [note.index]);
         } else nextSource = addMusicXmlNote(promoted.source, promoted.score, {
+          // Every caller passes a selection with a string (see the Fret field's disabled check and the callers' guards).
           measure: selectionToEdit.measure - 1, beat: selectionToEdit.beat - 1,
-          voice: selectionToEdit.voice - 1, string: selectionToEdit.string, fret,
+          voice: selectionToEdit.voice - 1, string: selectionToEdit.string!, fret,
         });
         const nextPreview = withPreviewTitle(readMusicXml(nextSource, filename, 'musicxml',
           promoted.sourceIdentity ? { source: promoted.source, map: promoted.sourceIdentity } : undefined), score.title);
@@ -775,7 +775,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       try {
         const nextSource = addMusicXmlNote(preview.source, preview.score, {
           measure: selectionToEdit.measure - 1, beat: selectionToEdit.beat - 1,
-          voice: selectionToEdit.voice - 1, string: selectionToEdit.string, fret,
+          voice: selectionToEdit.voice - 1, string: selectionToEdit.string!, fret,
         });
         const nextPreview = withPreviewTitle(readMusicXml(nextSource, preview.filename, preview.sourceFormat,
           preview.sourceIdentity ? { source: preview.source, map: preview.sourceIdentity,
@@ -1160,7 +1160,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // is promoted first, exactly like other imported-only techniques.
   function changeNoteTechnique(target: ScoreSelection, change: (base: MusicXmlPreview, position: TiePosition) => string,
     description: string, message: string) {
-    if (target.kind !== 'note' || target.string === null || target.fret === null) return false;
     if (pendingFret) { setError('Apply the pending fret before changing this note’s techniques.'); return false; }
     try {
       const base = preview ?? withPreviewTitle(readMusicXml(promoteNativeScore(score), `${score.title.slice(0, 148)}.musicxml`), score.title);
@@ -1274,12 +1273,13 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // A slur (from the selected note to the next, or over the range) or a
   // glissando (to the next note), or the one the beat is in taken out.
   const changeSpanner = whenSelected((selection, kind: 'slur' | 'glissando', on: boolean) => {
-    if (selection.graceIndex !== null) {
+    // A slur over a selected range covers the range, even from a grace note; the grace slur is for a grace note with no range.
+    const range = kind === 'slur' && withinPassage(passage, selection) ? passage : null;
+    if (selection.graceIndex !== null && !(on && range)) {
       changeNotation(selection, base => on ? addMusicXmlGraceSlur(base.source, base.score, anchorPosition(selection), kind) : removeMusicXmlGraceSlur(base.source, base.score, anchorPosition(selection), kind),
         `${on ? 'Add' : 'Remove'} grace ${kind} at measure ${selection.measure}`, `${capitalized(kind)} ${on ? 'added' : 'removed'}.`);
       return;
     }
-    const range = kind === 'slur' && withinPassage(passage, selection) ? passage : null;
     changeNotation(selection, base => {
       if (!on) return kind === 'slur' ? removeMusicXmlSlur(base.source, base.score, anchorPosition(selection)) : removeMusicXmlGlissando(base.source, base.score, anchorPosition(selection));
       if (kind === 'glissando') return addMusicXmlGlissando(base.source, base.score, anchorPosition(selection));
@@ -1939,7 +1939,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // Moves the selected note to another string (the inspector's string
   // buttons pass the string; the command uses the chosen one).
   const moveSelectedString = whenSelected((selection, destination: number) => {
-    if (!Number.isInteger(destination) || destination < 1 || destination > editedStrings || destination === selection.string) return;
     const outcome = inspectSelection(selection, preview, score, String(destination), moveMode).moveOutcome;
     if (!outcome || outcome.reason) { if (outcome?.reason) setError(outcome.reason); return; }
     const fret = outcome.fret;
