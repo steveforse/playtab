@@ -3,7 +3,7 @@ import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import fs from 'node:fs';
 import { midi, Settings } from '@coderline/alphatab';
 import { readMusicXml } from '../../app/frontend/music/musicxml';
-import { removeMusicXmlGrace, addMusicXmlGraceGroup, addMusicXmlHairpin, connectMusicXmlTie, copyMusicXmlMeasures, inspectMusicXmlDynamics, inspectMusicXmlScoreSettings, pasteMusicXmlMeasures } from '../../app/frontend/music/musicxml-editor';
+import { removeMusicXmlGrace, addMusicXmlGraceGroup, addMusicXmlHairpin, connectMusicXmlTie, copyMusicXmlMeasures, inspectMusicXmlDynamics, applyMusicXmlScoreSettings, inspectMusicXmlScoreSettings, pasteMusicXmlMeasures } from '../../app/frontend/music/musicxml-editor';
 import { inspectSelection, suggestFret } from '../../app/frontend/editor/selectionInfo';
 import { demo } from '../../app/frontend/music/score';
 import { createBlankMusicXml, OPEN_G_TUNING } from '../../app/frontend/music/musicxml';
@@ -87,6 +87,19 @@ describe('a grace note whose notation partners cannot be paired with it', () => 
     expect(() => removeMusicXmlGrace(allRests, score, { measure: 0, beat: 1, voice: 1, string: 2 })).toThrow('paired notation voice cannot be matched safely for rhythm editing');
     expect(() => addMusicXmlGraceGroup(allRests, score, { measure: 0, beat: 2, voice: 1 }, [{ string: 3, fret: 5, from: 'hammer-on' }] as never, 16))
       .toThrow('paired notation voice cannot be matched safely for rhythm editing');
+  });
+});
+
+describe('settings written against a source that lost its staff details', () => {
+  it('creates numbered staff details when the part has two staves', () => {
+    const score = load(paired);
+    const info = inspectMusicXmlScoreSettings(paired, score);
+    const details = paired.match(/<staff-details number="2">[\s\S]*?<\/staff-details>/)![0];
+    const lost = paired.replace(details, '');
+    expect(lost).not.toBe(paired);
+    const written = applyMusicXmlScoreSettings(lost, score, { ...info, mode: 'frets', tuning: [62, 59, 55, 50, 66], capo: 2 } as never).source;
+    // With two staves in the part the details it writes carry a staff number.
+    expect(written).toMatch(/<staff-details number="\d">/);
   });
 });
 

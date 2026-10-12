@@ -47,6 +47,17 @@ describe('applying an edit to a state with no record of the original', () => {
     expect(applyMusicXmlEdits(bare, state, [0])).toContain('<fret>3</fret>');
   });
 
+  it('writes a changed fret into a note whose technical element sits directly under it', () => {
+    const state = musicXmlEditorState(tie, load(tie));
+    state.origin = undefined;
+    state.notes[0].fret = 3;
+    const loose = tie.replace(/<notations>(<technical><string>4<\/string><fret>0<\/fret><\/technical>)<\/notations>/, '$1');
+    expect(loose).not.toBe(tie);
+    const written = applyMusicXmlEdits(loose, state, [0]);
+    expect(written).toContain('<fret>3</fret>');
+    expect(written).toMatch(/<notations><technical><string>4<\/string><fret>3<\/fret><\/technical><\/notations>/);
+  });
+
   it('refuses a fret the 5th string cannot play', () => {
     const blank = createBlankMusicXml({ title: 'Fifth', tempo: 96, numerator: 4, denominator: 4, measures: 1, tuning: OPEN_G_TUNING });
     const noted = addMusicXmlNote(blank, load(blank), { measure: 0, beat: 0, voice: 0, string: 3, fret: 0 });
