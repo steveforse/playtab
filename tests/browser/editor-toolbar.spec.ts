@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
 
 test('UI-02 the editing toolbar reflects the selection and runs the shared commands', async ({ page }) => {

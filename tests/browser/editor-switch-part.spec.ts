@@ -1,6 +1,6 @@
 import { expectSaved } from './support/save';
 import { openFile } from './support/file';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { enterEditMode } from './support/edit';
 
 // BW-03: another part becomes the edited part, from a click on its note,

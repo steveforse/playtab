@@ -1,6 +1,6 @@
 import { expectSaved } from './support/save';
 import { openFile } from './support/file';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
 import { shownScore } from './support/shown';
 

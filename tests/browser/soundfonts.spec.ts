@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test('loads and plays every locally available comparison sound bank', async ({ page }) => {
   await page.goto('/');

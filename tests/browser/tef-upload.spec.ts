@@ -1,5 +1,5 @@
 import { openFile } from './support/file';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { importer } from '@coderline/alphatab';
 
 test('unavailable TEF errors allow retry without losing the score', async ({ page }) => {

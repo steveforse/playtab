@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { openFile } from './support/file';
 
 // Runs of empty measures can be drawn as one measure with a count over it (alphaTab's multi-bar

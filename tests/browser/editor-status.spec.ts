@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
 
 test('UI-06 the status bar summarises the selection, fret buffer, range and last result', async ({ page }) => {

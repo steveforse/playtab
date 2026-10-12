@@ -1,5 +1,5 @@
 import { openFile } from './support/file';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
 

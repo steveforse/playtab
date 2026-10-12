@@ -1,5 +1,5 @@
 import { openFile } from './support/file';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 // BW-08: a new score for a band, editing its first instrument.
 test('starts a new score with a guitar to edit and a bass beside it', async ({ page }) => {

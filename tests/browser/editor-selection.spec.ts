@@ -1,6 +1,6 @@
 import { asciiBars, importAscii, openFile } from './support/file';
 import { openLibrary } from './support/library';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
 import fs from 'node:fs';
 

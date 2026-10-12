@@ -1,6 +1,6 @@
 import { openFile } from './support/file';
 import { openLibrary } from './support/library';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { DOMParser } from '@xmldom/xmldom';
 
 test('ED-21 creates a blank score, edits it, saves it, and reopens it from the library', async ({ page }, testInfo) => {

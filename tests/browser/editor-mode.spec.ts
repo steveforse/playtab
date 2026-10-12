@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test('ED-01 enters a focused edit workspace and returns to practice mode', async ({ page }) => {
   await page.goto('/');

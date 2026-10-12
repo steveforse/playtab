@@ -1,5 +1,5 @@
 import { openFile } from './support/file';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import { enterEditMode } from './support/edit';
 import { longScore } from './support/long-score';
 

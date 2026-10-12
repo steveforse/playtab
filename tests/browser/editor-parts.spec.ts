@@ -1,5 +1,5 @@
 import { openFile } from './support/file';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { enterEditMode } from './support/edit';
 
 // BW-01: a band score's parts beside the score while editing.
