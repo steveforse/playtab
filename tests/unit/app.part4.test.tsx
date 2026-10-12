@@ -375,7 +375,6 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('choose-note'));
     runCommand('Piano keyboard');
     fireEvent.click(screen.getByRole('button', { name: 'Enter C4' }));
-    console.log('UNDO', screen.getByRole('button', { name: 'Undo' }).getAttribute('title'), screen.queryAllByRole('alert').map(a => a.textContent));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.click(screen.getByRole('button', { name: 'String 4' }));
     expect(screen.getByRole('button', { name: 'Undo' }).getAttribute('title')).toMatch(/Move note to string 4/);
