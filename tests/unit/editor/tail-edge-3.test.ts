@@ -283,6 +283,30 @@ describe('measure limits and pickups across parts', () => {
     expect(removed).not.toBeNull();
   });
 
+  it('refuses to remove or add a note when the notation staff holds only rests in the measure', () => {
+    const paired = fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8');
+    const restsOnly = paired.replace(/<note>(?:<chord\/>)?<pitch>[\s\S]*?<\/note>/g, note => note.includes('<staff>1</staff>')
+      ? (note.includes('<chord/>') ? '' : note.replace(/<pitch>[\s\S]*?<\/pitch>/, '<rest/>')) : note);
+    expect(restsOnly).not.toBe(paired);
+    const score = load(paired);
+    expect(() => removeMusicXmlNotes(restsOnly, score, { measure: 0, beat: 0, voice: 1, string: 3 } as never)).toThrow('paired notation note cannot be matched safely for removal');
+    expect(() => addMusicXmlNote(restsOnly, score, { measure: 0, beat: 1, voice: 1, string: 2, fret: 2 })).toThrow('paired notation chord cannot be matched safely');
+  });
+
+  it('refuses a hammer-on or slide into a measure whose notation staff holds only rests', () => {
+    const paired = fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8');
+    const two = duplicateMusicXmlMeasure(paired, load(paired), 0).source;
+    const [head, tail] = two.split('<measure number="2"');
+    const rested = tail.replace(/<note>(?:<chord\/>)?<pitch>[\s\S]*?<\/note>/g, note => note.includes('<staff>1</staff>')
+      ? (note.includes('<chord/>') ? '' : note.replace(/<pitch>[\s\S]*?<\/pitch>/, '<rest/>')) : note)
+      .replace(/(<string>3<\/string><fret>)0(<\/fret>)/, '$12$2');
+    const damaged = `${head}<measure number="2"${rested}`;
+    expect(damaged).not.toBe(two);
+    const from = { measure: 0, beat: 1, voice: 2, string: 3, fret: 0 };
+    const to = { measure: 1, beat: 0, voice: 2, string: 3, fret: 2 };
+    expect(() => connectMusicXmlTransition(damaged, load(two), 'hammer-on', from, to)).toThrow('Paired notation endpoints cannot be matched safely');
+  });
+
   it('resizes the pickup in every part of a band', () => {
     const pickup = fs.readFileSync('tests/fixtures/editor-pickup.musicxml', 'utf8');
     const { source } = addMusicXmlPart(pickup, load(pickup), { name: 'Mandolin', tuning: [76, 69, 62, 55], program: 25 });
