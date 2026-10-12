@@ -1565,6 +1565,35 @@ describe('notation player', () => {
     expect(run(80, beat => [{ note: { string: 0, fret: 0, beat }, noteHeadBounds: { x: 30, y: 10, w: 10, h: 8 } }])).toMatchObject({ kind: 'empty', string: 4 });
   });
 
+  it('names no pitch for a click on a notation row with no noteheads drawn to measure from', () => {
+    const root = document.createElement('div');
+    const surface = document.createElement('div');
+    surface.className = 'at-surface';
+    vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, right: 400, bottom: 400 } as DOMRect);
+    root.append(surface);
+    const staff: any = { index: 0, tuning: [62, 59, 55, 50, 67], capo: 0, bars: [] };
+    const track: any = { index: 0, staves: [staff] };
+    staff.track = track;
+    const bar: any = { index: 0, staff, voices: [], clef: 4, clefOttava: 2, masterBar: { keySignature: 0 } };
+    staff.bars.push(bar);
+    const voice: any = { index: 0, bar, beats: [] };
+    bar.voices.push(voice);
+    const beat: any = { index: 0, voice, notes: [], isRest: true, graceType: 0, graceGroup: null };
+    voice.beats.push(beat);
+    const notationBar: any = { realBounds: { y: 0, h: 80 }, visualBounds: { y: 0, h: 80 }, beats: [] };
+    const tabBar: any = { realBounds: { y: 120, h: 60 }, visualBounds: { y: 120, h: 60 }, beats: [] };
+    notationBar.beats.push({ beat, barBounds: notationBar, onNotesX: 30, visualBounds: { x: 20, y: 0, w: 30, h: 80 }, notes: [] });
+    tabBar.beats.push({ beat, barBounds: tabBar, onNotesX: 30, visualBounds: { x: 20, y: 120, w: 30, h: 60 }, notes: [] });
+    const api = new alphaTab.FakeAlphaTabApi() as any;
+    api.boundsLookup = { staffSystems: [{ bars: [{ bars: [notationBar, tabBar] }] }], getBeatAtPos: vi.fn(() => beat), findBeat: vi.fn(() => notationBar.beats[0]), getNoteAtPos: vi.fn(() => null) };
+    const onSelection = vi.fn();
+    const detach = createEditingStaffInteractionHandler(root, api, 'continuous', onSelection);
+    fireEvent.mouseDown(root, { button: 0, clientX: 35, clientY: 20 });
+    fireEvent.mouseUp(window);
+    detach();
+    expect(onSelection.mock.lastCall![0]).not.toHaveProperty('staffPitch');
+  });
+
   it('finds the part under the pointer when other parts are drawn around the edited one', () => {
     const root = document.createElement('div');
     const surface = document.createElement('div');
