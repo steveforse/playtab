@@ -1393,10 +1393,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     // A drum part's percussion staff outlines the same hit.
     const twinMatches = target.note ? percussionTwins(target.beat, target.note).flatMap(twin => allBeatBounds(lookup, twin.beat)
       .flatMap(beatBounds => (beatBounds.notes ?? []).filter(item => item.note === twin.note).map(noteBounds => ({ beatBounds, noteBounds })))) : [];
-    for (const { beatBounds, noteBounds } of matches.length ? [...matches, ...twinMatches] : [{ beatBounds: firstBounds, noteBounds: undefined }]) outlineSelection(beatBounds, noteBounds);
-    function outlineSelection(beatBounds: NonNullable<typeof firstBounds>, noteBounds: (typeof matches)[number]['noteBounds'] | undefined) {
-    // outlineSelection is only called once the target and root have been found above.
-    if (!target || !root) return;
+    const outlineSelection = (beatBounds: NonNullable<typeof firstBounds>, noteBounds: (typeof matches)[number]['noteBounds'] | undefined) => {
     const bounds = noteBounds?.noteHeadBounds ?? { ...beatBounds.visualBounds };
     if (!noteBounds && currentSelection!.string !== null && lookup) {
       const rows = editingStringRows(lookup, target.beat);
@@ -1447,7 +1444,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     overlay.style.width = `${noteBounds ? bounds.w + 4 : bounds.w}px`;
     overlay.style.height = `${noteBounds ? bounds.h + 2 : bounds.h}px`;
     surface.append(overlay);
-    }
+    };
+    for (const { beatBounds, noteBounds } of matches.length ? [...matches, ...twinMatches] : [{ beatBounds: firstBounds, noteBounds: undefined }]) outlineSelection(beatBounds, noteBounds);
   }
 
   // The fixed end of a range while it is extended by Shift-click, dragging
