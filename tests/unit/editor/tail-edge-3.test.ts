@@ -321,6 +321,25 @@ describe('measure limits and pickups across parts', () => {
     expect(() => addMusicXmlPedal(damaged, load(two), from, to)).toThrow('end of the pedal cannot be placed safely');
   });
 
+  it('refuses to resize a pickup whose first measure has lost all its notes', () => {
+    const paired = fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8');
+    const two = duplicateMusicXmlMeasure(paired, load(paired), 0).source;
+    const [head, tail] = two.split('<measure number="2"');
+    const emptied = head.replace(/<note>[\s\S]*?<\/note>/g, '').replace(/<backup>[\s\S]*?<\/backup>/g, '').replace('<measure number="1">', '<measure number="1" implicit="yes">');
+    expect(emptied).not.toBe(head);
+    expect(() => changeMusicXmlPickup(`${emptied}<measure number="2"${tail}`, load(two), 1, 4)).toThrow('first measure has no source voice to resize');
+  });
+
+  it('writes a slur on the tab alone when the notation staff cannot be matched to it', () => {
+    const paired = fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8');
+    const notes = [...paired.matchAll(/<note>[\s\S]*?<\/note>/g)].map(match => match[0]);
+    // The notation staff holds the chord's D4 twice, so no single partner can be named.
+    const doubled = paired.replace(notes[1], notes[1] + notes[1]);
+    expect(doubled).not.toBe(paired);
+    const slurred = addMusicXmlSlur(doubled, load(paired), { measure: 0, beat: 0, voice: 1 }, { measure: 0, beat: 1, voice: 1 });
+    expect(slurred.match(/<slur type="start"/g)!.length).toBe(1);
+  });
+
   it('resizes the pickup in every part of a band', () => {
     const pickup = fs.readFileSync('tests/fixtures/editor-pickup.musicxml', 'utf8');
     const { source } = addMusicXmlPart(pickup, load(pickup), { name: 'Mandolin', tuning: [76, 69, 62, 55], program: 25 });
