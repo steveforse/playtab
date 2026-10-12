@@ -1787,6 +1787,39 @@ describe('workspace application', () => {
     expect(fetchMock).toHaveBeenLastCalledWith('/api/songs/8', expect.objectContaining({ method: 'PATCH' }));
   });
 
+  it('keeps the copy dialog from saving while a typed fret is not a number', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response([{ id: 7, title: score.title }]))
+      .mockResolvedValueOnce(response({ id: 7, title: score.title, score, source_text: null, revision: 1 }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<App />);
+    await screen.findByRole('button', { name: score.title });
+    fireEvent.click(screen.getByRole('button', { name: score.title }));
+    await screen.findByText('Saved');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save a copy…' }));
+    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '1a' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save copy' }));
+    expect(screen.getByRole('alert').textContent).toContain('Enter a whole-number fret');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows a lone import warning in the editor beside its title', async () => {
+    const imported = { ...preview, source: '<score-partwise version="4.0"><part/></score-partwise>' };
+    readMusicXml.mockReturnValue(imported);
+    const fetchMock = vi.fn().mockResolvedValue(response([]));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    fetchMock.mockResolvedValueOnce(response({ musicxml: imported.source, warnings: ['Only one thing to check.'] }));
+    selectFile('notes.tef', 'raw tef');
+    await waitFor(() => expect(screen.getByText('Only one thing to check.')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(within(screen.getByRole('note', { name: 'Import warnings' })).getByText(/Only one thing to check\./)).toBeTruthy();
+  });
+
   it('retries a failed copy as a new record without updating the original', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(response([{ id: 7, title: score.title }]))
