@@ -635,6 +635,17 @@ describe('notation player', () => {
     expect((screen.getByRole('button', { name: 'Play selection' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it('does nothing when asked to play a selection before the player is ready or with nothing selected', () => {
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing />);
+    const api = alphaTab.FakeAlphaTabApi.latest as any;
+    api.score = { tracks: [], masterBars: [] };
+    act(() => exportControls.current!.playSelection());
+    act(() => api.playerReady.emit());
+    act(() => exportControls.current!.playSelection());
+    expect(api.play).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('draws the selection straight away after rendering where there is no animation frame', () => {
     const selection = { noteId: null, track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 0, kind: 'note' as const, graceIndex: null, graceGroupId: null };
     const original = Object.getOwnPropertyDescriptor(window, 'requestAnimationFrame');
@@ -1089,6 +1100,30 @@ describe('notation player', () => {
     expect(onPassageChange).toHaveBeenLastCalledWith(null);
     fireEvent.keyDown(notation, { key: 'a', ctrlKey: true });
     expect(onPassageChange).toHaveBeenLastCalledWith({ start: expect.objectContaining({ measure: 1, beat: 1 }), end: expect.objectContaining({ measure: 2, beat: 2 }) });
+  });
+
+  it('moves to the nearest string the beat has when the next one is not on its staff', () => {
+    const onSelectionChange = vi.fn();
+    const staffOf = (index: number, strings: number, string: number) => {
+      const staff = { index, tuning: Array(strings).fill(60), track: { index: 0 } } as any;
+      const bar = { index: 0, staff } as any;
+      const voice = { index: 0, beats: [], bar } as any;
+      const beat = { index: 0, graceType: 0, graceGroup: null, isRest: false, notes: [], voice } as any;
+      beat.notes.push({ id: index + 1, string, fret: 0, beat });
+      voice.beats = [beat];
+      bar.voices = [voice];
+      staff.bars = [bar];
+      return staff;
+    };
+    const wide = staffOf(0, 5, 3);
+    const narrow = staffOf(1, 3, 1);
+    const scoreModel = { tracks: [{ staves: [wide, narrow], playbackInfo: { primaryChannel: 0 } }] } as any;
+    const selection = selectionFromNote(narrow.bars[0].voices[0].beats[0].notes[0]);
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={selection} onSelectionChange={onSelectionChange} />);
+    (alphaTab.FakeAlphaTabApi.latest as any).score = scoreModel;
+    // The first staff has five strings, so "down" asks for string 4; the narrow staff has none and offers its nearest.
+    fireEvent.keyDown(screen.getByTestId('notation'), { key: 'ArrowDown' });
+    expect(onSelectionChange).toHaveBeenLastCalledWith(expect.objectContaining({ staff: 2, string: 3 }));
   });
 
   it('moves between strings and beats from the keyboard, opens the menu, plays, and asks before leaving a pending edit', () => {
