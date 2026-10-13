@@ -91,4 +91,10 @@ class Tef2PdfMusicxmlBoundariesTest < ActiveSupport::TestCase
     assert_equal [ "start" ], document.xpath("//ending").map { |mark| mark["type"] }
     assert_equal "right", document.at_xpath("//ending/parent::barline")["location"]
   end
+
+  test "nearby detected positions that round to the same tick retain a minimum duration" do
+    document = xml(notes: [ note(position: 0), note(position: 0.01, fret: 3) ])
+    assert_equal "120", document.xpath("//note[not(rest)]/duration").first.text
+    assert_equal 2, document.xpath("//note[not(rest)]").length
+  end
 end

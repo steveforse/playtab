@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import './support';
 import { parseDocument } from '../../../app/frontend/music/editor/xml';
-import { beatTime, makeRest, rational, rescaleDivisions, setMeasureDivisions, sourceDivisions, timingBoundary, writeDuration } from '../../../app/frontend/music/editor/time';
+import { beatTime, makeRest, measureTimeline, musicXmlTimingBoundary, rational, rescaleDivisions, setMeasureDivisions, sourceDivisions, timingBoundary, writeDuration } from '../../../app/frontend/music/editor/time';
 import { directMeasures, scorePart } from '../../../app/frontend/music/editor/xml';
 
 const wrap = (measures: string, partList = '<part-list><score-part id="P1"/></part-list>') => `<?xml version="1.0"?><score-partwise version="4.0">${partList}<part id="P1">${measures}</part></score-partwise>`;
@@ -13,6 +13,24 @@ describe('timing helpers on unusual sources', () => {
   it('refuses a zero denominator, and reduces a fraction', () => {
     expect(() => rational(1n, 0n)).toThrow('invalid timing divisions');
     expect(rational(6n, 8n)).toEqual([3n, 4n]);
+    expect(rational(-6n, 8n)).toEqual([-3n, 4n]);
+    expect(rational(0n, 8n)).toEqual([0n, 1n]);
+  });
+
+  it('reports missing parts and measures even when no beat is supplied', () => {
+    const position = { measure: 0, staff: 1, voice: '1' };
+    expect(musicXmlTimingBoundary('<score-partwise/>', position)).toContain('no playable part');
+    expect(musicXmlTimingBoundary(wrap('<measure/>'), { ...position, measure: 4 })).toContain('cannot be found');
+    expect(musicXmlTimingBoundary(wrap('<measure/>'), position)).toBeNull();
+  });
+
+  it('unreadable note forward and backup durations do not invent elapsed time', () => {
+    const part = partOf(`<measure>${note('', 'bad')}<forward><duration>bad</duration></forward><backup><duration>bad</duration></backup>${note('', '4')}<direction><direction-type><words>End</words></direction-type></direction></measure>`);
+    const { onsets } = measureTimeline(part, 0);
+    const notes = Array.from(part.getElementsByTagName('note'));
+    expect(onsets.get(notes[0])).toEqual([0n, 1n]);
+    expect(onsets.get(notes[1])).toEqual([0n, 1n]);
+    expect(onsets.get(part.getElementsByTagName('direction')[0])).toEqual([4n, 1n]);
   });
 
   it('says why a measure cannot be edited structurally', () => {

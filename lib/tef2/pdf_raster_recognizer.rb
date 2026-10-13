@@ -844,7 +844,7 @@ module Tef2
       active = buckets.select { |_x, values| values.length <= 6 }
       return false unless active.length >= 8
 
-      ys = active.values.flatten
+      ys = active.values.flat_map { |values| values.map(&:last) }
       ys.max - ys.min >= 8
     end
 
@@ -1062,7 +1062,7 @@ module Tef2
       groups.each_with_index.filter_map do |group, index|
         value = values[index]
         next unless value&.match?(/\A\d\z/)
-        next unless value.to_i.between?(0, MAX_FRET)
+        # A single digit is already within the supported 0..24 fret range.
         next if signature_zone && group[:x0] <= signature_margin(line_pixels)
 
         x = (crop_x + group[:x0]) * scale_x

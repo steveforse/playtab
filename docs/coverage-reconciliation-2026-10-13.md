@@ -1,5 +1,9 @@
 # Coverage reconciliation — 2026-10-13
 
+This is the reconciliation snapshot. See the subsequent
+[coverage and performance progress](coverage-progress-2026-10-13.md) for current
+coverage, gates, browser validation and measured optimizations.
+
 The coverage work originally started from local main `8ee4483`, which was
 132 commits behind remote main `845da1e` (PR #355). Those old percentages
 and performance comparisons do not describe the current application.

@@ -1,6 +1,20 @@
 require "test_helper"
 
 class Tef2ServicesCoverageTest < ActiveSupport::TestCase
+  test "reports a decoded repeat whose playback still differs from the original order" do
+    bars = Array.new(4) { Tef2::ReadingList.blank_bar }
+    bars[0][:forward] = true
+    bars[3][:backward] = 2
+    parsed = { measures: 4, notes: [], repeats: [ { start: 1, length: 4 } ] }
+    # Protect the conversion boundary if a decoder returns plausible repeat
+    # signs without explaining their different playing order.
+    Tef2::ReadingList.stub(:decode, [ bars, [] ]) do
+      warnings = Tef2.apply_tef2_repeats(parsed)
+      assert_equal bars, parsed[:reading_guides]
+      assert_equal [ "The repeats shown do not reproduce TablEdit's exact playing order (for example a part played three times)." ], warnings
+    end
+  end
+
   test "allows a shortened final repeat pass to continue through the printed closing measure" do
     parsed = { notes: [ { measure: 0 } ], measures: 4, repeats: [
       { start: 1, length: 4 }, { start: 1, length: 4 }, { start: 1, length: 3 }

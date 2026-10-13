@@ -122,7 +122,7 @@ module Tef2
                 tempo_changes.select { |change| change[:measure] == m }.each do |change|
                   write_tempo_direction(xml, change[:tempo], position: change[:position], duration: change[:duration])
                 end
-                write_measure_notes(xml, m, notes, annotations, texts, chords, [], strings, tuning, measure_time_sig, capo: fifth_offset, pairs: pairs)
+                write_measure_notes(xml, m, notes, annotations, texts, chords, strings, tuning, measure_time_sig, capo: fifth_offset, pairs: pairs)
                 guides ? write_reading_guides(xml, guides, m, location: "right") : write_measure_barlines(xml, m, endings, location: "right")
               end
             end
@@ -145,7 +145,7 @@ module Tef2
                   end
                   guides ? write_reading_guides(xml, guides, m, location: "left") : write_measure_barlines(xml, m, endings, location: "left")
                   if [ other[:notes], other[:texts].to_a, other[:chords].to_a ].any? { |items| items.any? { |item| item[:measure] == m } }
-                    write_measure_notes(xml, m, other[:notes], annotations, other[:texts].to_a, other[:chords].to_a, [], other[:strings], other[:tuning], measure_time_sig, capo: other_fifth_offset(other), pairs: other_pairs)
+                    write_measure_notes(xml, m, other[:notes], annotations, other[:texts].to_a, other[:chords].to_a, other[:strings], other[:tuning], measure_time_sig, capo: other_fifth_offset(other), pairs: other_pairs)
                   else
                     write_empty_measure(xml, measure_time_sig)
                   end
@@ -402,13 +402,12 @@ module Tef2
       { technique: build_technique_pairs(by_string), slide: build_slide_pairs(by_string), tie: build_tie_pairs(by_string) }
     end
 
-    def self.write_measure_notes(xml, measure_index, notes, annotations, texts, chords, tempo_changes, strings, tuning, time_sig, capo: 0, pairs: nil)
+    def self.write_measure_notes(xml, measure_index, notes, annotations, texts, chords, strings, tuning, time_sig, capo: 0, pairs: nil)
       # Filter notes for this measure
       measure_notes = notes.select { |n| n[:measure] == measure_index }
       measure_texts = texts.select { |text| text[:measure] == measure_index }
       measure_chords = chords.select { |chord| chord[:measure] == measure_index }
-      measure_tempos = tempo_changes.select { |change| change[:measure] == measure_index }
-      return if measure_notes.empty? && measure_texts.empty? && measure_chords.empty? && measure_tempos.empty?
+      return if measure_notes.empty? && measure_texts.empty? && measure_chords.empty?
 
       # Technique pairs come from ALL notes (techniques can span measures).
       technique_pairs, slide_pairs, tie_pairs = (pairs || note_pairs(notes)).values_at(:technique, :slide, :tie)
@@ -438,7 +437,7 @@ module Tef2
       # Track cursor for rest insertion (in TEF2 ticks)
       ticks_per_measure = tef2_ticks_per_measure(time_sig)
       cursor = 0
-      metadata_positions = (measure_texts + measure_chords + measure_tempos).map { |item| item[:position].to_i }.uniq.sort
+      metadata_positions = (measure_texts + measure_chords).map { |item| item[:position].to_i }.uniq.sort
       metadata_index = 0
 
       # === STAFF 1: Standard notation ===
@@ -454,7 +453,6 @@ module Tef2
             xml,
             measure_texts.select { |text| text[:position].to_i == metadata_positions[metadata_index] },
             measure_chords.select { |chord| chord[:position].to_i == metadata_positions[metadata_index] },
-            measure_tempos.select { |tempo_change| tempo_change[:position].to_i == metadata_positions[metadata_index] },
             staff: 1, position: metadata_positions[metadata_index]
           )
           metadata_index += 1
@@ -484,7 +482,6 @@ module Tef2
           xml,
           measure_texts.select { |text| text[:position].to_i == metadata_positions[metadata_index] },
           measure_chords.select { |chord| chord[:position].to_i == metadata_positions[metadata_index] },
-          measure_tempos.select { |tempo_change| tempo_change[:position].to_i == metadata_positions[metadata_index] },
           staff: 1, position: metadata_positions[metadata_index]
         )
         metadata_index += 1
@@ -515,7 +512,6 @@ module Tef2
             xml,
             measure_texts.select { |text| text[:position].to_i == metadata_positions[metadata_index] },
             measure_chords.select { |chord| chord[:position].to_i == metadata_positions[metadata_index] },
-            measure_tempos.select { |tempo_change| tempo_change[:position].to_i == metadata_positions[metadata_index] },
             staff: 2, position: metadata_positions[metadata_index]
           )
           metadata_index += 1
@@ -540,7 +536,6 @@ module Tef2
           xml,
           measure_texts.select { |text| text[:position].to_i == metadata_positions[metadata_index] },
           measure_chords.select { |chord| chord[:position].to_i == metadata_positions[metadata_index] },
-          measure_tempos.select { |tempo_change| tempo_change[:position].to_i == metadata_positions[metadata_index] },
           staff: 2, position: metadata_positions[metadata_index]
         )
         metadata_index += 1
@@ -554,8 +549,7 @@ module Tef2
       end
     end
 
-    def self.write_measure_metadata(xml, texts, chords, tempo_changes, staff:, position: 0)
-      tempo_changes.each { |tempo_change| write_tempo_direction(xml, tempo_change[:tempo], position: position, duration: tempo_change[:duration]) }
+    def self.write_measure_metadata(xml, texts, chords, staff:, position: 0)
       # Texts printed above the tablature (chord names, section marks) and
       # below it (lyrics) on one beat are two directions.
       texts.partition { |text| text[:below] }.reverse.each do |group|

@@ -106,8 +106,8 @@ module Tef2
 
           numerator, denominator = [ first, second ].sort_by { |symbol| -symbol[:y] }
           signature = time_signature_from_symbols(numerator, denominator)
-          next unless signature
-
+          # The symbol decoder always returns a signature hash, with an
+          # unknown numerator represented by nil inside it.
           signature.merge(x: (first[:x] + second[:x]) / 2.0, y: numerator[:y])
         end.sort_by { |marker| [ -marker[:y], marker[:x] ] }
       rescue StandardError
@@ -829,8 +829,7 @@ module Tef2
       return if total < measure_ticks && gaps.length >= 2 && gaps.min.positive? && gaps.max.fdiv(gaps.min) >= 1.4
 
       leading = events.first[:x] - left > (right - left) * 0.35 ? measure_ticks - total : 0
-      return if leading + total > measure_ticks
-
+      # total is bounded above; a late start uses exactly the remaining ticks.
       positions = []
       cursor = leading
       durations.each do |duration|
@@ -1102,8 +1101,8 @@ module Tef2
       remainder = total_steps - assigned
       if remaining.length.positive? && remainder.positive? && (remainder % remaining.length).zero?
         value = remainder / remaining.length
-        return if value < 1
-
+        # A positive integer remainder divisible by the number of slots
+        # gives each remaining slot at least one step.
         remaining.each { |index| durations[index] = value }
         return rhythm_positions_from_durations(durations, total_steps)
       end
@@ -1226,8 +1225,7 @@ module Tef2
         first, second = pair
         first_index = events.index(first)
         second_index = events.index(second)
-        next [] unless first_index && second_index
-
+        # The pair comes directly from events.each_cons above.
         common = first[:notes].filter_map do |source|
           destination = second[:notes].find do |candidate|
             candidate[:string] == source[:string] && candidate[:fret] == source[:fret]

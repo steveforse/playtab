@@ -8,7 +8,9 @@ export type Rational = readonly [bigint, bigint];
 export const rational = (numerator: bigint, denominator = 1n): Rational => {
   if (denominator <= 0n) throw new Error('The source has invalid timing divisions.');
   const gcd = (left: bigint, right: bigint): bigint => right === 0n ? left : gcd(right, left % right);
-  const divisor = gcd(numerator < 0n ? -numerator : numerator, denominator) || 1n;
+  // A positive denominator makes the greatest common divisor positive,
+  // including when the numerator is zero.
+  const divisor = gcd(numerator < 0n ? -numerator : numerator, denominator);
   return [numerator / divisor, denominator / divisor];
 };
 

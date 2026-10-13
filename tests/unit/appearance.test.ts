@@ -42,6 +42,15 @@ const serifDefaults = () => ({
 });
 
 describe('score faces', () => {
+  it('handles render resources with no effect font when applying a face and scale', () => {
+    const resources: ScoreRenderResources = { ...serifDefaults(), effectFont: undefined };
+    applyScoreFace(resources, 'gentium');
+    applyScoreScale(resources, 1.5);
+    expect(resources.effectFont).toBeUndefined();
+    expect(resources.tablatureFont?.size).toBe(18.75);
+    expect(resources.fingeringFont?.families).toEqual(scoreFontFamilies('gentium'));
+  });
+
   it('offers eight sans and eight serif faces', () => {
     const groups = Object.values(scoreFaces).map(face => face.group);
     expect(groups.filter(group => group === 'sans')).toHaveLength(8);

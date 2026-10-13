@@ -5,7 +5,7 @@ for the full coverage gate. Coverage includes first-party frontend TypeScript
 and TSX, with only the mounting entrypoints excluded. Branch coverage has its
 own measurement; it is separate from line, statement and function coverage.
 The existing JavaScript line, statement and function gates remain at 99.8%.
-The new branch floor is 93.6%, established from the reconciled full-suite report.
+The new branch floor is 93.8%, established from the latest full-suite report.
 
 ## Measure the suites
 
@@ -87,8 +87,8 @@ Ruby branch instrumentation is enabled in `test/test_helper.rb`. Use
 `COVERAGE=1` for a complete single-process report. The default local parallel
 run's last report must not be treated as a full-suite baseline. CI enforces the
 global JavaScript floors (lines, statements and functions: 99.8%; branches:
-93.6%) and Ruby
-floors (lines: 89.8%, branches: 83.5%), plus 100% for Ruby modules whose
+93.8%) and Ruby
+floors (lines: 96.9%, branches: 92.9%), plus 100% for Ruby modules whose
 branches are already closed. Inspect Ruby gaps and enforce its module gates:
 
 ```sh
@@ -97,8 +97,8 @@ node script/coverage-gaps.mjs coverage/ruby/coverage.json tmp/test-profile/ruby-
 
 The Ruby check requires branch measurements for score-document validation,
 user preferences, the account and songs controllers, legacy parsing,
-reading-list playback timeline construction, export, the full legacy and TablEdit parsers, and vector
-PDF recognition. A missing report or unloaded
+reading-list playback timeline construction, export, the full legacy and TablEdit parsers, vector
+PDF recognition, the full/fallback/PDF MusicXML builders and the TEF conversion boundary. A missing report or unloaded
 module fails instead of appearing fully covered. Raise global floors
 as further gaps close; the overall target remains 100%.
 
@@ -123,3 +123,29 @@ when a check fails.
 See the [reconciliation report](coverage-reconciliation-2026-10-13.md) for current
 results. The [earlier measurements](test-baseline-2026-10-12.md) are historical
 results from the older checkout and must not be used as the current baseline.
+
+## Browser coverage reports
+
+`PLAYTAB_COVERAGE=1` records V8 coverage during browser tests. The merger
+combines matching served-code revisions with the same V8 range-tree library
+Vitest uses, then converts each revision once. It rejects a module if its
+source map does not contain the current source. Browser branch hits require
+an exact match of the condition type and every arm's original source location;
+nearby or ambiguous branches remain unmatched. Unit and merged reports stay
+separate. Run `node --test script/*.test.mjs` to verify matching and failure handling.
+
+See [coverage progress](coverage-progress-2026-10-13.md) for the latest
+measurements, optimizations and remaining branch gaps.
+
+When profiling with `PLAYTAB_COVERAGE=1`, each browser repetition writes to
+`<output>/browser-coverage-<run>`. The wrapper clears that generated directory
+before the run; authentication and timing reports are isolated separately.
+Pass the captured directory as the merger's third argument (after the unit
+report and output directory), or set `PLAYTAB_BROWSER_COVERAGE_DIR`:
+
+```sh
+node script/merge-browser-coverage.mjs coverage/javascript/coverage-final.json tmp/test-profile/merged tmp/test-profile/browser/browser-coverage-1
+```
+
+`npm run coverage:browser` keeps its default capture directory and stops when
+the browser suite fails, instead of merging a partial run and hiding its exit.

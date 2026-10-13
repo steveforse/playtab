@@ -51,6 +51,8 @@ class Tef2TimelineMusicxmlCoverageTest < ActiveSupport::TestCase
     assert_equal 1, document.xpath("//measure").length
     assert_equal 1, document.xpath("//rest").length
     assert_equal 1, document.xpath("//hammer-on[@type='start']").length
+    assert_equal 1, document.xpath("//hammer-on[@type='stop']").length
+    assert_equal [ "0", "0" ], document.xpath("//hammer-on").map { |mark| mark["number"] }
     assert_equal 0, document.xpath("//pull-off[@type='start']").length
     assert_equal [ "1" ], document.xpath("//fingering").map(&:text)
     assert_equal [ "TEF fingering T" ], document.xpath("//other-technical").map(&:text)

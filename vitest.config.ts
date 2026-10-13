@@ -19,7 +19,7 @@ export default defineConfig({
       // Keep the gate high enough to catch regressions while leaving room for
       // browser-only alphaTab integration paths that are not practical to
       // exercise in the jsdom unit suite. It only goes up: raise it when coverage does.
-      thresholds: { lines: 99.8, statements: 99.8, functions: 99.8, branches: 93.6 },
+      thresholds: { lines: 99.8, statements: 99.8, functions: 99.8, branches: 93.8 },
       include: ['app/frontend/**/*.ts', 'app/frontend/**/*.tsx'],
       // This bootstrap only mounts App; the application and player are covered directly.
       exclude: ['app/frontend/entrypoints/**'],
