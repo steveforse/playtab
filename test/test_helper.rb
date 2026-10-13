@@ -35,7 +35,7 @@ SimpleCov.start do
   coverage_dir "coverage/ruby"
   # SimpleCov 1.3 enforces the floor that 0.22 silently ignored. CI runs tests
   # in one process; local parallel workers cannot produce a complete report.
-  minimum_coverage line: 96.9, branch: 92.9 if ENV["CI"]
+  minimum_coverage line: 100, branch: 100 if ENV["CI"]
   skip "/test/"
   skip "/config/"
   skip "/script/"

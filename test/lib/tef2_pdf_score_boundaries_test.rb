@@ -52,4 +52,10 @@ class Tef2PdfScoreBoundariesTest < ActiveSupport::TestCase
     build([ simple ])
     assert_equal 64, simple[:measure_layouts].first[:step]
   end
+
+  test "printed rests retain a geometric position when beam timing excludes rest events" do
+    result = build([ system([ event(10).merge(beam_count: 1), event(40).merge(beam_count: 1) ],
+                            [ { text: "\uF051", x: 70, y: 120 } ]) ])
+    assert result[:rests].any? { |rest| rest[:position].positive? }
+  end
 end

@@ -73,4 +73,11 @@ class Tef2PdfRasterGraceTest < ActiveSupport::TestCase
     assert_equal [ { row: 0, x0: 10, x1: 22, max_height: 16 }, { row: 1, x0: 50, x1: 54, max_height: 16 } ], groups
     assert_not @recognizer.send(:raster_stem_fragment?, source, [ source ], 0, LINES, 0)
   end
+
+  test "chord grace recovery rejects remote and undersized source glyphs" do
+    destinations = [ component(x: 100, y: 14, height: 12), component(x: 100, y: 38, height: 12) ]
+    [ component(x: 0, y: 10, width: 12, height: 20), component(x: 70, y: 10, width: 6, height: 20) ].each do |source|
+      assert_empty graces([ source, *destinations ], [ "2", "2", "4" ])
+    end
+  end
 end

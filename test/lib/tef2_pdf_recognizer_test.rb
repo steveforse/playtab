@@ -30,6 +30,21 @@ class Tef2PdfRecognizerTest < ActiveSupport::TestCase
     end
   end
 
+  test "page text recovery rejects blank and out-of-page runs before applying flat symbols" do
+    runs = [ FakeRun.new(10, 100, "  \n ", 10), FakeRun.new(1, 100, "3", 10),
+             FakeRun.new(20, 100, "annotation", 10), FakeRun.new(20, 200, "G Maj", 10),
+             FakeRun.new(90, 100, "A Maj", 10) ]
+    page = FakePage.new(runs, [], 612, 792, [ { x: 30, y: 100 } ])
+    receiver = FakeReceiver.new
+    receiver.define_singleton_method(:time_signature_markers) { [] }
+    receiver.define_singleton_method(:time_signature) { nil }
+    Tef2::PdfRecognizer::PageReceiver.stub(:new, receiver) do
+      result = Tef2::PdfRecognizer.new.send(:read_page, page)
+      assert_equal [ "annotation", "G Maj", "A Maj" ], result[:texts].map { |item| item[:text] }
+      assert_empty result[:systems]
+    end
+  end
+
   test "recognizes a bounded score, metadata, lyrics, and selectable tempo" do
     page = staff_page(
       title: "Demo",
@@ -852,6 +867,7 @@ class Tef2PdfRecognizerTest < ActiveSupport::TestCase
     receiver.show_text("#")
     receiver.show_text("$")
     receiver.show_text("%")
+    receiver.show_text("ordinary text")
     assert_equal [ { x: 2, y: 3, text: "!" } ], receiver.flat_symbols
     assert_equal [ 33, 35, 36, 37 ], receiver.time_signature_symbols.map { |symbol| symbol[:code] }
     receiver.begin_new_subpath(10, 20)

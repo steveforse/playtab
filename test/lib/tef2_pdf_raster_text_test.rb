@@ -70,7 +70,7 @@ class Tef2PdfRasterTextTest < ActiveSupport::TestCase
   test "metadata fallback retains complete scan features and reports only those still missing" do
     note = { measure: 0, position: 0, string: 0, fret: 2, raster_slide: true }
     score = { notes: [ note, note.merge(position: 128, fret: 4, raster_slide: false) ], lyrics: "Verse", warnings: [ "PDF chord names are preserved without chord voicings or diagrams." ] }
-    pages = [ { texts: [], raster_chord_diagrams: [ { name: "G" } ] } ]
+    pages = [ { texts: [], raster_chord_diagrams: [ { name: "G" }, { name: "G" } ] } ]
     result = @recognizer.send(:apply_raster_metadata_fallbacks, score, pages)
     assert_equal [ "slide" ], result[:techniques].map { |item| item[:type] }
     assert_empty result[:warnings]
@@ -78,5 +78,25 @@ class Tef2PdfRasterTextTest < ActiveSupport::TestCase
     result = @recognizer.send(:apply_raster_metadata_fallbacks, result.merge(lyrics: nil), pages)
     assert_match(/lyrics are not imported yet/, result[:warnings].last)
     assert_not @recognizer.send(:technique_pair_exists?, { measure: 99, position: 0, string: 0 }, result[:notes])
+  end
+
+  test "metadata fallback preserves grace slides and valid recovered pull offs" do
+    notes = [ { measure: 0, position: 0, string: 0, fret: 4, grace_note_fret: 2, grace_note_technique: "slide-in", raster_pull_off: true },
+              { measure: 0, position: 128, string: 0, fret: 2, grace_note_fret: 4, grace_note_technique: "pull-off" } ]
+    score = { notes: notes, lyrics: "Verse", warnings: [] }
+    result = @recognizer.send(:apply_raster_metadata_fallbacks, score, [ { texts: [] } ])
+    assert_equal [ "slide-in", "pull-off" ], result[:techniques].map { |item| item[:type] }
+  end
+
+  test "raster crop image failures return no technique text" do
+    Vips::Image.stub(:new_from_memory, ->(*) { raise Vips::Error, "invalid image" }) do
+      assert_empty @recognizer.send(:raster_technique_texts, "\xff".b * 40_000, 200, 200, 0, 199, 100, Page.new(300), 1, 1, "/tmp")
+      assert_empty @recognizer.send(:enhanced_raster_technique_texts, "\xff".b * 40_000, 200, 0, 0, 40, 40, Page.new(300), 1, 1, "/tmp",
+                                    ocr_threshold: Tef2::PdfRasterRecognizer::GRAY_OCR_PIXEL)
+    end
+    score = { notes: [], warnings: [ "The PDF tuning label was not recognized; review the imported tuning." ] }
+    result = @recognizer.send(:apply_raster_metadata_fallbacks, score, [ { texts: [ { text: "(G tuning)" } ] } ])
+    assert_equal "gDGBD", result[:tuning_label]
+    assert_not result[:warnings].include?("The PDF tuning label was not recognized; review the imported tuning.")
   end
 end

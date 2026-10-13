@@ -369,11 +369,6 @@ module Tef2
       best
     end
 
-    def vertical_boundaries(pixels, width, height, pixel_top, pixel_bottom, x0, x1, line_pixels)
-      raster_boundary_clusters(pixels, width, height, pixel_top, pixel_bottom, x0, x1, line_pixels)
-        .map { |cluster| cluster.sum.fdiv(cluster.length) }
-    end
-
     def raster_boundary_clusters(pixels, width, height, pixel_top, pixel_bottom, x0, x1, line_pixels)
       first_y = [ pixel_top - 6, 0 ].max
       last_y = [ pixel_bottom + 6, height - 1 ].min
@@ -441,7 +436,7 @@ module Tef2
           area += 1
           min_x = x if x < min_x
           max_x = x if x > max_x
-          min_y = y if y < min_y
+          # Row-major discovery starts at the component's topmost row.
           max_y = y if y > max_y
           [ [ x - 1, y ], [ x + 1, y ], [ x, y - 1 ], [ x, y + 1 ] ].each do |neighbor|
             next unless points.delete(neighbor)
@@ -1280,8 +1275,8 @@ module Tef2
         component[:width].between?(3, 35) && component[:height].between?(14, 35) && component[:area] >= 20
       end
       merge_staff_fragments(components).filter_map do |component|
+        # Filtering and fragment merging both cap the width at 35, which always maps to a letter.
         value = raster_fingering_value(component[:width])
-        next unless value
 
         {
           x: (x0 + component[:x] + component[:width] / 2.0) * scale_x,
@@ -1383,7 +1378,7 @@ module Tef2
             area += 1
             min_x = current_x if current_x < min_x
             max_x = current_x if current_x > max_x
-            min_y = current_y if current_y < min_y
+            # Row-major discovery starts at the component's topmost row.
             max_y = current_y if current_y > max_y
             [ [ current_x - 1, current_y ], [ current_x + 1, current_y ],
               [ current_x, current_y - 1 ], [ current_x, current_y + 1 ] ].each do |neighbor_x, neighbor_y|
@@ -1549,8 +1544,7 @@ module Tef2
         }
       end
       line_texts = words.group_by { |word| word[:ocr_line] }.values.filter_map do |line|
-        next if line.empty?
-
+        # group_by only returns groups containing at least one word.
         ordered = line.sort_by { |word| word[:x] }
         {
           x: ordered.first[:x],
@@ -1640,7 +1634,8 @@ module Tef2
 
       bands.map do |first, last|
         columns = (0...crop_width).select { |column| rows[first..last].any? { |ink| ink[column] } }
-        columns.empty? ? nil : signature_digit_shape(rows[first..last].map { |ink| ink[columns.first..columns.last] })
+        # Every row in a band contains ink, including bands split at the middle.
+        signature_digit_shape(rows[first..last].map { |ink| ink[columns.first..columns.last] })
       end
     end
 

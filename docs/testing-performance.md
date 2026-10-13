@@ -88,7 +88,7 @@ Ruby branch instrumentation is enabled in `test/test_helper.rb`. Use
 run's last report must not be treated as a full-suite baseline. CI enforces the
 global JavaScript floors (lines, statements and functions: 99.8%; branches:
 93.8%) and Ruby
-floors (lines: 96.9%, branches: 92.9%), plus 100% for Ruby modules whose
+floors (lines: 100%, branches: 100%), plus 100% for Ruby modules whose
 branches are already closed. Inspect Ruby gaps and enforce its module gates:
 
 ```sh

@@ -87,4 +87,21 @@ class Tef2PdfRasterDiagramTest < ActiveSupport::TestCase
     assert_equal "", call(:raster_diagram_label_name, "H Mai")
     assert_equal "", call(:raster_diagram_label_name, "")
   end
+
+  test "thin fret bars retain both edges and stacks widen to cover overlapping bars" do
+    rows = [ [ 20, 40, 10 ], [ 19, 41, 15 ], [ 18, 42, 20 ] ]
+    stacks = call(:raster_diagram_stacks, rows, 1, 1)
+    assert_equal 1, stacks.length
+    assert_equal [ 18, 42 ], stacks.first.values_at(:x0, :x1)
+    segments = call(:raster_diagram_bar_segments, Page.new(100), stacks.first, 1, 1)
+    assert_equal 6, segments.length
+    assert_equal [ 20, 90.0, 41, 90.0 ], segments.first
+    assert_equal [ 20, 88.5, 41, 88.5 ], segments[1]
+    assert_empty call(:raster_diagram_string_segments, "\xff".b * 10_000, 100, Page.new(100), stacks.first, 1, 1)
+    grid = { top: 200, bottom: 180, columns: [ 20 ] }
+    assert_empty call(:raster_diagram_dots, grid, Page.new(100), "\xff".b * 10_000, 100, 1, 1)
+    @recognizer.stub(:raster_diagram_segments, [ [ 10, 10, 10, 34 ] ]) do
+      assert_empty call(:raster_chord_diagrams, "\xff".b * 10_000, 100, 100, Page.new(100), 1, 1, [])
+    end
+  end
 end

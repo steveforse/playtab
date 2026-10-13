@@ -143,6 +143,19 @@ class Tef2PdfRasterPipelineTest < ActiveSupport::TestCase
     end
   end
 
+  test "stacked OCR copies dark glyph pixels into the atlas" do
+    pixels = "\x00".b * (40 * 40)
+    Dir.mktmpdir do |directory|
+      Open3.stub(:capture3, [ "header\n" + ocr_row("2"), "", Status.new(true) ]) do
+        values = [ nil ]
+        @recognizer.send(:read_component_batch, [ component ], 0, values, directory, pixels, 40, 0, 0, 128)
+        assert_equal [ "2" ], values
+        atlas = Vips::Image.new_from_file(File.join(directory, "glyph-atlas.png"))
+        assert_equal [ 0.0 ], atlas.getpoint(80, 80)
+      end
+    end
+  end
+
   test "groups reliable neighboring words into phrases before classifying chord labels" do
     texts = [
       { text: "Key", x: 0, y: 100, width: 10, confidence: 95, word: true },

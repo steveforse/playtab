@@ -65,6 +65,15 @@ class Tef2PdfRasterEntryTest < ActiveSupport::TestCase
     assert_equal "No five-line tablature systems were found in the raster PDF.", error.message
   end
 
+  test "a readable opening signature aligns the first note to the opening beat" do
+    @recognizer.stub(:raster_signature_digit, 4) do
+      render_result(pixels(0)) do |result|
+        assert_equal({ numerator: 4, denominator: 4 }, result[:time_signature])
+        assert_equal 0, result[:notes].first[:position]
+      end
+    end
+  end
+
   test "raster recognition enforces page bounds before probing tools" do
     [ 0, 65 ].each do |count|
       @recognizer.stub(:read_pdf, Reader.new(Array.new(count))) do

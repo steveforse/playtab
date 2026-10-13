@@ -32,7 +32,8 @@ console.log(`Branch locations: ${output}`);
 if (check === '--check') {
   for (const target of ['app/services/score_document.rb', 'app/models/user.rb', 'app/controllers/api/songs_controller.rb', 'app/controllers/api/account_controller.rb',
     'lib/tef2/parser.rb', 'lib/tef2/reading_list.rb', 'lib/tef2/timeline.rb', 'lib/tef2/exporter.rb', 'lib/tef2/full_parser.rb', 'lib/tef2/tabledit_v3_parser.rb', 'lib/tef2/pdf_vector_recognizer.rb',
-    'lib/tef2/full_musicxml_builder.rb', 'lib/tef2/musicxml_builder.rb', 'lib/tef2/pdf_musicxml_builder.rb', 'lib/tef2.rb']) {
+    'lib/tef2/full_musicxml_builder.rb', 'lib/tef2/musicxml_builder.rb', 'lib/tef2/pdf_musicxml_builder.rb', 'lib/tef2.rb',
+    'lib/tef2/pdf_recognizer.rb', 'lib/tef2/pdf_raster_recognizer.rb']) {
     const file = files.find(file => file.file === target);
     if (!file?.total || file.missed) {
       console.error(`${target}: expected 100% branch coverage, ${file?.total ? `${file.missed} branches uncovered` : 'no branch measurements found'}`);

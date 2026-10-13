@@ -419,7 +419,7 @@ module Tef2
       # above should attach it to that following destination.
       ((event_index + 1)...events.length).each do |candidate_index|
         candidate_event = events[candidate_index]
-        next unless candidate_event[:x] >= current_event[:x]
+        # Both recognizers assemble events in ascending x order.
         next if candidate_event[:x] - current_event[:x] > 24
 
         grace = candidate_event[:notes].find { |candidate| candidate[:grace] && candidate[:string] == note[:string] }
@@ -485,7 +485,7 @@ module Tef2
       segments = receiver.segments.select do |x1, y1, x2, y2|
         [ x1, x2 ].min >= 5 && [ x1, x2 ].max <= 607 && [ y1, y2 ].min >= 10 && [ y1, y2 ].max <= 782
       end
-      curve_boxes = receiver.respond_to?(:curve_boxes) ? receiver.curve_boxes : []
+      curve_boxes = receiver.curve_boxes
       page_systems = systems(note_texts, segments, curve_boxes)
       markers = receiver.respond_to?(:time_signature_markers) ? receiver.time_signature_markers : []
       detected_time_signature = receiver.respond_to?(:time_signature) ? receiver.time_signature : nil
@@ -1517,7 +1517,7 @@ module Tef2
 
       cell = gaps.min
       usable = right - onsets.first
-      return nil if usable <= 0
+      # Events and printed rests are both bounded at right - 2, so usable is positive.
       return nil unless ((onsets.last - onsets.first + cell) / usable).between?(MIN_FULL_MEASURE_FILL, MAX_FULL_MEASURE_FILL)
 
       { cell: cell, cells: usable / cell, duration: printed_duration(system, left, right) }

@@ -70,4 +70,35 @@ class Tef2PdfRhythmBoundariesTest < ActiveSupport::TestCase
     assert_equal [ 0 ], call(:dotted_event_indices, { curve_boxes: [], top: 100 }, notes, 0, 100)
     assert_empty call(:curve_dot_centers, [ { x: 10, y: 90, width: 1, height: 1 } ])
   end
+
+  test "signature derivation defers to sparse bars and rejects unusable duration evidence" do
+    sparse = { bars: [ 0, 100 ], events: events([ 50, 70 ]), texts: [], top: 90, bottom: 130 }
+    assert_nil call(:derive_time_signature_from_durations, nil, [ sparse ])
+    assert_equal({ numerator: 3, denominator: 4 }, call(:derive_time_signature_from_durations, { numerator: nil, denominator: 4 }, [ sparse ]))
+    assert_equal 2, call(:sparse_numerator, [ sparse.merge(events: events([ 50, 60 ])) ])
+    assert_nil call(:full_measure_grid, sparse.merge(events: events([ 50, 51 ])), 0, 100)
+    assert_equal 0.0, call(:printed_duration, sparse.merge(events: []), 0, 100)
+    @recognizer.stub(:full_measure_grid, { cell: 1, cells: 1, duration: 512 }) do
+      assert_equal 2, call(:numerator_from_durations, [ sparse ], 4)
+    end
+    @recognizer.stub(:full_measure_grid, { cell: 1, cells: 1, duration: 1 }) do
+      assert_nil call(:numerator_from_durations, [ sparse ], 4)
+    end
+    assert_empty call(:printed_rest_xs, sparse.merge(texts: [ { text: "\uF051", x: 50, y: 200 } ]), 0, 100)
+  end
+
+  test "printed durations keep a trailing triplet marker within the available events" do
+    score_system = { bars: [ 0, 100 ], top: 90, bottom: 130, events: events([ 10, 20, 30 ]),
+                     texts: [ { text: "3", x: 40, y: 70 } ] }
+    assert_in_delta 512 + 256 / 3.0, call(:printed_duration, score_system, 0, 100), 0.001
+    assert_equal [ 0 ], call(:triplet_event_starts, score_system.merge(texts: [ { text: "3", x: 20, y: 70 } ]), score_system[:events], 0, 100)
+    assert_empty call(:triplet_event_starts, score_system.merge(texts: [ { text: "3", x: 0, y: 70 } ]), score_system[:events], 0, 100)
+    missing_notes = score_system[:events].map { |event| event.merge(notes: []) }
+    assert_empty call(:triplet_event_starts, score_system.merge(texts: [ { text: "3", x: 20, y: 70 } ]), missing_notes, 0, 100)
+  end
+
+  test "rhythm fallback rejects equal triplet solutions and dotted patterns without a usable pair" do
+    assert_nil call(:triplet_rhythm_positions, events([ 10, 10, 10, 10, 10 ]), 576, [ 0 ])
+    assert_nil call(:beamed_dotted_rhythm_positions, events([ 10, 20, 30 ]), 512, 32, [ 0, 2 ])
+  end
 end

@@ -67,4 +67,29 @@ class Tef2PdfCurveBoundariesTest < ActiveSupport::TestCase
     ])
     assert_equal [ { numerator: nil, denominator: 4, x: 10.0, y: 100 } ], receiver.time_signature_markers
   end
+
+  test "repeat dot recovery drops oversized paths and disconnected specks" do
+    boxes = [ { x: 10, y: 10, width: 5, height: 2 }, { x: 20, y: 20, width: 2, height: 2 } ]
+    assert_empty @recognizer.send(:circle_centers, boxes)
+    assert_empty @recognizer.send(:silent_stem_positions, [ [ 20, 81, 20, 95 ] ], 100, 0, 100, [])
+  end
+
+  test "equivalent tie spans are deduplicated and duration dots follow the last fret digit" do
+    assert_equal 1, @recognizer.send(:tie_spans, system(boxes + [ boxes.first.dup ])).length
+    assert @recognizer.send(:duration_dot?, { x: 10, end_x: 15, y: 100 }, [ { text: ".", x: 20, y: 100 } ])
+    receiver = Tef2::PdfRecognizer::PageReceiver.new
+    receiver.time_signature_symbols.concat([ { x: 10, y: 100 }, { x: 10, y: 90 } ])
+    receiver.stub(:time_signature_from_symbols, ->(*) { raise ArgumentError, "malformed symbol" }) do
+      assert_empty receiver.time_signature_markers
+    end
+  end
+
+  test "staff boundaries ignore note stems and full-height strokes outside the system" do
+    horizontals = [ 100, 110, 120, 130, 140 ].map { |y| [ 10, y, 110, y ] }
+    verticals = [ 10, 50, 110, 150 ].map { |x| [ x, 100, x, 140 ] }
+    texts = [ { x: 50, y: 136.4, text: "3" }, { x: 80, y: 126.4, text: "2" } ]
+    systems = @recognizer.send(:systems, texts, horizontals + verticals)
+    assert_equal [ 10.0, 110.0 ], systems.first[:bars]
+    assert_equal [ 3, 2 ], systems.first[:events].flat_map { |event| event[:notes].map { |note| note[:fret] } }
+  end
 end

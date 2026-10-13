@@ -13,17 +13,25 @@ The full 100% branch-coverage objective is not complete.
 | Functions | 3,097 / 3,102 (99.83%) | 3,102 / 3,102 (100%) |
 | Branches | 9,855 / 10,499 (93.86%) | 9,963 / 10,499 (94.89%) |
 
-Ruby: 6,602 / 6,785 lines (97.30%) and 3,209 / 3,409 branches (94.13%).
+Ruby: 6,776 / 6,776 lines (100%) and 3,393 / 3,393 branches (100%).
 The reconciliation baseline was 89.92% lines and 83.58% branches.
-Ruby's 200 remaining branch arms are all in PDF recognition: raster 139,
-general PDF 61. JavaScript has 644 missing unit branch arms; the conservative
+Ruby's remaining PDF recognition branches are now covered. JavaScript has 644 missing unit branch arms; the conservative
 combined report has 536, led by App (92) and Player (85).
 
 The existing JavaScript 99.8% line, statement and function gates are preserved.
-Its unit branch floor is now 93.8%. Ruby's CI floors are 96.9% lines and
-92.9% branches. Fifteen Ruby modules enforce 100% lines and branches, including
+Its unit branch floor is now 93.8%. Ruby's CI floors are 100% lines and
+branches. Seventeen Ruby modules enforce 100% lines and branches, including
 the newly closed full, fallback and PDF MusicXML builders and TEF conversion
-boundary. No coverage exclusions were added.
+boundary and both PDF recognizers. No coverage exclusions were added.
+
+The latest Ruby CI run ran 470 tests with no failures or errors (3,208 assertions,
+11 optional skips). New synthetic tests cover staff geometry, repeat dots, scan label
+atlases, time-signature recovery, ambiguous OCR, grace artifacts, malformed
+diagrams, rhythm fallbacks and image failures. Impossible checks were removed
+where construction guarantees the invariant: connected components begin at
+their topmost row, `group_by` produces nonempty groups, signature ink bands
+contain ink, event order is ascending, and bounded onsets leave positive
+measure width. The unused private `vertical_boundaries` wrapper was removed.
 
 ## Measured optimizations
 
@@ -48,8 +56,11 @@ statement, function and branch count was identical before and after, not just
 the percentages. These are measured improvements to the named workloads;
 whole-suite timings were not a controlled before/after comparison.
 
-The final Ruby suite's three profiling repetitions took 6.82, 6.68 and 7.06
-seconds (median 6.82), including Rails boot and coverage reporting.
+The 100%-covered Ruby suite's three profiling repetitions took 7.11, 7.10 and
+7.78 seconds (median 7.11), including Rails boot and coverage reporting. All
+three completed without failures or errors, with 470 tests and 11 optional skips. The previous 422-test suite's
+median was 6.82 seconds; these timings do not establish a speedup, because the
+new run adds 48 tests.
 
 ## Coverage fidelity and behavior
 
