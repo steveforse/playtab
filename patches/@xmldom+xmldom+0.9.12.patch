@@ -1,0 +1,26 @@
+diff --git a/node_modules/@xmldom/xmldom/lib/dom.js b/node_modules/@xmldom/xmldom/lib/dom.js
+index 5731bed..f39da7a 100644
+--- a/node_modules/@xmldom/xmldom/lib/dom.js
++++ b/node_modules/@xmldom/xmldom/lib/dom.js
+@@ -3562,14 +3562,13 @@ function cloneNode(doc, node, deep) {
+ 		enter: function (srcNode, destParent) {
+ 			// 1. Create a blank node of the same type and copy all scalar own properties.
+ 			var destNode = new srcNode.constructor(PDC);
+-			for (var n in srcNode) {
+-				if (hasOwn(srcNode, n)) {
+-					var v = srcNode[n];
+-					if (typeof v != 'object') {
+-						if (v != destNode[n]) {
+-							destNode[n] = v;
+-						}
+-					}
++			// Only own properties are copied; avoid enumerating the DOM prototypes.
++			var keys = Object.keys(srcNode);
++			for (var keyIndex = 0; keyIndex < keys.length; keyIndex++) {
++				var n = keys[keyIndex];
++				var v = srcNode[n];
++				if (typeof v != 'object' && v != destNode[n]) {
++					destNode[n] = v;
+ 				}
+ 			}
+ 			if (srcNode.childNodes) {

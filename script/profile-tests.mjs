@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { availableParallelism, platform, release } from 'node:os';
 import { relative, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -23,6 +23,8 @@ mkdirSync(output, { recursive: true });
 const results = [];
 for (let run = 1; run <= repetitions; run++) {
   const reportPath = resolve(output, `run-${run}.json`);
+  const browserCoverage = suite === 'browser' && process.env.PLAYTAB_COVERAGE ? resolve(output, `browser-coverage-${run}`) : null;
+  if (browserCoverage) rmSync(browserCoverage, { recursive: true, force: true });
   const command = docker ? 'docker' : suite === 'ruby' ? 'bundle' : process.execPath;
   const args = docker ? ['compose', 'exec', '-T', '-e', `COVERAGE=${noCoverage ? '0' : '1'}`, '-e', 'RAILS_ENV=test', '-e',
     `PLAYTAB_TEST_PROFILE=${relative(process.cwd(), reportPath)}`, 'web', 'bundle', 'exec', 'rails', 'test', ...(filter ? [filter] : [])]
@@ -40,7 +42,8 @@ for (let run = 1; run <= repetitions; run++) {
     result = spawnSync(command, args, {
       env: { ...process.env, PLAYTAB_TEST_PROFILE: reportPath,
         ...(suite === 'ruby' ? { COVERAGE: noCoverage ? '0' : '1', RAILS_ENV: 'test' } : {}),
-        ...(suite === 'browser' ? { PLAYWRIGHT_JSON_OUTPUT_FILE: reportPath, PLAYTAB_AUTH_STATE: resolve(output, `auth-${run}.json`) } : {}) },
+        ...(suite === 'browser' ? { PLAYWRIGHT_JSON_OUTPUT_FILE: reportPath, PLAYTAB_AUTH_STATE: resolve(output, `auth-${run}.json`) } : {}),
+        ...(browserCoverage ? { PLAYTAB_BROWSER_COVERAGE_DIR: browserCoverage } : {}) },
       stdio: ['ignore', log, log],
     });
   } finally { closeSync(log); }

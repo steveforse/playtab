@@ -28,3 +28,17 @@ Stem length and beam slant: the importer reads `<stem relative-y>` (tenths of a 
 Articulation signs: `<detached-legato/>`, `<snap-pizzicato/>`, `<stopped/>` and `<open/>` set `note.playtabArtic` to a SMuFL code (E4B2, E631, E633, E5E7; serialized as `playtabartic`), and the standard-notation renderer draws that sign in the staccato's place through `PlaytabArticGlyph`, laid out like the staccatissimo wedge. A real staccato on the same note wins the slot. `<soft-accent/>` uses the same field with SMuFL's tenuto-accent sign (E4B4). Jazz articulations (`scoop`, `plop`, `doit`, `falloff`) set `note.playtabJazz` (serialized as `playtabjazz`) and `ScoreNoteChordGlyph._paintEffects` draws SMuFL's brass signs (E5D0, E5E0, E5D5, E5D8) beside the note at its own height: scoop and plop to its left, doit and fall-off to its right.
 
 The modified alphaTab code remains MPL-2.0. Preserve its original notices and this patch when distributing the application. Upstream source: https://github.com/CoderLine/alphaTab (version 1.8.4).
+
+## XML DOM clone performance
+
+`@xmldom+xmldom+0.9.12.patch` changes `cloneNode` to enumerate own properties
+with `Object.keys` instead of enumerating each node's DOM prototype chain and
+discarding inherited properties. The copied properties, attributes, children
+and owner-document handling remain the same. This dependency supplies the XML
+DOM in Node tests; the application uses the browser's native DOM.
+
+The damaged-score band matrix's median wall time fell from 14.84 seconds to
+6.84 seconds across three runs per version (Node 22, one worker, no coverage,
+same mutation cases). Its CPU profile identified clone enumeration as the main
+cost. Recheck clone fidelity and timings when upgrading xmldom; `npm ci` applies
+the patch and fails if it no longer matches.

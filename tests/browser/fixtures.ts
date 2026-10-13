@@ -13,7 +13,7 @@ export const test = base.extend<{ coverage: void }>({
     await use();
     if (!recording) return;
     const entries = (await page.coverage.stopJSCoverage()).filter(entry => /\/vite-dev\/(?!@)[^?]*\.tsx?(\?|$)/.test(entry.url));
-    const directory = path.join('tmp', 'browser-coverage');
+    const directory = process.env.PLAYTAB_BROWSER_COVERAGE_DIR ?? path.join('tmp', 'browser-coverage');
     fs.mkdirSync(directory, { recursive: true });
     fs.writeFileSync(path.join(directory, `${testInfo.testId}.json`), JSON.stringify(entries));
   }, { auto: true }],

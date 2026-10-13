@@ -1,9 +1,28 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DOMParser } from '@xmldom/xmldom';
 vi.stubGlobal('DOMParser', DOMParser);
-const { derived, isReadOnlyDocument, readSourceDocument } = await import('../../app/frontend/music/xml-cache');
+const { cloneSourceDocument, derived, isReadOnlyDocument, originDocument, readSourceDocument } = await import('../../app/frontend/music/xml-cache');
 
 describe('read-only MusicXML cache', () => {
+  it('clones namespaced MusicXML without changing the shared revision or losing non-element nodes', () => {
+    const source = '<?xml version="1.0"?><!DOCTYPE score-partwise><score-partwise xmlns="urn:musicxml" xmlns:p="urn:playtab" p:id="score"><!--retain--><part id="P1"><measure number="1"><direction><![CDATA[Verse & chorus]]></direction></measure></part></score-partwise>';
+    const original = readSourceDocument(source);
+    const copy = cloneSourceDocument(original);
+    expect(originDocument(copy)).toBe(original);
+    expect(Array.from(copy.childNodes).find(node => node.nodeType === 10)?.nodeName).toBe('score-partwise');
+    expect(copy.documentElement.namespaceURI).toBe('urn:musicxml');
+    expect(copy.documentElement.getAttributeNS('urn:playtab', 'id')).toBe('score');
+    expect(copy.documentElement.firstChild?.nodeType).toBe(8);
+    const direction = copy.getElementsByTagName('direction')[0];
+    expect(direction.firstChild?.nodeType).toBe(4);
+    expect(direction.parentNode?.nodeName).toBe('measure');
+    direction.textContent = 'Edited verse';
+    copy.documentElement.setAttributeNS('urn:playtab', 'p:id', 'copy');
+    expect(original.getElementsByTagName('direction')[0].textContent).toBe('Verse & chorus');
+    expect(original.documentElement.getAttributeNS('urn:playtab', 'id')).toBe('score');
+    expect(isReadOnlyDocument(copy)).toBe(false);
+  });
+
   it('shares one parse per source, evicts the least recently used, and memoizes only shared documents', () => {
     const first = readSourceDocument('<score-partwise id="0"/>');
     expect(readSourceDocument('<score-partwise id="0"/>')).toBe(first);
