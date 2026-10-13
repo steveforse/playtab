@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { readMusicXml } from '../../app/frontend/music/musicxml';
 import { addMusicXmlNote, applyMusicXmlEdits, musicXmlEditorState, removeMusicXmlNotes, sourceTabNoteRecords } from '../../app/frontend/music/musicxml-editor';
 import { createSourceIdentityMap, reconcileSourceIdentityMap } from '../../app/frontend/music/source-identity';
+import { readImportedDocument } from '../../app/frontend/music/previewDocument';
 
 vi.stubGlobal('DOMParser', DOMParser);
 vi.stubGlobal('XMLSerializer', XMLSerializer);
@@ -12,6 +13,15 @@ const addresses = (source: string) => sourceTabNoteRecords(new DOMParser().parse
 const idAt = (source: string, ids: string[], address: string) => ids[addresses(source).indexOf(address)];
 
 describe('imported score session identities', () => {
+  it('reopens a stored document with its title and retained session identities', () => {
+    const source = fs.readFileSync('tests/fixtures/paired-staff.musicxml', 'utf8');
+    const map = createSourceIdentityMap(source);
+    const document = { version: 2 as const, kind: 'musicxml' as const, title: 'Renamed tune', sourceName: 'paired.xml', sourceFormat: 'musicxml' as const, source, warnings: [] };
+    const preview = readImportedDocument(document, map);
+    expect(preview.score.title).toBe('Renamed tune');
+    expect(preview.sourceIdentity).toEqual(map);
+    expect(preview.score.tracks).toHaveLength(1);
+  });
   it('retains measure and beat IDs across an inserted measure without reusing the new occupants IDs', () => {
     const note = (step: string, fret: number) => `<note><pitch><step>${step}</step><octave>3</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff><notations><technical><string>4</string><fret>${fret}</fret></technical></notations></note>`;
     const measure = (number: number, body: string) => `<measure number="${number}">${body}</measure>`;

@@ -134,7 +134,8 @@ module Tef2
         raise Invalid, "Imported MusicXML is invalid." unless source.is_a?(String)
         xml = Nokogiri::XML::Document.parse(source) { |config| config.strict.nonet }
         xml.remove_namespaces!
-        raise Invalid, "Imported MusicXML root is missing." unless xml.root&.name == "score-partwise"
+        # Strict parsing rejects a document without a root.
+        raise Invalid, "Imported MusicXML root is missing." unless xml.root.name == "score-partwise"
 
         # The banjo part: the first with five staff lines (a score can hold
         # other instruments' parts too).
@@ -452,7 +453,7 @@ module Tef2
       def self.read_instrument(xml, first_measure, part_id = nil)
         listed = (part_id && xml.at_xpath("//score-part[@id='#{part_id}']")) || xml.at_xpath("//score-part")
         program = listed&.at_xpath("./midi-instrument/midi-program")&.text&.to_i
-        legacy = program == 105 && listed&.at_xpath("./score-instrument/instrument-name")&.text == "Banjo"
+        legacy = program == 105 && listed.at_xpath("./score-instrument/instrument-name")&.text == "Banjo"
         bank = listed&.at_xpath("./midi-instrument/midi-bank")&.text&.to_i
         capo = first_measure.at_xpath("./attributes/staff-details/capo")&.text&.to_i
         capo ||= first_measure.xpath("./direction/direction-type/words").filter_map { |words| words.text.strip[/\ACapo (\d+)\z/i, 1]&.to_i }.first
@@ -599,7 +600,7 @@ module Tef2
       def self.note_from_xml(element, measure, position, duration, string, fret)
         technical = element.at_xpath("./notations/technical")
         fingering = technical&.at_xpath("./fingering")&.text.to_s
-        thumb = technical&.xpath("./other-technical").any? do |node|
+        thumb = technical&.xpath("./other-technical")&.any? do |node|
           [ "TEF fingering T", "TEF fingering code 6" ].include?(node.text.strip)
         end
         right_hand = technical&.xpath("./other-technical")&.filter_map { |node| node.text.strip[/\ATEF fingering ([IMRP])\z/, 1] }&.first
@@ -941,7 +942,9 @@ module Tef2
       def self.grid_meter(model)
         length = ->(signature) { Rational(signature[:numerator], signature[:denominator]) }
         longest = model.measures.map { |signature| length.(signature) }.max
-        model.measures.select { |signature| length.(signature) == longest }.tally.max_by { |_, count| count }&.first || { numerator: 4, denominator: 4 }
+        # Model validation guarantees at least one measure, hence a longest
+        # meter and a non-empty tally.
+        model.measures.select { |signature| length.(signature) == longest }.tally.max_by { |_, count| count }.first
       end
 
       # Position units (64 per quarter note) of a measure in a meter.

@@ -7,7 +7,8 @@ export const DURATION_DENOMINATORS: readonly DurationDenominator[] = [1, 2, 4, 8
 export function rationalTime(numerator: bigint, denominator = 1n): RationalTime {
   if (denominator <= 0n) throw new Error('Rhythm denominator must be positive.');
   const gcd = (left: bigint, right: bigint): bigint => right === 0n ? left : gcd(right, left % right);
-  const divisor = gcd(numerator < 0n ? -numerator : numerator, denominator) || 1n;
+  // With a positive denominator, gcd is positive even for a zero numerator.
+  const divisor = gcd(numerator < 0n ? -numerator : numerator, denominator);
   return [numerator / divisor, denominator / divisor];
 }
 

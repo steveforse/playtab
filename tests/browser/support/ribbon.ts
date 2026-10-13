@@ -1,8 +1,8 @@
 import type { Locator, Page } from '@playwright/test';
+import { RIBBON_MENUS, ribbonMenuFor } from '../../support/ribbon-menus';
 
 // Editor commands live in the ribbon (the Properties panel offers none):
 // as a button of their own, or in one of its menus.
-const MENUS = ['Note', 'Techniques', 'Measure', 'Text', 'Selection', 'Score'];
 // The ribbon ignores a press on a menu's button just after that menu
 // closed (it is taken for the press that closed it), so it waits.
 const closedAt = new WeakMap<Page, Map<string, number>>();
@@ -10,6 +10,7 @@ const closedAt = new WeakMap<Page, Map<string, number>>();
 const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 async function openMenu(page: Page, menu: string) {
+  if (await page.getByRole('menu', { name: menu, exact: true }).count()) return;
   const closed = closedAt.get(page)?.get(menu) ?? 0;
   const wait = 350 - (Date.now() - closed);
   if (wait > 0) await page.waitForTimeout(wait);
@@ -26,9 +27,10 @@ async function closeMenu(page: Page, menu: string) {
 // use unless running the command already closed it.
 export async function withRibbonCommand<T>(page: Page, name: string, use: (item: Locator) => Promise<T>): Promise<T> {
   const toolbar = page.getByRole('toolbar', { name: 'Editing toolbar' });
+  const knownMenu = ribbonMenuFor(name);
   const button = toolbar.getByRole('button', { name, exact: true });
   if (await button.count()) return use(button);
-  for (const menu of MENUS) {
+  for (const menu of knownMenu ? [knownMenu] : RIBBON_MENUS) {
     await openMenu(page, menu);
     const item = page.getByRole('menu').getByRole('menuitem', { name: new RegExp(`^${escape(name)}`) });
     if (await item.count()) {

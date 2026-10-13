@@ -49,6 +49,9 @@ describe('bounded ASCII importer', () => {
     expect(() => parseAscii(['D|0|', 'B|0|', 'G|0|', 'D|0|', 'g|0|0|'].join('\n'), 'Test', 1 as 4)).toThrow('Barlines');
     expect(() => parseAscii(['D|0|', 'B|0|', 'G|0|', 'D|0|', 'g|00|'].join('\n'), 'Test', 1 as 4)).toThrow('same width');
     expect(() => parseAscii(exportAscii(demo), 'Test', 4)).toThrow('needs 4');
+    expect(() => parseAscii(text, 'Test', 16)).toThrow('sixteenth notes needs 16');
+    const quarterText = ['D|0--2--4--6--|', 'B|------------|', 'G|------------|', 'D|------------|', 'g|------------|'].join('\n');
+    expect(() => parseAscii(quarterText, 'Test', 8)).toThrow('eighth notes needs 8');
   });
   it('reports lossy rest export instead of deleting rests', () => {
     const score = structuredClone(demo);

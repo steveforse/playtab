@@ -8,6 +8,18 @@ import './editor/support';
 const band = fs.readFileSync('tests/fixtures/editor-band.musicxml', 'utf8');
 
 describe('dimmed parts while editing', () => {
+  it('preserves styles on elements added while their track was dimmed', () => {
+    const { score } = readMusicXml(band, 'band.musicxml');
+    dimOtherParts(score, true);
+    const beat = score.tracks[1].staves[0].bars[0].voices[0].beats[0];
+    const added = new model.Note();
+    const own = new model.NoteStyle();
+    added.style = own;
+    beat.addNote(added);
+    dimOtherParts(score, false);
+    expect(added.style).toBe(own);
+    dimOtherParts({} as model.Score, false);
+  });
   it('greys every element of the other parts and restores their own styles after', () => {
     const { score } = readMusicXml(band, 'band.musicxml');
     const [banjo, guitar] = score.tracks;

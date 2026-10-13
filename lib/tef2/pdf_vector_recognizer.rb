@@ -299,7 +299,9 @@ module Tef2
         end
         if container
           container_group = groups[container[1]]
-          container_group << contour unless container_group.include?(contour)
+          # Each contour is processed once. Strictly smaller hole dimensions
+          # prevent cycles, so it has not been inserted in this container yet.
+          container_group << contour
           groups[index] = container_group
         end
       end
@@ -463,8 +465,9 @@ module Tef2
             cy, cx = cell
             area += 1
             sum_y += cy
+            # Exterior flood-fill marked every empty boundary cell. A hole
+            # cell is interior, so all four neighbours are within the grid.
             [ [ cy + 1, cx ], [ cy - 1, cx ], [ cy, cx + 1 ], [ cy, cx - 1 ] ].each do |ny, nx|
-              next unless ny.between?(0, height - 1) && nx.between?(0, width - 1)
               next if visited[ny][nx] || grid[ny][nx].positive?
 
               visited[ny][nx] = true
@@ -704,7 +707,7 @@ module Tef2
 
       # Geometry cannot reliably tell 3 from 5 in every font; let tesseract
       # break the tie when it is available and unambiguous.
-      ocr = ocr_shape(glyph, DIGIT_WHITELIST)
+      ocr = Integer(ocr_shape(glyph, DIGIT_WHITELIST), exception: false)
       [ 3, 5 ].include?(ocr) ? ocr : guess
     end
 
@@ -878,7 +881,7 @@ module Tef2
       end
       labels = row_positions.filter_map do |row_y|
         candidate = letters.min_by { |item| (item[:y] - row_y).abs }
-        candidate[:letter] if candidate && (candidate[:y] - row_y).abs <= 5
+        candidate[:letter] if (candidate[:y] - row_y).abs <= 5
       end
       return unless labels.length == 5
 
@@ -1086,7 +1089,6 @@ module Tef2
         width = xs.max - xs.min
         height = ys.max - ys.min
         next unless width.between?(6.0, 12.0) && height.between?(4.0, 10.0)
-        next unless (ys.max - ys.min).positive? && (xs.max - xs.min).positive?
         next unless (height.to_f / width).between?(0.5, 1.4)
         next unless ys.min >= system[:top] - 18 && ys.max <= system[:top] + 2
         next unless xs.min >= system[:x0] - 5 && xs.max <= system[:x1] + 5

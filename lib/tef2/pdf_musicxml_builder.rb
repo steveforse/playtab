@@ -130,7 +130,8 @@ module Tef2
               end
             else
               rest_entry = rest_entries.find { |rest| rest[:position].to_i == position }
-              write_rest(xml, duration, tuplet: rest_entry&.fetch(:tuplet, false))
+              # A position without notes came from rest_positions above.
+              write_rest(xml, duration, tuplet: rest_entry.fetch(:tuplet, false))
             end
             cursor = target + duration
           end
@@ -322,9 +323,9 @@ module Tef2
               xml.send("other-technical", "TEF slide #{technique[:label]}")
             end
             printed_markers.to_a.each do |marker|
-              next if marker[:type] == "slide-in" && source[:grace_note_technique] == "slide-in"
-
-              xml.send("other-technical", "TEF slide #{marker[:label]}") if marker[:type] == "slide-in"
+              # printed_markers_by_note supplies only slide-in marks and
+              # already omits a slide represented by this note's grace.
+              xml.send("other-technical", "TEF slide #{marker[:label]}")
             end
             # A scanned fret Tesseract could not read clearly; the preview shows
             # it in red until it is edited or confirmed.

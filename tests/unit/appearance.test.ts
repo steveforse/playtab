@@ -100,6 +100,11 @@ describe('score text size', () => {
 });
 
 describe('stored appearance', () => {
+  it('returns the default when local storage access is denied', () => {
+    const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
+    try { expect(readAppearance()).toEqual(defaultAppearance); } finally { read.mockRestore(); }
+  });
+
   afterEach(() => window.localStorage.clear());
 
   it('stores the colour mode and reads it back', () => {

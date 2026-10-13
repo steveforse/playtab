@@ -1,6 +1,26 @@
 require "test_helper"
 
 class Tef2TimelineMusicxmlCoverageTest < ActiveSupport::TestCase
+  test "a full measure starting on the downbeat needs no synthetic rests" do
+    timeline = Tef2::Timeline.build(measures: 1, components: [
+      { measure: 0, position: 0, fret: 1, duration: 256, effect1: 0, effect2: 0 }
+    ])
+    assert_equal 1, timeline.length
+    assert_not timeline.first[:rest]
+    assert_equal 0, timeline.first[:tick]
+    assert_equal 3840, timeline.first[:duration]
+  end
+
+  test "later measures omit repeated attributes and unknown fingering codes omit a finger mark" do
+    timeline = [ { index: 0, tick: 0, measure: 0, position: 0, string: 1, fret: 2, duration: 960, effect1: 0, effect2: 0, rest: false } ]
+    xml = Tef2::MusicXmlBuilder.build(measures: 2, timeline: timeline, annotations: { 0 => 99 })
+    document = Nokogiri::XML(xml)
+    assert_equal 2, document.xpath("//measure").length
+    assert_equal 1, document.xpath("//attributes").length
+    assert_empty document.xpath("//fingering | //other-technical")
+    assert_equal "E", document.at_xpath("//pitch/step").text
+  end
+
   test "builds a sorted timeline with explicit rests and inferred strings" do
     components = [
       { measure: 0, position: 4, fret: 3, duration: 1, effect1: 1, effect2: 2 },

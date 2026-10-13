@@ -29,7 +29,7 @@ async function tap(page: Page, target: import('@playwright/test').Locator) {
 test('ED-23 edits on a phone through the Properties sheet and title-bar playback', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const first = await openTieExercise(page);
-  const toggle = page.getByRole('button', { name: 'Properties' });
+  const toggle = page.getByRole('button', { name: 'Properties', exact: true });
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await tap(page, first);
   await toggle.click();
@@ -60,7 +60,7 @@ test('ED-23 edits on a phone through the Properties sheet and title-bar playback
 test('ED-23 uses a side sheet on short screens and keeps the score operable at 200% zoom', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 720, height: 525 });
   const first = await openTieExercise(page);
-  await page.getByRole('button', { name: 'Properties' }).click();
+  await page.getByRole('button', { name: 'Properties', exact: true }).click();
   const sheet = page.getByRole('complementary', { name: 'Properties' });
   const box = (await sheet.boundingBox())!;
   expect(box.width).toBeLessThanOrEqual(301);
@@ -89,7 +89,7 @@ test('ED-23 keeps selection, draft, range and history when crossing the 800 px b
   await runCommand(page, 'Set range start');
   await page.getByLabel('Fret', { exact: true }).fill('9');
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole('button', { name: 'Properties' }).click();
+  await page.getByRole('button', { name: 'Properties', exact: true }).click();
   const sheet = page.getByRole('complementary', { name: 'Properties' });
   await expect(page.getByLabel('Selection inspector')).toHaveCount(1);
   await expect(sheet.getByLabel('Fret', { exact: true })).toHaveValue('9');

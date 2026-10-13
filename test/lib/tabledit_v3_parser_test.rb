@@ -1,6 +1,8 @@
 require "test_helper"
+require "active_support/testing/constant_stubbing"
 
 class TableditV3ParserTest < ActiveSupport::TestCase
+  include ActiveSupport::Testing::ConstantStubbing
   # Some TablEdit 3 files carry the marker reversed ("tbed"); MuseScore's
   # importer notes the same. The format word still identifies the version.
   test "accepts the reversed TablEdit 3 marker" do
@@ -129,6 +131,55 @@ class TableditV3ParserTest < ActiveSupport::TestCase
     assert_raises(Tef2::TableditV3Parser::Invalid) { Tef2::TableditV3Parser.parse_instruments(truncated_instruments) }
     truncated_chords = Array.new(0x80, 0); put_u32(truncated_chords, 0x58, 0x7F)
     assert_raises(Tef2::TableditV3Parser::Invalid) { Tef2::TableditV3Parser.parse_chords(truncated_chords) }
+  end
+
+  test "rejects malformed version protection and section limits" do
+    [
+      [ 0x38, "nope".bytes ],
+      [ 0xCC, [ 4, 9 ] ],
+      [ 0x10, [ 1, 0, 0, 0 ] ],
+      [ 0x100, [ 7, 0 ] ],
+      [ 0x102, [ 0, 0 ] ],
+      [ 0x10C, [ 0 ] ],
+      [ 0x10D, [ 0 ] ],
+      [ 0x10C, [ 3 ] ],
+      [ 0x140, [ 67, 0 ] ],
+      [ 0x142, [ 0, 0 ] ],
+      [ 0x144, [ 0, 0 ] ]
+    ].each do |offset, data|
+      bytes = modern_tef.bytes
+      bytes[offset, data.length] = data
+      assert_raises(Tef2::TableditV3Parser::Invalid) { Tef2::TableditV3Parser.parse(bytes) }
+    end
+  end
+
+  test "requires a note and skips missing text and chord definitions" do
+    bytes = modern_tef.bytes
+    bytes[0x211] = 99
+    bytes[0x21D] = 99
+    parsed = Tef2::TableditV3Parser.parse(bytes)
+    assert_empty parsed[:texts]
+    assert_empty parsed[:chords]
+    bytes[0x204] = 0x33
+    bytes[0x228] = 0x33
+    assert_raises(Tef2::TableditV3Parser::Invalid) { Tef2::TableditV3Parser.parse(bytes) }
+  end
+
+  test "short headers have no reading list and chord diagrams default the opening fret" do
+    assert_empty Tef2::TableditV3Parser.parse_reading_list([])
+    bytes = modern_tef.bytes
+    bytes[0x363] = 0
+    assert_equal 1, Tef2::TableditV3Parser.parse_chords(bytes).first[:first_fret]
+  end
+
+  test "enforces the content record limit without processing a hundred thousand records" do
+    bytes = modern_tef.bytes
+    measures = Tef2::TableditV3Parser.parse_measures(bytes)
+    stub_const(Tef2::TableditV3Parser, :MAX_RECORDS, 2) do
+      error = assert_raises(Tef2::TableditV3Parser::Invalid) { Tef2::TableditV3Parser.parse_contents(bytes, measures, 5) }
+      assert_equal "Too many TablEdit content records", error.message
+    end
+    assert_equal 100_000, Tef2::TableditV3Parser::MAX_RECORDS
   end
 
   private

@@ -1,6 +1,23 @@
 require "test_helper"
 
 class Tef2ParserCoverageTest < ActiveSupport::TestCase
+  test "accepts byte arrays and drops annotated frets outside the supported range" do
+    bytes = parser_bytes(2)
+    bytes[258, 6] = [ 0, 0, 1, 0, 0, 1 ]
+    bytes[264, 6] = [ 0, 0, 25, 32, 0, 1 ]
+    parsed = Tef2::Parser.parse(bytes)
+    assert_equal [ 1 ], parsed[:notes].map { |note| note[:fret] }
+    assert_equal 1, parsed[:components].length
+  end
+
+  test "note extraction skips control records while retaining component indexes" do
+    notes = Tef2::Parser.parse_notes(components: [ { type: :chord }, { type: :note, fret: 3 } ], annotations: { 1 => 2 })
+    assert_equal 1, notes.length
+    assert_equal 1, notes.first[:index]
+    assert_equal 3, notes.first[:fret]
+    assert_equal 2, notes.first[:annotation]
+  end
+
   test "parses legacy headers, notes, annotations and control components" do
     bytes = parser_bytes(7)
     components = [

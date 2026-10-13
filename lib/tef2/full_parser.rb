@@ -500,7 +500,7 @@ module Tef2
       end
 
       if header[:has_notes]
-        length = read_short(bytes, offset)
+        length = read_short(bytes, offset) if offset + 2 <= bytes.length
         raise Invalid, "Truncated TEF2 free-text block" unless length && offset + 2 + length <= bytes.length
         offset += 2 + length
         lyrics_text = decode_text(bytes[offset - length, length]).delete("\0")

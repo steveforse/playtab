@@ -5,7 +5,7 @@ import { SoundOptions } from '../../PartsPanel';
 import { TuningPicker } from '../TuningPicker';
 import { useModalDialog } from '../useModalDialog';
 
-type AddPartDraft = { instrument: string; name: string; tuning: number[]; capo: number; program: number };
+type AddPartDraft = { instrument: InstrumentPreset; name: string; tuning: number[]; capo: number; program: number };
 
 // A name no other part has: "Guitar", then "Guitar 2".
 export function unusedPartName(name: string, taken: string[]) {
@@ -17,7 +17,7 @@ export function unusedPartName(name: string, taken: string[]) {
 }
 
 const draftFor = (preset: InstrumentPreset, taken: string[]): AddPartDraft =>
-  ({ instrument: preset.id, name: unusedPartName(preset.name, taken), tuning: [...preset.tuning], capo: 0, program: preset.program });
+  ({ instrument: preset, name: unusedPartName(preset.name, taken), tuning: [...preset.tuning], capo: 0, program: preset.program });
 
 // Adds another instrument's part: every measure a rest, ready to fill in.
 export function AddPartDialog({ open, partNames, onAdd, onClose, returnFocus }: {
@@ -28,7 +28,7 @@ export function AddPartDialog({ open, partNames, onAdd, onClose, returnFocus }: 
   const [draft, setDraft] = useState<AddPartDraft>(() => draftFor(INSTRUMENT_PRESETS[1], partNames));
   const [error, setError] = useState('');
   useEffect(() => { if (open) { setDraft(draftFor(INSTRUMENT_PRESETS[1], partNames)); setError(''); } }, [open]);
-  const preset = INSTRUMENT_PRESETS.find(item => item.id === draft.instrument) ?? INSTRUMENT_PRESETS[1];
+  const preset = draft.instrument;
   const update = (changes: Partial<AddPartDraft>) => { setError(''); setDraft(current => ({ ...current, ...changes })); };
   const add = () => setError(onAdd({ name: draft.name, tuning: draft.tuning, program: draft.program, drums: preset.drums, capo: preset.drums ? 0 : draft.capo }) ?? '');
   return <dialog ref={ref} className="duplicate-dialog settings-dialog add-part-dialog" aria-label="Add part" onCancel={event => { event.preventDefault(); onClose(); }}>
@@ -36,7 +36,7 @@ export function AddPartDialog({ open, partNames, onAdd, onClose, returnFocus }: 
     <h2>Add part</h2>
     <p>The new part has a rest in every measure, with the score's time signatures and repeats.</p>
     <fieldset className="settings-section"><legend>Instrument</legend>
-      <label className="anchor-text">Instrument<select aria-label="Instrument" data-dialog-first value={draft.instrument}
+      <label className="anchor-text">Instrument<select aria-label="Instrument" data-dialog-first value={draft.instrument.id}
         onChange={event => { const chosen = INSTRUMENT_PRESETS.find(item => item.id === event.target.value); if (chosen) { setError(''); setDraft(draftFor(chosen, partNames)); } }}>
         {INSTRUMENT_PRESETS.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>

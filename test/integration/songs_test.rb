@@ -116,6 +116,14 @@ class SongsTest < ActionDispatch::IntegrationTest
     post api_songs_url, params: { score: { version: 1, title: "x" * (ScoreDocument::MAX_REQUEST_BYTES + 1) } }, as: :json
     assert_response :content_too_large
     assert_match(/10 MB/, response.parsed_body["error"])
+    song = Song.create!(user: User.first, title: "Existing", score: {
+      "version" => 1, "title" => "Existing", "tempo" => 96,
+      "tuning" => [ 62, 59, 55, 50, 67 ], "fretConvention" => "relative-to-string-nut",
+      "measures" => [ { "beats" => Array.new(4) { { "duration" => 4, "notes" => [] } } } ]
+    })
+    patch api_song_url(song), params: { score: { title: "x" * (ScoreDocument::MAX_REQUEST_BYTES + 1) }, revision: song.lock_version }, as: :json
+    assert_response :content_too_large
+    assert_match(/10 MB/, response.parsed_body["error"])
   end
 
   test "requires authentication for the library API" do

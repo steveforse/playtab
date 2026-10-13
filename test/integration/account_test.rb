@@ -1,6 +1,15 @@
 require "test_helper"
 
 class AccountTest < ActionDispatch::IntegrationTest
+  test "an empty settings object clears the account preferences" do
+    sign_in_as(users(:one))
+    users(:one).update!(preferences: { "colorMode" => "dark" })
+    patch api_account_url, params: { preferences: {} }, as: :json
+    assert_response :success
+    assert_equal({}, response.parsed_body["preferences"])
+    assert_equal({}, users(:one).reload.preferences)
+  end
+
   test "the endpoint asks an anonymous visitor to sign in" do
     get api_account_url, as: :json
     assert_response :unauthorized

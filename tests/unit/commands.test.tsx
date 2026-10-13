@@ -38,9 +38,16 @@ describe('editor commands', () => {
     expect(commandIcon('unknown', { ...command, icon: 'bend' })).toBe('bend');
     expect(commandTitle({ label: 'Plain', run: () => {} })).toBeUndefined();
     expect(commandTitle({ label: 'Remove', shortcut: 'Delete', run: () => {} })).toBe('Remove (Delete)');
+    expect(commandTitle({ label: 'Save', title: 'Save current draft', run: () => {} })).toBe('Save current draft');
     expect(isIconName('duration-64')).toBe(true);
     expect(isIconName('toString')).toBe(false);
     const { container } = render(<Icon name="time-signature" size={24} />);
     expect(container.querySelector('svg')?.getAttribute('width')).toBe('24');
+  });
+
+  it('renders an explicitly chosen icon without a command id', () => {
+    const { container } = render(<CommandButton command={{ label: 'Tie', icon: 'tie', run: () => {} }} />);
+    expect(screen.getByRole('button', { name: 'Tie' }).textContent).toBe('Tie');
+    expect(container.querySelector('svg')).toBeTruthy();
   });
 });

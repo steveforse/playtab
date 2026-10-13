@@ -10,7 +10,9 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:browser": "playwright test",
-    "coverage:browser": "rm -rf tmp/browser-coverage && PLAYTAB_COVERAGE=1 playwright test; node script/merge-browser-coverage.mjs"
+    "coverage:browser": "rm -rf tmp/browser-coverage && PLAYTAB_COVERAGE=1 playwright test; node script/merge-browser-coverage.mjs",
+    "test:profile": "node script/profile-tests.mjs",
+    "coverage:gaps": "node script/coverage-gaps.mjs"
   },
   "dependencies": {
     "@coderline/alphatab": "1.8.4",

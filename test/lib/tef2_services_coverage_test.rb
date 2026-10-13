@@ -1,6 +1,25 @@
 require "test_helper"
 
 class Tef2ServicesCoverageTest < ActiveSupport::TestCase
+  test "allows a shortened final repeat pass to continue through the printed closing measure" do
+    parsed = { notes: [ { measure: 0 } ], measures: 4, repeats: [
+      { start: 1, length: 4 }, { start: 1, length: 4 }, { start: 1, length: 3 }
+    ] }
+    warnings = Tef2.apply_tef2_repeats(parsed)
+    assert_empty warnings
+    assert_equal 3, parsed[:reading_guides].last[:backward]
+    assert parsed[:reading_guides].all? { |bar| bar[:endings].empty? }
+  end
+
+  test "rejects a full parse that returned no notes" do
+    Tef2::TableditV3Parser.stub(:tabledit_v3?, false) do
+      Tef2::FullParser.stub(:parse, { notes: [] }) do
+        error = assert_raises(Tef2::FullParser::Invalid) { Tef2.try_full_parse("bytes") }
+        assert_equal "No notes parsed", error.message
+      end
+    end
+  end
+
   test "converts through the full native parser and reports metadata warnings" do
     parsed = {
       notes: [ { fret: 0 } ], annotations: { 0 => 9 },

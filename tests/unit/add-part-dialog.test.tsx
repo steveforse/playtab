@@ -10,6 +10,27 @@ afterEach(cleanup);
 
 // BW-05: choosing the instrument of a new part.
 describe('Add part dialog', () => {
+  it('routes Escape cancellation through the caller for adding and removing parts', () => {
+    const onClose = vi.fn();
+    const { unmount } = render(<AddPartDialog open partNames={[]} onAdd={() => null} onClose={onClose} />);
+    const addCancel = new Event('cancel', { cancelable: true });
+    screen.getByRole('dialog').dispatchEvent(addCancel);
+    expect(addCancel.defaultPrevented).toBe(true);
+    unmount();
+    render(<RemovePartDialog pending={{ name: 'Guitar', notes: 1, edited: false }} onConfirm={() => undefined} onClose={onClose} />);
+    const removeCancel = new Event('cancel', { cancelable: true });
+    screen.getByRole('dialog').dispatchEvent(removeCancel);
+    expect(removeCancel.defaultPrevented).toBe(true);
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+  it('ignores an unrecognized instrument change without losing the current draft', () => {
+    const onAdd = vi.fn(() => null);
+    render(<AddPartDialog open partNames={[]} onAdd={onAdd} onClose={() => undefined} />);
+    fireEvent.change(screen.getByLabelText('Part name'), { target: { value: 'My guitar' } });
+    fireEvent.change(screen.getByLabelText('Instrument'), { target: { value: 'unknown' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add part' }));
+    expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ name: 'My guitar', tuning: [64, 59, 55, 50, 45, 40] }));
+  });
   it('names a new part after its instrument without repeating a name', () => {
     expect(unusedPartName('Guitar', ['Banjo'])).toBe('Guitar');
     expect(unusedPartName('Guitar', ['Banjo', 'guitar', 'Guitar 2'])).toBe('Guitar 3');

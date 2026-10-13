@@ -1,6 +1,21 @@
 require "test_helper"
 
 class Tef2ReadingListTest < ActiveSupport::TestCase
+  test "ignores malformed textual ranges and rejects missing playback instructions" do
+    assert_equal [ [ 1, 4 ], [ 7, 8 ] ], Tef2::ReadingList.parse("1-4,garbage,7-8,9-,x-2")
+    assert_not Tef2::ReadingList.follows?(nil, [ [ 1, 4 ] ], 4)
+    assert_not Tef2::ReadingList.follows?([ Tef2::ReadingList.blank_bar ], [], 1)
+  end
+
+  test "an unmatched forward repeat plays once and a missing coda continues to the end" do
+    bars = Array.new(4) { Tef2::ReadingList.blank_bar }
+    bars[0][:forward] = true
+    assert_equal [ 0, 1, 2, 3 ], Tef2::ReadingList.playback_order(bars)
+    bars[1][:to_coda] = true
+    bars[2][:dacapo] = true
+    assert_equal [ 0, 1, 2, 0, 1, 2, 3 ], Tef2::ReadingList.playback_order(bars)
+  end
+
   test "decodes repeats, endings and jumps that play in the reading-list order" do
     {
       "plain repeat played three times" => [ [ [ 1, 4 ], [ 1, 4 ], [ 1, 4 ], [ 5, 8 ] ], 8 ],

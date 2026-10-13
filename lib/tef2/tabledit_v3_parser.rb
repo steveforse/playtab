@@ -20,7 +20,7 @@ module Tef2
       bytes = bytes.bytes if bytes.is_a?(String)
       # TablEdit writes its marker as "debt" or, in some files, "tbed" (as
       # MuseScore's importer notes); the format word decides the version.
-      bytes.length >= 0xCE && MAGICS.include?(bytes[0x38, 4]&.pack("C*")) && (read_u16(bytes, 0xCC) >> 8) == 10
+      bytes.length >= 0xCE && MAGICS.include?(bytes[0x38, 4].pack("C*")) && (read_u16(bytes, 0xCC) >> 8) == 10
     end
 
     def self.parse(bytes)
@@ -112,8 +112,8 @@ module Tef2
         comment: indirect_text(bytes, 0x48),
         # Title Information's internet link and copyright (as MuseScore's
         # TablEdit importer reads them).
-        internet_link: bytes.length >= 0x90 ? indirect_text(bytes, 0x84) : "",
-        copyright: bytes.length >= 0x90 ? indirect_text(bytes, 0x8C) : "",
+        internet_link: indirect_text(bytes, 0x84),
+        copyright: indirect_text(bytes, 0x8C),
         lyrics_text: indirect_text(bytes, 0x4C),
         # TablEdit's lyrics aligned to notes (Score > Lyrics): verse numbers,
         # syllables and [C] chord names in one text. Empty in every private
@@ -124,7 +124,8 @@ module Tef2
 
     def self.validate_file!(bytes)
       raise Invalid, "File too small for TablEdit 3.00 header" if bytes.length < 0xCE
-      raise Invalid, "Invalid TablEdit file signature" unless MAGICS.include?(bytes[0x38, 4]&.pack("C*"))
+      # The minimum header size above guarantees the signature and pointers.
+      raise Invalid, "Invalid TablEdit file signature" unless MAGICS.include?(bytes[0x38, 4].pack("C*"))
 
       format = read_u16(bytes, 0xCC)
       raise Invalid, "Unsupported TablEdit format #{format >> 8}.00" unless (format >> 8) == 10

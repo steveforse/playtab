@@ -108,6 +108,8 @@ npm run test:browser
 
 Browser tests expect the development app running at localhost:3000 (`PLAYTAB_URL` overrides it). They exercise playback, imports, exports, and mobile layout without saving test songs to the development library. Screenshots are written to `tmp/`.
 
+See [test coverage and profiling](docs/testing-performance.md) for repeatable timing runs, CPU profiles, Ruby branch coverage, and the uncovered-branch inventory.
+
 On this WSL machine, Chromium's missing ALSA library was extracted under `/tmp/playtab-browser-deps` without changing system packages. Until the system dependency is installed, run browser checks with `LD_LIBRARY_PATH=/tmp/playtab-browser-deps/usr/lib/x86_64-linux-gnu npm run test:browser`.
 
 ## Code map
