@@ -128,13 +128,9 @@ module Tef2
             # Hammer-on / pull-off
             pair_key = [ string, component_index ]
             if (pair = technique_pairs[pair_key])
-              if pair[:stop_for]
-                xml.send(pair[:kind], type: "start", number: pair[:number])
-              else
-                # Find the pair where this note is the stop.
-                stop_pair = technique_pairs.values.find { |p| p[:stop_for] == component_index && p[:string] == string }
-                xml.send(stop_pair[:kind], type: "stop", number: stop_pair[:number]) if stop_pair
-              end
+              # Both endpoints carry their own kind and number; only the
+              # start has stop_for. No second search of all pairs is needed.
+              xml.send(pair[:kind], type: pair[:stop_for] ? "start" : "stop", number: pair[:number])
             end
 
             # TEF2 codes 2-5 display as circled fingers 1-4, 18 as middle
@@ -161,8 +157,7 @@ module Tef2
         string_notes.sort_by! { |n| n[:tick] }
 
         string_notes.each_cons(2) do |from, to|
-          next if from[:rest] || to[:rest]
-
+          # Rests were removed before grouping by string.
           # TEF2 effect1: 1 = hammer-on, 2 = pull-off
           if from[:effect1] == 1
             pair_num = from[:index]

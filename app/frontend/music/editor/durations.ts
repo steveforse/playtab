@@ -336,7 +336,8 @@ export function tupletStart(groups: Element[][], selected: number): { start: num
   const inside = (group: Element[] | undefined) => group !== undefined && tupletSizeOf(group) === size;
   for (let index = selected; index >= Math.max(0, selected - (size - 1)); index--) {
     if (groups[index].some(note => descendants(note, 'tuplet').some(marker => marker.getAttribute('type') === 'start'))) {
-      return groups.slice(index, index + size).every(inside) && selected < index + size ? { start: index, size } : null;
+      const tuplet = groups.slice(index, index + size);
+      return tuplet.length === size && tuplet.every(inside) ? { start: index, size } : null;
     }
   }
   let runStart = selected;

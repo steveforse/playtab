@@ -29,17 +29,18 @@ module TestStubbing
 end
 Object.include TestStubbing
 
+coverage_enabled = ENV["CI"] || ENV["COVERAGE"] != "0"
 SimpleCov.start do
+  enable_coverage :branch
   coverage_dir "coverage/ruby"
   # SimpleCov 1.3 enforces the floor that 0.22 silently ignored. CI runs tests
   # in one process; local parallel workers cannot produce a complete report.
-  minimum_coverage 80 if ENV["CI"]
-  add_filter "/test/"
-  add_filter "/config/"
-  add_filter "/script/"
-  track_files "app/**/*.rb"
-  track_files "lib/**/*.rb"
-end
+  minimum_coverage line: 100, branch: 100 if ENV["CI"]
+  skip "/test/"
+  skip "/config/"
+  skip "/script/"
+  cover "app/**/*.rb", "lib/**/*.rb"
+end if coverage_enabled
 
 require_relative "../config/environment"
 require "rails/test_help"
@@ -50,7 +51,7 @@ module ActiveSupport
     # SimpleCov cannot combine the independent reports produced by parallel
     # test processes. Keep CI coverage deterministic while retaining faster
     # parallel runs for local test-only invocations.
-    test_workers = ENV["CI"] ? 1 : :number_of_processors
+    test_workers = ENV["CI"] || ENV["COVERAGE"] == "1" || ENV["PLAYTAB_TEST_PROFILE"] ? 1 : :number_of_processors
     parallelize(workers: test_workers)
 
     # Setup all fixtures in test/fixtures/*.yml for all tests in alphabetical order.
@@ -59,3 +60,5 @@ module ActiveSupport
     # Add more helper methods to be used by all tests here...
   end
 end
+
+require_relative "test_helpers/timing_reporter" if ENV["PLAYTAB_TEST_PROFILE"]

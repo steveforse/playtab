@@ -59,10 +59,11 @@ class Tef2FullParserCoverageTest < ActiveSupport::TestCase
       banjo = arguments.last[:banjo]
       assert_equal 6...11, banjo
       kept = notes.select { |note| banjo.cover?(note[:string]) }.map { |note| note.merge(string: note[:string] - banjo.first) }
-      empty_components.merge(notes: kept, other_notes: notes.reject { |note| banjo.cover?(note[:string]) }, texts: [ { text_id: 0, string: 8 }, { text_id: 0, string: 13 }, { text_id: 0, string: 30 } ])
+      empty_components.merge(notes: kept, other_notes: notes.reject { |note| banjo.cover?(note[:string]) }, texts: [ { text_id: 0, string: 8 }, { text_id: 0, string: 13 }, { text_id: 0, string: 30 } ],
+        chords: [ { chord_id: 0, string: 8 }, { chord_id: 0, string: 2 }, { chord_id: 99, string: 2 }, { chord_id: 0, string: 13 } ])
     end
     Tef2::FullParser.stub(:parse_components, components) do
-      Tef2::FullParser.stub(:parse_tail, empty_tail.merge(texts: [ "Solo" ], tracks: [ guitar, banjo, bass ])) do
+      Tef2::FullParser.stub(:parse_tail, empty_tail.merge(texts: [ "Solo" ], tracks: [ guitar, banjo, bass ], chords: [ { name: "C", strings: Array.new(15, 0), first_fret: 1 } ])) do
         parsed = Tef2::FullParser.parse(several)
         assert_equal [ [ 1, 5 ] ], parsed[:notes].map { |note| note.values_at(:string, :fret) }
         assert_equal [ 62, 59, 55, 50, 67 ], parsed[:tuning]
@@ -76,6 +77,8 @@ class Tef2FullParserCoverageTest < ActiveSupport::TestCase
         assert_equal [ 2, 0 ], parsed[:texts].map { |text| text[:string] }
         assert_equal [ [ 2 ] ], parsed[:other_parts].last(1).map { |part| part[:texts].map { |text| text[:string] } }
         assert_equal [ [] ], parsed[:other_parts].first(1).map { |part| part[:texts] }
+        assert_equal [ [ 2, "C" ] ], parsed[:chords].map { |chord| chord.values_at(:string, :name) }
+        assert_equal [ [ [ 2, "C" ] ], [ [ 2, "C" ] ] ], parsed[:other_parts].map { |part| part[:chords].map { |chord| chord.values_at(:string, :name) } }
       end
     end
 
@@ -166,6 +169,83 @@ class Tef2FullParserCoverageTest < ActiveSupport::TestCase
         assert_equal "Fallback", Tef2::FullParser.parse(base)[:texts].first[:text]
       end
     end
+  end
+
+  test "reports truncated component text chord lyric and tuning sections as parser errors" do
+    bytes = full_header(1)
+    header = Tef2::FullParser.parse_header(bytes)
+    assert_raises(Tef2::FullParser::Invalid) { Tef2::FullParser.parse_components(bytes.first(263), header) }
+    [
+      [ bytes.first(264), header.merge(texts: 1, early: true, component_size: 4) ],
+      [ bytes.first(263), header.merge(texts: 1, early: true, component_size: 4) ],
+      [ bytes, header.merge(chords: 1) ],
+      [ bytes, header.merge(has_notes: true) ],
+      [ bytes + [ 10, 0 ], header.merge(has_notes: true) ],
+      [ bytes, header ],
+      [ bytes + [ 5 ] + Array.new(18, 0), header ],
+      [ bytes + [ 5 ] + Array.new(19, 0), header ]
+    ].each do |data, values|
+      assert_raises(Tef2::FullParser::Invalid) { Tef2::FullParser.parse_tail(data, values) }
+    end
+  end
+
+  test "filters empty anchored texts and dangling chord definitions" do
+    bytes = complete_file
+    bytes[285, 5] = "     ".bytes
+    bytes[279] = 99
+    parsed = Tef2::FullParser.parse(bytes)
+    assert_empty parsed[:texts]
+    assert_empty parsed[:chords]
+  end
+
+  test "early records keep chord and text markers and a later alternate ending" do
+    bytes = full_header(3)
+    bytes[258, 12] = [ 0, 0, 28, 0, 0, 0, 29, 0, 0, 0, 31, 0 ]
+    header = Tef2::FullParser.parse_header(bytes).merge(early: true, component_size: 4)
+    parsed = Tef2::FullParser.parse_components(bytes, header)
+    assert_equal [ 0 ], parsed[:chords].map { |chord| chord[:chord_id] }
+    assert_equal [ 0 ], parsed[:texts].map { |text| text[:text_id] }
+    bytes[258, 6] = [ 0, 0, 62, 0, 0, 0 ]
+    parsed = Tef2::FullParser.parse_components(bytes, header.merge(early: false, component_size: 6, component_count: 1))
+    assert_equal [ 62 ], parsed[:endings].map { |ending| ending[:ending_type] }
+    bytes[260] = 31
+    parsed = Tef2::FullParser.parse_components(bytes, header.merge(early: false, component_size: 6, component_count: 1))
+    assert_empty parsed[:endings]
+  end
+
+  test "rejects an early file whose header and track both have zero strings" do
+    bytes = full_header(1, length: 312)
+    bytes[205] = 2
+    bytes[240] = 0
+    error = assert_raises(Tef2::FullParser::Invalid) { Tef2::FullParser.parse(bytes) }
+    assert_equal "Invalid string count: 0", error.message
+  end
+
+  test "early track splits use an unnamed second instrument when no plus name exists" do
+    bytes = full_header(1, length: 312)
+    bytes[205] = 2
+    bytes[262] = 6
+    bytes[266] = 2
+    bytes[294, 5] = "Banjo".bytes
+    header = Tef2::FullParser.parse_header(bytes)
+    tracks = Tef2::FullParser.parse_tail(bytes, header)[:tracks]
+    assert_equal [ [ 2, "Banjo" ], [ 4, "" ] ], tracks.map { |track| [ track[:tuning].length, track[:name] ] }
+    bytes[230] = 6
+    bytes[232] = 2
+    assert_equal [ 2, 4 ], Tef2::FullParser.early_header_tracks(bytes).map { |track| track[:tuning].length }
+    bytes[232] = 99
+    assert_equal [ 6 ], Tef2::FullParser.early_header_tracks(bytes).map { |track| track[:tuning].length }
+    bytes[230] = 0
+    assert_raises(Tef2::FullParser::Invalid) { Tef2::FullParser.early_header_tracks(bytes) }
+  end
+
+  test "early percussion tables use the shorter pattern record before the track" do
+    bytes = full_header(1, length: 400)
+    bytes[205] = 2
+    bytes[234] = 1
+    bytes[339] = 5
+    header = Tef2::FullParser.parse_header(bytes)
+    assert_equal 5, Tef2::FullParser.parse_tail(bytes, header)[:tracks].first[:tuning].length
   end
 
   private

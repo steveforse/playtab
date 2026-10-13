@@ -55,7 +55,8 @@ class ScoreDocument
     fail_with("invalid MusicXML source") unless source.is_a?(String) && source.bytesize <= MAX_SOURCE_BYTES && source.match?(%r{<score-partwise(?:\s|>)}) && !source.match?(/<!ENTITY/i)
     begin
       xml = Nokogiri::XML::Document.parse(source) { |config| config.strict.nonet }
-      fail_with("invalid MusicXML root") unless xml.root&.name == "score-partwise"
+      # Strict parsing rejects documents without a root before this check.
+      fail_with("invalid MusicXML root") unless xml.root.name == "score-partwise"
     rescue Nokogiri::XML::SyntaxError
       fail_with("invalid MusicXML source")
     end

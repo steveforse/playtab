@@ -1,0 +1,113 @@
+require "test_helper"
+require "tef2/pdf_raster_recognizer"
+
+class Tef2PdfRasterGeometryTest < ActiveSupport::TestCase
+  LINES = [ 20, 44, 68, 92, 116 ].freeze
+  setup { @recognizer = Tef2::PdfRasterRecognizer.new }
+
+  def call(method, *args)
+    @recognizer.send(method, *args)
+  end
+
+  def paint(pixels, width, xs, ys)
+    ys.each { |y| xs.each { |x| pixels.setbyte(y * width + x, 0) } }
+  end
+
+  test "repeat dots on the right mean forward and dots on the left mean backward" do
+    [ [ 70, "forward" ], [ 40, "backward" ] ].each do |left, direction|
+      pixels = "\xff".b * (120 * 160)
+      [ 30, 54 ].each { |top| paint(pixels, 120, left..left + 2, top..top + 2) }
+      assert_equal [ { boundary: 30.25, direction: direction } ], call(:raster_repeat_barlines, pixels, 120, LINES, [ [ 60, 61 ], [ 90 ] ], 0.5)
+    end
+    assert_empty call(:raster_repeat_barlines, "\xff".b * (120 * 160), 120, LINES, [ [ 60, 61 ] ])
+  end
+
+  test "repeat dots exclude staff ink and retain the bounds of irregular connected marks" do
+    pixels = "\xff".b * (120 * 160)
+    paint(pixels, 120, 60..90, [ 20, 44 ])
+    paint(pixels, 120, [ 75 ], [ 30 ])
+    paint(pixels, 120, 74..76, [ 31 ])
+    paint(pixels, 120, 73..76, [ 32 ])
+    assert_equal [ { width: 4, height: 3, area: 8 } ], call(:raster_dot_components, pixels, 120, LINES, 65..85)
+    assert_empty call(:raster_dot_components, pixels, 120, LINES, -20..-1)
+  end
+
+  test "bar boundaries reject stems and long strokes missing a staff gap" do
+    pixels = "\xff".b * (120 * 160)
+    paint(pixels, 120, [ 20 ], 30..120)
+    paint(pixels, 120, [ 40 ], 0..116)
+    paint(pixels, 120, 60..61, 20..116)
+    assert_equal [ [ 60, 61 ] ], call(:raster_boundary_clusters, pixels, 120, 160, 20, 116, 10, 100, LINES)
+  end
+
+  test "ending brackets associate only with two distinct nearby measure boundaries" do
+    pixels = "\xff".b * (120 * 240)
+    paint(pixels, 120, 10..59, [ 50 ])
+    paint(pixels, 120, 60..110, [ 60 ])
+    paint(pixels, 120, 30..39, [ 70 ])
+    paint(pixels, 120, 36..54, [ 80 ])
+    paint(pixels, 120, 35..85, [ 90 ])
+    assert_equal [ { first_measure: 0, last_measure: 0 }, { first_measure: 1, last_measure: 1 } ], call(:raster_ending_spans, pixels, 120, 200, 10, 110, [ 10, 60, 110 ])
+  end
+
+  test "line extensions bridge small breaks but stop at a wide gap" do
+    pixels = "\xff".b * 30
+    paint(pixels, 30, 2..5, [ 0 ])
+    paint(pixels, 30, 8..11, [ 0 ])
+    paint(pixels, 30, 20..29, [ 0 ])
+    assert_equal 11, call(:extend_line_run, pixels, 30, 0, 5, 1, 2, 180)
+    assert_equal [ 20, 29 ], call(:longest_run, pixels, 30, 0, 0, 29, 180)
+  end
+
+  test "large staff cleanup restores a digit crossing a removed staff line" do
+    pixels = "\xff".b * 3600
+    paint(pixels, 60, 0..59, [ 48 ])
+    paint(pixels, 60, [ 10 ], 30..59)
+    cleaned = call(:cleaned_binary, pixels, 60, 0, 0, 60, 60, [ 48, 96, 144, 192, 240 ])
+    assert_equal 0, cleaned.getbyte(48 * 60 + 10)
+    assert_equal 255, cleaned.getbyte(48 * 60 + 20)
+    unchanged = "\xff".b * 16
+    call(:restore_strokes_through_line, unchanged, 4, 4, [ 0 ], [ "\x00".b * 4 ])
+    call(:restore_strokes_through_line, unchanged, 4, 4, [ 3 ], [ "\x00".b * 4 ])
+    assert_equal "\xff".b * 16, unchanged
+  end
+
+  test "connected components at image edges keep irregular bounds and separate isolated ink" do
+    pixels = "\xff".b * 25
+    paint(pixels, 5, [ 2 ], [ 0 ])
+    paint(pixels, 5, 0..2, [ 1 ])
+    paint(pixels, 5, [ 0 ], [ 2 ])
+    paint(pixels, 5, [ 4 ], [ 4 ])
+    assert_equal [ { x: 0, y: 0, width: 3, height: 3, area: 5 }, { x: 4, y: 4, width: 1, height: 1, area: 1 } ], call(:connected_components, pixels, 5, 5)
+  end
+
+  test "broken staff lines add a second system without losing the continuous first system" do
+    width = 200
+    pixels = "\xff".b * (width * 300)
+    LINES.each { |y| paint(pixels, width, 10..180, [ y ]) }
+    LINES.each do |y|
+      [ 10, 50, 90, 130 ].each { |x| paint(pixels, width, x..x + 12, [ y + 150 ]) }
+    end
+    threshold, groups = call(:staff_groups_for_page, pixels, width, 300)
+    assert_equal 180, threshold
+    assert_equal [ LINES, LINES.map { |y| y + 150 } ], groups.map { |group| group.map { |line| line[:y] } }
+  end
+
+  test "incomplete systems reject short lines missing bar boundaries and missing fret events" do
+    width = 200
+    page = Struct.new(:height).new(160)
+    lines = LINES.map { |y| { y: y } }
+    pixels = "\xff".b * (width * 160)
+    build = -> { call(:build_system, pixels, width, 160, page, 0, lines, 1, 1, [], nil) }
+    LINES.each { |y| paint(pixels, width, 10..30, [ y ]) }
+    assert_nil build.call
+    LINES.each { |y| paint(pixels, width, 10..180, [ y ]) }
+    assert_nil build.call
+    paint(pixels, width, [ 10, 180 ], 20..116)
+    @recognizer.stub(:raster_technique_texts, []) do
+      @recognizer.stub(:raster_fingering_texts, []) do
+        @recognizer.stub(:raster_events, []) { assert_nil build.call }
+      end
+    end
+  end
+end

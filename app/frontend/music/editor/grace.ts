@@ -274,6 +274,13 @@ export function validateGraceBeats(graceBeats: GraceBeatSpec[], strings = DEFAUL
   }
 }
 
+function mainGraceEndpoint(other: Element[] | null, fret: number, destination: Element[], string: number,
+  linked: (note: Element) => Element[]): [Element[] | null, number] {
+  if (other) return [other, fret];
+  const main = destination.find(note => tabStringOf(note) === string);
+  return main ? [[main, ...linked(main)], tabFretOf(main)] : [null, fret];
+}
+
 // Replaces the supported grace group before or after an ordinary beat (or
 // creates one). Everything is validated on a scratch document, so an invalid
 // transition leaves the source untouched.
@@ -345,10 +352,7 @@ export function applyMusicXmlGraceGroup(source: string, score: model.Score, posi
       const index = graceBeats[at].notes.findIndex(candidate => candidate.string === member.string);
       if (index >= 0) { other = created.map(lane => lane[at][index]); otherFret = graceBeats[at].notes[index].fret; }
     }
-    if (!other) {
-      const main = destinationTab.find(note => tabStringOf(note) === member.string);
-      if (main) { other = withPartners(main, where); otherFret = tabFretOf(main); }
-    }
+    [other, otherFret] = mainGraceEndpoint(other, otherFret, destinationTab, member.string, linked);
     if (!other) {
       throw new Error(placement === 'before'
         ? `${where}: the ${label} needs a later note on string ${member.string} in this group or at the destination.`

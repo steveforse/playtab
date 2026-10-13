@@ -2,6 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { DURATION_DENOMINATORS, REST_SPACE_ERROR, addTime, compareTime, durationTime, fillRestTime, planDurationChange, rationalTime, subtractTime } from '../../app/frontend/editor/rhythm';
 
 describe('ED-10 exact rhythm arithmetic', () => {
+  it('rejects invalid denominators and non-positive replacement durations', () => {
+    expect(rationalTime(0n, 8n)).toEqual([0n, 1n]);
+    expect(rationalTime(-6n, 8n)).toEqual([-3n, 4n]);
+    expect(() => rationalTime(1n, 0n)).toThrow('denominator must be positive');
+    expect(() => rationalTime(1n, -2n)).toThrow('denominator must be positive');
+    expect(() => durationTime(3 as never)).toThrow('Unsupported note duration');
+    expect(() => planDurationChange(durationTime(4), rationalTime(0n), [])).toThrow('Beat duration must be positive');
+    expect(planDurationChange(durationTime(4), durationTime(4), [])).toEqual({ insertRests: [], consumeRests: 0, leaveRests: [] });
+  });
   it('represents all seven buttons and dotted values without floats', () => {
     expect(DURATION_DENOMINATORS.map(value => durationTime(value))).toEqual([
       [4n, 1n], [2n, 1n], [1n, 1n], [1n, 2n], [1n, 4n], [1n, 8n], [1n, 16n],

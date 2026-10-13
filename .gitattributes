@@ -1,0 +1,2 @@
+# Unified diffs prefix context lines with a space before the original tabs.
+patches/*.patch whitespace=-space-before-tab

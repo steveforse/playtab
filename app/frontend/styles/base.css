@@ -508,6 +508,9 @@ textarea {
   }
 }
 @media (max-width:800px) {
+  .account-email {
+    overflow-wrap: anywhere;
+  }
   .topbar {
     height: 72px;
     padding: 0 20px;

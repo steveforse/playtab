@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from 'node:fs';
+import { closeSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -7,7 +7,10 @@ const attributionPath = resolve(process.cwd(), 'app/frontend/public/soundfont/Mu
 
 describe('bundled audio assets', () => {
   it('packages a non-empty SF3 bank and its attribution', () => {
-    const soundfont = readFileSync(soundfontPath);
+    // Only the RIFF header is inspected; do not allocate the entire 32 MB bank.
+    const soundfont = Buffer.alloc(12);
+    const file = openSync(soundfontPath, 'r');
+    try { expect(readSync(file, soundfont, 0, soundfont.length, 0)).toBe(12); } finally { closeSync(file); }
     const attribution = readFileSync(attributionPath, 'utf8');
 
     expect(statSync(soundfontPath).size).toBeGreaterThan(30_000_000);

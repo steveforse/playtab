@@ -4,6 +4,14 @@ import { demo } from '../../app/frontend/music/score';
 
 const snapshot = (title: string): Snapshot => ({ document: { ...demo, title }, selection: null });
 describe('editor history', () => {
+  it('removes a grouped action when its last edit returns to the original document', () => {
+    const before = snapshot('original');
+    const after = snapshot('changed');
+    const history = record(emptyHistory(), { before, after, description: 'Type', group: 'entry' });
+    const reverted = record(history, { before: after, after: before, description: 'Type', group: 'entry' });
+    expect(reverted).toEqual(emptyHistory());
+    expect(travel(reverted, 'undo')).toBeNull();
+  });
   it('groups digit entry, restores whole snapshots, and clears redo after a new edit', () => {
     const original = snapshot('original');
     let history = record(emptyHistory(), { before: original, after: snapshot('1'), description: 'Fret 1', group: 'entry' });

@@ -7,6 +7,18 @@ import { PlaybackTransport } from '../../app/frontend/PlaybackTransport';
 afterEach(cleanup);
 
 describe('playback transport', () => {
+  it('announces a score update and gives custom-labelled controls unsuffixed names', () => {
+    render(<PlaybackTransport ready playing updating currentTime={0} endTime={1000} onRestart={vi.fn()} onPlayPause={vi.fn()} top ariaLabel="Selection playback" />);
+    expect(screen.getByRole('group', { name: 'Selection playback' })).toBeTruthy();
+    expect(screen.getByText('Updating score')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Restart' })).toBeTruthy();
+  });
+
+  it('announces that a loaded score is ready before playback starts', () => {
+    render(<PlaybackTransport ready playing={false} currentTime={0} endTime={1000} onRestart={vi.fn()} onPlayPause={vi.fn()} />);
+    expect(screen.getByText('Ready when you are')).toBeTruthy();
+  });
+
   it('shows loading state and keeps controls disabled until ready', () => {
     const restart = vi.fn();
     const playPause = vi.fn();

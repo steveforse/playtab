@@ -182,6 +182,43 @@ function commandText(name: string) {
 }
 
 describe('workspace application', () => {
+  it('remembers the desktop Properties panel and preserves a pending edit while toggling it', async () => {
+    const key = 'playtab:properties-hidden';
+    window.localStorage.setItem(key, '1');
+    try {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+      render(<App />);
+      await screen.findByRole('button', { name: /Practice demo/ });
+      fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+      expect(screen.queryByRole('complementary', { name: 'Properties' })).toBeNull();
+      const toggle = screen.getByRole('button', { name: 'Properties panel' });
+      fireEvent.click(toggle);
+      expect(window.localStorage.getItem(key)).toBe('0');
+      fireEvent.click(screen.getByTestId('choose-note'));
+      fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '7' } });
+      fireEvent.click(toggle);
+      expect(window.localStorage.getItem(key)).toBe('1');
+      expect(screen.queryByRole('complementary', { name: 'Properties' })).toBeNull();
+      fireEvent.click(toggle);
+      expect(screen.getByLabelText<HTMLInputElement>('Fret').value).toBe('7');
+    } finally { window.localStorage.removeItem(key); }
+  });
+
+  it('cancels a save copy without sending a save request or changing the document', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response([]));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByText('File', { selector: 'summary' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save a copy…' }));
+    const dialog = screen.getByRole('dialog', { name: 'Save a copy' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Save a copy' })).toBeNull();
+    expect(screen.getByRole('heading', { name: demo.title })).toBeTruthy();
+    expect(fetchMock.mock.calls.some(([, options]) => (options as RequestInit | undefined)?.method === 'POST')).toBe(false);
+  });
+
+
   beforeAll(() => {
     Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value() { this.open = true; } });
     Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value() { this.open = false; } });

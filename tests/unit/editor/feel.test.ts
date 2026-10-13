@@ -39,5 +39,6 @@ describe('feel changes', () => {
     expect(inspectMusicXmlFeel(source, 0).opening).toBe(true);
     expect(() => setMusicXmlFeel(source, 0, 'swing')).toThrow('Score settings');
     expect(() => inspectMusicXmlFeel(source, 99)).toThrow('cannot be identified');
+    expect(() => inspectMusicXmlFeel('<score-partwise><part-list/></score-partwise>', 1)).toThrow('cannot be identified');
   });
 });

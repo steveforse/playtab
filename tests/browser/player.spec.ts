@@ -118,8 +118,6 @@ test('continuous horizontal playback scrolls its viewport', async ({ page }) => 
   const before = await viewport.evaluate(element => element.scrollLeft);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
-  await page.waitForTimeout(6000);
-  const after = await viewport.evaluate(element => element.scrollLeft);
+  await expect.poll(() => viewport.evaluate(element => element.scrollLeft), { timeout: 6000 }).toBeGreaterThan(before);
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
-  expect(after).toBeGreaterThan(before);
 });

@@ -6,6 +6,21 @@ import { linearAuditionMidi, scoreHasRepeats, writtenPlaybackRange } from '../..
 import { selectionFromBeat } from '../../app/frontend/Player';
 
 describe('written selection audition', () => {
+  it('rejects stale endpoints, orphan grace notes, reversed ranges and invalid timing', () => {
+    const score = toAlphaTab(demo);
+    const beats = score.tracks[0].staves[0].bars[0].voices[0].beats;
+    const start = selectionFromBeat(beats[0]);
+    const end = selectionFromBeat(beats[1]);
+    expect(writtenPlaybackRange(score, { start: { ...start, beat: 999 }, end })).toBeNull();
+    expect(writtenPlaybackRange(score, { start, end: { ...end, voice: 999 } })).toBeNull();
+    expect(writtenPlaybackRange(score, { start: end, end: start })).toBeNull();
+    beats[0].playbackStart = NaN;
+    expect(writtenPlaybackRange(score, { start, end })).toBeNull();
+    beats[0].playbackStart = 0;
+    beats[beats.length - 1].graceType = 1;
+    const orphan = selectionFromBeat(beats[beats.length - 1]);
+    expect(writtenPlaybackRange(score, { start: orphan, end: orphan })).toBeNull();
+  });
   it('uses exact written beat boundaries, including another voice at the same onset', () => {
     const score = toAlphaTab(demo);
     const first = score.tracks[0].staves[0].bars[0].voices[0].beats[0];
