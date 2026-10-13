@@ -11,12 +11,12 @@ The full 100% branch-coverage objective is not complete.
 | Lines | 9,407 / 9,408 (99.98%) | 9,408 / 9,408 (100%) |
 | Statements | 12,800 / 12,813 (99.89%) | 12,813 / 12,813 (100%) |
 | Functions | 3,097 / 3,102 (99.83%) | 3,102 / 3,102 (100%) |
-| Branches | 9,855 / 10,499 (93.86%) | 9,963 / 10,499 (94.89%) |
+| Branches | 9,863 / 10,499 (93.94%) | 9,971 / 10,499 (94.97%) |
 
 Ruby: 6,776 / 6,776 lines (100%) and 3,393 / 3,393 branches (100%).
 The reconciliation baseline was 89.92% lines and 83.58% branches.
-Ruby's remaining PDF recognition branches are now covered. JavaScript has 644 missing unit branch arms; the conservative
-combined report has 536, led by App (92) and Player (85).
+Ruby's remaining PDF recognition branches are now covered. JavaScript has 636 missing unit branch arms; the conservative
+combined report has 528, led by App (92) and Player (85).
 
 The existing JavaScript 99.8% line, statement and function gates are preserved.
 Its unit branch floor is now 93.8%. Ruby's CI floors are 100% lines and
@@ -98,9 +98,12 @@ new run adds 48 tests.
 
 ## Validation and artifacts
 
-- JavaScript: 1,062 passed, 10 optional skips; new branch gate enabled.
-- Ruby: 422 tests, 2,993 assertions, no failures/errors, 11 optional skips;
-  CI coverage gates and all fifteen complete-module checks passed.
+- JavaScript: 1,068 passed, 10 optional skips; branch gate passed. Six new
+  metadata edge tests cover malformed numeric fields, empty headers, missing
+  parts, metronome-only tempo and unknown or removed swing ratios. The full
+  profiled run took 65.46 seconds; it is not a controlled speed comparison.
+- Ruby: 470 tests, 3,208 assertions, no failures/errors, 11 optional skips;
+  100% CI coverage gates and all seventeen complete-module checks passed.
 - Browser: 171 passed, 9 optional skips, no failures, 802.88 seconds with
   coverage recording. The seven grace cases passed again after the refactor.
 - Five coverage-tool tests, TypeScript checks, production build, Ruby lint on
@@ -113,17 +116,16 @@ The backup remains local and is outside test artifact uploads.
 
 Reports are generated and gitignored:
 
-- `tmp/test-profile/coverage-next-javascript-verified/summary.json`
-- `tmp/test-profile/coverage-next-ruby-profile-final/summary.json`
-- `tmp/test-profile/coverage-next-ruby-final.log`
+- `tmp/test-profile/javascript-after-ruby100-verified/summary.json`
+- `tmp/test-profile/ruby-100-profile/summary.json`
+- `tmp/test-profile/coverage-ruby-100-gate.log`
 - `tmp/test-profile/browser-current/summary.json`
-- `tmp/test-profile/browser-merged-current/coverage-merged.json`
-- `tmp/test-profile/coverage-next-javascript-merged-gaps.json`
-- `tmp/test-profile/coverage-next-ruby-gaps.json`
+- `tmp/test-profile/browser-merged-after-ruby100/coverage-merged.json`
+- `tmp/test-profile/javascript-after-ruby100-merged-gaps.json`
+- `tmp/test-profile/coverage-ruby-100-gaps.json`
 - `tmp/test-profile/matrix-band-before/` and `matrix-band-after/`
 - `tmp/test-profile/browser-merge-before.log` and `browser-merge-after.log`
 
-Further work should target the remaining PDF geometry/OCR branches and
-JavaScript state, settings, clipboard and player/UI paths. Keep measurement
+Further work should target JavaScript state, settings, clipboard and player/UI paths. Keep measurement
 corrections separate from behavioral coverage gains; none of the remaining
 branches should be concealed by lowering gates or adding exclusions.

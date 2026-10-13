@@ -98,9 +98,9 @@ node script/coverage-gaps.mjs coverage/ruby/coverage.json tmp/test-profile/ruby-
 The Ruby check requires branch measurements for score-document validation,
 user preferences, the account and songs controllers, legacy parsing,
 reading-list playback timeline construction, export, the full legacy and TablEdit parsers, vector
-PDF recognition, the full/fallback/PDF MusicXML builders and the TEF conversion boundary. A missing report or unloaded
-module fails instead of appearing fully covered. Raise global floors
-as further gaps close; the overall target remains 100%.
+PDF recognition (vector, selectable text and raster), the full/fallback/PDF MusicXML builders and the TEF conversion boundary.
+A missing report or unloaded module fails instead of appearing fully covered.
+Ruby's global gate is 100%; raise JavaScript's floors as further gaps close.
 
 ## CPU profiles
 
