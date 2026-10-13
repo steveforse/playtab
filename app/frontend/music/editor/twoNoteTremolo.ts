@@ -4,7 +4,7 @@
 // The selected beat is paired with the beat after it in its voice.
 import type { model } from '@coderline/alphatab';
 import { child, children, parseDocument, readDocument, serializeDocument, text } from './xml';
-import { addMark, beatLanes, isRest, removeElement, type MarkSpec } from './notation';
+import { addMark, beatLanes, removeElement, type MarkSpec } from './notation';
 import type { RhythmPosition } from './time';
 import { tabStaffOf } from '../percussionStaff';
 
@@ -42,7 +42,8 @@ function pairAt(source: string, score: model.Score, position: RhythmPosition): [
   const info = inspectMusicXmlTwoNoteTremolo(source, score, position);
   if (!info) return null;
   if (info.role === 'start') { const second = nextBeat(score, position); return second ? [position, second] : null; }
-  const bars = tabStaffOf(score.tracks?.[0])?.bars ?? [];
+  // Inspection already resolved a rendered beat on this tablature staff.
+  const bars = tabStaffOf(score.tracks[0])!.bars;
   const measure = position.beat > 0 ? position.measure : position.measure - 1;
   const index = position.beat > 0 ? position.beat - 1 : (bars[measure]?.voices?.[position.voice]?.beats?.length ?? 1) - 1;
   return measure < 0 ? null : [{ measure, beat: index, voice: position.voice }, position];
@@ -52,7 +53,7 @@ function pairAt(source: string, score: model.Score, position: RhythmPosition): [
 // the pair the beat belongs to. A single-note tremolo on either note is replaced.
 export function setMusicXmlTwoNoteTremolo(source: string, score: model.Score, position: RhythmPosition, strokes: TwoNoteTremoloStrokes | null): string {
   const document = parseDocument(source);
-  const clear = (at: RhythmPosition) => beatLanes(document, score, at).flatMap(group => isRest(group) ? [] : group.filter(note => !child(note, 'rest')))
+  const clear = (at: RhythmPosition) => beatLanes(document, score, at).flatMap(group => group.filter(note => !child(note, 'rest')))
     .forEach(note => tremolosOf(note).forEach(removeElement));
   if (strokes === null) {
     const pair = pairAt(source, score, position);
@@ -71,7 +72,6 @@ export function setMusicXmlTwoNoteTremolo(source: string, score: model.Score, po
   for (const [at, type] of [[position, 'start'], [second, 'stop']] as const) {
     clear(at);
     for (const group of beatLanes(document, score, at)) {
-      if (isRest(group)) continue;
       for (const note of group.filter(item => !child(item, 'rest'))) addMark(note, tremolo(type, strokes));
     }
   }

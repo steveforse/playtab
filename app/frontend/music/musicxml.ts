@@ -196,6 +196,7 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
   const score = importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(techniques.source));
   // The banjo part (the first with five-string tablature) comes first, where
   // the editor and player look for it; other instruments follow in order.
+  // Track reordering retains the same objects, so every later track is a key.
   const parts = new Map(score.tracks.map((candidate, index) => [candidate, index]));
   const sourcePartIds = [...source.matchAll(/<part\s+id="([^"]*)"/g)].map(match => match[1]);
   // A score with no five-string part (a tenor banjo or guitar tab) has its
@@ -204,7 +205,7 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
   const editable = (candidate: model.Track) => candidate.staves.some(s => s.tuning.length > 0);
   // The part chosen for editing (see scorePart) comes first.
   const chosenId = /<miscellaneous-field\s+name="playtab-edited-part"\s*>([^<]*)</.exec(source)?.[1]?.trim();
-  const chosen = chosenId ? score.tracks.find(candidate => sourcePartIds[parts.get(candidate) ?? -1] === chosenId && editable(candidate)) : undefined;
+  const chosen = chosenId ? score.tracks.find(candidate => sourcePartIds[parts.get(candidate)!] === chosenId && editable(candidate)) : undefined;
   // Unless chosen, a drum part is edited only when there is nothing else.
   const banjo = chosen ?? score.tracks.find(candidate => !drums(candidate) && candidate.staves.some(s => s.tuning.length === 5))
     ?? score.tracks.find(candidate => !drums(candidate) && editable(candidate))
@@ -244,7 +245,7 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
   // The clef changes the editor set for each part, which its notation follows.
   const clefChanges = readClefChanges(source);
   const attachClefs = (candidate: model.Track, staff: model.Staff) => {
-    const own = clefChanges.filter(change => change.part === sourcePartIds[parts.get(candidate) ?? -1]);
+    const own = clefChanges.filter(change => change.part === sourcePartIds[parts.get(candidate)!]);
     if (own.length) (staff as ClefStaff).playtabClefChanges = own;
   };
   attachClefs(track, tab);
@@ -254,7 +255,7 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
   // A sound chosen for the banjo part in Playtab is kept.
   const chosenSounds = /<miscellaneous-field\s+name="playtab-chosen-sounds"\s*>([^<]*)</.exec(source)?.[1]?.split(',').map(id => id.trim()) ?? [];
   // Only a five-string part is taken for a banjo; other parts keep their sound.
-  if (tab.tuning.length === 5 && !drums(track) && !chosenSounds.includes(sourcePartIds[parts.get(track) ?? -1] ?? '')) configureImportedPlayback(track);
+  if (tab.tuning.length === 5 && !drums(track) && !chosenSounds.includes(sourcePartIds[parts.get(track)!] ?? '')) configureImportedPlayback(track);
   configureJumps(score);
   score.title = (score.title.trim() || filename.replace(/\.(musicxml|xml)$/i, '')).slice(0, 160);
   applyTechniques(score, tab, originalStaffIndex, partMarkers(track));
@@ -295,7 +296,8 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
   editorNotes.forEach(note => {
     if (!note.sourceIdentity || note.modelNoteId === undefined) return;
     sourceIdByModelNoteId.set(note.modelNoteId, note.sourceIdentity.id);
-    const location = { measure: note.measure + 1, beat: note.beat + 1, voice: (note.voice ?? 0) + 1, string: note.string, fret: note.fret };
+    // Editor notes are constructed from modelNotes(), which always supplies voice.
+    const location = { measure: note.measure + 1, beat: note.beat + 1, voice: note.voice! + 1, string: note.string, fret: note.fret };
     sourceLocationById.set(note.sourceIdentity.id, location);
     sourceIdByLocation.set(`${location.measure}:${location.beat}:${location.voice}:${location.string}:${location.fret}`, note.sourceIdentity.id);
   });
@@ -306,8 +308,8 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
   addPercussionStaves(score);
   return {
     id: previewId(), source, filename, sourceFormat, score, tuningLabel, readOnlyReason,
-    partIds: score.tracks.map(candidate => sourcePartIds[parts.get(candidate) ?? -1] ?? ''),
-    partOrder: score.tracks.map((candidate, index) => parts.get(candidate) ?? index),
+    partIds: score.tracks.map(candidate => sourcePartIds[parts.get(candidate)!] ?? ''),
+    partOrder: score.tracks.map(candidate => parts.get(candidate)!),
     lyricsSection: techniques.lyricsSection, timedLyrics: timedLyricEntries, chordDiagrams: diagramEntries,
     sourceIdentity, sourceIdByModelNoteId, sourceLocationById, sourceIdByLocation, sourceBeatIdByAddress,
   };

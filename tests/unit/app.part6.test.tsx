@@ -3,6 +3,8 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/frontend/App';
+import { withRibbonCommand } from './support/ribbon-command';
+import { retainPreviewIdentities } from './support/preview-identities';
 import { demo } from '../../app/frontend/music/score';
 import { exportAscii } from '../../app/frontend/music/ascii';
 
@@ -145,20 +147,6 @@ function openImport() {
 // Finds an editor command in the ribbon: its own button, or the item in
 // the ribbon menu that lists it (the Properties panel no longer offers
 // commands). A menu left open is closed with its button again.
-function withRibbonCommand<T>(name: string, use: (element: HTMLElement, close: () => void) => T): T {
-  const toolbar = screen.getByRole('toolbar', { name: 'Editing toolbar' });
-  const button = within(toolbar).queryByRole('button', { name });
-  if (button) return use(button, () => {});
-  const start = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
-  for (const menu of ['Note', 'Techniques', 'Measure', 'Text', 'Selection', 'Score']) {
-    const trigger = within(toolbar).getByRole('button', { name: menu });
-    fireEvent.click(trigger);
-    const item = screen.queryByRole('menuitem', { name: start });
-    if (item) return use(item, () => { if (screen.queryByRole('menu')) fireEvent.click(trigger); });
-    fireEvent.click(trigger);
-  }
-  throw new Error(`No ribbon command named ${name}`);
-}
 
 function runCommand(name: string) {
   withRibbonCommand(name, element => fireEvent.click(element));
@@ -227,13 +215,14 @@ describe('workspace application', () => {
     expect(changeMusicXmlDuration).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), { measure: 0, beat: 0, voice: 0 }, 4, true);
   });
 
-  it('promotes Triplet and removes a supported group as separate undoable commands', async () => {
+  it.each([false, true])('promotes Triplet and removes a supported group as separate undoable commands [session identities: %s]', async (withIdentity) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
     promoteNativeScore.mockReturnValue('<score-partwise/>');
     createMusicXmlTriplet.mockReturnValue('<score-partwise><triplet/></score-partwise>');
     removeMusicXmlTriplet.mockReturnValue('<score-partwise><restored/></score-partwise>');
     readMusicXml.mockImplementation((source: string, filename: string) => ({ ...preview, source, filename,
       score: { title: score.title, masterBars: [{}] } }));
+    const sessionIdentity = withIdentity ? retainPreviewIdentities(readMusicXml) : undefined;
     render(<App />);
     await screen.findByRole('button', { name: /Practice demo/ });
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
@@ -249,6 +238,11 @@ describe('workspace application', () => {
       { measure: 0, beat: 0, voice: 0 });
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByRole('button', { name: 'Redo' }).hasAttribute('disabled')).toBe(false);
+    if (sessionIdentity) {
+      expect(readMusicXml.mock.calls.some(call => (call[3] as { map?: unknown } | undefined)?.map === sessionIdentity)).toBe(true);
+    } else {
+      expect(readMusicXml.mock.calls.every(call => call[3] === undefined)).toBe(true);
+    }
   });
 
   it('adds endings and confirms removal of their repeat dependency', async () => {
@@ -308,11 +302,12 @@ describe('workspace application', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
   });
 
-  it('adds, switches, renames, moves and removes parts, each as one undo step', async () => {
+  it.each([false, true])('adds, switches, renames, moves and removes parts, each as one undo step [session identities: %s]', async (withIdentity) => {
     const source = '<score-partwise version="4.0"><part id="P1"/><part id="P2"/></score-partwise>';
     readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, partIds: ['P1', 'P2'],
       score: { ...preview.score, tracks: [{ name: 'Banjo', staves: [{ tuning: [62, 59, 55, 50, 67], bars: [] }] }, { name: 'Guitar', staves: [{ tuning: [64, 59, 55, 50, 45, 40], bars: [] }] }] } }));
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    const sessionIdentity = withIdentity ? retainPreviewIdentities(readMusicXml) : undefined;
     render(<App />);
     await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
     openImport();
@@ -350,6 +345,11 @@ describe('workspace application', () => {
     partMocks.moveMusicXmlPart.mockImplementationOnce(() => { throw new Error('That part is no longer in the score.'); });
     fireEvent.click(screen.getByTestId('move-part'));
     expect(screen.getByRole('alert').textContent).toContain('no longer in the score');
+    if (sessionIdentity) {
+      expect(readMusicXml.mock.calls.some(call => (call[3] as { map?: unknown } | undefined)?.map === sessionIdentity)).toBe(true);
+    } else {
+      expect(readMusicXml.mock.calls.every(call => call[3] === undefined)).toBe(true);
+    }
   });
 
   it('asks for a range when a pedal mark would span a single beat', async () => {
@@ -455,6 +455,7 @@ describe('workspace application', () => {
       score: { title: score.title, masterBars: [{}, {}], tracks: [{ staves: [{ bars: [1, 2].map(id => ({
         voices: [{ beats: [{ notes: [{ id, string: 3, fret: 0 }] }] }],
       })) }] }] } }));
+    const sessionIdentity = retainPreviewIdentities(readMusicXml);
     render(<App />);
     await screen.findByRole('button', { name: /Practice demo/ });
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
@@ -498,6 +499,7 @@ describe('workspace application', () => {
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '7' } });
     fireEvent.click(screen.getByRole('button', { name: 'Remove tie' }));
     expect(screen.getByText('Apply the pending fret before removing a tie.')).toBeTruthy();
+    expect(readMusicXml.mock.calls.some(call => (call[3] as { map?: unknown } | undefined)?.map === sessionIdentity)).toBe(true);
   });
 
   it('does not continue when a second edit lands during the guarded save', async () => {
@@ -559,7 +561,8 @@ describe('workspace application', () => {
     await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy());
   });
 
-  it('reports a failed sign out request', async () => {
+  it.each([false, true])('reports a failed sign out request on a narrow screen: %s', async (narrow) => {
+    if (narrow) vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('max-width: 800px'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
     const root = document.createElement('div');
     root.id = 'playtab-root';
     root.dataset.userEmail = 'user@example.com';
@@ -570,10 +573,12 @@ describe('workspace application', () => {
     vi.stubGlobal('fetch', fetchMock);
     render(<App />);
 
-    await waitFor(() => expect(screen.getByText('user@example.com')).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    const account = narrow ? document.querySelector<HTMLElement>('.phone-account')! : document.body;
+    await waitFor(() => expect(within(account).getByText('user@example.com')).toBeTruthy());
+    fireEvent.click(within(account).getByRole('button', { name: 'Sign out' }));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Could not sign out.'));
     root.remove();
+    if (narrow) vi.unstubAllGlobals();
   });
 
   it('leaves an imported note alone when the engine finds nothing to remove', async () => {
@@ -617,7 +622,7 @@ describe('workspace application', () => {
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
   });
 
-  it('adds, edits and removes anchored chords, sections and annotations as single history steps', async () => {
+  it.each([false, true])('adds, edits and removes anchored chords, sections and annotations as single history steps [session identities: %s]', async (withIdentity) => {
     const source = '<score-partwise version="4.0"><part/></score-partwise>';
     const beat = { notes: [{ string: 3, fret: 0, id: 1 }], playbackStart: 0, graceType: 0, isRest: false };
     readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: {
@@ -625,6 +630,7 @@ describe('workspace application', () => {
     inspectMusicXmlAnchor.mockReturnValue({ chords: [], words: [{ text: 'Section A' }, { text: 'Play softly' }], sections: [] });
     changeMusicXmlAnchor.mockImplementation((_source: string, _score: unknown, _position: unknown, kind: string, index: number | null) => `<score-partwise ${kind}="${index}"/>`);
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    const sessionIdentity = withIdentity ? retainPreviewIdentities(readMusicXml) : undefined;
     render(<App />);
     await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
     openImport();
@@ -698,6 +704,11 @@ describe('workspace application', () => {
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '3' } });
     runCommand('Annotation…');
     expect(screen.getByRole('alert').textContent).toContain('Apply the pending fret');
+    if (sessionIdentity) {
+      expect(readMusicXml.mock.calls.some(call => (call[3] as { map?: unknown } | undefined)?.map === sessionIdentity)).toBe(true);
+    } else {
+      expect(readMusicXml.mock.calls.every(call => call[3] === undefined)).toBe(true);
+    }
   });
 
   it('explains why a shortest or dotted rest cannot be split', async () => {

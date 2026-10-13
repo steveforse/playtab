@@ -92,7 +92,8 @@ function writeCreator(document: Document, type: string, value: string) {
   const root = document.documentElement;
   const identification = child(root, 'identification');
   const current = identification && children(identification).find(item => item.localName === 'creator' && item.getAttribute('type') === type);
-  if (!value) { if (current) identification!.removeChild(current); return; }
+  // A cleared creator differs from its current value only when that creator exists.
+  if (!value) { identification!.removeChild(current!); return; }
   const target = ensureHeader(document, 'identification');
   const creator = current ?? document.createElement('creator');
   creator.setAttribute('type', type);
@@ -105,7 +106,12 @@ function writeCreator(document: Document, type: string, value: string) {
 function writeFifthNutField(document: Document, nut: number) {
   const field = descendants(document.documentElement, 'miscellaneous-field').find(item => item.getAttribute('name') === FIFTH_NUT_FIELD);
   if (nut === 5) {
-    if (field) { const miscellaneous = field.parentNode as Element; miscellaneous.removeChild(field); if (!children(miscellaneous).length) miscellaneous.parentNode?.removeChild(miscellaneous); }
+    // A preceding header edit can already remove imported metadata nested in
+    // a credit. An absent field already represents the standard nut.
+    if (field) {
+      const miscellaneous = field.parentNode as Element; miscellaneous.removeChild(field);
+      if (!children(miscellaneous).length) miscellaneous.parentNode!.removeChild(miscellaneous);
+    }
     return;
   }
   const identification = ensureHeader(document, 'identification');
@@ -237,7 +243,7 @@ export function applyMusicXmlScoreSettings(source: string, score: model.Score, s
     throw new Error(`The 5th-string capo must be at a fret from ${nutAfter + 1} to ${nutAfter + 12}.`);
   }
   if (title !== current.title) {
-    const work = descendants(root, 'work')[0] ?? (() => { const created = document.createElement('work'); root.insertBefore(created, children(root)[0] ?? null); return created; })();
+    const work = descendants(root, 'work')[0] ?? (() => { const created = document.createElement('work'); root.insertBefore(created, children(root)[0]); return created; })();
     setText(work, 'work-title', title);
     descendants(root, 'movement-title').forEach(item => { item.textContent = title; });
   }
@@ -369,7 +375,8 @@ function writeHeaderSettings(document: Document, measure: Element, tabStaff: num
       target.appendChild(details);
     }
     const existing = child(details, 'capo');
-    if (capo === 0) { if (existing) details.removeChild(existing); }
+    // capo differs from writtenCapo; writing zero therefore removes an existing nonzero capo.
+    if (capo === 0) details.removeChild(existing!);
     else if (existing) existing.textContent = String(capo);
     else {
       const element = document.createElement('capo');
@@ -490,7 +497,7 @@ export function setMusicXmlLocalTempo(source: string, score: model.Score, positi
         if (child(direction, 'sound')) {
           const type = document.createElement('direction-type');
           type.appendChild(document.createElement('words'));
-          direction.insertBefore(type, children(direction)[0] ?? null);
+          direction.insertBefore(type, children(direction)[0]);
         } else direction.parentNode!.removeChild(direction);
       }
     }

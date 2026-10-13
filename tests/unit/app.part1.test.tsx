@@ -3,6 +3,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/frontend/App';
+import { withRibbonCommand } from './support/ribbon-command';
 import { demo } from '../../app/frontend/music/score';
 import { exportAscii } from '../../app/frontend/music/ascii';
 
@@ -144,20 +145,6 @@ function openImport() {
 // Finds an editor command in the ribbon: its own button, or the item in
 // the ribbon menu that lists it (the Properties panel no longer offers
 // commands). A menu left open is closed with its button again.
-function withRibbonCommand<T>(name: string, use: (element: HTMLElement, close: () => void) => T): T {
-  const toolbar = screen.getByRole('toolbar', { name: 'Editing toolbar' });
-  const button = within(toolbar).queryByRole('button', { name });
-  if (button) return use(button, () => {});
-  const start = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
-  for (const menu of ['Note', 'Techniques', 'Measure', 'Text', 'Selection', 'Score']) {
-    const trigger = within(toolbar).getByRole('button', { name: menu });
-    fireEvent.click(trigger);
-    const item = screen.queryByRole('menuitem', { name: start });
-    if (item) return use(item, () => { if (screen.queryByRole('menu')) fireEvent.click(trigger); });
-    fireEvent.click(trigger);
-  }
-  throw new Error(`No ribbon command named ${name}`);
-}
 
 function runCommand(name: string) {
   withRibbonCommand(name, element => fireEvent.click(element));
@@ -195,7 +182,10 @@ describe('workspace application', () => {
   it('runs every command of the notation palette on a selected note, each as its own undo step', async () => {
     const source = '<score-partwise version="4.0"><part/></score-partwise>';
     const beats = [0, 1, 2].map(index => ({ notes: [{ string: 3, fret: index, id: index + 1 }], playbackStart: index * 480, graceType: 0, isRest: false }));
-    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, tracks: [{ staves: [{ bars: [{ voices: [{ beats }] }] }] }] } }));
+    const identity = { nextId: 2, noteIds: ['n1'], nextMeasureId: 2, measureIds: ['m1'], nextBeatId: 2, beatIds: ['e1'] };
+    // The imported preview carries its source identity, so every notation edit re-reads
+    // the source with that map and the imported notes keep their identities.
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, sourceIdentity: identity, score: { ...preview.score, tracks: [{ staves: [{ bars: [{ voices: [{ beats }] }] }] }] } }));
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
     render(<App />);
     await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
@@ -222,6 +212,16 @@ describe('workspace application', () => {
       expect(undo.isConnected).toBe(true);
       if (!undo.disabled) fireEvent.click(undo);
     }
+
+    // The identity side of the re-read: a mark on the imported score lands as its own
+    // undo step, and the source is re-read with the map the preview carried.
+    fireEvent.click(screen.getByTestId('choose-note'));
+    const staccato = [...document.querySelectorAll<HTMLButtonElement>('.notation-palette-button')].find(button => button.getAttribute('aria-label') === 'Staccato')!;
+    fireEvent.click(staccato);
+    expect(screen.getByText('Staccato added.')).toBeTruthy();
+    expect(undo.disabled).toBe(false);
+    expect(undo.getAttribute('title')).toContain('Add staccato at measure 1');
+    expect(readMusicXml.mock.calls.at(-1)?.[3]).toEqual({ source: expect.stringContaining(source), map: identity });
 
     expect(ran).toBeGreaterThan(60);
     expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy();

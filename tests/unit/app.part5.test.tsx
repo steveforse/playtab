@@ -3,6 +3,8 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/frontend/App';
+import { withRibbonCommand } from './support/ribbon-command';
+import { retainPreviewIdentities } from './support/preview-identities';
 import { demo } from '../../app/frontend/music/score';
 import { exportAscii } from '../../app/frontend/music/ascii';
 
@@ -144,20 +146,6 @@ function openImport() {
 // Finds an editor command in the ribbon: its own button, or the item in
 // the ribbon menu that lists it (the Properties panel no longer offers
 // commands). A menu left open is closed with its button again.
-function withRibbonCommand<T>(name: string, use: (element: HTMLElement, close: () => void) => T): T {
-  const toolbar = screen.getByRole('toolbar', { name: 'Editing toolbar' });
-  const button = within(toolbar).queryByRole('button', { name });
-  if (button) return use(button, () => {});
-  const start = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
-  for (const menu of ['Note', 'Techniques', 'Measure', 'Text', 'Selection', 'Score']) {
-    const trigger = within(toolbar).getByRole('button', { name: menu });
-    fireEvent.click(trigger);
-    const item = screen.queryByRole('menuitem', { name: start });
-    if (item) return use(item, () => { if (screen.queryByRole('menu')) fireEvent.click(trigger); });
-    fireEvent.click(trigger);
-  }
-  throw new Error(`No ribbon command named ${name}`);
-}
 
 function runCommand(name: string) {
   withRibbonCommand(name, element => fireEvent.click(element));
@@ -227,6 +215,7 @@ describe('workspace application', () => {
     changeMusicXmlDuration.mockReturnValue('<score-partwise><rhythm/></score-partwise>');
     readMusicXml.mockImplementation((source: string, filename: string) => ({ ...preview, source, filename,
       score: { title: score.title, masterBars: [{}] } }));
+    const sessionIdentity = retainPreviewIdentities(readMusicXml);
     render(<App />);
     await screen.findByRole('button', { name: /Practice demo/ });
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
@@ -237,18 +226,30 @@ describe('workspace application', () => {
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByText('Fret 0')).toBeTruthy();
+    inspectMusicXmlDuration.mockReturnValue({ denominator: 1, dots: 0, rest: false });
+    fireEvent.click(screen.getByRole('button', { name: 'Whole note duration' }));
+    expect(changeMusicXmlDuration).toHaveBeenLastCalledWith('<score-partwise/>', expect.anything(), { measure: 0, beat: 0, voice: 0 }, 1, false);
+    expect(screen.getByRole('button', { name: 'Undo' }).getAttribute('title')).toContain('whole duration');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    inspectMusicXmlDuration.mockReturnValue({ denominator: 8, dots: 1, rest: false });
+    runCommand('Dotted');
+    expect(changeMusicXmlDuration).toHaveBeenLastCalledWith('<score-partwise/>', expect.anything(), { measure: 0, beat: 0, voice: 0 }, 8, true);
+    expect(screen.getByRole('button', { name: 'Undo' }).getAttribute('title')).toContain('Dotted 1/8 duration');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     changeMusicXmlDuration.mockImplementation(() => { throw new Error('Not enough rest space in this measure.'); });
     fireEvent.click(screen.getByRole('button', { name: '1/2 duration' }));
     expect(screen.getByRole('alert').textContent).toContain('Not enough rest space');
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+    expect(readMusicXml.mock.calls.some(call => (call[3] as { map?: unknown } | undefined)?.map === sessionIdentity)).toBe(true);
   });
 
-  it('promotes a native measure insertion and restores it with Undo', async () => {
+  it.each([false, true])('promotes a native measure insertion and restores it with Undo [session identities: %s]', async (withIdentity) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
     promoteNativeScore.mockReturnValue('<score-partwise/>');
     insertMusicXmlMeasure.mockReturnValue('<score-partwise><new-measure/></score-partwise>');
     readMusicXml.mockImplementation((source: string, filename: string) => ({ ...preview, source, filename,
       score: { title: score.title, masterBars: [{}, {}] } }));
+    const sessionIdentity = withIdentity ? retainPreviewIdentities(readMusicXml) : undefined;
     render(<App />);
     await screen.findByRole('button', { name: /Practice demo/ });
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
@@ -262,6 +263,11 @@ describe('workspace application', () => {
     runCommand('Insert measure before');
     expect(insertMusicXmlMeasure).toHaveBeenLastCalledWith('<score-partwise/>', expect.anything(), 0, 'before');
     expect(screen.getByText('Playback selection cleared after inserting a measure.')).toBeTruthy();
+    if (sessionIdentity) {
+      expect(readMusicXml.mock.calls.some(call => (call[3] as { map?: unknown } | undefined)?.map === sessionIdentity)).toBe(true);
+    } else {
+      expect(readMusicXml.mock.calls.every(call => call[3] === undefined)).toBe(true);
+    }
   });
 
   it('does nothing when Delete is pressed on a native position that holds no note', async () => {
@@ -359,11 +365,20 @@ describe('workspace application', () => {
     expect(commandDisabled('Clear selection')).toBe(false);
     runCommand('Clear selection');
     expect(commandDisabled('Clear selection')).toBe(true);
+    fireEvent.click(screen.getByTestId('choose-empty'));
+    fireEvent.change(screen.getByLabelText('Selection string'), { target: { value: '4' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Raise fret' }));
+    expect(screen.getByLabelText<HTMLInputElement>('Fret').value).toBe('0');
+    expect(undoEnabled()).toBe(true);
+    undo();
     runCommand('Keyboard help…');
     expect(screen.getByRole('dialog', { name: 'Keyboard help', hidden: true })).toBeTruthy();
   });
 
-  it('shows a lone import warning in the editor beside its title', async () => {
+  it.each([
+    { warnings: ['Only one thing to check.'], mode: 'Practice' },
+    { warnings: ['Only one thing to check.', 'Review the imported rhythm.'], mode: 'Edit' },
+  ])('shows and dismisses import warnings in $mode', async ({ warnings, mode }) => {
     const imported = { ...preview, source: '<score-partwise version="4.0"><part/></score-partwise>' };
     readMusicXml.mockReturnValue(imported);
     const fetchMock = vi.fn().mockResolvedValue(response([]));
@@ -371,11 +386,15 @@ describe('workspace application', () => {
     render(<App />);
     await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
     openImport();
-    fetchMock.mockResolvedValueOnce(response({ musicxml: imported.source, warnings: ['Only one thing to check.'] }));
+    fetchMock.mockResolvedValueOnce(response({ musicxml: imported.source, warnings }));
     selectFile('notes.tef', 'raw tef');
     await waitFor(() => expect(screen.getByText('Only one thing to check.')).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     expect(within(screen.getByRole('note', { name: 'Import warnings' })).getByText(/Only one thing to check\./)).toBeTruthy();
+    if (mode === 'Practice') fireEvent.click(screen.getByRole('button', { name: 'Practice', exact: true }));
+    expect(within(screen.getByRole('note', { name: 'Import warnings' })).getByText('Only one thing to check.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss import warnings' }));
+    expect(screen.queryByRole('note', { name: 'Import warnings' })).toBeNull();
   });
 
   it('retries a failed copy as a new record without updating the original', async () => {
@@ -572,7 +591,7 @@ describe('workspace application', () => {
     expect(screen.getByRole('alert').textContent).toContain('Apply the pending fret');
   });
 
-  it('applies title, opening tempo, feel, key and credits together and undoes them together', async () => {
+  it.each([false, true])('applies title, opening tempo, feel, key and credits together and undoes them together [session identities: %s]', async (withIdentity) => {
     const source = '<score-partwise version="4.0"><part/></score-partwise>';
     readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, title: 'Imported tune',
       tracks: [{ staves: [{ bars: [{ voices: [{ beats: [{ notes: [{ string: 3, fret: 0, id: 1 }], playbackStart: 0, graceType: 0, isRest: false }] }] }] }] }] } }));
@@ -583,6 +602,7 @@ describe('workspace application', () => {
       return { source: `<score-partwise tempo="${settings.tempo}"/>`, tuningRange: { first: 1, last: 2 } };
     });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    const sessionIdentity = withIdentity ? retainPreviewIdentities(readMusicXml) : undefined;
     render(<App />);
     await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
     openImport();
@@ -626,6 +646,11 @@ describe('workspace application', () => {
     inspectMusicXmlScoreSettings.mockImplementationOnce(() => { throw new Error('This score has no part to configure.'); });
     runCommand('Score settings…');
     expect(screen.getByRole('alert').textContent).toContain('no part to configure');
+    if (sessionIdentity) {
+      expect(readMusicXml.mock.calls.some(call => (call[3] as { map?: unknown } | undefined)?.map === sessionIdentity)).toBe(true);
+    } else {
+      expect(readMusicXml.mock.calls.every(call => call[3] === undefined)).toBe(true);
+    }
   });
 
   it('sets and removes a local tempo, and points the first beat at Score settings', async () => {

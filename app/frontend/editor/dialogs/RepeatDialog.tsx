@@ -60,9 +60,9 @@ export function RepeatDialog({ target, onAdd, onAddEndings, onRequestRemoval, on
         `measures ${region.start + 1}–${region.end + 1} ×${region.count}`).join('; ') : 'none'}.</p>
       <p>Add a non-overlapping repeat. Endings require a two-play repeat and one measure after its backward marker.</p>
       <div className="insert-dialog-fields">
-        <label>Start measure<input data-dialog-first type="number" min={1} max={target?.base.score.masterBars.length ?? 1} step={1}
+        <label>Start measure<input data-dialog-first type="number" min={1} max={target.base.score.masterBars.length} step={1}
           value={repeatDraft.start} onChange={event => { setRepeatAddTouched(true); setRepeatApplyError(''); setRepeatDraft(current => ({ ...current, start: Number(event.target.value) })); }} /></label>
-        <label>End measure<input type="number" min={1} max={target?.base.score.masterBars.length ?? 1} step={1}
+        <label>End measure<input type="number" min={1} max={target.base.score.masterBars.length} step={1}
           value={repeatDraft.end} onChange={event => { setRepeatAddTouched(true); setRepeatApplyError(''); setRepeatDraft(current => ({ ...current, end: Number(event.target.value) })); }} /></label>
         <label>Play count<select value={repeatDraft.count}
           onChange={event => { setRepeatAddTouched(true); setRepeatApplyError(''); setRepeatDraft(current => ({ ...current, count: Number(event.target.value) })); }}>
@@ -70,8 +70,9 @@ export function RepeatDialog({ target, onAdd, onAddEndings, onRequestRemoval, on
       </div>
       {repeatPreview?.error && (repeatAddTouched || !repeatPreview.existing.length) && <p className="alert" role="alert">{repeatPreview.error}</p>}
       {repeatApplyError && <p className="alert" role="alert">{repeatApplyError}</p>}
+      {/* Enabled preview buttons capture a non-null candidate from this render. */}
       <div className="duplicate-dialog-actions"><button type="button" onClick={onClose}>Cancel</button>
-        <button type="button" disabled={!repeatPreview?.candidate} onClick={() => { if (repeatPreview?.candidate) report(onAdd(repeatPreview.candidate, repeatDraft)); }}>Add repeat</button></div>
+        <button type="button" disabled={!repeatPreview?.candidate} onClick={() => report(onAdd(repeatPreview!.candidate!, repeatDraft))}>Add repeat</button></div>
       {!!repeatPreview?.existing.length && <>
         <h3>Selected repeat</h3>
         <div className="insert-dialog-fields"><label>Repeat region<select value={repeatSelected} onChange={event => {
@@ -90,12 +91,12 @@ export function RepeatDialog({ target, onAdd, onAddEndings, onRequestRemoval, on
               <label>First ending start<input type="number" min={selectedRepeat.start + 1} max={selectedRepeat.end + 1} step={1}
                 value={endingDraft.firstStart} onChange={event => { setRepeatApplyError(''); setEndingDraft(current => ({ ...current, firstStart: Number(event.target.value) })); }} /></label>
               <p>First ending end: measure {selectedRepeat.end + 1} (fixed). Second ending start: measure {selectedRepeat.end + 2} (fixed).</p>
-              <label>Second ending end<input type="number" min={selectedRepeat.end + 2} max={target?.base.score.masterBars.length ?? 1} step={1}
+              <label>Second ending end<input type="number" min={selectedRepeat.end + 2} max={target.base.score.masterBars.length} step={1}
                 value={endingDraft.secondEnd} onChange={event => { setRepeatApplyError(''); setEndingDraft(current => ({ ...current, secondEnd: Number(event.target.value) })); }} /></label>
             </div>
             {endingsPreview?.error && <p className="alert" role="alert">{endingsPreview.error}</p>}
             <button type="button" disabled={!endingsPreview?.candidate} onClick={() => {
-              if (endingsPreview?.candidate) report(onAddEndings(endingsPreview.candidate, selectedRepeat));
+              report(onAddEndings(endingsPreview!.candidate!, selectedRepeat));
             }}>Add first/second endings</button>
           </>}
           <button type="button" onClick={() => report(onRequestRemoval(selectedRepeat))}>Clear selected repeat/ending…</button>

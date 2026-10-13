@@ -51,8 +51,9 @@ test('ED-24 keeps only the newest revision and one player through rapid edits, v
 
   await expect(shownScore(page).locator('.at-surface')).toHaveCount(1);
   await expect(page.getByRole('group', { name: 'Playback controls' })).toHaveCount(1);
-  const audio = await page.evaluate(() => (window as unknown as { __audioContexts: AudioContext[] }).__audioContexts.map(context => context.state));
-  // Each open score keeps its own player; the two tabs here are the most.
-  expect(audio.filter(state => state !== 'closed').length).toBeLessThanOrEqual(2);
+  // Player destruction awaits the synth worker's acknowledgement, followed by
+  // AudioContext.close(). Verify the eventual bound after that async cleanup.
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __audioContexts: AudioContext[] }).__audioContexts
+    .filter(context => context.state !== 'closed').length)).toBeLessThanOrEqual(2);
   expect(errors).toEqual([]);
 });

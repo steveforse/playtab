@@ -550,7 +550,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // Note input: the digits 1–7 pick the selected beat's duration (64th to whole, as in
   // MuseScore) and . toggles the dot, before the note is typed.
   function setInputDuration(key: string): boolean {
-    if (selectedTupletLocked) { setError(tupletReason ?? 'This beat is in a tuplet.'); return true; }
+    // A locked tuplet always has a reason: its supplied reason or the shared default below.
+    if (selectedTupletLocked) { setError(tupletReason!); return true; }
     if (key !== '.') inputDuration.current = { denominator: INPUT_DURATIONS[key], dots: false };
     if (!selectedRhythm || selectedRhythm.denominator === null) return true;
     const dotted = key === '.' ? selectedRhythm.dots !== 1 : false;
@@ -939,8 +940,9 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       const nextSource = added ? added.source : removeMusicXmlVoice(base.source, base.score, index);
       const nextPreview = withPreviewTitle(readMusicXml(nextSource, base.filename, base.sourceFormat,
         base.sourceIdentity ? { source: base.source, map: base.sourceIdentity } : undefined), base.score.title);
+      // Removing is only chosen when the dense voice list has at least two members.
       const after = selectionAtPosition(selection, score, nextPreview, { measure: selection.measure, beat: 1,
-        voice: Number(added ? added.voice : voices[0] ?? 1) });
+        voice: Number(added ? added.voice : voices[0]) });
       remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: after, sourceIdentity: nextPreview.sourceIdentity },
         adding ? `Add second voice to measure ${selection.measure}` : `Remove second voice from measure ${selection.measure}`);
       setPreview(nextPreview); setSelection(after); setError('');
@@ -1070,15 +1072,16 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       return null;
     } catch (failure) { return (failure as Error).message; }
   }
+  // RepeatDialog only mounts these synchronous actions while their target exists.
   function confirmRepeat(candidate: string, repeatDraft: RepeatDraft): string | null {
-    return repeatTarget ? commitRepeatChange(repeatTarget, candidate,
+    return commitRepeatChange(repeatTarget!, candidate,
       `Repeat measures ${repeatDraft.start}–${repeatDraft.end} ×${repeatDraft.count}`,
-      `Repeat added: measures ${repeatDraft.start}–${repeatDraft.end}, ${repeatDraft.count} plays.`) : null;
+      `Repeat added: measures ${repeatDraft.start}–${repeatDraft.end}, ${repeatDraft.count} plays.`);
   }
   function addRepeatEndings(candidate: string, region: RepeatRegion): string | null {
-    return repeatTarget ? commitRepeatChange(repeatTarget, candidate,
+    return commitRepeatChange(repeatTarget!, candidate,
       `Add endings to measures ${region.start + 1}–${region.end + 1}`,
-      `First and second endings added to measures ${region.start + 1}–${region.end + 1}.`) : null;
+      `First and second endings added to measures ${region.start + 1}–${region.end + 1}.`);
   }
   function previewRepeatRemoval(region: RepeatRegion): string | null {
     try {
@@ -2039,7 +2042,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       if (mode === 'rest') notes.splice(0);
       else {
         const index = notes.findIndex(note => note.string === selectionToDelete.string);
-        if (index >= 0) notes.splice(index, 1);
+        // The earlier membership check and synchronous clone guarantee this index exists.
+        notes.splice(index, 1);
       }
     }, undefined, after, mode === 'rest' ? 'Make rest' : 'Remove note');
     setSelection(after);
@@ -2089,11 +2093,12 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   async function readFile(file?: File) {
     if (!file) return;
     setError('');
-    const extension = file.name.split('.').pop()?.toLowerCase();
+    // Splitting any filename returns at least one segment, including an empty filename.
+    const extension = file.name.split('.').pop()!.toLowerCase();
     const isXml = extension === 'xml' || extension === 'musicxml';
     const isTef = extension === 'tef';
     const isPdf = extension === 'pdf';
-    if (!['txt', 'json', 'xml', 'musicxml', 'tef', 'pdf'].includes(extension ?? '')) { setError('Choose a .tef, .txt, Playtab .json, .musicxml, or .pdf file.'); return; }
+    if (!['txt', 'json', 'xml', 'musicxml', 'tef', 'pdf'].includes(extension)) { setError('Choose a .tef, .txt, Playtab .json, .musicxml, or .pdf file.'); return; }
     const limit = isXml ? MAX_MUSICXML_BYTES : isPdf ? 10_000_000 : 100_000;
     if (file.size > limit) { setError(isXml ? 'Choose MusicXML smaller than 8 MB.' : isPdf ? 'Choose a PDF smaller than 10 MB.' : 'Choose a file smaller than 100 KB.'); return; }
     setReading(true);
@@ -2130,7 +2135,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const onSelection = (run: (current: ScoreSelection) => void) => (_opener: HTMLElement) => { if (selection) run(selection); };
   const noteSelected = selection?.kind === 'note';
   // A scanned fret flagged for review (drawn in red).
-  const selectedModelNote = noteSelected && preview ? tabStaffOf(preview.score.tracks?.[0])?.bars?.flatMap(bar => bar.voices?.flatMap(voice => voice.beats?.flatMap(beat => beat.notes ?? []) ?? []) ?? [])
+  // alphaTab initializes every bar's voices, voice's beats and beat's notes as arrays.
+  const selectedModelNote = noteSelected && preview ? tabStaffOf(preview.score.tracks?.[0])?.bars?.flatMap(bar => bar.voices.flatMap(voice => voice.beats.flatMap(beat => beat.notes)))
     .find(note => note.id === selection?.noteId) : undefined;
   const checkFret = Boolean((selectedModelNote as { playtabCheckFret?: boolean } | undefined)?.playtabCheckFret);
   const secondVoice = Boolean(preview && selection && measureTabVoices(preview.source, selection.measure - 1).length > 1);
@@ -2216,13 +2222,13 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
             <p className="properties-hint">Click above the staff or double-click an empty spot to select a measure; Shift-click extends. Right-click for actions.</p>
           </div> : <>
             <SelectionInspector strings={editedStrings} onDrum={key => {
-              // A drum hit is the lane's open drum plus a fret.
-              const open = selection.string !== null ? selectedDetails?.tuning?.[selection.string - 1] : undefined;
-              if (open !== undefined) updateSelectionFret(selection, key - open);
+              // SelectionInspector only mounts this picker for a lane with a defined open drum.
+              const open = selectedDetails!.tuning![selection.string! - 1];
+              updateSelectionFret(selection, key - open);
             }} selection={selection} details={selectedDetails} measureCount={measureCount} beatCount={selectedBeatCount}
               onNavigate={navigateInspector} fretDraft={fretDraft} onFretDraft={setFretDraft}
               onMoveTo={moveSelectedString} moveMode={moveMode} onMoveMode={setMoveMode} commands={commands}
-              staffNote={staffNote} onAddStaffNote={() => { if (staffNote) updateSelectionFret(selection, staffNote.fret); }}
+              staffNote={staffNote} onAddStaffNote={() => updateSelectionFret(selection, staffNote!.fret)}
               staffAlternatives={staffAlternatives} onAddStaffAlternative={alternative => updateSelectionFret({ ...selection, string: alternative.string }, alternative.fret)} />
             {selectedRhythm && <DurationSummary rhythm={selectedRhythm} triplet={selectedTriplet} />}
             <TechniqueTools selection={selection} techniques={selectedTechniques} onHand={changeHand} transitions={selectedTransitions}

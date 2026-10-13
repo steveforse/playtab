@@ -5,6 +5,7 @@ import { readMusicXml } from '../../../app/frontend/music/musicxml';
 import { inspectMusicXmlNoteStyle, setMusicXmlStems } from '../../../app/frontend/music/musicxml-editor';
 import type { PlaybackEndpoints } from '../../../app/frontend/editor/audition';
 import { principalBeat, passagePositions, passagePositionsAllVoices } from '../../../app/frontend/editor/passage';
+import { model } from '@coderline/alphatab';
 
 // Only a beat's measure and number matter to a passage.
 const range = (start: [number, number], end: [number, number]) => ({ start: { measure: start[0], beat: start[1] }, end: { measure: end[0], beat: end[1] } }) as unknown as PlaybackEndpoints;
@@ -38,6 +39,32 @@ describe('passagePositionsAllVoices', () => {
   it('is just the voice itself when the range is empty', () => {
     const passage = range([1, 99], [1, 99]);
     expect(passagePositionsAllVoices(loaded.score, passage, selected)).toEqual([]);
+  });
+
+  it('spans intermediate bars and includes only other voices that start inside the selected time interval', () => {
+    const score = new model.Score();
+    const track = new model.Track(); score.addTrack(track);
+    const staff = new model.Staff(); track.addStaff(staff);
+    for (let measure = 0; measure < 3; measure++) {
+      const bar = new model.Bar(); staff.addBar(bar);
+      for (let voiceIndex = 0; voiceIndex < 2; voiceIndex++) {
+        const voice = new model.Voice(); bar.addVoice(voice);
+        for (const time of [0, 960, 1920]) {
+          const beat = new model.Beat(); voice.addBeat(beat);
+          beat.displayStart = time;
+          beat.displayDuration = 960;
+          beat.isEmpty = false;
+        }
+      }
+    }
+    const passage = range([1, 2], [3, 1]);
+    const own = passagePositions(score, passage, 0);
+    expect(own).toEqual([
+      { measure: 0, beat: 1, voice: 0 }, { measure: 0, beat: 2, voice: 0 },
+      { measure: 1, beat: 0, voice: 0 }, { measure: 1, beat: 1, voice: 0 }, { measure: 1, beat: 2, voice: 0 },
+      { measure: 2, beat: 0, voice: 0 },
+    ]);
+    expect(passagePositionsAllVoices(score, passage, 0)).toEqual([...own, ...own.map(position => ({ ...position, voice: 1 }))]);
   });
 });
 

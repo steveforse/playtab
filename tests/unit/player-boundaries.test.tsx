@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { model, type AlphaTabApi } from '@coderline/alphatab';
-import { buildSelectionTargets, createHorizontalPageScrollHandler, downloadMixedMidi, paginateAlphaTabSurface,
+import { buildSelectionTargets, clearPlayerPlaybackRange, setDialogOpen, setPlaybackProperty, createHorizontalPageScrollHandler, createPaginatedInteractionHandlers, editableTrack, mapPaginatedSelection, downloadMixedMidi, paginateAlphaTabSurface,
   paginatedCursorPosition, paginatedPageForY, paginatedPoint, playbackOnlyScrollHandler, resolveSelectionTarget,
   selectionFromBeat, selectionFromNote, showNotation } from '../../app/frontend/Player';
 
@@ -20,6 +20,68 @@ function scoreWithNote() {
 }
 
 describe('player selection and layout boundaries', () => {
+  it('retains safe controls while their audio renderer or dialog is unavailable', () => {
+    expect(() => setPlaybackProperty(null, 'playbackSpeed', 1.25)).not.toThrow();
+    expect(() => clearPlayerPlaybackRange(null, true)).not.toThrow();
+    expect(() => setDialogOpen(null, false)).not.toThrow();
+    const api = { playbackSpeed: 1, masterVolume: 1, isLooping: false, metronomeVolume: 0, playbackRange: { startTick: 0, endTick: 480 }, stop: vi.fn(), loadMidiForScore: vi.fn() } as unknown as AlphaTabApi;
+    setPlaybackProperty(api, 'playbackSpeed', 1.25);
+    setPlaybackProperty(api, 'masterVolume', 0.7);
+    setPlaybackProperty(api, 'isLooping', true);
+    setPlaybackProperty(api, 'metronomeVolume', 0.6);
+    expect([api.playbackSpeed, api.masterVolume, api.isLooping, api.metronomeVolume]).toEqual([1.25, 0.7, true, 0.6]);
+    clearPlayerPlaybackRange(api, true);
+    expect(api.playbackRange).toBeNull();
+    expect(api.stop).toHaveBeenCalledOnce();
+    expect(api.loadMidiForScore).toHaveBeenCalledOnce();
+    clearPlayerPlaybackRange(api, false);
+    expect(api.stop).toHaveBeenCalledOnce();
+    expect(api.loadMidiForScore).toHaveBeenCalledOnce();
+  });
+
+  it('requires tuning on a staff before a track can be edited', () => {
+    expect(editableTrack(undefined)).toBe(false);
+    expect(editableTrack({})).toBe(false);
+    expect(editableTrack({ staves: [{}] } as any)).toBe(false);
+    expect(editableTrack({ staves: [{ tuning: [] }] } as any)).toBe(false);
+    expect(editableTrack({ staves: [{ tuning: [40] }] } as any)).toBe(true);
+  });
+
+  it('continues an existing page range when the pointer leaves the page', () => {
+    const surface = document.createElement('div'); surface.className = 'at-surface';
+    surface.dataset.playtabOriginalPageTops = '[0]';
+    const page = document.createElement('div'); page.className = 'score-page';
+    vi.spyOn(page, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 100, top: 0, bottom: 100 } as DOMRect);
+    surface.append(page);
+    const beat = {} as model.Beat;
+    const api = { boundsLookup: { getBeatAtPos: vi.fn(() => beat) }, highlightPlaybackRange: vi.fn(), applyPlaybackRangeFromHighlight: vi.fn() } as unknown as AlphaTabApi;
+    const detach = createPaginatedInteractionHandlers(surface, api);
+    surface.dispatchEvent(new MouseEvent('mousedown', { button: 0, clientX: 20, clientY: 20 }));
+    surface.dispatchEvent(new MouseEvent('mousemove', { clientX: 200, clientY: 200 }));
+    window.dispatchEvent(new MouseEvent('mouseup', { clientX: 200, clientY: 200 }));
+    expect(api.highlightPlaybackRange).toHaveBeenCalledExactlyOnceWith(beat, beat);
+    expect(api.applyPlaybackRangeFromHighlight).toHaveBeenCalledOnce();
+    detach();
+    delete surface.dataset.playtabOriginalPageTops;
+    expect(paginatedPoint(surface, new MouseEvent('click', { clientX: 20, clientY: 20 }))).toBeNull();
+  });
+
+  it('paginates once for a matching direction and resets unscaled overlays', () => {
+    const surface = document.createElement('div'); surface.className = 'at-surface';
+    const system = document.createElement('div'); system.style.height = '80px'; surface.append(system);
+    paginateAlphaTabSurface(surface, 'a4-portrait');
+    const page = surface.firstElementChild;
+    paginateAlphaTabSurface(surface, 'a4-portrait');
+    expect(surface.firstElementChild).toBe(page);
+    expect(paginatedCursorPosition(surface, 20)).toEqual({ x: 0, y: 20 });
+    const root = document.createElement('div'); root.append(surface);
+    const selection = document.createElement('div'); selection.className = 'at-selection';
+    const overlay = document.createElement('div'); overlay.style.transform = 'translate(8px, 10px)'; selection.append(overlay); root.append(selection);
+    mapPaginatedSelection(root, [{ x: 12, y: 20 }]);
+    expect(overlay.style.transform).toBe('none');
+    expect(overlay.style.left).toBe('12px');
+  });
+
   it('resolves missing and stale selections without inventing a note at an empty string', () => {
     const { score, note } = scoreWithNote();
     const selected = selectionFromNote(note);
@@ -32,6 +94,15 @@ describe('player selection and layout boundaries', () => {
     expect(empty?.selection).toEqual({ ...selected, kind: 'empty', string: 99, fret: null, noteId: null });
     expect(resolveSelectionTarget(score, { ...selected, kind: 'rest', string: null })?.note).toBe(note);
     expect(resolveSelectionTarget(score, { ...selected, kind: 'note', string: 99 })?.note).toBe(note);
+  });
+
+  it('includes pitch-only notes and rest insertion positions in selection targets', () => {
+    const { score, note, beat } = scoreWithNote();
+    note.string = 0;
+    expect(buildSelectionTargets(score)).toHaveLength(6);
+    expect(buildSelectionTargets(score)[0].selection.string).toBeNull();
+    beat.notes = []; beat.isEmpty = false;
+    expect(buildSelectionTargets(score).every(target => target.selection.kind === 'rest')).toBe(true);
   });
 
   it('deduplicates grace beats and maps a beat whose cached index is absent', () => {
@@ -47,6 +118,20 @@ describe('player selection and layout boundaries', () => {
     expect(selectionFromBeat(beat).beat).toBe(1);
     voice.beats.length = 0;
     expect(selectionFromBeat(beat).beat).toBe(1);
+  });
+
+  it('holds each explicit clef from its measure until the next change', () => {
+    const { score, staff, bar } = scoreWithNote();
+    staff.showTablature = true;
+    const second = new model.Bar(); staff.addBar(second);
+    const third = new model.Bar(); staff.addBar(third);
+    const fourth = new model.Bar(); staff.addBar(fourth);
+    (staff as any).playtabClefChanges = [{ measure: 2, clef: 'bass' }, { measure: 4, clef: 'treble-8va' }];
+    showNotation(score, true);
+    expect(bar.clef).toBe(model.Clef.G2);
+    expect([second.clef, third.clef]).toEqual([model.Clef.F4, model.Clef.F4]);
+    expect(fourth.clef).toBe(model.Clef.G2);
+    expect(fourth.clefOttava).toBe(model.Ottavia._8va);
   });
 
   it('leaves notation-only staves alone and chooses clefs by the lowest open pitch', () => {

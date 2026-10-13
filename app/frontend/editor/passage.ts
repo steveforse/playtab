@@ -41,9 +41,11 @@ export function passagePositionsAllVoices(score: model.Score, passage: PlaybackE
   const to = { measure: own[own.length - 1].measure, time: last.displayStart + last.displayDuration };
   const others: RhythmPosition[] = [];
   for (let measure = from.measure; measure <= to.measure; measure++) {
-    (bars[measure]?.voices ?? []).forEach((candidate, index) => {
+    // The endpoints came from passagePositions, within the model's dense bar
+    // array. Bar.voices and Voice.beats are initialized by their constructors.
+    bars[measure].voices.forEach((candidate, index) => {
       if (index === voice) return;
-      (candidate.beats ?? []).forEach((beat, position) => {
+      candidate.beats.forEach((beat, position) => {
         if (beat.graceType || beat.isEmpty) return;
         const start = beat.displayStart;
         if ((measure > from.measure || start >= from.time) && (measure < to.measure || start < to.time)) others.push({ measure, beat: position, voice: index });

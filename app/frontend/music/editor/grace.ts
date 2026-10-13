@@ -180,7 +180,8 @@ export function readGraceBeats(located: ReturnType<typeof locateGraceGroup>) {
   };
   const previousOnString = (beatIndex: number, string: number) =>
     tabGroups.slice(firstInScope, beatIndex).reverse().map(group => group.find(note => tabStringOf(note) === string)).find(Boolean) ?? null;
-  const earlierOrdinary = (string: number) => placement === 'before' ? earlierOrdinaryOnString(tabGroups, first, string) : null;
+  // Incoming ordinary endpoints are read only in the before-grace branch below.
+  const earlierOrdinary = (string: number) => earlierOrdinaryOnString(tabGroups, first, string);
   for (let index = first; index < end; index++) {
     const label = `Grace note ${index - first + 1}`;
     const group = tabGroups[index];

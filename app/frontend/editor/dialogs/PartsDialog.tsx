@@ -109,7 +109,8 @@ export function PartsDialog({ target, names, order, notice, onSelect, onAdd, onR
         {notice && !problem && !error && <p className="settings-notice" role="status">{notice}</p>}
         <div className="duplicate-dialog-actions">
           <button type="button" onClick={() => onClose()}>Close</button>
-          <button type="button" disabled={!candidate} onClick={() => { if (candidate) setError(onApply(candidate, draft) ?? ''); }}>Apply settings</button>
+          {/* disabled exactly when candidate is null, so the handler only runs with a candidate */}
+          <button type="button" disabled={!candidate} onClick={() => setError(onApply(candidate!, draft) ?? '')}>Apply settings</button>
         </div>
       </>;
     })()}

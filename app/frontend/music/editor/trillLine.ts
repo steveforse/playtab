@@ -60,14 +60,15 @@ export function setMusicXmlTrillLine(source: string, score: model.Score, positio
   const document = parseDocument(source);
   const clear = (position: RhythmPosition) => beatLanes(document, score, position).flatMap(group => isRest(group) ? [] : group.filter(note => !child(note, 'rest')))
     .forEach(note => wavyOf(note).forEach(removeElement));
-  const write = (position: RhythmPosition, mark: MarkSpec | null, withTrill = false) => {
+  const write = (position: RhythmPosition, mark: MarkSpec, withTrill = false) => {
     for (const group of beatLanes(document, score, position)) {
       if (isRest(group)) continue;
       for (const note of group.filter(item => !child(item, 'rest'))) {
         wavyOf(note).forEach(removeElement);
         if (withTrill) { trillMarkOf(note).forEach(removeElement); }
         if (withTrill) addMark(note, TRILL);
-        if (mark) addMark(note, mark);
+        // Every write call supplies a start, continuation or stop marker.
+        addMark(note, mark);
       }
     }
   };

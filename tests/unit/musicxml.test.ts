@@ -194,6 +194,31 @@ describe('MusicXML preview', () => {
     const preview = readMusicXml(fixture().replace('</backup>', `</backup>${harmony}`), 'offset-chord.xml');
     expect(preview.chordDiagrams).toContainEqual({ name: 'A', strings: [4, 0, 0, 0, -1], firstFret: 1, barreFrets: [] });
   });
+  it('preserves TEF voicings with altered, custom and incomplete chord roots', () => {
+    const harmonies = [
+      '<root><root-step>C</root-step><root-alter>1</root-alter></root><kind>other</kind>',
+      '<root><root-step>B</root-step><root-alter>-1</root-alter></root><kind>minor</kind>',
+      '<root><root-step>C</root-step></root><kind>quartal</kind>',
+      '<root-step>C</root-step><root-alter>1</root-alter><kind>other</kind>',
+      '<kind>major</kind>',
+    ];
+    for (const body of harmonies) {
+      const harmony = `<harmony data-playtab-strings="4,0,0,0,-1">${body}<staff>2</staff></harmony>`;
+      const source = fixture().replace('</backup>', `</backup>${harmony}`);
+      const preview = readMusicXml(source, 'chord-boundaries.xml');
+      expect(preview.source).toBe(source);
+      const notes = preview.score.tracks[0].staves[0].bars[0].voices.flatMap(voice => voice.beats.flatMap(beat => beat.notes));
+      expect(notes.map(note => [note.fret, note.realValue])).toEqual([[0, 60]]);
+      for (const chord of preview.chordDiagrams) expect(chord).toMatchObject({ strings: [4, 0, 0, 0, -1], firstFret: 1 });
+    }
+  });
+
+  it('matches a delayed TEF voicing by chord name when its source offset has no rendered beat', () => {
+    const harmony = '<harmony data-playtab-strings="4,0,0,0,-1"><root><root-step>A</root-step></root><kind>major</kind><offset>1</offset><staff>2</staff></harmony>';
+    const preview = readMusicXml(fixture().replace('</backup>', `</backup>${harmony}`), 'offset-element.xml');
+    expect(preview.chordDiagrams).toContainEqual({ name: 'A', strings: [4, 0, 0, 0, -1], firstFret: 1, barreFrets: [] });
+  });
+
   it('imports MusicXML subtitle and arranger credits', () => {
     const annotated = fixture().replace(
       '<part-list>',

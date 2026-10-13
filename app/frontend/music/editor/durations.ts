@@ -200,7 +200,8 @@ export function insertMusicXmlBeat(source: string, score: model.Score, options: 
   rescaleDivisions(part, measureIndex, oldDivisions, newDivisions);
   const ticks = (time: RationalTime) => time[0] * newDivisions / time[1];
   for (const lane of lanes) {
-    const before = lane.groups[insertIndex]?.[0] ?? lane.groups.at(-1)!.at(-1)!.nextSibling;
+    // Positive available tail space guarantees a group at insertIndex in every aligned lane.
+    const before = lane.groups[insertIndex][0];
     const trailing = lane.groups[tail.at(-1)!].at(-1)!.nextSibling;
     const inserted = makeRest(document, lane.voice, lane.staff, denominator, ticks(desired));
     writeDuration([inserted], denominator, dotted, ticks(desired));

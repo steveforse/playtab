@@ -1,5 +1,5 @@
 import { sourceTabNoteRecords } from './musicxml-editor';
-import { derived, isReadOnlyDocument, originDocument, readSourceDocument } from './xml-cache';
+import { derived, originDocument, readSourceDocument } from './xml-cache';
 import { scorePart } from './editor/xml';
 
 // These IDs belong to the editing session, not to MusicXML. They are saved in
@@ -47,16 +47,17 @@ function computeStructureRecords(document: Document) {
   // An edited copy reuses the records of measures it did not change.
   const originPart = originDocument(document) && scorePart(originDocument(document)!);
   const originMeasures = originPart ? Array.from(originPart.childNodes).filter((node): node is Element => node.nodeType === 1 && (node as Element).localName === 'measure') : [];
-  const keep = isReadOnlyDocument(document);
+  // readSourceDocument returns a shared read-only parse; parser-error documents
+  // are rejected above before any measure data can be cached.
   const data = measures.map((measure, index) => {
     const origin = originMeasures[index];
     const known = origin && measureStore.get(origin);
     if (known && known.tabStaff === tabStaff && origin.isEqualNode(measure)) {
-      if (keep) measureStore.set(measure, known);
+      measureStore.set(measure, known);
       return known;
     }
     const computed = measureData(measure, tabStaff, serializer);
-    if (keep) measureStore.set(measure, computed);
+    measureStore.set(measure, computed);
     return computed;
   });
   const measureRecords = data.map((item, index) => ({ address: String(index), signature: item.signature }));
@@ -100,7 +101,8 @@ function fingerprint(note: Element, serializer: XMLSerializer) {
   Array.from(copy.childNodes).filter(child => child.nodeType === 1 && (child as Element).localName === 'chord')
     .forEach(child => copy.removeChild(child));
   const value = serializer.serializeToString(copy);
-  if (isReadOnlyDocument(note.ownerDocument)) fingerprints.set(note, value);
+  // Only notes of the shared source parses reach this private helper.
+  fingerprints.set(note, value);
   return value;
 }
 

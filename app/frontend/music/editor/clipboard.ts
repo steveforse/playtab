@@ -133,7 +133,7 @@ export function copyMusicXmlMeasures(source: string, score: model.Score, first: 
   // A band score's other parts are copied too, for pasting them with it.
   const parts = otherParts(document).filter(other => directMeasures(other).length === measures.length).map(other => {
     const otherMeasures = directMeasures(other);
-    return { id: other.getAttribute('id') ?? '', name: partName(document, other), tabStaff: partTabStaff(other), staves: staffNumbers(otherMeasures.slice(first, last + 1)),
+    return { id: other.getAttribute('id') || '', name: partName(document, other), tabStaff: partTabStaff(other), staves: staffNumbers(otherMeasures.slice(first, last + 1)),
       tuning: partTuning(other, first), measures: copiedMeasures(otherMeasures, first, last, new Set()) };
   });
   const title = text(descendants(document.documentElement, 'work-title')[0]) || score.title;
@@ -203,11 +203,12 @@ function insertPartMeasures(document: Document, part: Element, measures: Element
   const restoreAttributes = effectiveAttributes(measures, measureIndex);
   const pasted = xml.map(item => document.importNode(parseMeasure(item), true) as Element);
   if (measureIndex === 0) {
-    const initial = (children(measures[0]).find(item => item.localName === 'attributes')?.cloneNode(true) ?? document.createElement('attributes')) as Element;
+    // Reconstructing timing at measure zero requires a single attributes block with divisions and time.
+    const initial = children(measures[0]).find(item => item.localName === 'attributes')!.cloneNode(true) as Element;
     const own = children(pasted[0]).find(item => item.localName === 'attributes');
     for (const item of own ? children(own) : []) {
       const existing = child(initial, item.localName);
-      if (existing) initial.replaceChild(item.cloneNode(true), existing); else initial.insertBefore(item.cloneNode(true), children(initial)[0] ?? null);
+      if (existing) initial.replaceChild(item.cloneNode(true), existing); else initial.insertBefore(item.cloneNode(true), children(initial)[0]);
     }
     if (own) pasted[0].replaceChild(initial, own); else pasted[0].insertBefore(initial, children(pasted[0])[0] ?? null);
   }

@@ -45,7 +45,7 @@ function PartDetails({ name, sound, onSave, onCancel, onMove, onRemove }: {
     <label>Name <input type="text" aria-label="Part name" value={draftName} maxLength={60} required onChange={e => setDraftName(e.target.value)} /></label>
     {sound === null
       ? <p className="part-details-note">Drum parts play the drum kit.</p>
-      : <label>Sound <select aria-label="Part sound" value={draftSound ?? 0} onChange={e => setDraftSound(Number(e.target.value))}><SoundOptions /></select></label>}
+      : <label>Sound <select aria-label="Part sound" value={draftSound!} onChange={e => setDraftSound(Number(e.target.value))}><SoundOptions /></select></label>}
     <div className="part-details-actions">
       <button type="button" onClick={onCancel}>Cancel</button>
       <button type="submit" className="primary">Save</button>

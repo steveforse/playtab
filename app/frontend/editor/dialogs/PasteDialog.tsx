@@ -55,7 +55,8 @@ export function PasteDialog({ target, clipboard, onApply, onClose, returnFocus }
         {pasteError && <p className="alert" role="alert">{pasteError}</p>}
         <div className="duplicate-dialog-actions">
           <button type="button" onClick={() => onClose()}>Cancel</button>
-          <button type="button" disabled={!candidate} onClick={() => { if (candidate) apply(candidate, replacing); }}>Paste</button>
+          {/* disabled exactly when candidate is null, so the handler only runs with a candidate */}
+          <button type="button" disabled={!candidate} onClick={() => apply(candidate!, replacing)}>Paste</button>
         </div>
       </>;
     })()}

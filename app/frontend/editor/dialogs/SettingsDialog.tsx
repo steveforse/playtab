@@ -96,7 +96,8 @@ export function SettingsDialog({ target, display = defaultScoreDisplay, onApply,
         {settingsError && <p className="alert" role="alert">{settingsError}</p>}
         <div className="duplicate-dialog-actions">
           <button type="button" onClick={() => onClose()}>Cancel</button>
-          <button type="button" disabled={!candidate} onClick={() => { if (candidate) apply(candidate); }}>Apply settings</button>
+          {/* disabled exactly when candidate is null, so the handler only runs with a candidate */}
+          <button type="button" disabled={!candidate} onClick={() => apply(candidate!)}>Apply settings</button>
         </div>
       </>;
     })()}
