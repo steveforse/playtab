@@ -112,7 +112,9 @@ const feelMocks = vi.hoisted(() => ({
   addMusicXmlVoice: vi.fn((): { source: string; voice: string } => { throw new Error('This measure uses other voices, which Playtab does not edit.'); }),
   removeMusicXmlVoice: vi.fn((source: string) => source),
 }));
-vi.mock('../../app/frontend/music/musicxml-editor', () => ({ musicXmlEditorState, applyMusicXmlEdits, addMusicXmlNote, copyMusicXmlMeasures, pasteMusicXmlMeasures, cutMusicXmlMeasures, inspectMusicXmlTransitions, removeMusicXmlTransition,
+vi.mock('../../app/frontend/music/musicxml-editor', async () => ({
+  ...await vi.importActual<typeof import('../../app/frontend/music/editor/systemBreaks')>('../../app/frontend/music/editor/systemBreaks'),
+  musicXmlEditorState, applyMusicXmlEdits, addMusicXmlNote, copyMusicXmlMeasures, pasteMusicXmlMeasures, cutMusicXmlMeasures, inspectMusicXmlTransitions, removeMusicXmlTransition,
   connectMusicXmlTransition: (source: string, score: unknown, kind: string, origin: unknown, destination: unknown) =>
     kind === 'tie' ? connectMusicXmlTie(source, score, origin, destination) : connectMusicXmlTransition(source, score, kind, origin, destination),
   inspectMusicXmlScoreSettings, applyMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo,
@@ -763,7 +765,7 @@ describe('workspace application', () => {
   }, 60000);
 
   it('runs the remaining ribbon commands: another tuplet, a split rest and a system break', async () => {
-    const source = '<score-partwise version="4.0"><part/></score-partwise>';
+    const source = '<score-partwise version="4.0"><part id="P1"><measure number="1"/><measure number="2"/></part></score-partwise>';
     const beats = [0, 1].map(index => ({ notes: [{ string: 3, fret: index, id: index + 1 }], playbackStart: index * 480, graceType: 0, isRest: false }));
     readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, masterBars: [{}, {}], tracks: [{ staves: [{ bars: [{ voices: [{ beats }] }, { voices: [{ beats }] }] }] }] } }));
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
@@ -787,6 +789,12 @@ describe('workspace application', () => {
     undo();
     // A system break at a measure after the first, and the hairpin the beat is under taken out.
     fireEvent.click(screen.getByRole('button', { name: 'System break', exact: true }));
+    expect(screen.getByText('System break added.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'System break', exact: true }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'System break', exact: true }));
+    expect(screen.getByText('System break removed.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'System break', exact: true }).getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByRole('button', { name: 'Undo' }).getAttribute('title')).toContain('Join the system at measure 2');
   }, 60000);
 
   it('says why a very high fret cannot be entered when the note is not found after promotion', async () => {

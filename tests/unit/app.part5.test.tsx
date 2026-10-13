@@ -611,6 +611,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('player'));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+    if (withIdentity) fireEvent.click(screen.getByTestId('choose-note'));
     runCommand('Score settings…');
     const dialog = screen.getByRole('dialog', { name: 'Score settings' });
     expect(within(dialog).getByLabelText<HTMLInputElement>('Title').value).toBe('Imported tune');

@@ -1,5 +1,9 @@
 # Coverage-to-100% handoff (JavaScript)
 
+> Archived Qwen handoff. Its blanket synchronization and guard-removal advice
+> is superseded by [the refactor review](qwen-coverage-refactor-review-2026-10-13.md)
+> and [the current coverage report](coverage-progress-2026-10-14.md).
+
 Goal: raise JavaScript **line AND branch** coverage to 100% (unit suite is the enforced gate). Ruby is already at 100% line+branch (verified, see §6). Branch: `codex/javascript-branch-coverage`.
 
 > **In-flight work:** five background agents were mid-run writing the §3 tests. Their edits land in the **worktree `/home/sforse/git/wt-cov`**, NOT the main repo. Before continuing, sync them back: `git -C /home/sforse/git/wt-cov diff -- tests/unit > /tmp/tests.patch && git -C /home/sforse/git/playtab apply --allow-empty /tmp/tests.patch` (and copy any new untracked test files). Then re-run §1 step 5 to get the true remaining gap list — the agents may have closed some §3 gaps already.

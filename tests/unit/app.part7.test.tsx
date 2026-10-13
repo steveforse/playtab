@@ -588,14 +588,14 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('key-Escape'));
   });
 
-  it('moves a note to another beat and to another pitch when it is dragged, and refuses what cannot move', async () => {
+  it.each([false, true])('moves a note to another beat and to another pitch when it is dragged, and refuses what cannot move [session identities: %s]', async (withIdentity) => {
     const source = '<score-partwise version="4.0"><part/></score-partwise>';
     const beats = [0, 1].map(index => ({ notes: [{ string: 3, fret: index, id: index + 1 }], playbackStart: index * 480, graceType: 0, isRest: false }));
     readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, tracks: [{ staves: [{ bars: [{ voices: [{ beats }] }] }] }] } }));
     addMusicXmlNote.mockReturnValue('<added/>');
     removeMusicXmlNotes.mockReturnValue({ source: '<moved/>', dependencies: [] });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
-    const sessionIdentity = retainPreviewIdentities(readMusicXml);
+    const sessionIdentity = withIdentity ? retainPreviewIdentities(readMusicXml) : undefined;
     render(<App />);
     await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
     openImport();
@@ -624,7 +624,8 @@ describe('workspace application', () => {
     notationMocks.transposeMusicXmlBeats.mockClear();
     fireEvent.click(screen.getByTestId('pitch-drag'));
     expect(notationMocks.transposeMusicXmlBeats.mock.calls.length).toBeLessThanOrEqual(1);
-    expect(readMusicXml.mock.calls.some(call => (call[3] as { map?: unknown } | undefined)?.map === sessionIdentity)).toBe(true);
+    if (sessionIdentity) expect(readMusicXml.mock.calls.some(call => (call[3] as { map?: unknown } | undefined)?.map === sessionIdentity)).toBe(true);
+    else expect(readMusicXml.mock.calls.every(call => call[3] === undefined)).toBe(true);
   }, 45000);
 
   it('authors hammer-ons, pull-offs and slides by pointer or keyboard and removes a named span', async () => {

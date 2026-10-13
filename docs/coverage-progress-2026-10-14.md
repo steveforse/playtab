@@ -8,18 +8,19 @@ using Node 22.23.3 to match CI's major version, measures:
 | Lines | 9,414 / 9,414 | 100% |
 | Statements | 12,795 / 12,795 | 100% |
 | Functions | 3,107 / 3,107 | 100% |
-| Branches | 10,258 / 10,299 | 99.60% |
+| Branches | 10,299 / 10,299 | 100% |
 
-All 41 remaining branch arms are in `App.tsx`. Every other measured frontend
-module is at 100% across all four metrics. The report includes 108 modules
-and has no negative counters. The existing entrypoint exclusion is unchanged;
-no coverage exclusions were added. The JavaScript gates remain at their
-existing floors until the full 100% report is verified.
+All 108 measured frontend modules are at 100% across all four metrics, with
+zero missing branches and no negative counters. The existing entrypoint
+exclusion is unchanged; no coverage exclusions were added. JavaScript gates
+now require 100% for lines, statements, functions, and branches. Controlled
+runtime profiling and a complete run under those stricter gates remain in
+progress.
 
 ## Verification
 
-- Complete unit coverage: 1,297 passed, 10 optional skips, no failures;
-  54.76 seconds. This is a correctness run, not a controlled whole-suite
+- Complete unit coverage: 1,317 passed, 10 optional skips, no failures;
+  61.79 seconds. This is a correctness run, not a controlled whole-suite
   before/after performance comparison.
 - Complete browser suite: 171 passed, 9 optional skips, no failures;
   680.48 seconds. Its frontend source matched the primary checkout.
@@ -83,10 +84,14 @@ focused runs and the complete browser suite.
 
 ## Remaining work
 
-Use the current App gap inventory to close the final 41 arms with meaningful
-tests or explicitly proven simplifications. Re-run complete coverage, then
-enforce 100% for all JavaScript metrics. Finish controlled suite profiling,
-document the final results, and publish the reviewed change.
+Coverage reached 100% in `all-branches-candidate` before tightening the gates.
+The final cases verify matching-duration note input, bend defaults for an
+unmapped staff selection, an unavailable instrument's fallback, drum grace
+sticking at the principal beat, missing-voice range clearing, and identity
+carries for inserted measures. Focused checks and TypeScript checks pass.
+
+Finish controlled suite profiling, verify the strict gates, document the final
+results, and publish the reviewed change.
 
 Haiku delegation was requested. The installed Claude CLI reports its weekly
 usage limit, resetting October 16 at 04:00 Bangkok time; no Haiku worker could

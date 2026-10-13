@@ -301,6 +301,14 @@ describe('workspace application', () => {
     expect(commandDisabled('Measure length…')).toBe(false);
     runCommand('Measure length…');
     expect(screen.getByRole('heading', { name: 'Measure 2 length' })).toBeTruthy();
+    changeMusicXmlMeasureLength.mockReturnValue('<score-partwise><shortened/></score-partwise>');
+    const length = screen.getByRole('dialog', { name: 'Measure length' });
+    fireEvent.change(within(length).getByLabelText('Numerator'), { target: { value: '2' } });
+    fireEvent.click(within(length).getByRole('button', { name: 'Apply', exact: true }));
+    expect(changeMusicXmlMeasureLength).toHaveBeenLastCalledWith(expect.any(String), expect.anything(), 1, 2, 8);
+    expect(screen.getByText('Measure 2 length changed. Edit and playback selections cleared.')).toBeTruthy();
+    expect(screen.queryByLabelText('Selection measure')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
   });
 
   it('enters notes from the piano keyboard and the fingerboard, sounding each, as undoable edits', async () => {
@@ -706,8 +714,8 @@ describe('workspace application', () => {
     const source = '<score-partwise version="4.0"><part/></score-partwise>';
     readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, title: 'Imported tune',
       tracks: [{ staves: [{ bars: [{ voices: [{ beats: [{ notes: [{ string: 3, fret: 0, id: 1 }], playbackStart: 0, graceType: 0, isRest: false }] }] }] }] }] } }));
-    inspectMusicXmlScoreSettings.mockReturnValue({ title: 'Imported tune', tempo: 96, tuning: [62, 59, 55, 50, 67], tuningRange: { first: 1, last: 2 },
-      capo: 0, fifthCapo: null, fifthNut: 5, subtitle: '', composer: '', arranger: '', keyFifths: 0, feel: 'straight' });
+    inspectMusicXmlScoreSettings.mockImplementation((value: string) => ({ title: 'Imported tune', tempo: 96, tuning: [62, 59, 55, 50, 67], tuningRange: { first: 1, last: 2 },
+      capo: Number(/capo="(\d+)"/.exec(value)?.[1] ?? 0), fifthCapo: null, fifthNut: 5, subtitle: '', composer: '', arranger: '', keyFifths: 0, feel: 'straight' }));
     applyMusicXmlScoreSettings.mockImplementation((_source: string, _score: unknown, settings: { capo?: number }) =>
       ({ source: `<score-partwise capo="${settings.capo}"/>`, tuningRange: { first: 1, last: 2 } }));
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
@@ -720,6 +728,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('player'));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+    if (withIdentity) fireEvent.click(screen.getByTestId('choose-note'));
     runCommand('Parts…');
     const dialog = screen.getByRole('dialog', { name: 'Parts' });
     expect(within(dialog).getByLabelText<HTMLSelectElement>('String 5 note').selectedOptions[0].textContent).toBe('G4');
@@ -748,12 +757,19 @@ describe('workspace application', () => {
     // The dialog stays open, with what was done.
     expect(within(dialog).getByRole('status').textContent).toBe('Banjo updated. Tuning changed for measures 1–2. Capo at fret 2.');
     expect((dialog as HTMLDialogElement).open).toBe(true);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply settings' }));
+    expect(within(dialog).getByRole('status').textContent).toBe('Banjo updated.');
+    fireEvent.change(within(dialog).getByLabelText('Part name'), { target: { value: ' ' } });
+    fireEvent.change(within(dialog).getByLabelText('Capo'), { target: { value: '0' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply settings' }));
+    expect(within(dialog).getByRole('status').textContent).toBe('part updated. Capo removed.');
     // A result that cannot be drawn is reported in the dialog and applies nothing.
     fireEvent.change(within(dialog).getByLabelText('Capo'), { target: { value: '3' } });
     readMusicXml.mockImplementationOnce(() => { throw new Error('The new tuning could not be drawn.'); });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Apply settings' }));
     expect(within(dialog).getByRole('alert').textContent).toContain('could not be drawn');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
     // A score whose settings cannot be read has no Parts dialog to open.

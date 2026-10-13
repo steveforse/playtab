@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/frontend/App';
 import { withRibbonCommand } from './support/ribbon-command';
+import { retainPreviewIdentities } from './support/preview-identities';
 import { demo } from '../../app/frontend/music/score';
 import { exportAscii } from '../../app/frontend/music/ascii';
 
@@ -65,6 +66,7 @@ vi.mock('../../app/frontend/Player', () => ({
     <button type="button" data-testid="player" onClick={() => onPreferencesChange?.({ speed: 1.1 })}>Player</button>
     <span data-testid="export-blocked">{exportBlockedReason ?? ''}</span>
     {editing && <>
+      <button type="button" data-testid="clear-note-selection" onClick={() => onSelectionChange?.(null)}>Clear note selection</button>
       <button type="button" data-testid="choose-note" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 0, kind: 'note', noteId: 1, graceIndex: null, graceGroupId: null })}>Choose note</button>
       <button type="button" data-testid="choose-grace" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 2, kind: 'note', noteId: 5, graceIndex: 0, graceGroupId: 'g1' })}>Choose grace</button>
       <button type="button" data-testid="choose-next-note" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 2, beat: 1, voice: 1, string: 3, fret: 0, kind: 'note', noteId: 2, graceIndex: null, graceGroupId: null })}>Choose next note</button>
@@ -220,6 +222,10 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'New score…' }));
     fireEvent.click(screen.getByRole('button', { name: 'Create score' }));
     fireEvent.click(document.querySelectorAll('.doc-tab-title')[0]);
+    const tabs = screen.getAllByRole('navigation', { name: 'Open scores' })[0];
+    fireEvent.click(within(tabs).getAllByRole('button', { name: /^Close / })[1]);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(score.title);
+    expect(screen.queryByRole('navigation', { name: 'Open scores' })).toBeNull();
     delete (window as any).__exported;
   });
 
@@ -923,6 +929,73 @@ describe('workspace application', () => {
     expect(screen.getByRole('button', { name: 'Undo' }).getAttribute('title')).toBe(before);
   });
 
+  it.each(['chord', 'unmatched', 'missing-after', 'missing-before'])('keeps imported note removal undoable when the preview is %s', async (variant) => {
+    const source = '<score-partwise version="4.0"><part/></score-partwise>';
+    const removed = '<score-partwise removed="true"><part/></score-partwise>';
+    const chord = { notes: [{ string: 3, fret: 0, id: 1 }, { string: 2, fret: 4, id: 2 }], playbackStart: 480, graceType: 0, isRest: false };
+    const remaining = { ...chord, notes: [chord.notes[1]], playbackStart: variant === 'unmatched' ? 960 : 480 };
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score,
+      tracks: [{ staves: [{ bars: value === source && variant === 'missing-before' || value === removed && variant === 'missing-after'
+        ? [] : [{ voices: [{ beats: [value === source ? chord : remaining] }] }] }] }] } }));
+    removeMusicXmlNotes.mockReturnValue({ source: removed, dependencies: [] });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport();
+    selectFile('import.musicxml', source);
+    await screen.findByRole('heading', { name: 'Imported tune' });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    runCommand('Remove note');
+    expect(removeMusicXmlNotes).toHaveBeenLastCalledWith(source, expect.anything(), { measure: 0, beat: 0, voice: 0, string: 3 });
+    expect(readMusicXml).toHaveBeenLastCalledWith(removed, 'import.musicxml', 'musicxml', undefined);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Undo' }).getAttribute('title')).toContain('Remove note');
+    expect((screen.getByLabelText('Selection beat') as HTMLSelectElement).value).toBe('1');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+    expect((screen.getByLabelText('Fret') as HTMLInputElement).value).toBe('0');
+  });
+
+  it('cuts two whole measures and pastes them after the note selection is cleared', async () => {
+    const source = '<score-partwise version="4.0"><part/></score-partwise>';
+    const beat = { notes: [{ string: 3, fret: 0, id: 1 }], playbackStart: 0, graceType: 0, isRest: false };
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, masterBars: [{}, {}],
+      tracks: [{ staves: [{ bars: [{ voices: [{ beats: [beat] }] }, { voices: [{ beats: [beat] }] }] }] }] } }));
+    const clipboard = { title: 'Imported tune', measures: ['<measure/>', '<measure/>'], meters: ['4/4', '4/4'], staves: [1], tabStaff: 1,
+      tuning: [62, 59, 55, 50, 67], excluded: [] };
+    cutMusicXmlMeasures.mockReturnValue({ source: '<score-partwise cut="yes"/>', clipboard, notes: 2, labels: 0, lyrics: 0, spans: [] });
+    pasteMusicXmlMeasures.mockReturnValue('<score-partwise pasted="yes"/>');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
+    openImport(); selectFile('import.musicxml', source);
+    await screen.findByRole('heading', { name: 'Imported tune' });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note')); runCommand('Set range start');
+    fireEvent.click(screen.getByTestId('choose-next-note')); runCommand('Set range end');
+    runCommand('Cut passage…');
+    const cut = screen.getByRole('dialog', { name: 'Cut passage' });
+    expect(cut.textContent).toContain('Cut measures 1–2?');
+    fireEvent.click(within(cut).getByRole('button', { name: 'Cut' }));
+    expect(cutMusicXmlMeasures).toHaveBeenLastCalledWith(source, expect.anything(), 0, 1);
+    expect(screen.getByRole('button', { name: 'Undo' }).getAttribute('title')).toContain('Cut measures 1–2');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(screen.getByTestId('choose-note')); runCommand('Set range start');
+    fireEvent.click(screen.getByTestId('choose-next-note')); runCommand('Set range end');
+    runCommand('Paste passage…');
+    const paste = screen.getByRole('dialog', { name: 'Paste passage' });
+    fireEvent.click(within(paste).getByLabelText('Replace selected measures'));
+    fireEvent.click(screen.getByTestId('clear-note-selection'));
+    fireEvent.click(within(paste).getByRole('button', { name: 'Paste' }));
+    expect(readMusicXml).toHaveBeenLastCalledWith('<score-partwise pasted="yes"/>', 'import.musicxml', 'musicxml', undefined);
+    expect(screen.getByText('Replaced measures 1–2 with the copied 2 measures.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Undo' }).getAttribute('title')).toContain('Paste 2 measures over measure 1');
+    expect((screen.getByLabelText('Selection measure') as HTMLSelectElement).value).toBe('1');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+  });
+
   it('copies whole measures without history and pastes them as one undoable insertion', async () => {
     const source = '<score-partwise version="4.0"><part/></score-partwise>';
     const beats = [{ notes: [{ string: 3, fret: 0, id: 1 }], playbackStart: 0, graceType: 0, isRest: false },
@@ -933,6 +1006,7 @@ describe('workspace application', () => {
       excluded: ['a tie that crosses the passage edge'] });
     pasteMusicXmlMeasures.mockImplementation((_source: string, _score: unknown, _clip: unknown, _measure: number, _mode: string, pitch: string) => `<score-partwise pasted="${pitch}"/>`);
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    const sessionIdentity = retainPreviewIdentities(readMusicXml);
     render(<App />);
     await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
     openImport();
@@ -965,6 +1039,8 @@ describe('workspace application', () => {
     runCommand('Paste passage…');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Paste' }));
     expect(screen.getByText('Pasted 1 measure before measure 1; they are now measures 1–1.')).toBeTruthy();
+    expect(readMusicXml).toHaveBeenLastCalledWith(expect.any(String), 'import.musicxml', 'musicxml',
+      expect.objectContaining({ source, map: sessionIdentity, carries: expect.any(Array) }));
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
     pasteMusicXmlMeasures.mockImplementation(() => { throw new Error('The copied measures use staves 1, 2 with tablature on staff 2.'); });

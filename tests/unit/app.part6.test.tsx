@@ -622,8 +622,9 @@ describe('workspace application', () => {
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
   });
 
-  it.each([false, true])('adds, edits and removes anchored chords, sections and annotations as single history steps [session identities: %s]', async (withIdentity) => {
+  it.each([{ withIdentity: false, native: false }, { withIdentity: true, native: false }, { withIdentity: false, native: true }])('adds, edits and removes anchored chords, sections and annotations as single history steps [session identities: %s]', async ({ withIdentity, native }) => {
     const source = '<score-partwise version="4.0"><part/></score-partwise>';
+    promoteNativeScore.mockReturnValue(source);
     const beat = { notes: [{ string: 3, fret: 0, id: 1 }], playbackStart: 0, graceType: 0, isRest: false };
     readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: {
       ...preview.score, tracks: [{ staves: [{ bars: [{ voices: [{ beats: [beat] }] }] }] }] } }));
@@ -633,9 +634,11 @@ describe('workspace application', () => {
     const sessionIdentity = withIdentity ? retainPreviewIdentities(readMusicXml) : undefined;
     render(<App />);
     await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
-    openImport();
-    selectFile('import.musicxml', source);
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
+    if (!native) {
+      openImport();
+      selectFile('import.musicxml', source);
+      await screen.findByRole('heading', { name: 'Imported tune' });
+    }
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
 
@@ -765,6 +768,7 @@ describe('workspace application', () => {
     musicXmlEditorState.mockReturnValue({ notes: [note] });
     applyMusicXmlEdits.mockReturnValue('<fretted/>');
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    const sessionIdentity = retainPreviewIdentities(readMusicXml);
     render(<App />);
     await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
     openImport();
@@ -784,9 +788,10 @@ describe('workspace application', () => {
     // A drum no lane plays is named as such.
     fireEvent.click(screen.getByTestId('pitch-drag-none'));
     expect(screen.getByRole('alert').textContent).toContain('No lane of this drum part plays that drum.');
+    expect(readMusicXml.mock.calls.some(call => (call[3] as { map?: unknown } | undefined)?.map === sessionIdentity)).toBe(true);
   });
 
-  it('moves a dragged drum hit to the lane that plays its new drum, and says why it cannot', async () => {
+  it.each([false, true])('moves a dragged drum hit to the lane that plays its new drum, and says why it cannot [session identities: %s]', async (withIdentity) => {
     const source = '<score-partwise version="4.0"><part/></score-partwise>';
     // A drum part: lanes tuned to General MIDI keys, the selected hit on lane 3 (key 42).
     const beats = [0, 1].map(index => ({ notes: [{ string: 3, fret: 0, id: index + 1 }], playbackStart: index * 480, graceType: 0, isRest: false }));
@@ -795,6 +800,7 @@ describe('workspace application', () => {
     addMusicXmlNote.mockReturnValue('<added/>');
     removeMusicXmlNotes.mockReturnValue({ source: '<moved/>', dependencies: [] });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    const sessionIdentity = withIdentity ? retainPreviewIdentities(readMusicXml) : undefined;
     render(<App />);
     await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
     openImport();
@@ -804,6 +810,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('choose-note'));
     // Dragged to key 57's line, the hit goes to the lane with the lowest fret that plays it.
     fireEvent.click(screen.getByTestId('pitch-drag'));
+    expect(readMusicXml).toHaveBeenCalledWith('<added/>', 'import.musicxml', 'musicxml', sessionIdentity ? { source, map: sessionIdentity } : undefined);
     expect(addMusicXmlNote).toHaveBeenLastCalledWith(source, expect.anything(), expect.objectContaining({ measure: 0, beat: 0, voice: 0, string: 5, fret: 8 }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
