@@ -1939,6 +1939,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
       </div>
         <div className="layout-controls" aria-label="Layout settings">
           {activeView === 'tablature' && <>
+            <label className="layout-checkbox"><input aria-label="Show sheet music" type="checkbox" checked={notationPreference}
+              onChange={event => { const value = event.target.checked; setNotationPreference(value); onPreferencesChange?.({ showNotation: value }); }} /> Sheet music</label>
             <label>View <select aria-label="Score view" value={scoreView} onChange={e => { const value = e.target.value as ScoreView; setScoreView(value); onPreferencesChange?.({ scoreView: value }); }}>
               {Object.entries(scoreViews).map(([value, option]) => <option key={value} value={value}>{option.label}</option>)}
             </select></label>
