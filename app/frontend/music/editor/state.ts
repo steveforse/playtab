@@ -91,7 +91,7 @@ const copyState = (state: MusicXmlEditorState): MusicXmlEditorState => ({
 
 export function musicXmlEditorState(source: string, score: model.Score, sourceIdentity?: SourceIdentityMap): MusicXmlEditorState {
   const key = score.masterBars;
-  const cached = key && stateCache.get(key);
+  const cached = stateCache.get(key);
   if (cached && cached.source === source && cached.sourceIdentity === sourceIdentity) {
     const state = copyState(cached.state);
     const title = score.title.replaceAll('\u00a0', ' ');
@@ -102,13 +102,12 @@ export function musicXmlEditorState(source: string, score: model.Score, sourceId
     return state;
   }
   const state = computeEditorState(source, score, sourceIdentity);
-  if (key) stateCache.set(key, { source, sourceIdentity, state: copyState(state) });
+  stateCache.set(key, { source, sourceIdentity, state: copyState(state) });
   return state;
 }
 
 function computeEditorState(source: string, score: model.Score, sourceIdentity?: SourceIdentityMap): MusicXmlEditorState {
   const document = readDocument(source);
-  const part = scorePart(document);
   const tab = tabStaffOf(score.tracks?.[0]);
   const sourceNotes = sourceTabNoteRecords(document);
   if (sourceIdentity && sourceIdentity.noteIds.length !== sourceNotes.length) throw new Error('Source identity map no longer matches this score. Reopen it before editing.');
@@ -146,8 +145,9 @@ function computeEditorState(source: string, score: model.Score, sourceIdentity?:
     title: score.title.replaceAll('\u00a0', ' '),
     tempo: Number.isInteger(tempo) ? tempo : 96,
     tuning: [...(tab?.tuning ?? [])],
-    measureCount: score.masterBars?.length ?? (part ? directMeasures(part).length : 1),
-    lyricsSection: lyrics?.textContent?.replace(/^\s*(?:LYRICS\s*&\s*CHORDS|CHORDS\s*&\s*LYRICS)\s*\r?\n?/i, '').trimEnd() ?? '',
+    // model.Score always owns its masterBars array, including for an empty model.
+    measureCount: score.masterBars.length,
+    lyricsSection: lyrics ? lyrics.textContent!.replace(/^\s*(?:LYRICS\s*&\s*CHORDS|CHORDS\s*&\s*LYRICS)\s*\r?\n?/i, '').trimEnd() : '',
     annotations,
     chords,
     notes,
@@ -210,7 +210,8 @@ export function updateChord(harmony: Element, value: string) {
   const alter = match[2] === '#' || match[2] === '♯' ? '1' : match[2] === 'b' || match[2] === '♭' ? '-1' : '';
   if (alter) setText(root, 'root-alter', alter); else removeChildren(root, 'root-alter');
   const kinds: Record<string, string> = { '': 'major', m: 'minor', min: 'minor', '7': 'dominant', maj7: 'major-seventh', m7: 'minor-seventh', dim: 'diminished', aug: 'augmented', sus4: 'suspended-fourth' };
-  setText(harmony, 'kind', (kinds[match[3]] ?? match[3]) || 'major');
+  // The empty suffix maps to major; every other suffix is already nonempty.
+  setText(harmony, 'kind', kinds[match[3]] ?? match[3]);
   return true;
 }
 
@@ -396,8 +397,9 @@ export function applyMusicXmlEdits(source: string, state: MusicXmlEditorState, n
       return;
     }
     if (before) {
-      const technical = child(child(note, 'notations') ?? note, 'technical');
-      if (Number(text(child(technical ?? note, 'string'))) !== before.string || Number(text(child(technical ?? note, 'fret'))) !== before.fret) {
+      // sourceTabNoteRecords only includes notes with a technical string element.
+      const technical = child(child(note, 'notations') ?? note, 'technical')!;
+      if (Number(text(child(technical, 'string'))) !== before.string || Number(text(child(technical, 'fret'))) !== before.fret) {
         throw new Error('This source note no longer matches the selected fret. Reopen the editor before applying the change.');
       }
     }

@@ -1,4 +1,4 @@
-import { FIFTH_STRING_NUT, neckFretError, writtenFretPitch } from '../music/editor/tuning';
+import { FIFTH_STRING_NUT, writtenFretPitch } from '../music/editor/tuning';
 import { pitchName } from '../music/editor/pitchEntry';
 
 // The editor accepts frets 0 to 22 (the same limit as fret entry).
@@ -29,12 +29,11 @@ export function Fingerboard({ tuning, neck, nut = FIFTH_STRING_NUT, selectedStri
           {strings.map(string => {
             const gapped = neck && string === 5 && fret >= 1 && fret <= nut;
             if (gapped) return <span key={string} className="fingerboard-gap" aria-hidden="true" />;
-            const disabled = neckFretError(string, fret, neck, nut) !== null;
             const name = pitchName(writtenFretPitch(tuning, string, fret, neck, nut));
             return (
               <button key={string} type="button" className={fret === 0 ? 'fingerboard-cell is-open' : 'fingerboard-cell'}
-                aria-label={`String ${string}, fret ${fret}`} title={disabled ? `The 5th string starts at the ${nut}th fret; its fretted notes are ${nut + 1} or higher` : name}
-                disabled={disabled} onClick={() => onPress(string, fret)} />
+                aria-label={`String ${string}, fret ${fret}`} title={name}
+                onClick={() => onPress(string, fret)} />
             );
           })}
         </div>

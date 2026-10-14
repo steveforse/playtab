@@ -3,6 +3,8 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/frontend/App';
+import { withRibbonCommand } from './support/ribbon-command';
+import { retainPreviewIdentities } from './support/preview-identities';
 import { demo } from '../../app/frontend/music/score';
 import { exportAscii } from '../../app/frontend/music/ascii';
 
@@ -144,20 +146,6 @@ function openImport() {
 // Finds an editor command in the ribbon: its own button, or the item in
 // the ribbon menu that lists it (the Properties panel no longer offers
 // commands). A menu left open is closed with its button again.
-function withRibbonCommand<T>(name: string, use: (element: HTMLElement, close: () => void) => T): T {
-  const toolbar = screen.getByRole('toolbar', { name: 'Editing toolbar' });
-  const button = within(toolbar).queryByRole('button', { name });
-  if (button) return use(button, () => {});
-  const start = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
-  for (const menu of ['Note', 'Techniques', 'Measure', 'Text', 'Selection', 'Score']) {
-    const trigger = within(toolbar).getByRole('button', { name: menu });
-    fireEvent.click(trigger);
-    const item = screen.queryByRole('menuitem', { name: start });
-    if (item) return use(item, () => { if (screen.queryByRole('menu')) fireEvent.click(trigger); });
-    fireEvent.click(trigger);
-  }
-  throw new Error(`No ribbon command named ${name}`);
-}
 
 function runCommand(name: string) {
   withRibbonCommand(name, element => fireEvent.click(element));
@@ -313,6 +301,14 @@ describe('workspace application', () => {
     expect(commandDisabled('Measure length…')).toBe(false);
     runCommand('Measure length…');
     expect(screen.getByRole('heading', { name: 'Measure 2 length' })).toBeTruthy();
+    changeMusicXmlMeasureLength.mockReturnValue('<score-partwise><shortened/></score-partwise>');
+    const length = screen.getByRole('dialog', { name: 'Measure length' });
+    fireEvent.change(within(length).getByLabelText('Numerator'), { target: { value: '2' } });
+    fireEvent.click(within(length).getByRole('button', { name: 'Apply', exact: true }));
+    expect(changeMusicXmlMeasureLength).toHaveBeenLastCalledWith(expect.any(String), expect.anything(), 1, 2, 8);
+    expect(screen.getByText('Measure 2 length changed. Edit and playback selections cleared.')).toBeTruthy();
+    expect(screen.queryByLabelText('Selection measure')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
   });
 
   it('enters notes from the piano keyboard and the fingerboard, sounding each, as undoable edits', async () => {
@@ -320,6 +316,11 @@ describe('workspace application', () => {
     render(<App />);
     await screen.findByRole('button', { name: /Practice demo/ });
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    runCommand('Fingerboard');
+    fireEvent.click(screen.getByRole('button', { name: 'String 3, fret 4' }));
+    expect(screen.getByRole('alert').textContent).toContain('Select a beat to enter a note.');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true);
+    runCommand('Fingerboard');
     fireEvent.click(screen.getByTestId('choose-note'));
     // The piano keyboard: a key the instrument can sound enters its pitch on the selected beat.
     runCommand('Piano keyboard');
@@ -339,7 +340,7 @@ describe('workspace application', () => {
     expect(screen.queryByRole('group', { name: 'Fingerboard' })).toBeNull();
   });
 
-  it('connects a pointer-chosen tie endpoint and removes it as separate undoable edits', async () => {
+  it.each([false, true])('connects a pointer-chosen tie endpoint and removes it as separate undoable edits [session identities: %s]', async (withIdentity) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
     promoteNativeScore.mockReturnValue('<score-partwise/>');
     connectMusicXmlTie.mockReturnValue('<score-partwise><tie type="start"/></score-partwise>');
@@ -349,6 +350,7 @@ describe('workspace application', () => {
         voices: [{ beats: [{ notes: [{ id, string: 3, fret: 0 }] }] }],
       })) }] }] } }));
     inspectMusicXmlTie.mockImplementation((source: string) => ({ canRemove: source.includes('<tie type="start"') }));
+    const sessionIdentity = withIdentity ? retainPreviewIdentities(readMusicXml) : undefined;
     render(<App />);
     await screen.findByRole('button', { name: /Practice demo/ });
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
@@ -365,6 +367,11 @@ describe('workspace application', () => {
       expect.anything(), { measure: 1, beat: 0, voice: 1, string: 3, fret: 0 });
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByRole('button', { name: 'Remove tie' })).toBeTruthy();
+    if (sessionIdentity) {
+      expect(readMusicXml.mock.calls.some(call => (call[3] as { map?: unknown } | undefined)?.map === sessionIdentity)).toBe(true);
+    } else {
+      expect(readMusicXml.mock.calls.every(call => call[3] === undefined)).toBe(true);
+    }
   });
 
   it('updates the same record with a revision and keeps a newer edit unsaved while the request finishes', async () => {
@@ -642,6 +649,7 @@ describe('workspace application', () => {
     setMusicXmlHand.mockImplementation((_source: string, _score: unknown, _position: unknown, hand: string, value: string) => `<score-partwise ${hand}="${value}"/>`);
     setMusicXmlBend.mockImplementation((_source: string, _score: unknown, _position: unknown, bend: { amount: number } | null) => `<score-partwise bend="${bend?.amount ?? 'none'}"/>`);
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    const sessionIdentity = retainPreviewIdentities(readMusicXml);
     render(<App />);
     await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
     openImport();
@@ -699,17 +707,19 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('choose-note'));
     expect(screen.getByRole('button', { name: 'Fretting hand: 2' }).hasAttribute('disabled')).toBe(true);
     expect(screen.getAllByText('The selected note cannot be uniquely identified in the source.').length).toBeGreaterThan(0);
+    expect(readMusicXml.mock.calls.some(call => (call[3] as { map?: unknown } | undefined)?.map === sessionIdentity)).toBe(true);
   });
 
-  it('sets a part\'s tuning and capo in the Parts dialog, which stays open after Apply, and undoes it', async () => {
+  it.each([false, true])('sets a part\'s tuning and capo in the Parts dialog, which stays open after Apply, and undoes it [session identities: %s]', async (withIdentity) => {
     const source = '<score-partwise version="4.0"><part/></score-partwise>';
     readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, title: 'Imported tune',
       tracks: [{ staves: [{ bars: [{ voices: [{ beats: [{ notes: [{ string: 3, fret: 0, id: 1 }], playbackStart: 0, graceType: 0, isRest: false }] }] }] }] }] } }));
-    inspectMusicXmlScoreSettings.mockReturnValue({ title: 'Imported tune', tempo: 96, tuning: [62, 59, 55, 50, 67], tuningRange: { first: 1, last: 2 },
-      capo: 0, fifthCapo: null, fifthNut: 5, subtitle: '', composer: '', arranger: '', keyFifths: 0, feel: 'straight' });
+    inspectMusicXmlScoreSettings.mockImplementation((value: string) => ({ title: 'Imported tune', tempo: 96, tuning: [62, 59, 55, 50, 67], tuningRange: { first: 1, last: 2 },
+      capo: Number(/capo="(\d+)"/.exec(value)?.[1] ?? 0), fifthCapo: null, fifthNut: 5, subtitle: '', composer: '', arranger: '', keyFifths: 0, feel: 'straight' }));
     applyMusicXmlScoreSettings.mockImplementation((_source: string, _score: unknown, settings: { capo?: number }) =>
       ({ source: `<score-partwise capo="${settings.capo}"/>`, tuningRange: { first: 1, last: 2 } }));
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    const sessionIdentity = withIdentity ? retainPreviewIdentities(readMusicXml) : undefined;
     render(<App />);
     await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
     openImport();
@@ -718,6 +728,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('player'));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+    if (withIdentity) fireEvent.click(screen.getByTestId('choose-note'));
     runCommand('Parts…');
     const dialog = screen.getByRole('dialog', { name: 'Parts' });
     expect(within(dialog).getByLabelText<HTMLSelectElement>('String 5 note').selectedOptions[0].textContent).toBe('G4');
@@ -746,6 +757,12 @@ describe('workspace application', () => {
     // The dialog stays open, with what was done.
     expect(within(dialog).getByRole('status').textContent).toBe('Banjo updated. Tuning changed for measures 1–2. Capo at fret 2.');
     expect((dialog as HTMLDialogElement).open).toBe(true);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply settings' }));
+    expect(within(dialog).getByRole('status').textContent).toBe('Banjo updated.');
+    fireEvent.change(within(dialog).getByLabelText('Part name'), { target: { value: ' ' } });
+    fireEvent.change(within(dialog).getByLabelText('Capo'), { target: { value: '0' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply settings' }));
+    expect(within(dialog).getByRole('status').textContent).toBe('part updated. Capo removed.');
     // A result that cannot be drawn is reported in the dialog and applies nothing.
     fireEvent.change(within(dialog).getByLabelText('Capo'), { target: { value: '3' } });
     readMusicXml.mockImplementationOnce(() => { throw new Error('The new tuning could not be drawn.'); });
@@ -753,14 +770,20 @@ describe('workspace application', () => {
     expect(within(dialog).getByRole('alert').textContent).toContain('could not be drawn');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
     // A score whose settings cannot be read has no Parts dialog to open.
     inspectMusicXmlScoreSettings.mockImplementation(() => { throw new Error('No settings.'); });
     runCommand('Parts…');
     expect(screen.queryByRole('dialog', { name: 'Parts', hidden: true })?.hasAttribute('open') ?? false).toBe(false);
+    if (sessionIdentity) {
+      expect(readMusicXml.mock.calls.some(call => (call[3] as { map?: unknown } | undefined)?.map === sessionIdentity)).toBe(true);
+    } else {
+      expect(readMusicXml.mock.calls.every(call => call[3] === undefined)).toBe(true);
+    }
   });
 
-  it('cuts whole measures after confirmation and pastes over a matching selection', async () => {
+  it.each([false, true])('cuts whole measures after confirmation and pastes over a matching selection [session identities: %s]', async (withIdentity) => {
     const source = '<score-partwise version="4.0"><part/></score-partwise>';
     const beats = [{ notes: [{ string: 3, fret: 0, id: 1 }], playbackStart: 0, graceType: 0, isRest: false }];
     readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, masterBars: [{}, {}],
@@ -769,6 +792,7 @@ describe('workspace application', () => {
     cutMusicXmlMeasures.mockReturnValue({ source: '<score-partwise cut="yes"/>', clipboard: clip, notes: 2, labels: 1, lyrics: 1, spans: ['hammer-on'] });
     pasteMusicXmlMeasures.mockImplementation((_source: string, _score: unknown, _clip: unknown, measure: number, mode: string) => `<score-partwise ${mode}="${measure}"/>`);
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    const sessionIdentity = withIdentity ? retainPreviewIdentities(readMusicXml) : undefined;
     render(<App />);
     await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
     openImport();
@@ -821,6 +845,11 @@ describe('workspace application', () => {
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '3' } });
     runCommand('Cut passage…');
     expect(screen.getByRole('alert').textContent).toContain('Apply the pending fret before cutting');
+    if (sessionIdentity) {
+      expect(readMusicXml.mock.calls.some(call => (call[3] as { map?: unknown } | undefined)?.map === sessionIdentity)).toBe(true);
+    } else {
+      expect(readMusicXml.mock.calls.every(call => call[3] === undefined)).toBe(true);
+    }
   });
 
   it('creates an unsaved blank score from the New score dialog and opens it for editing', async () => {
@@ -947,12 +976,18 @@ describe('workspace application', () => {
     expect(screen.queryByRole('dialog', { name: 'Pickup', hidden: true })).toBeNull();
   });
 
-  it('closes the File menu on a press outside it, a resize or a blur, and folds the properties panel, with or without storage', async () => {
+  it.each([false, true])('closes the File menu and folds properties when storage reads are blocked: %s', async (blocked) => {
+    vi.stubGlobal('localStorage', { getItem: () => { if (blocked) throw new Error('blocked'); return null; }, setItem: vi.fn(), clear: vi.fn() });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
     render(<App />);
     await screen.findByRole('button', { name: /Practice demo/ });
     const menu = document.querySelector('.wb-file-menu') as HTMLDetailsElement;
     const open = () => { menu.open = true; };
+    document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    expect(menu.open).toBe(false);
+    open();
+    menu.querySelector('summary')!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    expect(menu.open).toBe(true);
     open();
     const outside = new MouseEvent('pointerdown', { bubbles: true });
     document.body.dispatchEvent(outside);
@@ -970,6 +1005,7 @@ describe('workspace application', () => {
     vi.stubGlobal('localStorage', { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } });
     fireEvent.click(screen.getByTitle('Show the Properties panel'));
     expect(screen.getByTitle('Hide the Properties panel')).toBeTruthy();
+    vi.unstubAllGlobals();
   });
 });
 

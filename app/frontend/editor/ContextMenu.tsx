@@ -60,7 +60,8 @@ function MenuList({ entries, commands, x, y, label, onRun, onClose, onBack }: {
     place(ref.current!, x, y);
     ref.current!.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
   }, [x, y]);
-  const focusable = () => Array.from(ref.current?.querySelectorAll<HTMLElement>(':scope > [role="menuitem"]') ?? []);
+  // Navigation and submenu callbacks only run while their menu element is mounted.
+  const focusable = () => Array.from(ref.current!.querySelectorAll<HTMLElement>(':scope > [role="menuitem"]'));
   const move = (step: number | 'first' | 'last') => {
     const list = focusable();
     if (!list.length) return;

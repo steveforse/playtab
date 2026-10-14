@@ -38,7 +38,7 @@ export function suggestFret(pitch: number, tuning: number[], neck: boolean, nut:
 // The string and fret for a pitch clicked on the notation staff of this score.
 export function staffSuggestion(pitch: number, preview: MusicXmlPreview | null, score: Score) {
   const staff = tabStaffOf(preview?.score.tracks?.[0]);
-  const tuning = preview ? (staff?.tuning ?? []).map(value => value + (staff?.capo ?? 0)) : score.tuning;
+  const tuning = preview ? (staff?.tuning ?? []).map(value => value + staff!.capo) : score.tuning;
   if (!tuning.length) return null;
   // A drum part's click on the percussion staff names a drum (its General MIDI key): the lane
   // that plays it with the lowest fret.
@@ -69,7 +69,8 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
       const beat = selectedBeats?.[selection.beat - 1];
       if (!beat) return null;
       const ticks = Math.round(beat.playbackStart);
-      const divisor = gcd(ticks, 960) || 960;
+      // A positive denominator gives a positive gcd, including at offset zero.
+      const divisor = gcd(ticks, 960);
       numerator = ticks / divisor; denominator = 960 / divisor;
       const note = beat.notes.find(item => selection.string !== null && playerString(item) === selection.string);
       // The written pitch: a harmonic's sounding pitch is not the string and fret the note is on.
@@ -77,7 +78,7 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     } else {
       const beats = score.measures[selection.measure - 1]?.beats ?? [];
       const sixteenths = beats.slice(0, selection.beat - 1).reduce((sum, beat) => sum + 16 / beat.duration, 0);
-      const divisor = gcd(sixteenths, 4) || 4;
+      const divisor = gcd(sixteenths, 4);
       numerator = sixteenths / divisor; denominator = 4 / divisor;
       const note = beats[selection.beat - 1]?.notes.find(item => item.string === selection.string);
       pitch = note ? nativePitch(note, score) : null;
@@ -110,9 +111,10 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     const fret = moveMode === 'fret' ? selection.fret : neck && aboveOpen > 0 ? aboveOpen + nut : aboveOpen;
     const occupied = preview ? selectedBeats?.[selection.beat - 1]?.notes.some(note => playerString(note) === destination)
       : score.measures[selection.measure - 1]?.beats[selection.beat - 1]?.notes.some(note => note.string === destination);
-    const reason = occupied ? `String ${destination} already has a note in this beat.`
-      : !Number.isInteger(fret) || fret < 0 || fret > 36 ? `Keeping the pitch would need fret ${fret} on string ${destination}, outside 0–36.`
-      : neck && fret >= 1 && fret <= nut ? `The 5th string starts at the ${nut}th fret, so fret ${fret} is not on it.` : null;
+    let reason: string | null = null;
+    if (occupied) reason = `String ${destination} already has a note in this beat.`;
+    else if (!Number.isInteger(fret) || fret < 0 || fret > 36) reason = `Keeping the pitch would need fret ${fret} on string ${destination}, outside 0–36.`;
+    else if (neck && fret >= 1 && fret <= nut) reason = `The 5th string starts at the ${nut}th fret, so fret ${fret} is not on it.`;
     return { destination, fret, pitch: noteName(selectedDetails.tuning[destination - 1] + sounding(fret)), reason };
   })();
   const selectedBeatCount = selection ? (preview
@@ -254,7 +256,7 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
   };
   const selectedGracePlacement = selection && selection.graceIndex !== null ? placementAt(selection.beat - 1) ?? 'before' : null;
   const selectedHasGrace = Boolean(selection && (selection.graceIndex !== null || (selectedBeats?.[selection.beat - 2]?.graceType
-    && (!preview || placementAt(selection.beat - 2) === 'before'))));
+    && placementAt(selection.beat - 2) === 'before')));
   const selectedHasAfterGrace = Boolean(selection && selection.graceIndex === null && placementAt(selection.beat) === 'after');
   return { selectedBeats, selectedDetails, moveOutcome, selectedBeatCount, selectedRhythm, selectedTriplet, selectedTupletLocked, selectedTransitions, selectedTie, selectedTechniques,
     staffNote, staffAlternatives, selectedPedal, selectedTrillLine, selectedTwoNoteTremolo, selectedMeasureRepeat, selectedBarline, selectedSystemBreak, selectedMarks, selectedDynamics, selectedSpanners, selectedNavigation, selectedClef, selectedKey, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace, selectedGracePlacement };

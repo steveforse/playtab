@@ -39,7 +39,8 @@ export function PickupDialog({ target, onApply, onClose, returnFocus }: {
       {preview?.error && <p className="alert" role="alert">{preview.error}</p>}
       {applyError && <p className="alert" role="alert">{applyError}</p>}
       <div className="duplicate-dialog-actions"><button type="button" onClick={onClose}>Cancel</button>
-        <button type="button" disabled={!preview?.source} onClick={() => { if (preview?.source) setApplyError(onApply(preview.source) ?? ''); }}>Apply</button></div>
+        {/* the block renders only with a target, so preview exists; disabled exactly when its source is null */}
+        <button type="button" disabled={!preview?.source} onClick={() => setApplyError(onApply(preview!.source!) ?? '')}>Apply</button></div>
     </>}
   </dialog>;
 }

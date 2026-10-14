@@ -5,6 +5,8 @@ import { demo } from '../../../app/frontend/music/score';
 import { inspectMusicXmlTwoNoteTremolo, setMusicXmlTwoNoteTremolo } from '../../../app/frontend/music/editor/twoNoteTremolo';
 import { setMusicXmlMark } from '../../../app/frontend/music/musicxml-editor';
 import './support';
+import fs from 'node:fs';
+import { rich } from './support';
 
 const source = promoteNativeScore(demo);
 const read = (value = source) => readMusicXml(value, 'demo.musicxml').score;
@@ -59,5 +61,57 @@ describe('two-note tremolo', () => {
     expect(() => setMusicXmlTwoNoteTremolo(source, read(), first, null)).toThrow('not part of');
     const last = { measure: 3, beat: 7, voice: 0 };
     expect(() => setMusicXmlTwoNoteTremolo(source, read(), last, 2)).toThrow('after this one');
+  });
+
+  it('pairs across a barline and removes the pair from the following measure', () => {
+    const at = { measure: 0, beat: 7, voice: 0 };
+    const after = { measure: 1, beat: 0, voice: 0 };
+    const marked = setMusicXmlTwoNoteTremolo(source, read(), at, 2);
+    expect(inspectMusicXmlTwoNoteTremolo(marked, read(marked), after)).toEqual({ strokes: 2, role: 'stop' });
+    expect(setMusicXmlTwoNoteTremolo(marked, read(marked), after, null)).not.toContain('<tremolo');
+  });
+
+  it('defaults an imported unsupported stroke count and rejects orphan pair endpoints', () => {
+    const marked = setMusicXmlTwoNoteTremolo(source, read(), first, 2).replace(/(<tremolo[^>]*>)2/g, '$19');
+    expect(inspectMusicXmlTwoNoteTremolo(marked, read(), first)?.strokes).toBe(3);
+    const endpoint = (position: { measure: number; beat: number; voice: number }, type: 'start' | 'stop') => {
+      const document = new DOMParser().parseFromString(source, 'application/xml');
+      const measures = document.getElementsByTagName('measure');
+      const note = measures[position.measure].getElementsByTagName('note')[position.beat];
+      const notations = note.getElementsByTagName('notations')[0] ?? note.appendChild(document.createElement('notations'));
+      const ornaments = notations.appendChild(document.createElement('ornaments'));
+      const tremolo = ornaments.appendChild(document.createElement('tremolo'));
+      tremolo.setAttribute('type', type);
+      tremolo.textContent = '2';
+      return new XMLSerializer().serializeToString(document);
+    };
+    const opening = { measure: 0, beat: 0, voice: 0 };
+    const last = { measure: 3, beat: 7, voice: 0 };
+    expect(inspectMusicXmlTwoNoteTremolo(endpoint(opening, 'stop'), read(), opening)?.role).toBe('stop');
+    expect(inspectMusicXmlTwoNoteTremolo(endpoint(last, 'start'), read(), last)?.role).toBe('start');
+    expect(() => setMusicXmlTwoNoteTremolo(endpoint(opening, 'stop'), read(), opening, null)).toThrow('not part');
+    expect(() => setMusicXmlTwoNoteTremolo(endpoint(last, 'start'), read(), last, null)).toThrow('not part');
+    expect(() => setMusicXmlTwoNoteTremolo(source, read(), { measure: 0, beat: 0, voice: 99 }, 2)).toThrow('after this one');
+    expect(() => setMusicXmlTwoNoteTremolo(source, new model.Score(), first, 2)).toThrow('after this one');
+  });
+
+  it('inspects rests without a pair and refuses rests grace notes and unequal durations', () => {
+    const tie = fs.readFileSync('tests/fixtures/editor-tie.musicxml', 'utf8');
+    const score = readMusicXml(tie, 'tie.musicxml').score;
+    expect(inspectMusicXmlTwoNoteTremolo(tie, score, { measure: 1, beat: 1, voice: 0 })).toBeNull();
+    expect(() => setMusicXmlTwoNoteTremolo(tie, score, { measure: 1, beat: 0, voice: 0 }, 1)).toThrow('not a rest or a grace note');
+    expect(() => setMusicXmlTwoNoteTremolo(tie, score, { measure: 0, beat: 0, voice: 0 }, 1)).toThrow('must last the same time');
+    expect(() => setMusicXmlTwoNoteTremolo(rich, readMusicXml(rich, 'rich.musicxml').score, { measure: 0, beat: 0, voice: 1 }, 1)).toThrow('not a rest or a grace note');
+  });
+
+  it('leaves a rest-only source lane unmarked when the rendered preview is stale', () => {
+    const rest = rich.replace('<pitch><step>E</step><octave>3</octave></pitch>', '<rest/>');
+    const score = readMusicXml(rich, 'rich.musicxml').score;
+    const marked = setMusicXmlTwoNoteTremolo(rest, score, { measure: 0, beat: 1, voice: 1 }, 1);
+    const document = new DOMParser().parseFromString(marked, 'application/xml');
+    expect(document.getElementsByTagName('tremolo')).toHaveLength(3);
+    expect(Array.from(document.getElementsByTagName('note')).filter(note => note.getElementsByTagName('rest').length)
+      .every(note => !note.getElementsByTagName('tremolo').length)).toBe(true);
+    expect(setMusicXmlTwoNoteTremolo(marked, score, { measure: 0, beat: 1, voice: 1 }, null)).not.toContain('<tremolo');
   });
 });

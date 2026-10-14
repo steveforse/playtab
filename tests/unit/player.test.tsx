@@ -182,6 +182,46 @@ describe('notation player', () => {
     return values;
   }
 
+  it('keeps view options open while pressing inside their popover', () => {
+    readyPlayer();
+    const button = screen.getByRole('button', { name: /^View/ });
+    fireEvent.click(button);
+    fireEvent.pointerDown(button);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.pointerDown(document);
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('plays without workspace hosts and recovers a removed sound bank and unnamed parts', () => {
+    const unknownBank = { ...defaultPlayerPreferences(), soundFontId: 'bank-no-longer-installed' };
+    const unnamed = { ...preview, id: 'unnamed-parts', score: { ...preview.score, tracks: [{ name: ' ' }, {}] } };
+    const { rerender } = render(<Player score={demo} preview={unnamed} preferences={unknownBank} />);
+    rerender(<Player score={demo} preview={unnamed} preferences={unknownBank} editChrome={chromeHosts()} />);
+    const api = alphaTab.FakeAlphaTabApi.latest;
+    act(() => { api.playerReady.emit(); api.renderFinished.emit(); });
+    openControls();
+    expect(screen.getByRole('button', { name: 'Banjo', exact: true })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Part 2', exact: true })).toBeTruthy();
+    expect((api.settings as any).player.soundFont).toContain(availableSoundFonts[0].filename);
+    const click = screen.getByRole('button', { name: 'Click', exact: true });
+    fireEvent.click(click);
+    expect(api.metronomeVolume).toBe(0.6);
+    fireEvent.click(click);
+    expect(api.metronomeVolume).toBe(0);
+  });
+
+  it('ignores native alphaTab selection events outside editing mode', () => {
+    const onSelection = vi.fn();
+    render(<Player score={demo} onSelectionChange={onSelection} />);
+    const api = alphaTab.FakeAlphaTabApi.latest;
+    const beat = { notes: [] } as any;
+    act(() => {
+      api.noteMouseDown.emit({ beat });
+      api.beatMouseDown.emit(beat);
+    });
+    expect(onSelection).not.toHaveBeenCalled();
+  });
+
   it('shows the banjo part by default, other parts on request, and mixes every part', () => {
     const stored = memoryStorage();
     const band = { ...preview, id: 'band', filename: `band-${Date.now()}.musicxml`, score: { ...preview.score, tracks: [{ name: 'Banjo' }, { name: 'Guitar' }, { name: 'Bass' }] } };
@@ -543,7 +583,7 @@ describe('notation player', () => {
     const band = { ...preview, id: 'band-9', filename: `band-print-${Date.now()}.musicxml`, lyricsSection: '', score: { ...preview.score, tracks: [{ name: 'Banjo' }, { name: 'Guitar' }] } };
     const hosts = { transport: document.createElement('div'), view: document.createElement('div'), parts: document.createElement('div') };
     Object.values(hosts).forEach(host => document.body.appendChild(host));
-    render(<Player controlsRef={exportControls} score={demo} preview={band} editing editChrome={hosts} />);
+    const { rerender } = render(<Player controlsRef={exportControls} score={demo} preview={band} editing editChrome={hosts} />);
     const api = alphaTab.FakeAlphaTabApi.latest;
     act(() => { api.playerReady.emit(); api.renderFinished.emit(); });
     fireEvent.click(within(hosts.parts).getByLabelText('Show Guitar'));
@@ -556,7 +596,38 @@ describe('notation player', () => {
     expect(api.print).toHaveBeenCalled();
     act(() => { vi.advanceTimersByTime(5000); });
     expect(dimming.dimOtherParts).toHaveBeenLastCalledWith(band.score, true);
+    exportScore('pdf');
+    rerender(<Player controlsRef={exportControls} score={demo} preview={band} editChrome={hosts} />);
+    dimming.dimOtherParts.mockClear();
+    act(() => { vi.advanceTimersByTime(5000); });
+    expect(dimming.dimOtherParts).not.toHaveBeenCalled();
     Object.values(hosts).forEach(host => host.remove());
+  });
+
+  it('falls back to the first visible part when all remembered part ids have been replaced', () => {
+    const filename = 'replaced-parts.musicxml';
+    memoryStorage().set(`playtab.parts.${filename}`, 'old');
+    const first = { ...preview, filename, partIds: ['old'], score: { ...preview.score, tracks: [{ name: 'Original' }] } };
+    const { rerender } = render(<Player score={demo} preview={first} />);
+    const replacement = { ...first, partIds: ['new'], score: { ...preview.score, tracks: [{ name: 'Replacement' }] } };
+    rerender(<Player score={demo} preview={replacement} />);
+    expect(alphaTab.FakeAlphaTabApi.latest.renderScore).toHaveBeenLastCalledWith(replacement.score, [0], { reuseViewport: true });
+  });
+
+  it('turns off multi rests when entering editing mode', () => {
+    const hosts = chromeHosts();
+    const { rerender } = render(<Player score={demo} editChrome={hosts} preferences={{ ...defaultPlayerPreferences(), multiRests: true }} />);
+    const api = alphaTab.FakeAlphaTabApi.latest;
+    api.score = { tracks: [], stylesheet: { multiTrackMultiBarRest: true } };
+    rerender(<Player score={demo} editChrome={hosts} preferences={{ ...defaultPlayerPreferences(), multiRests: true }} editing />);
+    expect(api.score.stylesheet.multiTrackMultiBarRest).toBe(false);
+  });
+
+  it('prints the horizontal continuous view with horizontal renderer layout', () => {
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} preferences={{ ...defaultPlayerPreferences(), scrollDirection: 'horizontal' }} />);
+    act(() => alphaTab.FakeAlphaTabApi.latest.renderFinished.emit());
+    exportScore('pdf');
+    expect(alphaTab.FakeAlphaTabApi.latest.print).toHaveBeenCalledWith(undefined, expect.objectContaining({ display: { barsPerRow: 4, layoutMode: 'horizontal' } }));
   });
 
   it('offers no parts panel for a banjo-only score', () => {
@@ -737,10 +808,10 @@ describe('notation player', () => {
       emptySelection: { ...place, noteId: null, string: 2, fret: null, kind: 'empty' as const } };
   }
 
-  async function outlined(selection: any, withGlyph: boolean, glyphs = 1, renders = 1, augment: (scene: ReturnType<typeof outlineScene>) => void = () => undefined) {
+  async function outlined(selection: any, withGlyph: boolean, glyphs = 1, renders = 1, augment: (scene: ReturnType<typeof outlineScene>) => void = () => undefined, paper = false) {
     const scene = outlineScene();
     augment(scene);
-    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={selection} />);
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={selection} preferences={paper ? { ...defaultPlayerPreferences(), scoreView: 'a4-portrait' } : undefined} passage={paper ? { start: selection, end: selection } : undefined} />);
     const api = alphaTab.FakeAlphaTabApi.latest as any;
     api.score = scene.score;
     api.boundsLookup = scene.lookup;
@@ -784,14 +855,44 @@ describe('notation player', () => {
       track.staves.push(twinStaff);
       const twinBounds = { beat: twinBeat, notes: [{ note: twinNote, noteHeadBounds: { x: 30, y: 140, w: 10, h: 8 } }], visualBounds: { x: 28, y: 130, w: 20, h: 60 }, onNotesX: 30 };
       (twinScene.lookup.staffSystems[0].bars[0].bars as any[]).push({ realBounds: { y: 120, h: 100 }, beats: [twinBounds] });
+      (twinScene.lookup.staffSystems[0].bars[0].bars as any[]).push({ realBounds: { y: 220, h: 100 }, beats: [{ ...twinBounds, notes: undefined }] });
     });
     expect(overlay.querySelectorAll('.editor-note-selection-html-note').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('positions selection and passage overlays in a paper view', async () => {
+    const scene = outlineScene();
+    const surface = await outlined(scene.noteSelection, false, 1, 1, paperScene => {
+      const bounds = paperScene.lookup.staffSystems[0].bars[0].bars[0].beats[0] as any;
+      bounds.barBounds = { masterBarBounds: { lineAlignedBounds: { x: 0, y: 30, w: 200, h: 60 } } };
+    }, true);
+    expect(surface.querySelector('.editor-note-selection-html-note')).toBeTruthy();
+    expect(surface.querySelector('.editor-passage-selection')).toBeTruthy();
+  });
+
+  it('outlines a selected note by id when the renderer reports a copied note', async () => {
+    const surface = await outlined(outlineScene().noteSelection, false, 1, 1, scene => {
+      const bounds = scene.lookup.staffSystems[0].bars[0].bars[0].beats[0];
+      bounds.notes[0].note = { ...scene.note };
+    });
+    expect(surface.querySelector('.editor-note-selection-html-note')).toBeTruthy();
   });
 
   it('frames the nearest of several matching fret numbers, and draws the outline again without doubling it', async () => {
     const scene = outlineScene();
     const surface = await outlined(scene.noteSelection, true, 3, 2);
     expect(surface.querySelectorAll('.editor-note-selection-svg')).toHaveLength(1);
+  });
+
+  it('keeps a selectable cell when note bounds are missing and the surface has not arrived', async () => {
+    const surface = await outlined(outlineScene().noteSelection, false, 1, 1, scene => {
+      (scene.lookup.staffSystems[0].bars[0].bars[0].beats[0] as any).notes = undefined;
+    });
+    expect(surface.querySelector('.editor-note-selection-empty')).toBeTruthy();
+    surface.remove();
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { callback(0); return 0; });
+    act(() => alphaTab.FakeAlphaTabApi.latest.postRenderFinished.emit());
+    expect(screen.getByTestId('notation').querySelector('.editor-note-selection-empty')).toBeTruthy();
   });
 
   it('outlines the selected note by framing its fret number, or with an overlay when no fret glyph is near', async () => {
@@ -883,6 +984,9 @@ describe('notation player', () => {
     onContextMenu.mockClear();
     fireEvent.contextMenu(root, { button: 2, clientX: 20, clientY: 20 });
     expect(onContextMenu).not.toHaveBeenCalled();
+    rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing onSelectionChange={onSelectionChange} onPassageChange={onPassageChange} />);
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: -5 });
+    expect(onPassageChange).toHaveBeenLastCalledWith(expect.objectContaining({ start: expect.anything() }));
   });
 
   it('projects and removes a blue written-passage overlay independently of note selection', () => {
@@ -915,6 +1019,10 @@ describe('notation player', () => {
     staff.track = track;
     const bars = [0, 1].map(index => ({ index, staff, voices: [] as any[], clef: 4, clefOttava: 2, masterBar: { keySignature: 0 } })) as any[];
     bars.forEach(bar => { const voice: any = { index: 0, bar, beats: beatsOf(bar, 3) }; bar.voices.push(voice); staff.bars.push(bar); });
+    // The second voice is iterated after the first, so its earlier beat must not replace the range's last beat.
+    const otherVoice: any = { index: 1, bar: bars[0], beats: [] };
+    otherVoice.beats.push({ ...bars[0].voices[0].beats[1], id: 99, voice: otherVoice });
+    bars[0].voices.push(otherVoice);
     // The first beat of the second bar is listed twice (as a shared beat), one beat has no bounds.
     bars[1].voices[0].beats.splice(1, 0, bars[1].voices[0].beats[0]);
     audition.writtenPlaybackRange.mockReturnValue({ startTick: 480, endTick: 1920 });
@@ -974,6 +1082,12 @@ describe('notation player', () => {
     audition.writtenPlaybackRange.mockReturnValueOnce(null as any);
     finish(api);
     expect(surface.querySelector('.editor-passage-selection')).toBeNull();
+    // A loaded score can temporarily have no tablature staff.
+    api.boundsLookup = scene.lookup;
+    api.score = { tracks: [], masterBars: [{ start: 0 }] };
+    finish(api);
+    expect(surface.querySelector('.editor-passage-selection')).toBeNull();
+    api.score = scene.score;
     // Playing the selection draws its range as bands only.
     const beatBounds = { beat: scene.score.tracks[0].staves[0].bars[0].voices[0].beats[0], visualBounds: { x: 10, y: 20, w: 25, h: 40 }, realBounds: { x: 10, y: 20, w: 25, h: 40 }, notes: [] };
     api.boundsLookup = { staffSystems: [], findBeat: vi.fn(() => beatBounds), getBeatAtPos: vi.fn(), getNoteAtPos: vi.fn() };
@@ -1044,6 +1158,45 @@ describe('notation player', () => {
     expect(onSelectionChange).toHaveBeenCalledWith(expect.objectContaining({ noteId: 7, string: 1, measure: 1, beat: 1 }));
     act(() => api.beatMouseDown.emit(beat));
     expect(onSelectionChange).toHaveBeenCalledWith(expect.objectContaining({ kind: 'rest', string: null }));
+  });
+
+  it('navigates a pitch-only selection, handles stale string positions and ranges to the measure end', () => {
+    const onSelectionChange = vi.fn();
+    const onPassageChange = vi.fn();
+    const onContextMenu = vi.fn();
+    const onFretKey = vi.fn(() => true);
+    const staff: any = { index: 0, tuning: [60, 60, 60], track: { index: 0 } };
+    const bar: any = { index: 0, staff };
+    const voice: any = { index: 0, bar, beats: [] };
+    const beats = [0, 1].map(index => ({ index, graceType: 0, graceGroup: null, isRest: false, notes: [] as any[], voice }));
+    beats.forEach(beat => beat.notes.push({ id: beat.index + 1, string: 0, fret: 0, beat }));
+    beats[0].notes.push({ id: 9, string: 0, fret: 2, beat: beats[0] });
+    voice.beats = beats; bar.voices = [voice]; staff.bars = [bar];
+    const initial = selectionFromBeat(beats[0] as any, 'empty', null);
+    const props = { score: demo, editing: true, onSelectionChange, onPassageChange, onContextMenu, onFretKey, editChrome: chromeHosts() };
+    const { rerender } = render(<Player {...props} selection={initial} />);
+    const api = alphaTab.FakeAlphaTabApi.latest;
+    api.score = { tracks: [{ staves: [staff] }] };
+    const notation = screen.getByTestId('notation');
+    fireEvent.keyDown(notation, { key: 'ArrowRight' });
+    expect(onSelectionChange.mock.lastCall![0]).toMatchObject({ beat: 2 });
+    fireEvent.keyDown(notation, { key: 'ArrowDown' });
+    expect(onSelectionChange.mock.lastCall![0]).toMatchObject({ string: 2 });
+    fireEvent.keyDown(notation, { key: '4' });
+    expect(onFretKey).toHaveBeenCalledWith(initial, '4');
+    fireEvent.keyDown(notation, { key: 'ArrowRight', shiftKey: true, ctrlKey: true });
+    expect(onPassageChange.mock.lastCall![0]).toMatchObject({ start: { beat: 1 }, end: { beat: 2 } });
+    rerender(<Player {...props} selection={initial} passage={{ start: initial, end: initial }} />);
+    fireEvent.keyDown(notation, { key: 'ContextMenu' });
+    expect(onContextMenu.mock.lastCall![0]).toMatchObject({ scope: 'range' });
+    // A stale location still has a sensible empty-cell destination on vertical navigation.
+    rerender(<Player {...props} selection={{ ...initial, measure: 99 }} />);
+    fireEvent.keyDown(notation, { key: 'ArrowDown' });
+    expect(onSelectionChange.mock.lastCall![0]).toMatchObject({ measure: 99, kind: 'empty', string: 2 });
+    api.score = null;
+    const count = onSelectionChange.mock.calls.length;
+    fireEvent.keyDown(notation, { key: 'ArrowRight' });
+    expect(onSelectionChange).toHaveBeenCalledTimes(count);
   });
 
   it('navigates to the next beat while retaining the selected string', () => {
@@ -1183,6 +1336,9 @@ describe('notation player', () => {
     expect(api.play).toHaveBeenCalled();
     exportControls.current!.playPitch(60);
     expect(api.player.playOneTimeMidiFile).toHaveBeenCalledTimes(1);
+    api.score = null;
+    exportControls.current!.playPitch(62);
+    expect(audition.pitchNoteMidi).toHaveBeenLastCalledWith(62, 0);
   });
 
   it('extends a range given from outside from its first beat when Shift+Arrow is pressed', () => {
@@ -1243,6 +1399,21 @@ describe('notation player', () => {
     exportControls.current!.playFrom();
     exportControls.current!.playPitch(60);
     expect((alphaTab.FakeAlphaTabApi.latest as any).play).not.toHaveBeenCalled();
+  });
+
+  it('restarts an audition at the passage start and returns to zero if its score has gone', () => {
+    const selection = { noteId: null, track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: null, kind: 'empty' as const, graceIndex: null, graceGroupId: null };
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={selection} />);
+    const api = alphaTab.FakeAlphaTabApi.latest;
+    api.score = { tracks: [], masterBars: [] };
+    act(() => api.playerReady.emit());
+    act(() => exportControls.current!.playSelection());
+    audition.writtenPlaybackRange.mockReturnValueOnce({ startTick: 120, endTick: 480 });
+    fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+    expect(api.tickPosition).toBe(120);
+    api.score = null;
+    fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+    expect(api.tickPosition).toBe(0);
   });
 
   it('reports a selection that cannot be played, and stops the player before it starts another passage', () => {
@@ -1381,7 +1552,7 @@ describe('notation player', () => {
     surface.className = 'at-surface';
     vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, right: 300, bottom: 300 } as DOMRect);
     root.append(surface);
-    const lanes = [36, 38, 42];
+    const lanes = [36, 38, 42, 46];
     // A tab staff for the drum part, and the percussion staff drawn from it.
     const track: any = { index: 0, staves: [] };
     const tabStaff: any = { index: 0, tuning: lanes, capo: 0, track, bars: [] };
@@ -1423,6 +1594,12 @@ describe('notation player', () => {
     expect(onPitchDrag).toHaveBeenCalledWith(expect.objectContaining({ noteId: 20, kind: 'note', string: expect.any(Number) }), expect.any(Number));
     // An empty spot names the drum written there; a drag from it is not a hit being moved.
     noteAt = null;
+    tab.beat.isRest = true;
+    const hiHatLine = [...Array(11).keys()].find(candidate => keysAt(candidate, lanes).length > 1)!;
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: 80 - hiHatLine * 10 });
+    expect(onSelection.mock.lastCall![0]).toMatchObject({ kind: 'rest', staffAlternatives: expect.any(Array) });
+    tab.beat.isRest = false;
+    fireEvent.mouseUp(window);
     fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: y });
     expect(onSelection).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'empty' }), false, 'beat');
     const drags = onPitchDrag.mock.calls.length;
@@ -1430,6 +1607,17 @@ describe('notation player', () => {
     expect(onPitchDrag).toHaveBeenCalledTimes(drags);
     // A spot above the staff (the measure number) is the measure.
     fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: -20 });
+    expect(onSelection.mock.lastCall![0]).not.toHaveProperty('staffPitch');
+    // A drag ending outside the drum lanes cannot invent a drum pitch.
+    noteAt = drum.note;
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: y });
+    const beforeMissingPitch = onPitchDrag.mock.calls.length;
+    fireEvent.mouseUp(window, { clientX: 20, clientY: -200 });
+    expect(onPitchDrag).toHaveBeenCalledTimes(beforeMissingPitch);
+    found.barBounds.masterBarBounds.bars = [];
+    noteAt = null;
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: y });
+    expect(onSelection.mock.lastCall![0]).not.toHaveProperty('staffPitch');
     detach();
   });
 
@@ -1458,7 +1646,7 @@ describe('notation player', () => {
     const onEditPart = vi.fn();
     const onPitchDrag = vi.fn();
     const onNoteMove = vi.fn();
-    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing onEditPart={onEditPart} onPitchDrag={onPitchDrag} onNoteMove={onNoteMove} onSelectionChange={vi.fn()} />);
+    const { rerender } = render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing onEditPart={onEditPart} onPitchDrag={onPitchDrag} onNoteMove={onNoteMove} onSelectionChange={vi.fn()} />);
     const api = alphaTab.FakeAlphaTabApi.latest as any;
     api.score = { tracks: [banjo, guitar], masterBars: [{ start: 0 }] };
     const root = screen.getByTestId('notation');
@@ -1503,6 +1691,22 @@ describe('notation player', () => {
     act(() => api.playerStateChanged.emit({ state: 1 }));
     api.customScrollHandler.forceScrollTo({});
     expect(follow).toHaveBeenCalledTimes(1);
+    // The same listeners remain mounted in read mode and must not forward editing gestures.
+    rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} onEditPart={onEditPart} onPitchDrag={onPitchDrag} onNoteMove={onNoteMove} onSelectionChange={vi.fn()} />);
+    onEditPart.mockClear(); onPitchDrag.mockClear(); onNoteMove.mockClear();
+    current = guitarBeat; noteAt = null;
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: 20 });
+    fireEvent.mouseUp(window);
+    expect(onEditPart).not.toHaveBeenCalled();
+    current = drumBeat; noteAt = drumBeat.notes[0];
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: y + 30 });
+    fireEvent.mouseUp(window, { clientX: 20, clientY: y });
+    expect(onPitchDrag).not.toHaveBeenCalled();
+    current = tabBeat; noteAt = tabBeat.notes[0];
+    fireEvent.mouseDown(root, { button: 0, altKey: true, clientX: 20, clientY: 20 });
+    current = tabSecond; noteAt = null;
+    fireEvent.mouseUp(window, { clientX: 80, clientY: 20 });
+    expect(onNoteMove).not.toHaveBeenCalled();
   });
 
   it('reads the pitch clicked on the notation staff from the noteheads drawn there, and lets a notehead be dragged to another pitch', () => {
@@ -1523,7 +1727,7 @@ describe('notation player', () => {
     // Three notes on different steps (G4, B4, D5), drawn 12 px apart on the notation row.
     const values = [67, 71, 74];
     // One spelled by the key, one forced sharp, one forced flat, so each way of spelling a drawn notehead is read.
-    const modes = [0, 3, 5];
+    const modes = [2, 3, 5];
     values.forEach((value, index) => beats[index].notes.push({ id: index + 1, string: 3, fret: 0, beat: beats[index], realValue: value, accidentalMode: modes[index] }));
     const heads = [{ y: 40, h: 8 }, { y: 28, h: 8 }, { y: 16, h: 8 }];
     const notationBar: any = { realBounds: { y: 0, h: 80 }, visualBounds: { y: 0, h: 80 }, beats: [] };
@@ -1551,6 +1755,32 @@ describe('notation player', () => {
     fireEvent.mouseMove(window, { clientX: 35, clientY: 60, buttons: 1 });
     fireEvent.mouseUp(window, { clientX: 35, clientY: 56 });
     expect(onPitchDrag).toHaveBeenCalledWith(expect.objectContaining({ noteId: 1 }), expect.any(Number));
+    const successfulDrags = onPitchDrag.mock.calls.length;
+    fireEvent.mouseDown(root, { button: 0, clientX: 35, clientY: 44 });
+    fireEvent.mouseUp(window, { clientX: 35, clientY: 150 });
+    expect(onPitchDrag).toHaveBeenCalledTimes(successfulDrags);
+    fireEvent.mouseDown(root, { button: 0, clientX: 35, clientY: 44 });
+    surface.remove();
+    fireEvent.mouseUp(window, { clientX: 35, clientY: 60 });
+    expect(onPitchDrag).toHaveBeenCalledTimes(successfulDrags);
+    root.append(surface);
+    // The clicked beat can be blank while adjacent noteheads still locate its pitch.
+    notationBar.beats[0].notes = undefined;
+    noteAt = null;
+    fireEvent.mouseDown(root, { button: 0, clientX: 35, clientY: 44 });
+    expect(onSelection.mock.lastCall![0]).toMatchObject({ kind: 'empty', staffPitch: expect.any(Number) });
+    fireEvent.mouseUp(window);
+    notationBar.beats[0].notes = [{ note: beats[0].notes[0], noteHeadBounds: { x: 30, ...heads[0], w: 10 } }];
+    notationBar.beats.forEach((bounds: any) => bounds.notes[0].noteHeadBounds.h = 0);
+    fireEvent.mouseDown(root, { button: 0, clientX: 35, clientY: 44 });
+    expect(onSelection.mock.lastCall![0]).toMatchObject({ kind: 'empty', staffPitch: expect.any(Number) });
+    fireEvent.mouseUp(window);
+    notationBar.beats.forEach((bounds: any) => bounds.notes[0].noteHeadBounds.h = 8);
+    beats[0].isRest = true;
+    fireEvent.mouseDown(root, { button: 0, clientX: 35, clientY: 5 });
+    expect(onSelection.mock.lastCall![0]).toMatchObject({ kind: 'rest', staffPitch: expect.any(Number) });
+    fireEvent.mouseUp(window);
+    beats[0].isRest = false;
     // A click well away from the noteheads is an empty position at that pitch, on the notation staff.
     noteAt = null;
     fireEvent.mouseDown(root, { button: 0, clientX: 35, clientY: 5 });
@@ -1582,7 +1812,7 @@ describe('notation player', () => {
       const tabBar: any = { realBounds: { y: 0, h: barHeight }, visualBounds: { y: 0, h: barHeight }, beats: [] };
       tabBar.beats.push({ beat, barBounds: tabBar, onNotesX: 30, visualBounds: { x: 20, y: 0, w: 30, h: barHeight }, notes: notes(beat) });
       const api = new alphaTab.FakeAlphaTabApi() as any;
-      api.boundsLookup = { staffSystems: [{ bars: [{ bars: [tabBar] }] }], getBeatAtPos: vi.fn(() => beat), findBeat: vi.fn(() => tabBar.beats[0]), getNoteAtPos: vi.fn(() => null) };
+      api.boundsLookup = { staffSystems: [{ bars: [{ bars: [tabBar] }, { bars: [] }] }], getBeatAtPos: vi.fn(() => beat), findBeat: vi.fn(() => tabBar.beats[0]), getNoteAtPos: vi.fn(() => null) };
       const onSelection = vi.fn();
       const onContext = vi.fn(() => true);
       const detach = createEditingStaffInteractionHandler(root, api, 'continuous', onSelection, onContext);
@@ -1596,6 +1826,13 @@ describe('notation player', () => {
     };
     // With bounds, the five strings share the beat's height: a click at 50 of 80 is the fourth string.
     expect(run(80)).toMatchObject({ kind: 'empty', string: 4 });
+    // Reversed drawn row centers cannot define positive tablature spacing.
+    expect(run(80, () => [
+      { note: { string: 5 }, noteHeadBounds: { y: 60, h: 8 } },
+      { note: { string: 1 }, noteHeadBounds: { y: 0, h: 8 } },
+    ])).toMatchObject({ kind: 'empty', string: 4 });
+    // A single note on a row with zero height uses the stable default spacing.
+    expect(run(0, () => [{ note: { string: 5 }, noteHeadBounds: { y: 0, h: 8 } }])).toMatchObject({ kind: 'empty', string: 4 });
     // With none the strings sit 14 px apart from the top: 50 px rounds to the fifth.
     expect(run(0)).toMatchObject({ kind: 'empty', string: 5 });
     // A beat drawn without a notes list, and a note that is on none of the part's strings, give no row to measure from.
@@ -1670,6 +1907,27 @@ describe('notation player', () => {
     expect(onContext).not.toHaveBeenCalled();
     fireEvent.contextMenu(root, { button: 2, clientX: 20, clientY: 110 });
     expect(onContext).toHaveBeenCalledWith(expect.objectContaining({ track: 1 }), 'beat', 20, 110);
+    banjo.isRest = true;
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: 5 });
+    expect(onSelection.mock.lastCall![0]).toMatchObject({ kind: 'rest' });
+    fireEvent.mouseUp(window);
+    banjo.isRest = false;
+    // A rendered row with no beat metadata still falls back to the beat alphaTab found.
+    bars[0].beats = [];
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: 5 });
+    expect(onSelection.mock.lastCall![0]).toMatchObject({ track: 1 });
+    fireEvent.mouseUp(window);
+    // Incomplete row metadata must not turn an actual other-part beat into an editable measure.
+    bars[0].beats = [{ beat: {} as any }];
+    const beforeIncompleteRow = onSelection.mock.calls.length;
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: 5 });
+    expect(onSelection).toHaveBeenCalledTimes(beforeIncompleteRow);
+    bars[0] = barOf(guitar, 20);
+    const count = onSelection.mock.calls.length;
+    bars[1] = barOf(beatOf(2), 100);
+    fireEvent.mouseDown(root, { button: 0, clientX: 20, clientY: 5 });
+    expect(onSelection).toHaveBeenCalledTimes(count);
+    bars[1] = barOf(banjo, 100);
     detach();
 
     // A beat alphaTab has no bounds for cannot be selected.
@@ -1729,6 +1987,14 @@ describe('notation player', () => {
       keyboard = false;
       expect(menu({ button: 0, clientX: 40, clientY: 40 }).defaultPrevented).toBe(true);
       expect(onContext).toHaveBeenLastCalledWith(expect.anything(), 'beat', 40, 40);
+      pointer('pointerup', 40, 40);
+      vi.advanceTimersByTime(1000);
+      onContext.mockReturnValue(false);
+      pointer('pointerdown', 40, 40);
+      expect(menu({ button: 0, clientX: 40, clientY: 40 }).defaultPrevented).toBe(false);
+      pointer('pointerup', 40, 40);
+      pointer('pointerdown', 40, 40);
+      vi.advanceTimersByTime(600);
       pointer('pointerup', 40, 40);
       detach();
       // Without a keyboard-menu check, a menu event that is not a right-click is left alone.
@@ -2066,6 +2332,7 @@ describe('notation player', () => {
     act(() => {
       api.renderFinished.emit();
       api.playbackRangeHighlightChanged.emit({ highlightBlocks: [] });
+      api.playbackRangeHighlightChanged.emit({});
     });
     Object.defineProperty(window, 'requestAnimationFrame', { configurable: true, value: undefined });
     act(() => api.renderFinished.emit());
@@ -2242,6 +2509,26 @@ describe('notation player', () => {
     vi.runAllTimers();
   });
 
+  it('tolerates an export control retained after the player unmounts', () => {
+    const controls = { current: null as PlayerControls | null };
+    const { unmount } = render(<Player score={demo} controlsRef={controls} />);
+    const retained = controls.current!;
+    unmount();
+    expect(() => retained.openExport()).not.toThrow();
+    expect(() => retained.playFrom()).not.toThrow();
+    expect(() => retained.playPitch(60)).not.toThrow();
+  });
+
+  it('opens and closes the export dialog without native dialog methods', () => {
+    readyPlayer();
+    const dialog = document.querySelector('.export-dialog') as HTMLDialogElement;
+    Object.defineProperties(dialog, { showModal: { value: undefined, configurable: true }, close: { value: undefined, configurable: true } });
+    act(() => exportControls.current?.openExport());
+    expect(dialog.open).toBe(true);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel', exact: true }));
+    expect(dialog.open).toBe(false);
+  });
+
   it('uses native dialog methods when the browser provides them', () => {
     const originalShowModal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');
     const originalClose = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close');
@@ -2362,6 +2649,9 @@ describe('notation player', () => {
     api.renderScore.mockImplementationOnce(() => { throw new Error('Layout exploded.'); });
     rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={{ ...demo, tempo: demo.tempo + 1 }} onRenderResult={result => results.push(result)} />);
     expect(results.at(-1)).toEqual({ ok: false, message: 'Layout exploded.' });
+    api.renderScore.mockImplementationOnce(() => { throw new Error(); });
+    rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={{ ...demo, tempo: demo.tempo + 2 }} onRenderResult={result => results.push(result)} />);
+    expect(results.at(-1)).toEqual({ ok: false, message: 'The score could not be rendered.' });
   });
 
   it('offers chord diagrams separately from imported chord names', () => {
@@ -2431,14 +2721,18 @@ describe('notation player', () => {
 
   it('measures its chrome when the browser reports resizes, and stops observing when it goes', () => {
     const observed: Element[] = [];
+    const callbacks: (() => void)[] = [];
     const disconnect = vi.fn();
-    vi.stubGlobal('ResizeObserver', class { constructor(public callback: () => void) {} observe(element: Element) { observed.push(element); } disconnect = disconnect; });
+    vi.stubGlobal('ResizeObserver', class { constructor(public callback: () => void) { callbacks.push(callback); } observe(element: Element) { observed.push(element); } disconnect = disconnect; });
     const chrome = document.createElement('div');
     chrome.className = 'edit-chrome';
+    vi.spyOn(chrome, 'getBoundingClientRect').mockReturnValue({ height: 40.4 } as DOMRect);
     document.body.append(chrome);
     try {
       const { unmount } = render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing />);
       expect(observed).toContain(chrome);
+      callbacks.forEach(callback => callback());
+      expect((alphaTab.FakeAlphaTabApi.latest.settings as any).player.scrollOffsetY).toBe(-53);
       unmount();
       expect(disconnect).toHaveBeenCalled();
     } finally {
@@ -2461,13 +2755,19 @@ describe('notation player', () => {
   it('reports TEF export request and response failures', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({ ok: false, status: 422, json: async () => ({ error: 'TEF2 cannot represent this score.' }) })
-      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => { throw new Error('not json'); } });
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => { throw new Error('not json'); } })
+      .mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({}) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ content: btoa('TEF'), filename: 'tune.tef' }) });
     vi.stubGlobal('fetch', fetchMock);
     readyPlayer();
     exportScore('tef2');
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('TEF2 cannot represent this score.'));
     exportScore('tef3');
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('TEF export returned an invalid file.'));
+    exportScore('tef2');
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('TEF export failed (503).'));
+    exportScore('tef2');
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('TEF export completed.'));
   });
 
   it('prints a lyrics preview after fitting wide notation to the popup page', async () => {
@@ -2526,7 +2826,7 @@ describe('notation player', () => {
   });
 
   it('prints when the popup has no notation surface to fit', async () => {
-    readyPlayer(preview);
+    readyPlayer({ ...preview, score: { ...preview.score, title: '' } });
     const popup = {
       closed: false,
       document: { write: vi.fn(), close: vi.fn(), title: '', fonts: { ready: Promise.resolve() }, querySelector: () => ({ querySelector: () => null }) },
@@ -2538,5 +2838,6 @@ describe('notation player', () => {
     await Promise.resolve();
     vi.runAllTimers();
     expect(popup.print).toHaveBeenCalled();
+    expect(popup.document.title).toBe(demo.title);
   });
 });

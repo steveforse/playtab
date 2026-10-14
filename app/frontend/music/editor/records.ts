@@ -32,7 +32,8 @@ function measureTabRecords(measure: Element, staff: number): MeasureRecord[] {
       memberByVoice.set(voice, 0);
       if (grace) {
         if (!graceActiveByVoice.get(voice)) graceGroupByVoice.set(voice, (graceGroupByVoice.get(voice) ?? -1) + 1);
-        graceIndexByVoice.set(voice, graceActiveByVoice.get(voice) ? (graceIndexByVoice.get(voice) ?? -1) + 1 : 0);
+        // An active grace run already initialized its first note's index.
+        graceIndexByVoice.set(voice, graceActiveByVoice.get(voice) ? graceIndexByVoice.get(voice)! + 1 : 0);
       }
       graceActiveByVoice.set(voice, grace);
     } else memberByVoice.set(voice, (memberByVoice.get(voice) ?? 0) + 1);
@@ -40,7 +41,8 @@ function measureTabRecords(measure: Element, staff: number): MeasureRecord[] {
     if (!technical || !child(technical, 'string')) return [];
     return [{ child: position, beat: beatByVoice.get(voice) ?? 0, voice, string: Number(text(child(technical, 'string'))),
       fret: Number(text(child(technical, 'fret'))), grace, graceGroup: grace ? graceGroupByVoice.get(voice) ?? 0 : null,
-      graceIndex: grace ? graceIndexByVoice.get(voice) ?? 0 : null, chordMember: memberByVoice.get(voice) ?? 0 }];
+      // Both ordinary heads and chord members assign their member index above.
+      graceIndex: grace ? graceIndexByVoice.get(voice) ?? 0 : null, chordMember: memberByVoice.get(voice)! }];
   });
 }
 

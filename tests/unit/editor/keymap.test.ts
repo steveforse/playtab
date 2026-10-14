@@ -12,6 +12,8 @@ describe('keyboard registry', () => {
     expect(keyConflicts([{ ...base, chords: ['Ctrl+Z'], scope: 'global' }, { ...base, chords: ['Cmd+Z'] }])).toHaveLength(1);
     expect(keyConflicts([{ ...base, chords: ['1'] }, { ...base, chords: ['1'], scope: 'note-input' }])).toHaveLength(1);
     expect(keyConflicts([{ ...base, chords: ['1'] }, { ...base, chords: ['1'], scope: 'note-input', shadows: true }])).toEqual([]);
+    expect(keyConflicts([{ ...base, chords: ['1'], scope: 'note-input', shadows: true }, { ...base, chords: ['1'] }])).toEqual([]);
+    expect(keyConflicts([{ ...base, chords: ['1'], scope: 'global', shadows: true }, { ...base, chords: ['1'] }])).toHaveLength(1);
   });
 
   it('treats modifier order and case as the same chord', () => {

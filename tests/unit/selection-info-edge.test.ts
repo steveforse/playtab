@@ -33,5 +33,30 @@ describe('selection info for a source it cannot read', () => {
     expect(staffSuggestion(62, preview, demo)).toMatchObject({ string: expect.any(Number) });
     expect(staffSuggestion(10, preview, demo)).toBeNull();
     expect(staffSuggestion(62, null, demo)).toMatchObject({ string: expect.any(Number) });
+    expect(inspectSelection(note, preview, demo, '5', 'pitch').moveOutcome?.reason).toContain('outside 0–36');
+  });
+
+  it('reports invalid destination frets and the missing part of a fifth string', () => {
+    const native = { ...demo, measures: [{ beats: [{ duration: 4 as const, notes: [{ string: 3, fret: 2 }] }] }] };
+    const selected = { ...note, string: 3, fret: 2 };
+    expect(inspectSelection(selected, null, native, '5', 'pitch').moveOutcome?.reason).toContain('fret -10');
+    expect(inspectSelection(selected, null, native, '5', 'fret').moveOutcome?.reason).toContain('fret 2 is not on it');
+    expect(inspectSelection(selected, null, native, '99', 'pitch').moveOutcome?.reason).toContain('outside 0–36');
+    expect(inspectSelection(selected, null, native, 'not a string', 'pitch').moveOutcome).toBeNull();
+    const chord = { ...native, measures: [{ beats: [{ duration: 4 as const, notes: [{ string: 3, fret: 2 }, { string: 2, fret: 0 }] }] }] };
+    expect(inspectSelection(selected, null, chord, '2', 'fret').moveOutcome?.reason).toContain('already has a note');
+    const high = { ...native, measures: [{ beats: [{ duration: 4 as const, notes: [{ string: 1, fret: 10 }] }] }] };
+    const higher = { ...selected, string: 1, fret: 10 };
+    expect(inspectSelection(higher, null, high, '5', 'pitch').moveOutcome).toMatchObject({ fret: 10, reason: null });
+    expect(inspectSelection(higher, null, high, '5', 'fret').moveOutcome?.pitch).toBe('C5');
+  });
+
+  it('handles a stale native selection and a score with no playable open strings', () => {
+    const info = inspectSelection({ ...note, measure: 99 }, null, demo, '2', 'fret');
+    expect(info.selectedDetails).toMatchObject({ offset: 'Offset 0', pitch: 'Rest / empty string', pitchValue: null });
+    expect(info.selectedBeatCount).toBe(1);
+    expect(info.selectedRhythm?.denominator).toBeNull();
+    expect(info.moveOutcome).toBeNull();
+    expect(staffSuggestion(62, null, { ...demo, tuning: [] })).toBeNull();
   });
 });

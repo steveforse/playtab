@@ -128,19 +128,20 @@ function measureMarks(measure: Element, startDivisions: number, previous?: Eleme
     for (const tag of technicalChildren) {
       if (tag === removedBend) continue;
       let kind = tag.localName;
-      let number = tag.localName === 'fingering' ? tag.textContent?.trim() || '' : tag.getAttribute('number') || '1';
+      const annotation = tag.textContent || '';
+      let number = tag.localName === 'fingering' ? annotation.trim() : tag.getAttribute('number') || '1';
       if (tag.localName === 'other-technical') {
-        const unresolved = tag.textContent?.match(/(?:Unresolved TEF fingering annotation code|TEF fingering code)\s+(\d+)/i);
+        const unresolved = annotation.match(/(?:Unresolved TEF fingering annotation code|TEF fingering code)\s+(\d+)/i);
         // TablEdit's thumb stroke (stroke 1) is drawn as the thumb's T.
-        const thumb = tag.textContent?.match(/TEF (?:fingering\s+T(?:humb)?|stroke 1)$/i);
-        const rightHand = tag.textContent?.match(/TEF fingering\s+([IMRP])$/i);
-        const pdfRightHand = tag.textContent?.match(/TEF right-hand fingering\s+([mpt])$/i);
-        const pdfStrum = tag.textContent?.match(/TEF strum\s+(up|down)$/i);
-        const rake = tag.textContent?.match(/TEF rake/i);
-        const checkFret = tag.textContent?.trim() === 'Playtab check fret';
-        const silent = tag.textContent?.trim() === 'Playtab silent';
-        const belowFifthCapo = /^TEF below fifth capo \d+$/.test(tag.textContent?.trim() ?? '');
-        const printedTechnique = tag.textContent?.match(/TEF (slide|bend)\s+(.+)/i);
+        const thumb = annotation.match(/TEF (?:fingering\s+T(?:humb)?|stroke 1)$/i);
+        const rightHand = annotation.match(/TEF fingering\s+([IMRP])$/i);
+        const pdfRightHand = annotation.match(/TEF right-hand fingering\s+([mpt])$/i);
+        const pdfStrum = annotation.match(/TEF strum\s+(up|down)$/i);
+        const rake = annotation.match(/TEF rake/i);
+        const checkFret = annotation.trim() === 'Playtab check fret';
+        const silent = annotation.trim() === 'Playtab silent';
+        const belowFifthCapo = /^TEF below fifth capo \d+$/.test(annotation.trim());
+        const printedTechnique = annotation.match(/TEF (slide|bend)\s+(.+)/i);
         if (checkFret) {
           kind = 'check-fret';
           number = '';

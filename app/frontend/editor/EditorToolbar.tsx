@@ -54,7 +54,8 @@ export function EditorToolbar({ commands, fret, onHelp }: {
   const active = useRef<string | null>(null);
   const closed = useRef({ label: '', at: 0 });
   const [menu, setMenu] = useState<{ label: string; entries: readonly MenuEntry[]; x: number; y: number; trigger: HTMLElement } | null>(null);
-  const buttons = () => Array.from(ref.current?.querySelectorAll<HTMLButtonElement>(':scope > .editor-toolbar-group button:not(:disabled)') ?? []);
+  // Keyboard events only run while the toolbar element and its ref are mounted.
+  const buttons = () => Array.from(ref.current!.querySelectorAll<HTMLButtonElement>(':scope > .editor-toolbar-group button:not(:disabled)'));
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const list = buttons();
     const index = list.indexOf(document.activeElement as HTMLButtonElement);
@@ -98,10 +99,11 @@ export function EditorToolbar({ commands, fret, onHelp }: {
         const disabled = Boolean(command.disabled);
         const name = item.name ?? command.ariaLabel ?? command.label;
         return <button key={id} type="button" className="editor-toolbar-button" aria-label={name}
-          title={commandTitle({ ...command, iconOnly: true, disabled }) ?? name}
+          title={commandTitle({ ...command, iconOnly: true, disabled })!}
           aria-pressed={command.pressed} disabled={disabled}
           tabIndex={id === stop ? 0 : -1} onFocus={() => { active.current = id; }} onClick={event => command.run(event.currentTarget)}>
-          {icon ? <Icon name={icon} /> : name}
+          {/* Every fixed ribbon button has an icon (checked with its command inventory). */}
+          <Icon name={icon!} />
         </button>;
       })}
     </div>)}
@@ -111,10 +113,11 @@ export function EditorToolbar({ commands, fret, onHelp }: {
     </div>}
     <ContextMenu at={menu && { x: menu.x, y: menu.y }} entries={menu?.entries ?? []} commands={commands} label={menu?.label ?? ''}
       onClose={ran => {
-        const trigger = menu?.trigger;
-        if (!ran) closed.current = { label: menu?.label ?? '', at: Date.now() };
+        // ContextMenu only dispatches actions while this menu is open.
+        const trigger = menu!.trigger;
+        if (!ran) closed.current = { label: menu!.label, at: Date.now() };
         setMenu(null);
-        if (!ran) trigger?.focus();
+        if (!ran) trigger.focus();
       }} />
   </div>;
 }

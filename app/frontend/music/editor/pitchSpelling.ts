@@ -104,7 +104,8 @@ function targetNotes(document: Document, score: model.Score, positions: RhythmPo
   const seeds: { note: Element; voice: string }[] = [];
   for (const position of positions) {
     const { lanes } = beatLaneGroups(document, score, position, true);
-    const tab = lanes.find(lane => lane.staff === tabStaff) ?? lanes[0];
+    // beatLaneGroups resolves the TAB target before adding any paired lanes.
+    const tab = lanes.find(lane => lane.staff === tabStaff)!;
     tab.group.filter(note => Boolean(child(note, 'pitch'))).forEach(note => seeds.push({ note, voice: String(position.voice + 1) }));
   }
   const sequences = new Map<string, Element[]>();
@@ -122,7 +123,8 @@ function targetNotes(document: Document, score: model.Score, positions: RhythmPo
   const voiceOf = new Map<Element, string>();
   sequences.forEach((sequence, voice) => sequence.forEach(note => voiceOf.set(note, voice)));
   return {
-    tab, partnersOf: (note: Element) => everything.get(note) ?? [],
+    // Every caller passes a member of tab (or a filtered subset of it).
+    tab, partnersOf: (note: Element) => everything.get(note)!,
     // The note a hammer-on, pull-off or slide joins this one to, on the same string.
     joinedTo: (note: Element) => {
       const sequence = sequences.get(voiceOf.get(note) ?? '') ?? [];

@@ -106,8 +106,9 @@ export function GraceDialog({ target, onApply, onRemove, onClose, returnFocus, s
     <div className="duplicate-dialog-actions">
       <button type="button" data-dialog-first={!group || group.readOnly.length ? '' : undefined} onClick={() => onClose()}>Cancel</button>
       {group?.existing && <button type="button" onClick={() => setGraceError(onRemove(placement) ?? '')}>Remove grace group</button>}
+      {/* An enabled button captures this render's successfully previewed source. */}
       {group && !group.readOnly.length && <button type="button" disabled={!gracePreview?.candidate}
-        onClick={() => { if (gracePreview?.candidate) setGraceError(onApply(gracePreview.candidate, graceBeats, placement) ?? ''); }}>Apply grace group</button>}
+        onClick={() => setGraceError(onApply(gracePreview!.candidate!, graceBeats, placement) ?? '')}>Apply grace group</button>}
     </div>
   </dialog>
   );

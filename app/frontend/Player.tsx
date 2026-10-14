@@ -274,7 +274,7 @@ export function defaultPlayerPreferences(): PlayerPreferences {
     multiRests: false,
     hideTabClef: false,
     showNotation: false,
-    soundFontId: availableSoundFonts.find(option => option.id === preferredSoundFontId)?.id || availableSoundFonts[0]?.id || 'musescore-general-lite',
+    soundFontId: availableSoundFonts.find(option => option.id === preferredSoundFontId)?.id || availableSoundFonts[0].id,
   };
 }
 
@@ -342,11 +342,12 @@ export function paginatedPageForY(root: HTMLElement, originalY: number) {
 export function paginatedCursorPosition(root: HTMLElement, originalY: number) {
   const { page, pageIndex, pageTops } = paginatedPageForY(root, originalY);
   if (!page) return { x: 0, y: originalY };
-  const surface = page.parentElement;
-  const surfaceMarginLeft = surface ? Number.parseFloat(getComputedStyle(surface).marginLeft) || 0 : 0;
+  // The page was queried inside the surface, so it always has its parent.
+  const surface = page.parentElement!;
+  const surfaceMarginLeft = Number.parseFloat(getComputedStyle(surface).marginLeft) || 0;
   return {
     x: page.offsetLeft + surfaceMarginLeft,
-    y: page.offsetTop + Math.max(0, originalY - (pageTops[pageIndex] ?? 0)),
+    y: page.offsetTop + Math.max(0, originalY - pageTops[pageIndex]),
   };
 }
 
@@ -421,7 +422,8 @@ function editingStringRows(lookup: NonNullable<AlphaTabApi['boundsLookup']>, bea
     const meanString = rowCenters.reduce((sum, row) => sum + row.string, 0) / rowCenters.length;
     const meanY = rowCenters.reduce((sum, row) => sum + row.y, 0) / rowCenters.length;
     const denominator = rowCenters.reduce((sum, row) => sum + (row.string - meanString) ** 2, 0);
-    const slope = denominator === 0 ? 0 : rowCenters.reduce((sum, row) => sum + (row.string - meanString) * (row.y - meanY), 0) / denominator;
+    // Distinct Map keys give distinct strings, so their variance is positive.
+    const slope = rowCenters.reduce((sum, row) => sum + (row.string - meanString) * (row.y - meanY), 0) / denominator;
     const intercept = meanY - slope * meanString;
     if (slope > 0.1) return { top: intercept + slope, spacing: slope };
   }
@@ -524,6 +526,28 @@ function showTuningLegend(score: model.Score, show: boolean) {
 }
 
 export type ContextMenuRequest = { x: number; y: number; scope: SelectionScope | 'range' };
+// A preference can change while its audio renderer is unavailable; the React
+// preference is retained and the next renderer receives it during initialization.
+export function setPlaybackProperty<K extends 'playbackSpeed' | 'masterVolume' | 'isLooping' | 'metronomeVolume'>(instance: AlphaTabApi | null, property: K, value: AlphaTabApi[K]) {
+  if (instance) instance[property] = value;
+}
+
+export function clearPlayerPlaybackRange(instance: AlphaTabApi | null, linearMidi: boolean) {
+  if (!instance) return;
+  if (linearMidi) instance.stop();
+  instance.playbackRange = null;
+  if (linearMidi) instance.loadMidiForScore();
+}
+
+// Native dialogs and the fallback agree on the open state, including hosts
+// which retain controls after the dialog has been unmounted.
+export function setDialogOpen(dialog: HTMLDialogElement | null, open: boolean) {
+  if (!dialog) return;
+  const method = open ? 'showModal' : 'close';
+  if (typeof dialog[method] === 'function') dialog[method]();
+  else dialog.open = open;
+}
+
 export type PlayerControls = { playFrom: () => void; playSelection: () => void; playPitch: (pitch: number) => void; canPlay: boolean; openExport: () => void };
 
 // The edited part is the score's first track; the others shown while
@@ -1032,7 +1056,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   const [notationPreference, setNotationPreference] = useState(defaults.showNotation);
   const notationShown = notationPreference;
   const [soundFontId, setSoundFontId] = useState(defaults.soundFontId);
-  const soundFont = availableSoundFonts.find(option => option.id === soundFontId) ?? availableSoundFonts[0] ?? bundledSoundFont;
+  const soundFont = availableSoundFonts.find(option => option.id === soundFontId) ?? availableSoundFonts[0];
   // A score can hold several instruments' parts. The edited part is shown by
   // default (and always while editing); the parts shown are remembered per
   // song. Every part plays, through the mixer.
@@ -1076,7 +1100,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   const [mixById, setMixById] = useState<Record<string, PartMix>>({});
   useEffect(() => { setMixById({}); }, [partsKey]);
   const mix = partIds.map(id => mixById[id] ?? UNMIXED);
-  const setMix = (next: PartMix[]) => setMixById(Object.fromEntries(partIds.map((id, index) => [id, next[index] ?? UNMIXED])));
+  // PartsPanel changes mix with map(), preserving one entry per part id.
+  const setMix = (next: PartMix[]) => setMixById(Object.fromEntries(partIds.map((id, index) => [id, next[index]])));
   const mixKey = JSON.stringify(mix);
   const mixRef = useRef(mix);
   mixRef.current = mix;
@@ -1117,7 +1142,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
         // tests and avoids the legacy ScriptProcessor scheduling path.
         outputMode: PlayerOutputMode.WebAudioAudioWorklets,
         enableCursor: true, enableUserInteraction: !editingRef.current,
-        scrollElement: scrollDirection === 'horizontal' ? (scoreViewport.current ?? 'html') : 'html',
+        scrollElement: scrollDirection === 'horizontal' ? scoreViewport.current! : 'html',
       },
     });
     api.current = instance;
@@ -1147,8 +1172,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
         selectionCallbackRef.current?.(selectionFromBeat(beat));
       }
     };
-    const detachNoteMouseDown = instance.noteMouseDown?.on(selectNote);
-    const detachBeatMouseDown = instance.beatMouseDown?.on(selectBeat);
+    const detachNoteMouseDown = instance.noteMouseDown.on(selectNote);
+    const detachBeatMouseDown = instance.beatMouseDown.on(selectBeat);
     const detachEditingStaffInteraction = createEditingStaffInteractionHandler(element.current!, instance, scoreView, (selection, extend, scope = 'beat') => {
       staffHandledAt = Date.now();
       if (editingRef.current) {
@@ -1247,8 +1272,9 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, false, renderTracksRef.current, notationShown, editingRef.current, multiRests);
     renderedDocument.current = { score, preview: currentPreview };
     return () => {
-      if (typeof detachNoteMouseDown === 'function') detachNoteMouseDown();
-      if (typeof detachBeatMouseDown === 'function') detachBeatMouseDown();
+      // alphaTab's event subscriptions always return their unsubscribe function.
+      detachNoteMouseDown();
+      detachBeatMouseDown();
       detachEditingStaffInteraction();
       detachPaginatedInteraction?.();
       detachPaginatedSelection?.();
@@ -1266,7 +1292,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     renderedTracks.current = renderTracksKey;
     renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, false, renderTracksRef.current, notationShown, editingRef.current, multiRests);
   }, [renderTracksKey]);
-  useEffect(() => { if (api.current) applyMix(api.current, mix); }, [mixKey]);
+  // This follows the initialization effect, which installs the current renderer.
+  useEffect(() => { applyMix(api.current!, mix); }, [mixKey]);
 
   // Keep the existing surface mounted so the document height cannot collapse on each edit.
   useLayoutEffect(() => {
@@ -1450,16 +1477,17 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
 
   // The fixed end of a range while it is extended by Shift-click, dragging
   // or Shift+arrows; a measure click anchors the whole measure.
-  function currentAnchor(): PlaybackEndpoints | null {
+  function currentAnchor(): PlaybackEndpoints {
     const passage = passageRef.current;
     const anchor = rangeAnchor.current;
     if (passage && anchor && compareSelections(passage.start, anchor.start) <= 0 && compareSelections(anchor.end, passage.end) <= 0) return anchor;
     if (passage) return { start: passage.start, end: passage.start };
-    return selectionRef.current ? { start: selectionRef.current, end: selectionRef.current } : null;
+    // Both range-extension callers require a current selection.
+    return { start: selectionRef.current!, end: selectionRef.current! };
   }
 
   function extendRange(span: PlaybackEndpoints) {
-    const anchor = currentAnchor() ?? span;
+    const anchor = currentAnchor();
     rangeAnchor.current = anchor;
     passageCallbackRef.current?.({
       start: compareSelections(anchor.start, span.start) <= 0 ? anchor.start : span.start,
@@ -1535,7 +1563,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
       const nextString = Math.max(1, Math.min(strings, currentString + (direction === 'up' ? -1 : 1)));
       const candidates = targets.filter(target => sameBeat(target) && target.selection.string === nextString);
       const nearest = candidates[0] ?? targets.filter(target => sameBeat(target) && target.selection.string !== null)
-        .sort((a, b) => Math.abs((a.selection.string ?? 1) - nextString) - Math.abs((b.selection.string ?? 1) - nextString))[0];
+        // The filtered targets all have a string.
+        .sort((a, b) => Math.abs(a.selection.string! - nextString) - Math.abs(b.selection.string! - nextString))[0];
       selectionCallbackRef.current?.(nearest?.selection ?? { ...current, noteId: null, fret: null, string: nextString, kind: 'empty' });
       return;
     }
@@ -1564,11 +1593,12 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
       if (!contextMenuRef.current || !selectionRef.current) return;
       event.preventDefault();
       keyboardMenuAt.current = Date.now();
-      const anchor = element.current?.querySelector('.editor-note-selection')?.getBoundingClientRect()
-        ?? element.current?.getBoundingClientRect();
+      // This React key handler belongs to the mounted notation element.
+      const anchor = element.current!.querySelector('.editor-note-selection')?.getBoundingClientRect()
+        ?? element.current!.getBoundingClientRect();
       const current = selectionRef.current;
       const passage = passageRef.current;
-      contextMenuRef.current({ x: anchor ? anchor.left + anchor.width / 2 : 0, y: anchor ? anchor.bottom : 0, scope: withinRange(passage, current) ? 'range' : 'beat' });
+      contextMenuRef.current({ x: anchor.left + anchor.width / 2, y: anchor.bottom, scope: withinRange(passage, current) ? 'range' : 'beat' });
       return;
     }
     if (binding?.id === 'extend-beat' || binding?.id === 'extend-measure') {
@@ -1698,12 +1728,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     openExport: () => { if (exportBlocked) setError(exportBlocked); else openExportDialog(); },
   };
   function clearPlaybackRange() {
-    const instance = api.current;
-    if (instance) {
-      if (usingLinearMidi.current) instance.stop();
-      instance.playbackRange = null;
-      if (usingLinearMidi.current) instance.loadMidiForScore();
-    }
+    clearPlayerPlaybackRange(api.current, usingLinearMidi.current);
     usingLinearMidi.current = false;
     playbackEndpointsRef.current = null;
     setPlaybackEndpoints(null);
@@ -1719,15 +1744,15 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   const retryAudio = error && <button type="button" className="retry-audio" onClick={() => { setError(''); setAudioRetryRevision(value => value + 1); }}>Retry audio</button>;
   const speedControl = <label className="speed-control">
       <span className="speed-value">{Math.round(baseTempo * speed)} <span>BPM</span></span>
-      <input aria-label="Playback speed" type="range" min="0.25" max={maxPlaybackSpeed} step={PLAYBACK_SPEED_STEP} value={speed} onChange={e => { const value = Number(e.target.value); setSpeed(value); onPreferencesChange?.({ speed: value }); if (api.current) api.current.playbackSpeed = value; }} />
+      <input aria-label="Playback speed" type="range" min="0.25" max={maxPlaybackSpeed} step={PLAYBACK_SPEED_STEP} value={speed} onChange={e => { const value = Number(e.target.value); setSpeed(value); onPreferencesChange?.({ speed: value }); setPlaybackProperty(api.current, 'playbackSpeed', value); }} />
       <small>{Math.round(speed * 100)}%</small>
     </label>;
   const volumeControl = <label className="volume-control">
       <span className="volume-value">Volume <small>{Math.round(volume * 100)}%</small></span>
-      <input aria-label="Playback volume" type="range" min="0" max="1" step="0.01" value={volume} onChange={e => { const value = Number(e.target.value); setVolume(value); onPreferencesChange?.({ volume: value }); if (api.current) api.current.masterVolume = value; }} />
+      <input aria-label="Playback volume" type="range" min="0" max="1" step="0.01" value={volume} onChange={e => { const value = Number(e.target.value); setVolume(value); onPreferencesChange?.({ volume: value }); setPlaybackProperty(api.current, 'masterVolume', value); }} />
     </label>;
-  const toggleLoop = () => { const value = !loop; setLoop(value); onPreferencesChange?.({ loop: value }); if (api.current) api.current.isLooping = value; };
-  const clickButton = <button aria-pressed={metronome} onClick={() => { const value = !metronome; setMetronome(value); onPreferencesChange?.({ metronome: value }); if (api.current) api.current.metronomeVolume = value ? 0.6 : 0; }}><Icon name="metronome" size={14} />Click</button>;
+  const toggleLoop = () => { const value = !loop; setLoop(value); onPreferencesChange?.({ loop: value }); setPlaybackProperty(api.current, 'isLooping', value); };
+  const clickButton = <button aria-pressed={metronome} onClick={() => { const value = !metronome; setMetronome(value); onPreferencesChange?.({ metronome: value }); setPlaybackProperty(api.current, 'metronomeVolume', value ? 0.6 : 0); }}><Icon name="metronome" size={14} />Click</button>;
   const soundBankControl = availableSoundFonts.length > 1 && <label className="soundfont-control">Sound bank
       <select aria-label="Sound bank" value={soundFont.id} onChange={e => { setSoundFontId(e.target.value); onPreferencesChange?.({ soundFontId: e.target.value }); }}>
         {availableSoundFonts.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
@@ -1737,7 +1762,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     ? `Editing ${partNames[0]}. To edit another part, click its name or one of its notes.`
     : soundFont.id === preferredSoundFontId ? 'This sound bank has only a banjo. Choose a General MIDI sound bank to hear the other parts.' : undefined;
   const partsColumn = editChrome?.parts ?? null;
-  const partsPanel = partNames.length > 1 && <PartsPanel collapsible={Boolean(partsColumn)} order={displayOrder} names={partNames} tracks={preview?.score.tracks ?? []} shown={renderTracks} onShowChange={choosePart}
+  const partsPanel = partNames.length > 1 && <PartsPanel collapsible={Boolean(partsColumn)} order={displayOrder} names={partNames} tracks={preview!.score.tracks} shown={renderTracks} onShowChange={choosePart}
     mix={mix} onMixChange={setMix} onPartChange={onPartChange} editing={editing} note={partsNote}
     editable={partNames.map((_, index) => !preview?.readOnlyReason && editableTrack(preview?.score.tracks[index]))} onEditPart={onEditPart ? index => onEditPart(index) : undefined}
     onAddPart={onAddPart} onMovePart={onMovePart} onRemovePart={onRemovePart} />;
@@ -1859,12 +1884,10 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   }
   function openExportDialog() {
     setError(''); setExportNotice('');
-    if (exportDialog.current && typeof exportDialog.current.showModal === 'function') exportDialog.current.showModal();
-    else if (exportDialog.current) exportDialog.current.open = true;
+    setDialogOpen(exportDialog.current, true);
   }
   function closeExportDialog() {
-    if (exportDialog.current && typeof exportDialog.current.close === 'function') exportDialog.current.close();
-    else if (exportDialog.current) exportDialog.current.open = false;
+    setDialogOpen(exportDialog.current, false);
   }
   // Exports always come from the current rendered draft, so they wait for
   // a finished render and for any pending input to be applied.

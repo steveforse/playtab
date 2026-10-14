@@ -43,7 +43,7 @@ const sounding = (preset: TuningPresetInfo) => preset.tuning.map(value => value 
 // Other instruments' tunings read from the lowest string, e.g. "E A D G B E".
 const noteLetters = (tuning: readonly number[]) => [...tuning].reverse().map(note => midiName(note).replace(/-?\d+$/, '')).join(' ');
 const presetLabel = (preset: TuningPresetInfo) => preset.tuning.length !== 5 ? `${preset.name} — ${noteLetters(preset.tuning)}`
-  : `${preset.name} — ${tuningLetters(sounding(preset))}${preset.capo ? ` (${tuningPreset(preset.tuning)?.name ?? 'tuning'}, capo ${preset.capo})` : ''}`;
+  : `${preset.name} — ${tuningLetters(sounding(preset))}${preset.capo ? ` (${tuningPreset(preset.tuning)!.name}, capo ${preset.capo})` : ''}`;
 const capital = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 
 // A preset menu plus one compact note menu per string (5th string first).

@@ -16,6 +16,7 @@ afterEach(cleanup);
 
 // BW-04: each part's name, sound, tuning and capo in the Parts dialog.
 const band = fs.readFileSync('tests/fixtures/editor-guitar-mandolin.musicxml', 'utf8');
+const rich = fs.readFileSync('tests/fixtures/editor-rich.musicxml', 'utf8');
 const part = (source: string, id: string) => new RegExp(`<part id="${id}">[\\s\\S]*?</part>`).exec(source)![0];
 const listed = (source: string, id: string) => new RegExp(`<score-part id="${id}">[\\s\\S]*?</score-part>`).exec(source)![0];
 
@@ -42,6 +43,18 @@ describe('part settings', () => {
     const dialog = screen.getByRole('dialog', { name: 'Score settings' });
     for (const label of ['Part name', 'Part sound', 'Tuning preset', 'Capo']) expect(within(dialog).queryByLabelText(label)).toBeNull();
     for (const label of ['Title', 'Opening tempo', 'Feel', 'Key signature', 'Score typeface']) expect(within(dialog).getByLabelText(label)).toBeTruthy();
+  });
+
+  // The candidate is computed live, so an out-of-range tempo leaves Apply with nothing to apply.
+  it('disables Apply while the opening tempo is out of range', () => {
+    const base = readMusicXml(band, 'guitar-mandolin.musicxml');
+    render(<SettingsDialog target={{ base, info: inspectMusicXmlScoreSettings(band, base.score) }} onApply={() => null} onClose={() => undefined} />);
+    const dialog = screen.getByRole('dialog', { name: 'Score settings' });
+    const apply = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Apply settings' });
+    expect(apply.disabled).toBe(false);
+    fireEvent.change(within(dialog).getByLabelText('Opening tempo'), { target: { value: '0' } });
+    expect(within(dialog).getByRole('alert').textContent).toContain('Opening tempo must be a whole number from 30 to 240 BPM.');
+    expect(apply.disabled).toBe(true);
   });
 
   const partsProps = (base: ReturnType<typeof readMusicXml>, source: string, overrides = {}) => ({
@@ -116,6 +129,58 @@ describe('part settings', () => {
     expect(listed(candidate.source, 'P2')).toBe(listed(band, 'P2'));
   });
 
+  // The part keeps its name, so only its sound goes into the part list.
+  it('changes a part\'s sound alone, keeping the name the file has', () => {
+    const base = readMusicXml(band, 'guitar-mandolin.musicxml');
+    const onApply = vi.fn(() => null);
+    render(<PartsDialog {...partsProps(base, band, { onApply })} />);
+    const dialog = screen.getByRole('dialog', { name: 'Parts' });
+    fireEvent.change(within(dialog).getByLabelText('Part sound'), { target: { value: '24' } });
+    expect(within(dialog).getByLabelText<HTMLInputElement>('Part name').value).toBe('Guitar');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply settings' }));
+    const [candidate] = onApply.mock.calls[0] as unknown as [{ source: string }];
+    expect(listed(candidate.source, 'P1')).toContain('<part-name>Guitar</part-name>');
+    expect(listed(candidate.source, 'P1')).toContain('<midi-program>25</midi-program>');
+    expect(listed(candidate.source, 'P2')).toBe(listed(band, 'P2'));
+  });
+
+  // A five-string banjo: a capo preset sets the capo and the 5th-string capo that follows it.
+  it('carries a capo preset into the capo fields, over the measures its tuning covers', () => {
+    const base = readMusicXml(rich, 'rich.musicxml');
+    render(<PartsDialog {...partsProps(base, rich)} />);
+    const dialog = screen.getByRole('dialog', { name: 'Parts' });
+    expect(within(dialog).getByLabelText<HTMLSelectElement>('Tuning preset').value).toBe('Open G');
+    expect(within(dialog).getByLabelText<HTMLSelectElement>('Capo').value).toBe('0');
+    expect(within(dialog).getByLabelText<HTMLSelectElement>('5th-string capo').value).toBe('');
+    // The fixture tunes again in measure 2, so a change covers measure 1 only.
+    expect(dialog.textContent).toContain('A tuning change would apply to measures 1–1; measure 2 changes tuning again and is not affected.');
+    fireEvent.change(within(dialog).getByLabelText('Tuning preset'), { target: { value: 'Open A' } });
+    expect(within(dialog).getByLabelText<HTMLSelectElement>('Capo').value).toBe('2');
+    expect(within(dialog).getByLabelText<HTMLSelectElement>('5th-string capo').value).toBe('7');
+    // Open A adds a capo to the same open-string tuning, so the tuning itself
+    // is unchanged and its range is described as a possible future change.
+    expect(dialog.textContent).toContain('A tuning change would apply to measures 1–1; measure 2 changes tuning again and is not affected.');
+  });
+
+  it('writes the 5th-string capo chosen by hand', () => {
+    const base = readMusicXml(rich, 'rich.musicxml');
+    const onApply = vi.fn(() => null);
+    render(<PartsDialog {...partsProps(base, rich, { onApply })} />);
+    const dialog = screen.getByRole('dialog', { name: 'Parts' });
+    const apply = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Apply settings' });
+    fireEvent.change(within(dialog).getByLabelText('5th-string capo'), { target: { value: '7' } });
+    expect(within(dialog).getByLabelText<HTMLSelectElement>('5th-string capo').value).toBe('7');
+    expect(apply.disabled).toBe(false);
+    fireEvent.click(apply);
+    const [candidate] = onApply.mock.calls[0] as unknown as [{ source: string }];
+    expect(candidate.source).toContain('<miscellaneous-field name="playtab-fifth-string-capo">7</miscellaneous-field>');
+    // 'None' clears the 5th-string capo the player chose by hand.
+    fireEvent.change(within(dialog).getByLabelText('5th-string capo'), { target: { value: '' } });
+    const fifth = within(dialog).getByLabelText<HTMLSelectElement>('5th-string capo');
+    expect(fifth.value).toBe('');
+    expect(fifth.selectedOptions[0].textContent).toBe('None');
+  });
+
   it('refuses an empty part name before applying', () => {
     const base = readMusicXml(band, 'guitar-mandolin.musicxml');
     render(<PartsDialog {...partsProps(base, band)} />);
@@ -148,7 +213,7 @@ describe('part settings', () => {
     const commands = new Proxy({}, { get: () => ({ label: 'Command', run: () => undefined }) }) as never;
     const onDrum = vi.fn();
     const selection = { track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 2, fret: 0, kind: 'note' as const, noteId: 1, graceIndex: null, graceGroupId: null };
-    render(<SelectionInspector selection={selection} details={{ offset: 'Offset 0', pitch: 'Acoustic Snare', grace: null, drums: true, tuning: [42, 38, 36], pitchValue: 38 }}
+    const { unmount } = render(<SelectionInspector selection={selection} details={{ offset: 'Offset 0', pitch: 'Acoustic Snare', grace: null, drums: true, tuning: [42, 38, 36], pitchValue: 38 }}
       measureCount={1} beatCount={1} onNavigate={() => undefined} fretDraft="0" onFretDraft={() => undefined} moveString="1" onMoveString={() => undefined}
       moveMode="fret" onMoveMode={() => undefined} moveOutcome={null} commands={commands} strings={3} onDrum={onDrum} />);
     expect(screen.getByText('Drum hit')).toBeTruthy();
@@ -159,6 +224,17 @@ describe('part settings', () => {
     expect(Array.from(drum.options).map(option => Number(option.value))[0]).toBe(38);
     fireEvent.change(drum, { target: { value: '40' } });
     expect(onDrum).toHaveBeenCalledWith(40);
+    unmount();
+    // A rest on a lane has no drum yet: the menu offers drums and sends none of them.
+    const onNoDrum = vi.fn();
+    render(<SelectionInspector selection={{ ...selection, kind: 'rest' as const, fret: null }} details={{ offset: 'Offset 0', pitch: 'Closed Hi-Hat', grace: null, drums: true, tuning: [42, 38, 36], pitchValue: null }}
+      measureCount={1} beatCount={1} onNavigate={() => undefined} fretDraft="0" onFretDraft={() => undefined} moveString="1" onMoveString={() => undefined}
+      moveMode="fret" onMoveMode={() => undefined} commands={commands} strings={3} onDrum={onNoDrum} />);
+    expect(screen.getByText('Rest')).toBeTruthy();
+    const empty = screen.getByLabelText<HTMLSelectElement>('Drum');
+    expect(empty.selectedOptions[0].textContent).toBe('Choose a drum…');
+    fireEvent.change(empty, { target: { value: '' } });
+    expect(onNoDrum).not.toHaveBeenCalled();
   });
 
   it('runs Apply on Enter in the Fret field only while Apply is enabled', () => {
@@ -182,17 +258,31 @@ describe('part settings', () => {
     expect(enabled.run).toHaveBeenCalledTimes(1);
   });
 
+  it('says why the selected note has no string that plays it', () => {
+    const commands = new Proxy({}, { get: () => ({ label: 'Command', run: () => undefined }) }) as never;
+    const selection = { track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 2, kind: 'note' as const, noteId: 1, graceIndex: null, graceGroupId: null, mappingReason: 'No string plays this pitch.' };
+    render(<SelectionInspector selection={selection} details={{ offset: 'Offset 0', pitch: 'G3', grace: null }}
+      measureCount={1} beatCount={1} onNavigate={() => undefined} fretDraft="2" onFretDraft={() => undefined} onMoveTo={() => undefined}
+      moveMode="fret" onMoveMode={() => undefined} commands={commands} strings={5} />);
+    const reason = screen.getByText('No string plays this pitch.');
+    expect(reason.tagName).toBe('P');
+    expect(reason.className).toContain('editor-selection-reason');
+  });
+
   it('offers every string but the selected one as a move target, from 1 to the score\'s strings', () => {
     const selection = { track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 2, kind: 'note' as const, noteId: 1, graceIndex: null, graceGroupId: null };
-    const onMoveTo = vi.fn();
+    const onMoveTo = vi.fn(); const onNavigate = vi.fn();
     const commands = new Proxy({}, { get: () => ({ label: 'Command', run: () => undefined }) }) as never;
     render(<SelectionInspector selection={selection} details={{ offset: 'Offset 0', pitch: 'G3', grace: null }}
-      measureCount={1} beatCount={1} onNavigate={() => undefined} fretDraft="2" onFretDraft={() => undefined} onMoveTo={onMoveTo}
+      measureCount={1} beatCount={1} onNavigate={onNavigate} fretDraft="2" onFretDraft={() => undefined} onMoveTo={onMoveTo}
       moveMode="fret" onMoveMode={() => undefined} commands={commands} strings={4} />);
     const targets = screen.getAllByRole('button', { name: /^String \d$/ });
     expect(targets.map(button => button.getAttribute('aria-label'))).toEqual(['String 1', 'String 2', 'String 3', 'String 4']);
     expect(screen.getByRole('button', { name: 'String 3' }).hasAttribute('disabled')).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'String 1' }));
     expect(onMoveTo).toHaveBeenCalledWith(1);
+    // The empty choice in the string menu clears the string the selection is on.
+    fireEvent.change(screen.getByLabelText('Selection string'), { target: { value: '' } });
+    expect(onNavigate).toHaveBeenLastCalledWith({ string: null });
   });
 });

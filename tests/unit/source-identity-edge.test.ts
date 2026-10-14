@@ -11,6 +11,24 @@ vi.stubGlobal('XMLSerializer', XMLSerializer);
 const tie = fs.readFileSync('tests/fixtures/editor-tie.musicxml', 'utf8');
 
 describe('source identity on files it cannot map', () => {
+  it('honors an explicit carry over an unchanged occupant without assigning its identity twice', () => {
+    const note = '<note><pitch><step>C</step><octave>3</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><notations><technical><string>4</string><fret>0</fret></technical></notations></note>';
+    const source = `<score-partwise><part id="P1"><measure number="1">${note}${note}</measure></part></score-partwise>`;
+    const before = createSourceIdentityMap(source);
+    const afterSource = source.replace('</measure>', '<direction><direction-type><words>New annotation</words></direction-type></direction></measure>');
+    const after = reconcileSourceIdentityMap(source, before, afterSource, [
+      { kind: 'measure', id: before.measureIds[0], address: '0' },
+      { kind: 'note', id: before.noteIds[1], address: '0:1:0:main:main:4' },
+    ]);
+    expect(after.noteIds[0]).toBe(before.noteIds[1]);
+    expect(after.noteIds[1]).toBe(before.noteIds[0]);
+    expect(new Set(after.noteIds).size).toBe(2);
+    expect(after.measureIds).toEqual(before.measureIds);
+    expect(() => reconcileSourceIdentityMap(source, before, afterSource, [
+      { kind: 'note', id: before.noteIds[0], address: '99:1:0:main:main:4' },
+    ])).toThrow('The moved source note cannot be identified uniquely.');
+  });
+
   it('refuses a file that is not a partwise score', () => {
     expect(() => sourceBeatCount('<score-timewise version="4.0"/>', 0, 1)).toThrow('Invalid MusicXML for source identity mapping.');
   });

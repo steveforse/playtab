@@ -174,7 +174,8 @@ export function changeMusicXmlAnchor(source: string, score: model.Score, positio
     setText(type, 'rehearsal', (value as string).trim());
     const first = children(measure).find(item => item.localName === 'note' || item.localName === 'backup' || item.localName === 'forward'
       || item.localName === 'harmony' || item.localName === 'direction');
-    measure.insertBefore(direction, first ?? null);
+    // anchorBeat has already found an ordinary source note in this measure.
+    measure.insertBefore(direction, first!);
     return serializeDocument(document);
   }
   for (const anchor of anchors) {
