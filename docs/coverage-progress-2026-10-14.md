@@ -1,6 +1,7 @@
 # Coverage progress — October 14, 2026
 
-JavaScript coverage reached 100%; publication is in progress. The latest complete JavaScript report,
+JavaScript coverage and profiling verification are complete. The reviewed
+change is tracked in [PR #357](https://github.com/steveforse/playtab/pull/357). The latest complete JavaScript report,
 using Node 22.23.3 to match CI's major version, measures:
 
 | Metric | Covered / total | Coverage |
@@ -104,7 +105,7 @@ The complete strict-gate report and all three timing runs are retained under
 `tmp/test-profile/final-strict-coverage-workers-12/`. Unit comparison reports
 are in `tmp/test-profile/final-unit-workers-{12,8}/`.
 
-## Remaining work
+## Completion and execution constraints
 
 Coverage reached 100% in `all-branches-candidate` before tightening the gates.
 The final cases verify matching-duration note input, bend defaults for an
@@ -112,8 +113,7 @@ unmapped staff selection, an unavailable instrument's fallback, drum grace
 sticking at the principal beat, missing-voice range clearing, and identity
 carries for inserted measures. Focused checks and TypeScript checks pass.
 
-Controlled suite profiling and strict-gate verification are complete. The final production build and TypeScript and coverage-tool checks pass.
-Publish the reviewed change. GitHub Actions
+Controlled suite profiling and strict-gate verification are complete. The final production build and TypeScript and coverage-tool checks pass. GitHub Actions
 currently refuses to start jobs because of the account billing/spending limit;
 its current check annotation was verified again. Decision 55 in
 `docs/design/notation-editing.md` authorizes merging locally verified frontend
