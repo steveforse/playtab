@@ -636,18 +636,20 @@ describe('notation player', () => {
     expect(screen.queryByRole('button', { name: 'Show all' })).toBeNull();
   });
 
-  it('draws standard notation above the tablature when asked', () => {
+  it.each([true, false])('draws sheet music from practice View options [preference owner: %s]', (withOwner) => {
     const staff = { showTablature: true, showStandardNotation: false, tuning: [62, 59, 55, 50, 67], bars: [{ clef: 0, clefOttava: 2 }] };
     const fiddle = { showTablature: true, showStandardNotation: false, tuning: [76, 69, 62, 55], bars: [{ clef: 4, clefOttava: 3 }] };
     const bass = { showTablature: true, showStandardNotation: false, tuning: [43, 38, 33, 28], bars: [{ clef: 4, clefOttava: 3 }] };
     const drums = { showTablature: true, showStandardNotation: false, tuning: [50], bars: [] };
     const notated = { ...preview, id: 'notated', score: { ...preview.score, tracks: [{ name: 'Banjo', staves: [staff] }, { name: 'Fiddle', staves: [fiddle] }, { name: 'Bass', staves: [bass] }, { name: 'Drums', playbackInfo: { primaryChannel: 9 }, staves: [drums] }] } };
     const onPreferencesChange = vi.fn();
-    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} preview={notated} onPreferencesChange={onPreferencesChange} />);
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} preview={notated} onPreferencesChange={withOwner ? onPreferencesChange : undefined} />);
     openControls();
     const first = alphaTab.FakeAlphaTabApi.latest;
-    fireEvent.click(screen.getByRole('button', { name: 'Notation' }));
-    expect(onPreferencesChange).toHaveBeenCalledWith({ showNotation: true });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show sheet music' }));
+    if (withOwner) expect(onPreferencesChange).toHaveBeenCalledWith({ showNotation: true });
+    else expect(onPreferencesChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Notation' }).getAttribute('aria-pressed')).toBe('true');
     expect(alphaTab.FakeAlphaTabApi.latest).not.toBe(first);
     expect(staff.showStandardNotation).toBe(true);
     expect(staff.bars[0]).toEqual({ clef: 4, clefOttava: 3 });
@@ -656,6 +658,7 @@ describe('notation player', () => {
     expect(drums.showStandardNotation).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Notation' }));
     expect(staff.showStandardNotation).toBe(false);
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Show sheet music' }).checked).toBe(false);
   });
 
   it('updates scores on one alphaTab instance until the renderer mode changes', () => {
