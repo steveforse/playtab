@@ -36,7 +36,7 @@ const ICONS = {
   'duration-32': note(3),
   'duration-64': note(4),
   dotted: <>{note(0, true, true, -2)}<circle cx={17.5} cy={17} r={1.6} fill="currentColor" stroke="none" /></>,
-  triplet: <><path d="M4 9V6h16v3" />{text('3', 12, 20, 11)}</>,
+  triplet: <><path d="M4 9V6c0-2.8 3.6-4.5 8-4.5S20 3.2 20 6v3" />{text('3', 12, 20, 11)}</>,
   rest: <path d="m10 3 4.5 5-4 4 4.5 5c-2.5-1.2-5-.2-3.5 3.5" />,
   'make-rest': <path d="m10 3 4.5 5-4 4 4.5 5c-2.5-1.2-5-.2-3.5 3.5" />,
   'split-rest': <><path d="m6 4 3 3.5-2.5 3 3 3.5c-1.5-.8-3.2 0-2.2 2.5" /><path d="m15 4 3 3.5-2.5 3 3 3.5c-1.5-.8-3.2 0-2.2 2.5" /><path d="M12 3v18" strokeDasharray="2 2" /></>,
