@@ -1,4 +1,4 @@
-import { openFile } from './support/file';
+import { openFile, openFileMenu } from './support/file';
 import { expect, test, type Page } from './fixtures';
 import { enterEditMode } from './support/edit';
 import { DOMParser } from '@xmldom/xmldom';
@@ -69,6 +69,6 @@ test('ED-22 exports exactly the unsaved draft and leaves the draft untouched', a
   await expect(page.getByRole('alert').filter({ hasText: 'TEF export failed on the server.' })).toBeVisible();
   await expect(notation.locator('svg text').filter({ hasText: /^5$/ })).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
-  await expect(page.getByRole('button', { name: '＋ Save to library' })).toBeEnabled();
+  await expect((await openFileMenu(page)).getByRole('button', { name: '＋ Save to library', exact: true })).toBeEnabled();
   expect(libraryWrites).toBe(0);
 });

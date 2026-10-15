@@ -1,3 +1,4 @@
+import { editingSurfaceGroup } from './support/tools';
 import { openFile } from './support/file';
 import { enterEditMode } from './support/edit';
 import { expect, test, type Page } from './fixtures';
@@ -14,7 +15,7 @@ async function openBandEditor(page: Page) {
 test('filters the toolbox by editing surface and remembers each part surface', async ({ page }) => {
   await openBandEditor(page);
 
-  const surface = page.getByRole('group', { name: 'Editing surface' });
+  const surface = await editingSurfaceGroup(page);
   const tools = page.getByRole('complementary', { name: 'Editing tools' });
   const notation = surface.getByRole('button', { name: 'Notation', exact: true });
   const tablature = surface.getByRole('button', { name: 'Tablature', exact: true });
@@ -82,7 +83,7 @@ test('opens the Parts and mixer drawer for visibility, playback mix, volume, and
 
 test('notation-only editing selects a note and Show both exposes the matching tab', async ({ page }) => {
   await openBandEditor(page);
-  const surface = page.getByRole('group', { name: 'Editing surface' });
+  const surface = await editingSurfaceGroup(page);
   await surface.getByRole('button', { name: 'Notation', exact: true }).click();
   const noteheads = page.getByTestId('notation').locator('svg text').filter({ hasText: /^$/ });
   await expect(noteheads.first()).toBeVisible({ timeout: 20000 });

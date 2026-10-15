@@ -2,7 +2,7 @@ import { openFile } from './support/file';
 import { test, expect, type Page } from './fixtures';
 import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
-import { clickTool, showSurface, toolPressed } from './support/tools';
+import { clickTool, editingSurfaceGroup, showSurface, toolPressed } from './support/tools';
 
 // Drum staff, step 2 (docs/design/drum-notation.md): a drum part's hits are also drawn on a
 // percussion staff while Notation is on, and the tab stays the staff that is edited.
@@ -36,7 +36,7 @@ test('draws a drum part on a percussion staff above its tab while Notation is on
   await page.setViewportSize({ width: 1400, height: 900 });
   const { notation, status } = await drumPartWithSnare(page);
   const before = await notation.locator('svg').first().evaluate(svg => svg.getBoundingClientRect().height);
-  const surface = page.getByRole('group', { name: 'Editing surface' });
+  const surface = await editingSurfaceGroup(page);
   await surface.getByRole('button', { name: 'Show both', exact: true }).click();
   await expect(surface.getByRole('button', { name: 'Show both', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(async () => notation.locator('svg').first().evaluate(svg => svg.getBoundingClientRect().height)).toBeGreaterThan(before * 1.5);
@@ -76,7 +76,7 @@ test('draws a drum part on a percussion staff above its tab while Notation is on
 test('drags a hit on the percussion staff up to another drum’s line', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
   const { notation, status } = await drumPartWithSnare(page);
-  await page.getByRole('group', { name: 'Editing surface' }).getByRole('button', { name: 'Show both', exact: true }).click();
+  await (await editingSurfaceGroup(page)).getByRole('button', { name: 'Show both', exact: true }).click();
   const head = notation.locator('svg text').filter({ hasText: /^[\uE0A2\uE0A3\uE0A4]$/ }).first();
   await expect(head).toBeVisible();
   await page.waitForTimeout(1500);

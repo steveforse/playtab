@@ -208,7 +208,7 @@ test('edits paired notation in a saved TEF library document and reopens the corr
   await page.keyboard.press('Enter');
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByTestId('notation').locator('svg text').filter({ hasText: /^7$/ })).toHaveCount(1);
-  await page.getByRole('button', { name: 'Save changes' }).click();
+  await openFile(page, 'Save changes');
   await page.reload();
   await openLibrary(page, 'Paired staff exercise');
   await expect(page.getByTestId('notation').locator('svg text').filter({ hasText: /^7$/ })).toHaveCount(1);

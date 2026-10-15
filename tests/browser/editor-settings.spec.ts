@@ -62,7 +62,7 @@ test('ED-19 applies title, opening tempo, tuning and a local tempo intentionally
   await expect(notation.locator('svg text').filter({ hasText: /= 80/ })).toHaveCount(1);
   await notation.screenshot({ path: testInfo.outputPath('settings-score.png') });
 
-  await page.getByRole('button', { name: '＋ Save to library' }).click();
+  await openFile(page, '＋ Save to library');
   await expect.poll(() => savedSource).not.toBe('');
   expect(savedTitle).toBe('Rich settings exercise');
   expect(savedSource).toContain('<work-title>Rich settings exercise</work-title>');

@@ -75,6 +75,7 @@ const ICONS = {
   plus: <path d="M12 5v14M5 12h14" />,
   'file-in': <><path d="M6 3h8l4 4v14H6z" /><path d="M12 10v6M9 13l3 3 3-3" /></>,
   file: <><path d="M6 3h8l4 4v14H6z" /><path d="M14 3v4h4" /></>,
+  'sign-out': <><path d="M10 17l5-5-5-5" /><path d="M15 12H3" /><path d="M12 4h7v16h-7" /></>,
   settings: <><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1" /><circle cx={15} cy={6} r={2} /><circle cx={9} cy={12} r={2} /><circle cx={17} cy={18} r={2} /></>,
   keyboard: <><path d="M3 6h18v12H3z" /><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10" /></>,
   // Parts: two players, one in front of the other, as in a band.

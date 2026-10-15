@@ -1,9 +1,9 @@
 /* The edit workbench (docs/design/edit-workbench.md): a quiet canvas for
-   the score, one title bar, one command bar, an inspector, and a bottom bar
-   for playback and status. Loaded last; edit mode only. */
+   the score, one title bar, an inspector, and a bottom bar for playback and
+   status. Loaded last; edit mode only. */
 :root {
   --edit-titlebar: 48px;
-  --edit-ribbon: 44px;
+  --edit-ribbon: 0px;
   --edit-bottombar: 44px;
 }
 .shell.workbench {
@@ -33,6 +33,88 @@
   background: var(--wb-surface);
   border-bottom: 1px solid var(--wb-rule);
 }
+.edit-titlebar-commandbar {
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.edit-titlebar-commandbar .editor-toolbar {
+  position: static;
+  z-index: auto;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0;
+  min-width: max-content;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.edit-titlebar-commandbar .editor-toolbar-group {
+  gap: 0;
+  padding: 0 4px;
+  border-color: var(--wb-rule);
+}
+.edit-titlebar-commandbar .editor-toolbar-button {
+  width: 28px;
+  height: 30px;
+  color: var(--wb-ink);
+}
+.edit-titlebar-commandbar .editor-toolbar-menu {
+  height: 30px;
+  padding-inline: 6px;
+  color: var(--wb-ink);
+  font-size: 12px;
+}
+.edit-titlebar-commandbar .editor-toolbar-menu:focus-visible,
+.edit-titlebar-commandbar .editor-toolbar-button:focus-visible { outline-color: var(--wb-accent); }
+.edit-titlebar-account-controls {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  margin-left: auto;
+}
+.edit-titlebar-account-controls .signout-button,
+.phone-account .signout-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--wb-accent);
+  border-radius: 6px;
+  background: var(--wb-accent);
+  color: var(--ink-on-accent);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.edit-titlebar-account-controls .signout-button:hover,
+.phone-account .signout-button:hover { filter: brightness(1.06); }
+.wb-titlebar-parts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--wb-ink);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.wb-titlebar-parts:hover,
+.wb-titlebar-parts[aria-expanded="true"] { background: var(--surface-32); }
 .shell.workbench .edit-save-pill {
   padding: 2px 8px;
   background: transparent;
@@ -93,15 +175,6 @@
 }
 
 /* Command bar. */
-.shell.workbench .edit-ribbon {
-  height: var(--edit-ribbon);
-  padding: 0 12px 0 16px;
-  background: var(--wb-surface);
-  border-bottom: 1px solid var(--wb-rule);
-}
-.shell.edit-mode .editor-toolbar-menu {
-  font-size: 13px;
-}
 .shell.edit-mode .editor-toolbar-button[aria-pressed="true"] {
   background: var(--wb-accent-soft);
   border-color: var(--wb-accent);
@@ -443,37 +516,19 @@ html:has(.shell.workbench) {
     max-width: 38vw;
     font-size: 16px;
   }
-  .shell.workbench .edit-ribbon {
-    height: auto;
-    padding: 4px 8px;
+  .edit-titlebar-commandbar {
+    order: 10;
+    flex: 1 1 100%;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
   }
-  .shell.workbench .edit-ribbon {
-    flex-wrap: wrap;
-  }
-  .shell.workbench .edit-ribbon .editor-toolbar {
-    flex-wrap: wrap;
-    overflow: visible;
-  }
-  /* Copy, cut and paste are in the Selection menu and keyboard help in the
-     Score menu; phones keep the bar to two rows. */
-  .shell.workbench .edit-ribbon {
-    position: static;
-  }
-  .shell.edit-mode .editor-toolbar-menu {
-    padding: 0 5px;
-    font-size: 12.5px;
-  }
-  .shell.edit-mode .editor-toolbar-menu svg {
-    display: none;
-  }
-  /* Seven menus no longer fit a phone's width in one row. */
-  .shell.workbench .edit-ribbon .editor-toolbar-group {
-    flex-wrap: wrap;
-  }
-  .shell.workbench .edit-ribbon .editor-toolbar-group[aria-label="Clipboard"],
-  .shell.workbench .edit-ribbon .editor-toolbar-group:has(> [aria-label="Keyboard shortcuts"]) {
-    display: none;
-  }
+  .edit-titlebar-commandbar::-webkit-scrollbar { display: none; }
+  .edit-titlebar-commandbar .editor-toolbar { min-width: max-content; }
+  .edit-titlebar-commandbar .editor-toolbar-button { width: 34px; }
+  .edit-titlebar-commandbar .editor-toolbar-menu { padding-inline: 5px; font-size: 12px; }
+  .edit-titlebar-account-controls { order: 9; }
   .wb-bottombar {
     gap: 8px;
     padding: 0 8px;
@@ -487,6 +542,9 @@ html:has(.shell.workbench) {
   .wb-mode button {
     height: 44px;
   }
+  .edit-titlebar-account-controls .signout-button,
+  .phone-account .signout-button { height: 44px; }
+  .edit-titlebar-commandbar .editor-toolbar-menu { height: 40px; }
 }
 
 /* Account actions on phones, where the title bar has no room for them. */
@@ -713,6 +771,16 @@ html:has(.shell.workbench) {
 .wb-file-items button:hover:not(:disabled) {
   background: var(--wb-accent-soft);
 }
+.wb-file-items .wb-file-separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--wb-rule);
+}
+.wb-file-items .wb-file-primary {
+  color: var(--wb-accent-strong);
+  font-weight: 700;
+}
+.wb-file-items .wb-file-primary:hover:not(:disabled) { background: var(--wb-accent-soft); }
 .wb-file-items button[aria-current="true"] {
   background: var(--wb-accent-soft);
   font-weight: 600;

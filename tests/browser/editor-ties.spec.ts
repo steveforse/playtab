@@ -26,7 +26,7 @@ test('ED-14 connects a cross-bar tie by pointer, blocks pitch edits, removes it,
   const destination = (await frets.nth(1).boundingBox())!;
   await page.mouse.click(destination.x + destination.width / 2, destination.y + destination.height / 2);
   await expect(page.getByText('Tie added between the selected notes.')).toBeVisible();
-  await page.getByRole('button', { name: '＋ Save to library' }).click();
+  await openFile(page, '＋ Save to library');
   await expect.poll(() => savedSource).not.toBe('');
   expect(new DOMParser().parseFromString(savedSource, 'application/xml').getElementsByTagName('tie')).toHaveLength(2);
   await page.getByLabel('Fret', { exact: true }).fill('1');

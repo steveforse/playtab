@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type RefObject } from 'react';
 import { isPercussionStaff, percussionTwins, tabBeatOf, tabNoteOf, tabStaffOf } from './music/percussionStaff';
 import { bindingOf } from './editor/keymap';
 import { keysAt } from './music/percussionMap';
@@ -515,7 +515,10 @@ function editingStringAtY(lookup: NonNullable<AlphaTabApi['boundsLookup']>, beat
 export type SelectionScope = 'beat' | 'measure';
 // The parts host is the editor's parts column; without one (a narrow window)
 // the parts list stays in the playback settings.
-export type EditChromeHosts = { transport: HTMLElement | null; view: HTMLElement | null; parts?: HTMLElement | null; partsWorkspace?: boolean };
+export type EditChromeHosts = {
+  transport: HTMLElement | null; view: HTMLElement | null; parts?: HTMLElement | null; partsWorkspace?: boolean;
+  partsSettingsOpen?: boolean; onClosePartsSettings?: () => void; partsSettingsReturnFocus?: RefObject<HTMLElement | null>;
+};
 // While editing, the title bar and context line name the score, its tuning
 // and meter, so the score drops its own title block and tuning legend.
 const SCORE_INFO = [NotationElement.ScoreTitle, NotationElement.ScoreSubTitle, NotationElement.ScoreArtist, NotationElement.ScoreAlbum,
@@ -936,7 +939,7 @@ function applyMix(instance: AlphaTabApi, mix: PartMix[]) {
   });
 }
 
-export function Player({ score, preview, preferences, appearance = defaultAppearance, colorModeRevision = 0, onPreferencesChange, onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, editing = false, editingSurface = 'tab', showBoth = false, active = true, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onNotationKey, onPitchDrag, onNoteMove, onBeforeNavigate, onSelectionDelete, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, controlsRef }: {
+export function Player({ score, preview, preferences, appearance = defaultAppearance, colorModeRevision = 0, onPreferencesChange, onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, editing = false, editingSurface = 'tab', showBoth = false, onEditingSurfaceChange, onShowBothChange, active = true, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onNotationKey, onPitchDrag, onNoteMove, onBeforeNavigate, onSelectionDelete, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, controlsRef }: {
   score: Score;
   preview?: MusicXmlPreview | null;
   preferences?: PlayerPreferences;
@@ -953,6 +956,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   editing?: boolean;
   editingSurface?: 'notation' | 'tab';
   showBoth?: boolean;
+  onEditingSurfaceChange?: (surface: 'notation' | 'tab') => void;
+  onShowBothChange?: () => void;
   active?: boolean;
   selection?: ScoreSelection | null;
   passage?: PlaybackEndpoints | null;
@@ -969,8 +974,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   onNoteMove?: (from: ScoreSelection, to: ScoreSelection) => void;
   onBeforeNavigate?: () => boolean;
   exportBlockedReason?: string | null;
-  // Edit mode moves playback, view options and Export into the edit
-  // workspace's title bar and ribbon through these hosts.
+  // Edit mode moves playback, view options, parts and Export into the edit
+  // workspace through these hosts.
   editChrome?: EditChromeHosts;
   onRenderResult?: (result: { ok: true } | { ok: false; message: string }) => void;
   // Opens the editor's context menu for what was right-clicked, long-pressed
@@ -1945,11 +1950,24 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
       ? createPortal(<PartsWorkspace names={partNames} tracks={preview?.score.tracks ?? []} activePart={0} onSelectPart={index => onEditPart?.(index)}
           shown={renderTracks} onShowChange={choosePart} mix={mix} onMixChange={setMix} onPartChange={onPartChange}
           editable={partNames.map((_, index) => !preview || (!preview.readOnlyReason && editableTrack(preview.score.tracks[index])))}
-          onAddPart={onAddPart} order={displayOrder} onMovePart={onMovePart} onRemovePart={onRemovePart} note={partsNote} />, partsColumn)
+          onAddPart={onAddPart} order={displayOrder} onMovePart={onMovePart} onRemovePart={onRemovePart} note={partsNote}
+          settingsOpen={editChrome?.partsSettingsOpen ?? false} onSettingsClose={editChrome?.onClosePartsSettings ?? (() => {})}
+          returnFocus={editChrome?.partsSettingsReturnFocus} />, partsColumn)
       : partsPanel && createPortal(partsPanel, partsColumn))}
     {editChrome?.view && createPortal(<span className="edit-popover-anchor">
       <button type="button" className="edit-view-button" aria-haspopup="dialog" aria-expanded={viewOpen} onClick={() => setViewOpen(open => !open)}>View<Icon name="chevron" size={12} /></button>
       {viewOpen && <div className="edit-popover edit-view-popover" role="dialog" aria-label="View options">
+      {editing && <div className="view-editor-controls">
+        <strong>Editing surface</strong>
+        <div className="editing-surface-controls" role="group" aria-label="Editing surface">
+          <button type="button" aria-pressed={editingSurface === 'notation'} onClick={() => onEditingSurfaceChange?.('notation')}>Notation</button>
+          <button type="button" aria-pressed={editingSurface === 'tab'} disabled={Boolean(preview && !tabStaffOf(preview.score.tracks?.[0])?.tuning?.length)}
+            title={preview && !tabStaffOf(preview.score.tracks?.[0])?.tuning?.length ? 'This part has no tablature staff' : undefined}
+            onClick={() => onEditingSurfaceChange?.('tab')}>Tablature</button>
+          <button type="button" className="edit-notation" aria-pressed={showBoth} disabled={Boolean(preview && !tabStaffOf(preview.score.tracks?.[0])?.tuning?.length)}
+            onClick={() => onShowBothChange?.()}>Show both</button>
+        </div>
+      </div>}
       <div className="segmented" role="tablist" aria-label="Score views">
         <button id="tab-tablature" type="button" role="tab" aria-selected={activeView === 'tablature'} aria-controls="tab-score" className={activeView === 'tablature' ? 'selected' : ''} onClick={() => setActiveView('tablature')}>Tablature</button>
         {preview?.lyricsSection && <button id="tab-lyrics" type="button" role="tab" aria-selected={activeView === 'lyrics'} aria-controls="tab-lyrics-content" className={activeView === 'lyrics' ? 'selected' : ''} onClick={() => setActiveView('lyrics')}>Lyrics &amp; chords</button>}

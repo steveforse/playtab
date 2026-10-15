@@ -33,7 +33,7 @@ test('ED-16 adds a grace chord before a note and saves it without changing the n
   await expect(page.getByRole('status').filter({ hasText: 'Grace group added' })).toBeVisible();
   await page.getByTestId('notation').screenshot({ path: testInfo.outputPath('grace-score.png') });
   await expect(properties(page)).toContainText('Fret 2');
-  await page.getByRole('button', { name: '＋ Save to library' }).click();
+  await openFile(page, '＋ Save to library');
   await expect.poll(() => savedSource).not.toBe('');
   const notes = Array.from(new DOMParser().parseFromString(savedSource, 'application/xml')
     .getElementsByTagName('measure')[0].getElementsByTagName('note'));
@@ -47,7 +47,7 @@ test('ED-16 adds a grace chord before a note and saves it without changing the n
   await page.getByRole('combobox', { name: 'Selection beat' }).selectOption('2');
   await page.getByLabel('Fret', { exact: true }).fill('5');
   await applyFret(page);
-  await page.getByRole('button', { name: 'Save changes' }).click();
+  await openFile(page, 'Save changes');
   await expect.poll(() => new DOMParser().parseFromString(savedSource, 'application/xml')
     .getElementsByTagName('measure')[0].getElementsByTagName('note')[2].getElementsByTagName('fret')[0]?.textContent).toBe('5');
   const corrected = Array.from(new DOMParser().parseFromString(savedSource, 'application/xml')
@@ -86,14 +86,14 @@ test('ED-16 edits and removes grace notes without disturbing the destination', a
   await page.getByLabel('Fret', { exact: true }).fill('3');
   await applyFret(page);
   await expect(properties(page)).toContainText('Fret 3');
-  await page.getByRole('button', { name: '＋ Save to library' }).click();
+  await openFile(page, '＋ Save to library');
   await expect.poll(() => firstMeasure().filter(note => note.getElementsByTagName('grace').length)
     .map(note => note.getElementsByTagName('fret')[0]?.textContent).sort().join(',')).toBe('0,3');
   expect(firstMeasure()[2].getElementsByTagName('fret')[0].textContent).toBe('0');
 
   await runCommand(page, 'Remove note');
   await expect(page.getByRole('status').filter({ hasText: 'Grace note removed.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Save changes' }).click();
+  await openFile(page, 'Save changes');
   await expect.poll(() => firstMeasure().filter(note => note.getElementsByTagName('grace').length).length).toBe(1);
   expect(firstMeasure()[0].getElementsByTagName('chord')).toHaveLength(0);
 
@@ -103,13 +103,13 @@ test('ED-16 edits and removes grace notes without disturbing the destination', a
   expect(await hasCommand(page, 'Remove grace')).toBe(false);
   await page.getByLabel('Selection string').selectOption('4');
   await expect(properties(page)).toContainText('Fret 0');
-  await page.getByRole('button', { name: 'Save changes' }).click();
+  await openFile(page, 'Save changes');
   await expect.poll(() => firstMeasure().filter(note => note.getElementsByTagName('grace').length).length).toBe(0);
   expect(firstMeasure()[0].getElementsByTagName('fret')[0].textContent).toBe('0');
 
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   expect(await hasCommand(page, 'Remove grace')).toBe(true);
-  await page.getByRole('button', { name: 'Save changes' }).click();
+  await openFile(page, 'Save changes');
   await expect.poll(() => firstMeasure().filter(note => note.getElementsByTagName('grace').length).length).toBe(1);
 });
 
@@ -145,7 +145,7 @@ test('ED-16 edits a grace group with a pull-off into the main note and reopens i
   await expect(page.getByRole('status').filter({ hasText: 'Grace group added' })).toBeVisible();
   await expect(page.getByTestId('notation').locator('svg text').filter({ hasText: /^PO$/ })).toHaveCount(1);
   await page.getByTestId('notation').screenshot({ path: testInfo.outputPath('grace-transition-score.png') });
-  await page.getByRole('button', { name: '＋ Save to library' }).click();
+  await openFile(page, '＋ Save to library');
   await expect.poll(() => savedSource).not.toBe('');
   const notes = Array.from(new DOMParser().parseFromString(savedSource, 'application/xml').getElementsByTagName('measure')[0].getElementsByTagName('note'));
   expect(notes.slice(0, 2).map(note => note.getElementsByTagName('fret')[0].textContent)).toEqual(['5', '2']);
@@ -162,10 +162,10 @@ test('ED-16 edits a grace group with a pull-off into the main note and reopens i
   await dialog.getByRole('button', { name: 'Remove grace note 1' }).click();
   await dialog.getByRole('button', { name: 'Apply grace group' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Grace group updated.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Save changes' }).click();
+  await openFile(page, 'Save changes');
   await expect.poll(() => new DOMParser().parseFromString(savedSource, 'application/xml').getElementsByTagName('slide').length).toBe(0);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await page.getByRole('button', { name: 'Save changes' }).click();
+  await openFile(page, 'Save changes');
   await expect.poll(() => new DOMParser().parseFromString(savedSource, 'application/xml').getElementsByTagName('slide').length).toBe(2);
 });
 
@@ -198,12 +198,12 @@ test('ED-16 keeps an imported grace group read-only until it is removed whole', 
   await expect(dialog.getByRole('button', { name: 'Apply grace group' })).toHaveCount(0);
   await dialog.screenshot({ path: testInfo.outputPath('grace-read-only-dialog.png') });
   await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await page.getByRole('button', { name: '＋ Save to library' }).click();
+  await openFile(page, '＋ Save to library');
   await expect.poll(() => savedSource).toBe(source);
   await runCommand(page, 'Edit grace…');
   await dialog.getByRole('button', { name: 'Remove grace group' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Grace group removed.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Save changes' }).click();
+  await openFile(page, 'Save changes');
   await expect.poll(() => savedSource.includes('<grace')).toBe(false);
   expect(savedSource).toContain('<opaque:keep data="unchanged">');
 });

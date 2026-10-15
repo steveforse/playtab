@@ -362,6 +362,17 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const [toolsOpen, setToolsOpen] = useState(false);
   const [toolboxOpen, setToolboxOpen] = useState(false);
   const [bottombarHeight, setBottombarHeight] = useState(44);
+  const titlebarRef = useRef<HTMLDivElement>(null);
+  const [titlebarHeight, setTitlebarHeight] = useState(48);
+  useLayoutEffect(() => {
+    const titlebar = titlebarRef.current!;
+    const measure = () => setTitlebarHeight(Math.ceil(titlebar.getBoundingClientRect().height) || 48);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(titlebar);
+    return () => observer.disconnect();
+  }, []);
   useLayoutEffect(() => {
     if (!editMode) return;
     // Edit mode always renders the bottom bar in this document.
@@ -387,6 +398,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const [transportHost, setTransportHost] = useState<HTMLElement | null>(null);
   const [viewHost, setViewHost] = useState<HTMLElement | null>(null);
   const [partsHost, setPartsHost] = useState<HTMLElement | null>(null);
+  const [partsMixerOpen, setPartsMixerOpen] = useState(false);
+  const partsMixerOpener = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return;
     const query = window.matchMedia('(max-width: 800px)');
@@ -2354,14 +2367,14 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
         </div>
       </section>;
   const showProperties = narrow ? toolsOpen : !propertiesHidden;
-  const accountActions = <div className="account-actions">    <button type="button" onClick={event => guardAll(() => signOut().catch(e => setError(e.message)))}>Sign out</button>
+  const accountActions = <div className="account-actions">    <button type="button" className="primary signout-button" onClick={event => guardAll(() => signOut().catch(e => setError(e.message)))}><Icon name="sign-out" size={16} />Sign out</button>
     {userEmail() && <span className="account-email">{userEmail()}</span>}
   </div>;
   return <div className={`shell workbench${editMode ? ' edit-mode' : ''}${editMode && !narrow && propertiesHidden ? ' properties-hidden' : ''}`}
-    style={{ '--edit-dock-bottom': `${bottombarHeight}px` } as CSSProperties}>
+    style={{ '--edit-titlebar': `${titlebarHeight}px`, '--edit-ribbon': '0px', '--edit-dock-bottom': `${bottombarHeight}px` } as CSSProperties}>
     <main>
       {narrow && !editMode && <div className="phone-account">{accountActions}</div>}
-      <div className="edit-chrome"><div className="edit-titlebar">
+      <div className="edit-chrome"><div ref={titlebarRef} className="edit-titlebar">
         <a className="brand" href="/" aria-label="Playtab home" onClick={event => { event.preventDefault(); guardAll(() => window.location.assign('/')); }}><span className="brand-mark">♮</span>playtab<span className="brand-dot">.</span></a>
         <details ref={fileMenu} className="wb-file-menu">
           <summary>File<Icon name="chevron" size={12} /></summary>
@@ -2370,6 +2383,11 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
             <button type="button" onClick={() => importInput.current?.click()}><Icon name="file-in" size={16} />Import a tab…</button>
             <button type="button" disabled={saving} onClick={openCopyDialog}><Icon name="copy" size={16} />Save a copy…</button>
             <button type="button" onClick={() => playerControls.current?.openExport()}><Icon name="export" size={16} />Export…</button>
+            {(dirty || pendingFret || hasDocumentEdits) && <>
+              <span className="wb-file-separator" />
+              <button type="button" className="wb-file-primary" disabled={saving} onClick={() => void saveCurrent()}><Icon name={savedId ? 'apply' : 'plus'} size={16} />{savedId ? 'Save changes' : '＋ Save to library'}</button>
+              <button type="button" disabled={saving} onClick={() => askDiscard(() => restoreSnapshot(savedSnapshot.current ?? initialSnapshot.current))}><Icon name="clear" size={16} />Discard changes</button>
+            </>}
             <span className="wb-file-heading">Open</span>
             {library.length === 0
               ? <button type="button" onClick={() => openTab({ kind: 'score', score: demo })}><Icon name="file" size={16} />Practice demo</button>
@@ -2377,45 +2395,32 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
                 onClick={() => void openSong(item.id)}>{item.title}</button>)}
           </div>
         </details>
+        {editMode && <div className="edit-titlebar-commandbar"><EditorToolbar commands={commands} compact onHelp={() => setHelpOpen(true)} /></div>}
         <span ref={setViewHost} className="edit-titlebar-view" />
+        {editMode && <button ref={partsMixerOpener} type="button" className="wb-titlebar-parts" aria-haspopup="dialog" aria-expanded={partsMixerOpen}
+          onClick={() => setPartsMixerOpen(true)}><Icon name="parts" size={15} />Parts &amp; mixer</button>}
         <button type="button" className="wb-appearance" onClick={() => appearancePanel.current?.open()}>Appearance</button>
         <h1 className="visually-hidden">{scoreTitle}</h1>
-        <p className="save-status edit-save-pill" role="status">{saving ? 'Saving…' : conflicted ? 'Changed in another tab' : saveError ? 'Could not save' : savedId === null ? hasDocumentEdits || pendingFret ? 'Unsaved changes' : 'Not saved to library' : dirty || pendingFret ? 'Unsaved changes' : 'Saved'}</p>
-        <span className="edit-titlebar-spacer" />
-        <div className="wb-mode" role="group" aria-label="Mode">
-          <button type="button" className={editMode ? 'edit-mode-toggle' : undefined} aria-pressed={!editMode} aria-disabled={!editMode || undefined}
-            tabIndex={!editMode ? -1 : undefined} onClick={editMode ? toggleEditMode : undefined}>Practice</button>
-          <button type="button" aria-pressed={editMode} aria-disabled={!editMode && preview?.readOnlyReason ? true : undefined}
-            disabled={!editMode && Boolean(preview?.readOnlyReason)} tabIndex={editMode ? -1 : undefined} title={preview?.readOnlyReason}
-            aria-describedby={preview?.readOnlyReason ? 'read-only-reason' : undefined} onClick={editMode ? undefined : toggleEditMode}>Edit</button>
-        </div>
-        <span className="edit-titlebar-spacer" />
-        {(dirty || pendingFret || hasDocumentEdits) && <>
-          <button type="button" className="discard-button" disabled={saving} onClick={() => askDiscard(() => restoreSnapshot(savedSnapshot.current ?? initialSnapshot.current))}>Discard changes</button>
-          <button className="save-button" disabled={saving} onClick={() => void saveCurrent()}>{savedId ? 'Save changes' : '＋ Save to library'}</button>
-        </>}
-        {!narrow && <div className="account-corner">
-          {userEmail() && <span className="account-email">{userEmail()}</span>}
-          <button type="button" onClick={event => guardAll(() => signOut().catch(e => setError(e.message)))}>Sign out</button>
-        </div>}
         {narrow && editMode && <><button type="button" className="edit-tools-toggle" aria-expanded={toolboxOpen} aria-controls="contextual-tools" onClick={() => { setToolboxOpen(open => !open); setToolsOpen(false); }}>Tools</button>
           <button type="button" className="edit-tools-toggle" aria-expanded={toolsOpen} aria-controls="edit-properties" onClick={() => { setToolsOpen(open => !open); setToolboxOpen(false); }}>Properties</button></>}
+        {editMode && !narrow && <button type="button" className="wb-panel-toggle" aria-pressed={!propertiesHidden} aria-controls="edit-properties"
+          title={propertiesHidden ? 'Show the Properties panel' : 'Hide the Properties panel'} onClick={toggleProperties}><Icon name="properties" size={16} /><span className="visually-hidden">Properties panel</span></button>}
+        <div className="edit-titlebar-account-controls">
+          <div className="wb-mode" role="group" aria-label="Mode">
+            <button type="button" aria-pressed={!editMode} aria-disabled={!editMode || undefined}
+              tabIndex={!editMode ? -1 : undefined} onClick={editMode ? toggleEditMode : undefined}>Practice</button>
+            <button type="button" aria-pressed={editMode} aria-disabled={!editMode && preview?.readOnlyReason ? true : undefined}
+              disabled={!editMode && Boolean(preview?.readOnlyReason)} tabIndex={editMode ? -1 : undefined} title={preview?.readOnlyReason}
+              aria-describedby={preview?.readOnlyReason ? 'read-only-reason' : undefined} onClick={editMode ? undefined : toggleEditMode}>Edit</button>
+          </div>
+          <button type="button" className="primary signout-button" onClick={event => guardAll(() => signOut().catch(e => setError(e.message)))}><Icon name="sign-out" size={16} />Sign out</button>
+        </div>
       </div>
       {tabBar}
-      {editMode && <div className="edit-ribbon"><EditorToolbar commands={commands} compact onHelp={() => setHelpOpen(true)} />
-        {!narrow && <button type="button" className="wb-panel-toggle" aria-pressed={!propertiesHidden} aria-controls="edit-properties"
-          title={propertiesHidden ? 'Show the Properties panel' : 'Hide the Properties panel'} onClick={toggleProperties}><Icon name="properties" size={16} /><span className="visually-hidden">Properties panel</span></button>}</div>}</div>
+      </div>
       <div className="workspace">
         {editMode && <div className="contextual-score-header">
           <div ref={setPartsHost} className="parts-workspace-host" />
-          <div className="editing-surface-controls" role="group" aria-label="Editing surface">
-            <button type="button" aria-pressed={editingSurface === 'notation'} onClick={() => selectEditingSurface('notation')}>Notation</button>
-            <button type="button" aria-pressed={editingSurface === 'tab'} disabled={!instrument.hasTabStaff}
-              title={!instrument.hasTabStaff ? 'This part has no tablature staff' : undefined} onClick={() => selectEditingSurface('tab')}>Tablature</button>
-            <button type="button" className="edit-notation" aria-pressed={showBoth} disabled={!instrument.hasTabStaff}
-              onClick={() => { if (pendingFretRef.current && !commitPendingFret()) return; setShowBoth(value => !value); }}>Show both</button>
-            <span className="editing-surface-context">{partName || 'Score'} · {editingSurface === 'notation' ? 'Editing notation' : 'Editing tablature'}</span>
-          </div>
         </div>}
         {preview?.readOnlyReason && <p id="read-only-reason" className="read-only-reason">{preview.readOnlyReason}</p>}
         {saveError && <p className="alert" role="alert">{saveError} {conflicted ? <button type="button" onClick={() => setConflictOpen(true)}>Resolve conflict…</button> : <button type="button" disabled={saving} onClick={() => void (failedCopyName ? save(failedCopyName) : saveCurrent())}>Retry save</button>}</p>}
@@ -2441,6 +2446,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
           editing={editMode}
           editingSurface={editingSurface}
           showBoth={showBoth}
+          onEditingSurfaceChange={selectEditingSurface}
+          onShowBothChange={() => { if (pendingFretRef.current && !commitPendingFret()) return; setShowBoth(value => !value); }}
           active={showing}
           selection={selection}
           passage={passage}
@@ -2471,7 +2478,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
           onContextMenu={request => setContextMenu(request)} controlsRef={playerControls}
           onSelectionDelete={current => { if (passage) openClearRange(document.activeElement instanceof HTMLElement ? document.activeElement : null); else requestRemoval(current); }}
           exportBlockedReason={pendingFret ? 'Apply or clear the pending fret before exporting.' : null}
-          editChrome={{ transport: transportHost, view: viewHost, parts: editMode ? partsHost : bandColumn ? partsHost : null, partsWorkspace: editMode }}
+          editChrome={{ transport: transportHost, view: viewHost, parts: editMode ? partsHost : bandColumn ? partsHost : null, partsWorkspace: editMode,
+            partsSettingsOpen: partsMixerOpen, onClosePartsSettings: () => setPartsMixerOpen(false), partsSettingsReturnFocus: partsMixerOpener }}
           onRenderResult={handleRenderResult}
           sessionKey={session.current}
         />

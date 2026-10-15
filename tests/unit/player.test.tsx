@@ -399,7 +399,7 @@ describe('notation player', () => {
     const { rerender } = render(<Player controlsRef={exportControls} score={demo} preview={band} editing editingSurface="notation" editChrome={{ ...hosts, partsWorkspace: true }} onEditPart={onEditPart} />);
     expect(within(hosts.parts).getByRole('region', { name: 'Parts workspace' })).toBeTruthy();
     expect(within(hosts.parts).getByRole('group', { name: 'Edit a part' })).toBeTruthy();
-    expect(within(hosts.parts).getByRole('button', { name: /Parts & mixer/ })).toBeTruthy();
+    expect(hosts.parts.querySelector('.parts-workspace-dialog')).toBeTruthy();
     fireEvent.click(within(within(hosts.parts).getByRole('group', { name: 'Edit a part' })).getByRole('button', { name: 'Edit Bass' }));
     expect(onEditPart).toHaveBeenCalledWith(1);
     expect(guitarStaff.showStandardNotation).toBe(true);
@@ -2685,7 +2685,7 @@ describe('notation player', () => {
     document.body.appendChild(parts);
     const hosts = { ...chromeHosts(), parts, partsWorkspace: true };
     render(<Player score={demo} editing editChrome={hosts} />);
-    expect(within(parts).getByRole('button', { name: /Parts & mixer/ })).toBeTruthy();
+    expect(within(parts).getByRole('group', { name: 'Edit a part' })).toBeTruthy();
     parts.remove();
   });
 

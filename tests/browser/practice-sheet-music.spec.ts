@@ -1,3 +1,4 @@
+import { editingSurfaceGroup } from './support/tools';
 import { expect, test } from './fixtures';
 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
@@ -23,7 +24,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     if (await viewOptions.isVisible()) await page.getByRole('button', { name: 'View', exact: true }).click();
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     // In edit mode the sheet-music preference picks the notation surface.
-    await expect(page.getByRole('group', { name: 'Editing surface' }).getByRole('button', { name: 'Notation', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect((await editingSurfaceGroup(page)).getByRole('button', { name: 'Notation', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: 'Practice', exact: true }).click();
     await page.getByRole('button', { name: 'View', exact: true }).click();
     await expect(sheetMusic).toBeChecked();

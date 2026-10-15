@@ -87,7 +87,7 @@ test('inspector navigation edits the newly selected imported note, not the previ
   await page.getByLabel('Fret', { exact: true }).fill('7');
   await applyFret(page);
   await expect(properties(page)).toContainText('Fret 7');
-  await page.getByRole('button', { name: '＋ Save to library' }).click();
+  await openFile(page, '＋ Save to library');
   await expectSaved(page);
   const xml = new DOMParser().parseFromString(savedSource, 'application/xml');
   const tabNotes = Array.from(xml.getElementsByTagName('note')).filter(item => item.getElementsByTagName('string').length);
@@ -122,7 +122,7 @@ test('ED-09 promotes a native high-fret edit as one undoable change and saves Mu
   await expect(properties(page)).toContainText('Fret 0');
   await page.getByRole('button', { name: 'Redo', exact: true }).click();
   await expect(properties(page)).toContainText('Fret 28');
-  await page.getByRole('button', { name: '＋ Save to library' }).click();
+  await openFile(page, '＋ Save to library');
   await expectSaved(page);
   const persisted = saved as unknown as { score: Record<string, unknown>; source_text: string | null };
   expect(persisted.score.version).toBe(2);

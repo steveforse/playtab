@@ -1,5 +1,5 @@
 import { expectSaved } from './support/save';
-import { openFile } from './support/file';
+import { openFile, openFileMenu } from './support/file';
 import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
 import { shownScore } from './support/shown';
@@ -63,10 +63,10 @@ test('ED-05 keeps history through saves and tracks the saved baseline', async ({
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.keyboard.press('4');
   await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: /Save to library/ }).click();
+  await openFile(page, '＋ Save to library');
   await expectSaved(page);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+  await expect((await openFileMenu(page)).getByRole('button', { name: 'Save changes', exact: true })).toBeEnabled();
   await page.keyboard.press('Control+Shift+z');
   await expectSaved(page);
 });

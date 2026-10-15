@@ -1,13 +1,14 @@
-import { useRef, useState } from 'react';
+import type { RefObject } from 'react';
 import type { model } from '@coderline/alphatab';
 import { PartsPanel, type PartChange, type PartMix } from '../PartsPanel';
 import { Icon } from '../ui/icons';
+import { useModalDialog } from './useModalDialog';
 import '../styles/parts-workspace.css';
 
-/** Part selection and the compact, expandable mixer used by the edit workspace. */
+/** Part selection strip and modal mixer used by the edit workspace. */
 export function PartsWorkspace({
   names, tracks, activePart, onSelectPart, shown, onShowChange, mix, onMixChange,
-  onPartChange, editable, onAddPart, order, onMovePart, onRemovePart, note,
+  onPartChange, editable, onAddPart, order, onMovePart, onRemovePart, note, settingsOpen, onSettingsClose, returnFocus,
 }: {
   names: string[];
   tracks: Partial<model.Track>[];
@@ -25,11 +26,11 @@ export function PartsWorkspace({
   onMovePart?: (index: number, direction: 'up' | 'down') => void;
   onRemovePart?: (index: number, opener: HTMLElement) => void;
   note?: string;
+  settingsOpen: boolean;
+  onSettingsClose: () => void;
+  returnFocus?: RefObject<HTMLElement | null>;
 }) {
-  // Closing the drawer unmounts its own button, so focus goes back to the
-  // dock that opened it rather than to the top of the document.
-  const dock = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
+  const dialog = useModalDialog(settingsOpen, returnFocus, '[data-dialog-first]');
   const canEdit = editable ?? names.map(() => true);
   const selectedName = names[activePart] ?? names[0] ?? 'No part';
   const summary = mix.reduce((count, part) => count + (part.mute || part.solo ? 1 : 0), 0);
@@ -48,7 +49,7 @@ export function PartsWorkspace({
   };
   const returnShown = (next: number[]) => onShowChange(next.map(index => panelIndexes[index]).filter(index => index !== undefined));
 
-  return <section className={`parts-workspace${open ? ' is-open' : ''}`} aria-label="Parts workspace">
+  return <section className="parts-workspace" aria-label="Parts workspace">
     <div className="parts-workspace-strip">
       <span className="parts-workspace-label">PARTS</span>
       <div className="parts-workspace-tabs" role="group" aria-label="Edit a part">
@@ -68,37 +69,24 @@ export function PartsWorkspace({
           </button>;
         })}
       </div>
-      <button type="button" className="parts-workspace-manage" aria-expanded={open}
-        aria-controls="parts-workspace-drawer" onClick={() => setOpen(value => !value)}>
-        Manage <Icon name="chevron" size={13} />
-      </button>
     </div>
 
-    <div className="parts-workspace-dock">
-      <button ref={dock} type="button" aria-expanded={open} aria-controls="parts-workspace-drawer"
-        onClick={() => setOpen(value => !value)}>
-        <Icon name="settings" size={14} /> <strong>Parts &amp; mixer</strong>
-        <span className="parts-workspace-count">{names.length}</span>
-        <span className="parts-workspace-dock-summary">{selectedName} selected{summary ? ` · ${summary} mix setting${summary === 1 ? '' : 's'}` : ' · all parts audible'}</span>
-        <span className="parts-workspace-caret"><Icon name="chevron" size={14} /></span>
-      </button>
-    </div>
-
-    <div id="parts-workspace-drawer" className="parts-workspace-drawer" role="region"
-      aria-label="Parts and mixer" hidden={!open}>
-      <header className="parts-workspace-drawer-head">
-        <div><h2>Parts &amp; mixer</h2><span>{names.length} {names.length === 1 ? 'part' : 'parts'}</span></div>
-        <button type="button" className="parts-workspace-close" aria-label="Close parts and mixer"
-          onClick={() => { setOpen(false); dock.current?.focus(); }}><Icon name="chevron" size={15} /></button>
-      </header>
-      <div className="parts-workspace-drawer-body">
-        <PartsPanel names={panelIndexes.map(index => names[index])} tracks={panelIndexes.map(index => tracks[index])}
-          shown={panelShown} onShowChange={returnShown} mix={panelMix} onMixChange={returnMix}
-          onPartChange={onPartChange && ((index, change) => onPartChange(panelIndexes[index], change))} editing={true}
-          editable={panelEditable} onEditPart={index => onSelectPart(panelIndexes[index])} onAddPart={onAddPart}
-          order={panelOrder} onMovePart={onMovePart && ((index, direction) => onMovePart(panelIndexes[index], direction))}
-          onRemovePart={onRemovePart && ((index, opener) => onRemovePart(panelIndexes[index], opener))} note={note} />
-      </div>
-    </div>
+    <dialog ref={dialog} className="parts-workspace-dialog" aria-label="Parts & mixer" onCancel={event => { event.preventDefault(); onSettingsClose(); }}>
+      {settingsOpen && <>
+        <header className="parts-workspace-drawer-head">
+          <div><h2>Parts &amp; mixer</h2><span>{names.length} {names.length === 1 ? 'part' : 'parts'} · {selectedName} selected{summary ? ` · ${summary} mix setting${summary === 1 ? '' : 's'}` : ' · all parts audible'}</span></div>
+          <button type="button" className="parts-workspace-close" aria-label="Close parts and mixer" data-dialog-first
+            onClick={onSettingsClose}><Icon name="clear" size={15} /></button>
+        </header>
+        <div className="parts-workspace-drawer-body" role="region" aria-label="Parts and mixer">
+          <PartsPanel names={panelIndexes.map(index => names[index])} tracks={panelIndexes.map(index => tracks[index])}
+            shown={panelShown} onShowChange={returnShown} mix={panelMix} onMixChange={returnMix}
+            onPartChange={onPartChange && ((index, change) => onPartChange(panelIndexes[index], change))} editing={true}
+            editable={panelEditable} onEditPart={index => onSelectPart(panelIndexes[index])} onAddPart={onAddPart}
+            order={panelOrder} onMovePart={onMovePart && ((index, direction) => onMovePart(panelIndexes[index], direction))}
+            onRemovePart={onRemovePart && ((index, opener) => onRemovePart(panelIndexes[index], opener))} note={note} />
+        </div>
+      </>}
+    </dialog>
   </section>;
 }

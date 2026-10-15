@@ -42,7 +42,7 @@ test('ED-20 copies a whole measure and pastes it before another, keeping interna
   await expect(page.getByRole('combobox', { name: 'Selection measure' }).locator('option')).toHaveCount(3);
   await expect(notation.locator('svg text').filter({ hasText: /^H$/ })).toHaveCount(2);
   await notation.screenshot({ path: testInfo.outputPath('pasted-score.png') });
-  await page.getByRole('button', { name: '＋ Save to library' }).click();
+  await openFile(page, '＋ Save to library');
   await expect.poll(() => savedSource).not.toBe('');
   const measures = new DOMParser().parseFromString(savedSource, 'application/xml').getElementsByTagName('measure');
   expect(measures).toHaveLength(3);
@@ -113,7 +113,7 @@ test('ED-20 cuts a measure to rests and pastes it over another selected measure'
   await expect(paste).toContainText('Destination: measures 2–2.');
   await paste.getByRole('button', { name: 'Paste' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Replaced measures 2–2 with the copied 1 measure.' })).toBeVisible();
-  await page.getByRole('button', { name: '＋ Save to library' }).click();
+  await openFile(page, '＋ Save to library');
   await expect.poll(() => savedSource).not.toBe('');
   const measures = new DOMParser().parseFromString(savedSource, 'application/xml').getElementsByTagName('measure');
   expect(measures).toHaveLength(2);

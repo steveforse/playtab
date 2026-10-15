@@ -34,7 +34,7 @@ test('ED-14 authors a cross-bar hammer-on by pointer and a slide by keyboard, th
   await expect(page.getByRole('status').filter({ hasText: 'Hammer-on added between the selected notes.' })).toBeVisible();
   await expect(notation.locator('svg text').filter({ hasText: /^H$/ })).toHaveCount(1);
   await notation.screenshot({ path: testInfo.outputPath('hammer-on.png') });
-  await page.getByRole('button', { name: '＋ Save to library' }).click();
+  await openFile(page, '＋ Save to library');
   await expect.poll(() => savedSource).toContain('<hammer-on type="start">H</hammer-on>');
   expect(savedSource).toContain('<hammer-on type="stop"/>');
 
@@ -49,7 +49,7 @@ test('ED-14 authors a cross-bar hammer-on by pointer and a slide by keyboard, th
   await page.getByRole('button', { name: 'Use selected note' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Slide added between the selected notes.' })).toBeVisible();
   await notation.screenshot({ path: testInfo.outputPath('slide.png') });
-  await page.getByRole('button', { name: 'Save changes' }).click();
+  await openFile(page, 'Save changes');
   await expect.poll(() => savedSource).toContain('<slide type="start" number="1"/>');
   expect(savedSource).not.toContain('hammer-on');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();

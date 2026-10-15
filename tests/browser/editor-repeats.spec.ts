@@ -29,7 +29,7 @@ test('ED-15 adds and saves a two-bar repeat, then undoes it', async ({ page }) =
   await dialog.getByRole('button', { name: 'Add repeat' }).click();
   await expect(dialog).not.toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Repeat added' })).toBeVisible();
-  await page.getByRole('button', { name: '＋ Save to library' }).click();
+  await openFile(page, '＋ Save to library');
   await expect.poll(() => savedSource).not.toBe('');
   const xml = new DOMParser().parseFromString(savedSource, 'application/xml');
   const repeats = Array.from(xml.getElementsByTagName('repeat'));
@@ -82,7 +82,7 @@ test('ED-15 adds two endings and confirms dependent removal', async ({ page }, t
   expect(labels).toContain('1.');
   expect(labels).toContain('2.');
   await page.getByTestId('notation').screenshot({ path: testInfo.outputPath('repeat-endings-score.png') });
-  await page.getByRole('button', { name: '＋ Save to library' }).click();
+  await openFile(page, '＋ Save to library');
   await expect.poll(() => savedSource).not.toBe('');
   const saved = new DOMParser().parseFromString(savedSource, 'application/xml');
   expect(Array.from(saved.getElementsByTagName('ending')).map(item => `${item.getAttribute('number')}:${item.getAttribute('type')}`))

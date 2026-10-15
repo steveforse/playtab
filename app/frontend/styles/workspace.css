@@ -1,7 +1,7 @@
-/* The edit workspace: title bar, ribbon, score canvas, properties column. */
+/* The edit workspace: title bar, score canvas, properties column. */
 :root {
   --edit-titlebar: 56px;
-  --edit-ribbon: 48px;
+  --edit-ribbon: 0px;
   --edit-properties: 300px;
   --entry-column: 180px;
 }
@@ -197,6 +197,32 @@
   display: grid;
   gap: 10px;
 }
+.view-editor-controls {
+  display: grid;
+  gap: 7px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--wb-rule);
+}
+.view-editor-controls > strong {
+  color: var(--wb-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.edit-view-popover .editing-surface-controls {
+  min-height: 0;
+  padding: 0;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+}
+.edit-view-popover .editing-surface-controls > button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline: 5px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.edit-view-popover .editing-surface-controls .edit-notation { margin-left: 0; }
 .edit-view-popover .layout-controls label {
   display: grid;
   grid-template-columns: 110px 1fr;
@@ -236,30 +262,6 @@
   border-color: var(--green-ink);
   color: var(--ink-on-accent);
   font-weight: 600;
-}
-.edit-ribbon {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: var(--edit-ribbon);
-  padding: 0 14px 0 20px;
-  background: var(--wb-surface);
-  border-bottom: 1px solid var(--rule);
-}
-.edit-ribbon .editor-toolbar {
-  position: static;
-  flex: 1;
-  min-width: 0;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  background: transparent;
 }
 .edit-titlebar-view {
   flex: none;

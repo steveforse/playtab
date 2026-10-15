@@ -49,7 +49,7 @@ test('ED-17 edits picking, fretting and bend independently on a hammer-on note',
   await dialog.getByRole('button', { name: 'Apply bend' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Bend and release Whole step applied.' })).toBeVisible();
   await notation.screenshot({ path: testInfo.outputPath('techniques-score.png') });
-  await page.getByRole('button', { name: '＋ Save to library' }).click();
+  await openFile(page, '＋ Save to library');
   await expect.poll(() => savedSource).not.toBe('');
   expect(technical()).toEqual(['string=4', 'fret=0', 'hammer-on=H', 'fingering=3', 'other-technical=TEF fingering I', 'bend=2', 'bend=2']);
 
@@ -58,7 +58,7 @@ test('ED-17 edits picking, fretting and bend independently on a hammer-on note',
   await dialog.getByRole('button', { name: 'Remove bend' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Bend removed.' })).toBeVisible();
   await page.getByRole('button', { name: 'Picking hand: None' }).click();
-  await page.getByRole('button', { name: 'Save changes' }).click();
+  await openFile(page, 'Save changes');
   await expect.poll(() => technical().join('|')).toBe('string=4|fret=0|hammer-on=H|fingering=3');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Picking hand: I' })).toHaveAttribute('aria-pressed', 'true');

@@ -44,7 +44,7 @@ test('switches the edited part by clicking its note, with undo, Alt+Down and sav
   await notation.press('Alt+ArrowDown');
   await expect(partTabs.locator('[aria-current="true"]')).toContainText('Guitar');
   await page.getByRole('button', { name: 'Practice', exact: true }).click();
-  await page.getByRole('button', { name: '＋ Save to library' }).click();
+  await openFile(page, '＋ Save to library');
   await expectSaved(page);
   expect(String((saved as Record<string, unknown> | null)?.source)).toContain('<miscellaneous-field name="playtab-edited-part">P2</miscellaneous-field>');
 

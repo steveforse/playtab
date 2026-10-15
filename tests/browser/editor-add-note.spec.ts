@@ -125,7 +125,7 @@ test('saves an added note to a TEF imported library score and reopens it', async
   await page.getByLabel('Fret', { exact: true }).fill('1');
   await applyFret(page);
   await expect(notation.locator('svg text').filter({ hasText: /^1$/ })).toHaveCount(1);
-  await page.getByRole('button', { name: 'Save changes' }).click();
+  await openFile(page, 'Save changes');
   await page.reload();
   await openLibrary(page, 'Paired staff exercise');
   await expect(notation.locator('svg text').filter({ hasText: /^1$/ })).toHaveCount(1);

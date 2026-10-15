@@ -39,7 +39,7 @@ test('ED-21 creates a blank score, edits it, saves it, and reopens it from the l
   await expect(page.getByTestId('notation').locator('svg text').filter({ hasText: /^2$/ })).toHaveCount(1);
   await page.getByTestId('notation').screenshot({ path: testInfo.outputPath('new-score.png') });
 
-  await page.getByRole('button', { name: '＋ Save to library' }).click();
+  await openFile(page, '＋ Save to library');
   await expect.poll(() => saved?.title).toBe('Blank waltz');
   expect(saved!.sourceName).toBe('Blank waltz.musicxml');
   expect(saved!.sourceFormat).toBe('musicxml');

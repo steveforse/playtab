@@ -82,7 +82,7 @@ test('ED-12 keeps original and copied note targets distinct after duplication', 
   await page.getByLabel('Fret', { exact: true }).fill('9');
   await applyFret(page);
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await page.getByRole('button', { name: '＋ Save to library' }).click();
+  await openFile(page, '＋ Save to library');
   await expect.poll(() => savedSource).not.toBe('');
   const measures = Array.from(new DOMParser().parseFromString(savedSource, 'application/xml').getElementsByTagName('measure'));
   const fourthStringFrets = (measure: (typeof measures)[number]) => Array.from(measure.getElementsByTagName('technical'))
@@ -167,7 +167,7 @@ test('ED-13 sets a first-bar eighth-note pickup without adding leading silence',
   await dialog.screenshot({ path: testInfo.outputPath('pickup-dialog.png') });
   await dialog.getByRole('button', { name: 'Apply' }).click();
   await expect(page.getByText('Pickup length changed. Edit and playback selections cleared.')).toBeVisible();
-  await page.getByRole('button', { name: '＋ Save to library' }).click();
+  await openFile(page, '＋ Save to library');
   await expect.poll(() => savedSource).not.toBe('');
   const first = new DOMParser().parseFromString(savedSource, 'application/xml').getElementsByTagName('measure')[0];
   expect(first.getAttribute('implicit')).toBe('yes');

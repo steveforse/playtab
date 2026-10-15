@@ -1,6 +1,6 @@
 import { expect, test, type Page } from './fixtures';
 import { enterEditMode } from './support/edit';
-import { clickTool, openGroup, showSurface, toolbox, toolPressed } from './support/tools';
+import { clickTool, editingSurfaceGroup, openGroup, showSurface, toolbox, toolPressed } from './support/tools';
 import { runCommand } from './support/ribbon';
 
 // Standard notation while editing (docs/design/notation-editing.md): the notehead
@@ -30,7 +30,7 @@ async function showNotation(page: Page) {
   await page.goto('/');
   await expect(page.getByTestId('notation').locator('svg').first()).toBeVisible({ timeout: 45000 });
   await enterEditMode(page);
-  await page.getByRole('group', { name: 'Editing surface' }).getByRole('button', { name: 'Show both', exact: true }).click();
+  await (await editingSurfaceGroup(page)).getByRole('button', { name: 'Show both', exact: true }).click();
   await expect(page.getByTestId('notation').locator('svg text').filter({ hasText: NOTEHEAD }).first()).toBeVisible({ timeout: 20000 });
   // The notation tools live on the palette's notation surface.
   await showSurface(page, 'Notation');
@@ -57,7 +57,7 @@ test('shows standard notation while editing and selects a note from its notehead
   await enterEditMode(page);
 
   const notation = page.getByTestId('notation');
-  const toggle = page.getByRole('group', { name: 'Editing surface' }).getByRole('button', { name: 'Show both', exact: true });
+  const toggle = (await editingSurfaceGroup(page)).getByRole('button', { name: 'Show both', exact: true });
   await expect(toggle).toBeEnabled();
   await expect(notation.locator('svg text').filter({ hasText: NOTEHEAD })).toHaveCount(0);
   await toggle.click();
@@ -254,7 +254,7 @@ test('marks a note with an articulation from the notation palette and takes it o
   await expect(page.getByRole('status', { name: 'Editor status' })).toContainText('M1 B3');
 
   // Articulations live in the notation surface of the contextual palette.
-  await page.getByRole('group', { name: 'Editing surface' }).getByRole('button', { name: 'Notation', exact: true }).click();
+  await (await editingSurfaceGroup(page)).getByRole('button', { name: 'Notation', exact: true }).click();
   await openGroup(page, 'Articulation');
   const staccato = /^[]$/;
 

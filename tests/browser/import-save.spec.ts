@@ -1,5 +1,5 @@
 import { expectSaved } from './support/save';
-import { openFile } from './support/file';
+import { openFile, openFileMenu } from './support/file';
 import { openLibrary } from './support/library';
 import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
@@ -26,7 +26,8 @@ test('saves and reopens an imported MusicXML document', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Rich editor exercise' })).toBeVisible();
   await enterEditMode(page);
   await page.getByRole('button', { name: 'Practice', exact: true }).click();
-  const save = page.getByRole('button', { name: '＋ Save to library' });
+  const fileMenu = await openFileMenu(page);
+  const save = fileMenu.getByRole('button', { name: '＋ Save to library', exact: true });
   await expect(save).toBeEnabled();
   await save.click();
   await expectSaved(page);

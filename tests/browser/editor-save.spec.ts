@@ -1,4 +1,4 @@
-import { openFile } from './support/file';
+import { openFile, openFileMenu } from './support/file';
 import { expectSaved } from './support/save';
 import { openLibrary } from './support/library';
 import { expect, test } from './fixtures';
@@ -27,7 +27,7 @@ test('ED-07 saves changes to the same song and switches to a separately titled c
   });
 
   await page.goto('/');
-  await page.getByRole('button', { name: '＋ Save to library' }).click();
+  await openFile(page, '＋ Save to library');
   await expectSaved(page);
   await enterEditMode(page);
   const note = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
@@ -35,8 +35,9 @@ test('ED-07 saves changes to the same song and switches to a separately titled c
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.keyboard.press('4');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Save changes' })).toBeEnabled();
-  await page.getByRole('button', { name: 'Save changes' }).click();
+  const fileMenu = await openFileMenu(page);
+  await expect(fileMenu.getByRole('button', { name: 'Save changes', exact: true })).toBeEnabled();
+  await fileMenu.getByRole('button', { name: 'Save changes', exact: true }).click();
   await expectSaved(page);
   expect(songs.size).toBe(1);
   expect(songs.get(1)?.revision).toBe(1);

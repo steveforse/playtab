@@ -1,9 +1,15 @@
 import type { Page } from '@playwright/test';
 
-// New score and Import a tab live in the title bar's File menu of the visible score.
+// File commands live in a native details menu on the visible score.
+export async function openFileMenu(page: Page) {
+  const menu = page.locator('.doc-panel:not([hidden]) .wb-file-menu');
+  await menu.evaluate(element => { (element as HTMLDetailsElement).open = true; });
+  return menu;
+}
+
 export async function openFile(page: Page, item: string) {
-  await page.locator('.doc-panel:not([hidden]) .wb-file-menu').evaluate(menu => { (menu as HTMLDetailsElement).open = true; });
-  await page.getByRole('button', { name: item, exact: true }).click();
+  const menu = await openFileMenu(page);
+  await menu.getByRole('button', { name: item, exact: true }).click();
 }
 
 // Plain-text tablature imports as a .txt file, titled after its name.

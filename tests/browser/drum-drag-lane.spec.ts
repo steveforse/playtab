@@ -1,3 +1,4 @@
+import { editingSurfaceGroup } from './support/tools';
 import { test, expect, type Page } from './fixtures';
 import { openFile } from './support/file';
 import { enterEditMode } from './support/edit';
@@ -37,7 +38,7 @@ test('dragging a hit to another drum on its lane changes the fret, and undo rest
   const { notation, status, inspector } = await drumPartWithSnare(page);
   await inspector.getByLabel('Drum').selectOption({ label: 'Low Floor Tom' });
   await expect(status).toContainText('L2 · fret 3');
-  await page.getByRole('group', { name: 'Editing surface' }).getByRole('button', { name: 'Show both', exact: true }).click();
+  await (await editingSurfaceGroup(page)).getByRole('button', { name: 'Show both', exact: true }).click();
   const head = notation.locator('svg text').filter({ hasText: /^[\uE0A2\uE0A3\uE0A4]$/ }).first();
   await expect(head).toBeVisible();
   await page.waitForTimeout(1500);

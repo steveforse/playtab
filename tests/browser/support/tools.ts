@@ -7,8 +7,15 @@ export const toolbox = (page: Page) => shownScore(page).getByRole('complementary
 export const properties = (page: Page) => shownScore(page).getByRole('complementary', { name: 'Properties' });
 
 /** The palette shows one editing surface at a time; a tool on the other staff needs the switch first. */
+export async function editingSurfaceGroup(page: Page) {
+  const score = shownScore(page);
+  const view = score.getByRole('button', { name: /^View/ });
+  if (await view.getAttribute('aria-expanded') !== 'true') await view.click();
+  return score.getByRole('group', { name: 'Editing surface' });
+}
+
 export async function showSurface(page: Page, surface: 'Notation' | 'Tablature') {
-  const button = shownScore(page).getByRole('group', { name: 'Editing surface' }).getByRole('button', { name: surface, exact: true });
+  const button = (await editingSurfaceGroup(page)).getByRole('button', { name: surface, exact: true });
   if (await button.getAttribute('aria-pressed') !== 'true') await button.click();
 }
 

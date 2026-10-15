@@ -51,7 +51,7 @@ test('ED-18 anchors a chord, section and annotation at the selected beat and kee
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(notation.locator('svg text').filter({ hasText: /^Let ring$/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Redo', exact: true }).click();
-  await page.getByRole('button', { name: '＋ Save to library' }).click();
+  await openFile(page, '＋ Save to library');
   await expect.poll(() => savedSource).not.toBe('');
   const second = new DOMParser().parseFromString(savedSource, 'application/xml').getElementsByTagName('measure')[1];
   expect(second.getElementsByTagName('harmony')).toHaveLength(2);
@@ -105,7 +105,7 @@ test('ED-18 edits a timed lyric verse and the separate Lyrics & chords text', as
   await page.getByRole('tab', { name: 'Lyrics & chords' }).click();
   await expect(page.getByRole('tabpanel', { name: 'Lyrics & chords' })).toContainText('Sing it again');
   await page.getByRole('tab', { name: 'Tablature' }).click();
-  await page.getByRole('button', { name: '＋ Save to library' }).click();
+  await openFile(page, '＋ Save to library');
   await expect.poll(() => savedSource).not.toBe('');
   expect(savedSource.match(/<lyric number="2" placement="above"><syllabic>begin<\/syllabic><text>High<\/text><\/lyric>/g)).toHaveLength(2);
   expect(savedSource.match(/<text>Low<\/text>/g)).toHaveLength(2);

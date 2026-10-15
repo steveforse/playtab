@@ -1,3 +1,4 @@
+import { openFile } from './support/file';
 import { expect, test, type Page } from './fixtures';
 import { enterEditMode } from './support/edit';
 import { openLibrary } from './support/library';
@@ -77,7 +78,7 @@ test('a score keeps its own typeface and text size, saved with it', async ({ pag
   await settings.getByLabel('Score typeface').selectOption('edwin');
   await settings.getByLabel('Score text size').fill('120');
   await settings.getByRole('button', { name: 'Apply settings' }).click();
-  await page.getByRole('button', { name: '＋ Save to library' }).click();
+  await openFile(page, '＋ Save to library');
   await expect(page.getByRole('status').filter({ hasText: 'Saved' }).first()).toBeVisible({ timeout: 15000 });
 
   // The account stores the colour mode only; the typeface and size travel with the score.
