@@ -42,7 +42,7 @@ const notationMocks = vi.hoisted(() => {
   };
 });
 vi.mock('../../app/frontend/Player', () => ({
-  Player: ({ onPreferencesChange, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, selection, onSelectionDelete, editing, exportBlockedReason, onRenderResult, onContextMenu, controlsRef,
+  Player: ({ onPreferencesChange, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, onEditingSurfaceChange, onShowBothChange, editingSurface, showBoth, selection, onSelectionDelete, editing, exportBlockedReason, onRenderResult, onContextMenu, controlsRef,
     onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, onPitchDrag, onNoteMove, onNotationKey }: any) => <>
     <button type="button" data-testid="edit-part" onClick={() => onEditPart?.(1, selection)}>Edit part 2</button>
     <button type="button" data-testid="add-part" onClick={event => onAddPart?.(event.currentTarget)}>Add part here</button>
@@ -67,6 +67,11 @@ vi.mock('../../app/frontend/Player', () => ({
     <button type="button" data-testid="prefer-notation" onClick={() => onPreferencesChange?.({ showNotation: true })}>Prefer notation</button>
     <span data-testid="export-blocked">{exportBlockedReason ?? ''}</span>
     {editing && <>
+      <div role="group" aria-label="Editing surface">
+        <button type="button" aria-pressed={editingSurface === 'notation'} onClick={() => onEditingSurfaceChange?.('notation')}>Notation</button>
+        <button type="button" aria-pressed={editingSurface === 'tab'} onClick={() => onEditingSurfaceChange?.('tab')}>Tablature</button>
+        <button type="button" aria-pressed={showBoth} onClick={() => onShowBothChange?.()}>Show both</button>
+      </div>
       <button type="button" data-testid="clear-note-selection" onClick={() => onSelectionChange?.(null)}>Clear note selection</button>
       <button type="button" data-testid="choose-note" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 0, kind: 'note', noteId: 1, graceIndex: null, graceGroupId: null })}>Choose note</button>
       <button type="button" data-testid="choose-notation-surface" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: null, fret: null, kind: 'note', noteId: 1, graceIndex: null, graceGroupId: null, clickedSurface: 'notation' })}>Choose notation surface</button>
@@ -169,7 +174,7 @@ function commandDisabled(name: string) {
 // A ribbon command's text, with the reason shown when it is unavailable.
 function commandText(name: string) {
   return withRibbonCommand(name, (element, close) => {
-    const value = `${element.textContent ?? ''} ${element.getAttribute('title') ?? ''}`;
+    const value = `${element.textContent ?? ''} ${element.getAttribute('title') ?? ''} ${element.getAttribute('data-tooltip') ?? ''}`;
     close();
     return value;
   });
@@ -763,7 +768,7 @@ describe('workspace application', () => {
     render(<App />);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Native' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Native' }));
-    await screen.findByText('Saved');
+    await waitFor(() => expect(document.querySelector('.wb-file-primary')).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'Imported' }));
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported' })).toBeTruthy());
     expect(screen.getByText('warning')).toBeTruthy();

@@ -23,14 +23,15 @@ test('filters the toolbox by editing surface and remembers each part surface', a
 
   await notation.click();
   await expect(notation).toHaveAttribute('aria-pressed', 'true');
-  await expect(tools).toContainText('Accidentals');
+  await expect(tools).toContainText('Pitch spelling');
   await expect(tools).not.toContainText('Fret entry');
 
   await tablature.click();
   await expect(tablature).toHaveAttribute('aria-pressed', 'true');
-  await expect(tools).toContainText('Fret entry');
+  await expect(tools).toContainText('Fret number');
   await expect(tools).toContainText('String techniques');
-  await expect(tools).not.toContainText('Accidentals');
+  await expect(tools).not.toContainText('Pitch spelling');
+  await expect(tools).toContainText('Dynamics');
 
   // Guitar remembers its own tab surface while Banjo keeps notation mode.
   await notation.click();
@@ -39,10 +40,10 @@ test('filters the toolbox by editing surface and remembers each part surface', a
   await expect(tablature).toHaveAttribute('aria-pressed', 'true');
   await parts.getByRole('button', { name: 'Edit Banjo' }).click();
   await expect(notation).toHaveAttribute('aria-pressed', 'true');
-  await expect(tools).toContainText('Accidentals');
+  await expect(tools).toContainText('Pitch spelling');
 });
 
-test('opens the Parts and mixer drawer for visibility, playback mix, volume, and settings', async ({ page }) => {
+test('opens the Parts and mixer dialog for visibility, playback mix, volume, and settings', async ({ page }) => {
   await openBandEditor(page);
 
   // Keep a direct locator so the collapsed drawer can be asserted while hidden.
@@ -73,8 +74,7 @@ test('opens the Parts and mixer drawer for visibility, playback mix, volume, and
   await expect(drawer.getByRole('button', { name: 'Mute Guitar' })).toHaveAttribute('aria-pressed', 'false');
   await expect(drawer.getByRole('button', { name: 'Solo Guitar' })).toHaveAttribute('aria-pressed', 'false');
 
-  // Closing the drawer hands focus back to the dock that opened it; the close
-  // button is gone by then, so focus must not land on the document.
+  // Closing the dialog hands focus back to the title-bar button that opened it.
   const dock = page.getByRole('button', { name: /Parts & mixer/ });
   await drawer.getByRole('button', { name: 'Close parts and mixer' }).click();
   await expect(drawer).toBeHidden();
@@ -104,5 +104,24 @@ test('notation-only editing selects a note and Show both exposes the matching ta
   await expect(fret).toBeVisible();
   await fret.click();
   await expect(surface.getByRole('button', { name: 'Tablature', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('complementary', { name: 'Editing tools' })).toContainText('Fret entry');
+  await expect(page.getByRole('complementary', { name: 'Editing tools' })).toContainText('Fret number');
+});
+
+test('fits four toolbox buttons and aligns the toolbox and playback bar to the viewport', async ({ page }) => {
+  await openBandEditor(page);
+  const firstGroup = page.locator('.contextual-toolbox-group').first();
+  if (!(await firstGroup.evaluate(element => (element as HTMLDetailsElement).open))) await firstGroup.locator('summary').click();
+  const layout = await page.evaluate(() => {
+    const toolbox = document.querySelector('.contextual-tools-column')!.getBoundingClientRect();
+    const row = document.querySelector('.contextual-toolbox-items')!;
+    const buttons = Array.from(row.querySelectorAll<HTMLElement>('.contextual-toolbox-button-slot'));
+    const lastButton = buttons[buttons.length - 1].getBoundingClientRect();
+    const bar = document.querySelector('.wb-bottombar')!.getBoundingClientRect();
+    return { toolboxWidth: toolbox.width, toolboxRight: toolbox.right, toolboxBottom: toolbox.bottom, lastButtonRight: lastButton.right,
+      barTop: bar.top, barBottom: bar.bottom, viewportBottom: window.innerHeight };
+  });
+  expect(layout.toolboxWidth).toBe(165);
+  expect(layout.lastButtonRight).toBeLessThanOrEqual(layout.toolboxRight);
+  expect(Math.abs(layout.toolboxBottom - layout.barTop)).toBeLessThanOrEqual(1);
+  expect(Math.abs(layout.barBottom - layout.viewportBottom)).toBeLessThanOrEqual(1);
 });

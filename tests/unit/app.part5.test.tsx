@@ -42,7 +42,7 @@ const notationMocks = vi.hoisted(() => {
   };
 });
 vi.mock('../../app/frontend/Player', () => ({
-  Player: ({ onPreferencesChange, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, selection, onSelectionDelete, editing, exportBlockedReason, onRenderResult, onContextMenu, controlsRef,
+  Player: ({ onPreferencesChange, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, onEditingSurfaceChange, onShowBothChange, editingSurface, showBoth, selection, onSelectionDelete, editing, exportBlockedReason, onRenderResult, onContextMenu, controlsRef,
     onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, onPitchDrag, onNoteMove, onNotationKey }: any) => <>
     <button type="button" data-testid="edit-part" onClick={() => onEditPart?.(1, selection)}>Edit part 2</button>
     <button type="button" data-testid="add-part" onClick={event => onAddPart?.(event.currentTarget)}>Add part here</button>
@@ -63,6 +63,11 @@ vi.mock('../../app/frontend/Player', () => ({
     <button type="button" data-testid="player" onClick={() => onPreferencesChange?.({ speed: 1.1 })}>Player</button>
     <span data-testid="export-blocked">{exportBlockedReason ?? ''}</span>
     {editing && <>
+      <div role="group" aria-label="Editing surface">
+        <button type="button" aria-pressed={editingSurface === 'notation'} onClick={() => onEditingSurfaceChange?.('notation')}>Notation</button>
+        <button type="button" aria-pressed={editingSurface === 'tab'} onClick={() => onEditingSurfaceChange?.('tab')}>Tablature</button>
+        <button type="button" aria-pressed={showBoth} onClick={() => onShowBothChange?.()}>Show both</button>
+      </div>
       <button type="button" data-testid="choose-note" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 0, kind: 'note', noteId: 1, graceIndex: null, graceGroupId: null })}>Choose note</button>
       <button type="button" data-testid="choose-grace" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 2, kind: 'note', noteId: 5, graceIndex: 0, graceGroupId: 'g1' })}>Choose grace</button>
       <button type="button" data-testid="choose-next-note" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 2, beat: 1, voice: 1, string: 3, fret: 0, kind: 'note', noteId: 2, graceIndex: null, graceGroupId: null })}>Choose next note</button>
@@ -408,11 +413,11 @@ describe('workspace application', () => {
     render(<App />);
     await screen.findByRole('button', { name: score.title });
     fireEvent.click(screen.getByRole('button', { name: score.title }));
-    await screen.findByText('Saved');
+    await waitFor(() => expect(document.querySelector('.wb-file-primary')).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'Save a copy…' }));
     fireEvent.change(screen.getByLabelText('Copy title'), { target: { value: 'Copy after retry' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save copy' }));
-    await waitFor(() => expect(screen.getByText('Could not save')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Temporary failure.')).toBeTruthy());
     expect(screen.getByRole('heading', { name: score.title })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Retry save' }));
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Copy after retry' })).toBeTruthy());
@@ -431,7 +436,7 @@ describe('workspace application', () => {
     render(<App />);
     await screen.findByRole('button', { name: score.title });
     fireEvent.click(screen.getByRole('button', { name: score.title }));
-    await screen.findByText('Saved');
+    await waitFor(() => expect(document.querySelector('.wb-file-primary')).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
@@ -446,7 +451,7 @@ describe('workspace application', () => {
     expect(screen.getByText('Fret 4')).toBeTruthy();
     expect(JSON.parse(fetchMock.mock.calls[3][1].body).score.measures[0].beats[0].notes[0].fret).toBe(4);
     fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
-    await waitFor(() => expect(screen.getAllByText('Not saved to library').length).toBeGreaterThan(0));
+    await waitFor(() => expect(document.querySelector('.wb-file-primary')).toBeTruthy());
     await waitFor(() => expect(screen.queryByRole('button', { name: `Close ${score.title}` })).toBeNull());
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Unsaved changes' })).toBeNull());
   });
@@ -488,20 +493,20 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
     fireEvent.click(fretApply());
-    expect(screen.getByText('Unsaved changes')).toBeTruthy();
+    expect(document.querySelector('.wb-file-primary')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Practice', exact: true }));
     openImport();
     selectFile('broken.json', '{}');
     await waitFor(() => expect(screen.getAllByRole('alert').some(node => node.textContent?.includes('Unsupported score version'))).toBe(true));
-    expect(screen.getByText('Unsaved changes')).toBeTruthy();
+    expect(document.querySelector('.wb-file-primary')).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Unsaved changes' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     await screen.findByRole('dialog', { name: 'Discard unsaved changes' });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel', hidden: false }));
-    expect(screen.getByText('Unsaved changes')).toBeTruthy();
+    expect(document.querySelector('.wb-file-primary')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Discard unsaved changes' })).getByRole('button', { name: 'Discard changes' }));
-    await waitFor(() => expect(screen.getByText('Not saved to library')).toBeTruthy());
+    await waitFor(() => expect(document.querySelector('.wb-file-primary')).toBeTruthy());
     expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy();
   });
 
@@ -544,7 +549,7 @@ describe('workspace application', () => {
     fireEvent.change(within(dialog).getByLabelText('Lyric text'), { target: { value: 'ship' } });
     fireEvent.change(within(dialog).getByLabelText('Syllabic'), { target: { value: 'end' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Apply lyric' }));
-    expect(setMusicXmlLyric).toHaveBeenLastCalledWith(source, expect.anything(), { measure: 0, beat: 0, voice: 0 }, 3, { text: 'ship', syllabic: 'end' });
+    expect(setMusicXmlLyric).toHaveBeenLastCalledWith(source, expect.anything(), { measure: 0, beat: 0, voice: 0 }, 3, { text: 'ship', syllabic: 'end', placement: 'above' });
     expect(screen.getByText('Verse 3 lyric “ship” applied at measure 1, beat 1.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     runCommand('Lyric syllable…');

@@ -1579,7 +1579,9 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     const shown = value === null ? items[anchorChoice as number].text : typeof value === 'string' ? value.trim() : chordSpellingName(value);
     const where = kind === 'section' ? `measure ${target.measure}` : `measure ${target.measure}, beat ${target.beat}`;
     try {
-      const nextSource = changeMusicXmlAnchor(base.source, base.score, anchorPosition(target), kind, anchorChoice === 'new' ? null : anchorChoice, value, placement);
+      const nextSource = placement === undefined
+        ? changeMusicXmlAnchor(base.source, base.score, anchorPosition(target), kind, anchorChoice === 'new' ? null : anchorChoice, value)
+        : changeMusicXmlAnchor(base.source, base.score, anchorPosition(target), kind, anchorChoice === 'new' ? null : anchorChoice, value, placement);
       const nextPreview = withPreviewTitle(readMusicXml(nextSource, base.filename, base.sourceFormat,
         base.sourceIdentity ? { source: base.source, map: base.sourceIdentity } : undefined), base.score.title);
       const after = selectionAtPosition(target, score, nextPreview, {});
@@ -2406,6 +2408,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
         {editMode && !narrow && <button type="button" className="wb-panel-toggle" aria-pressed={!propertiesHidden} aria-controls="edit-properties"
           title={propertiesHidden ? 'Show the Properties panel' : 'Hide the Properties panel'} onClick={toggleProperties}><Icon name="properties" size={16} /><span className="visually-hidden">Properties panel</span></button>}
         <div className="edit-titlebar-account-controls">
+          {!narrow && userEmail() && <span className="account-email">{userEmail()}</span>}
           <div className="wb-mode" role="group" aria-label="Mode">
             <button type="button" aria-pressed={!editMode} aria-disabled={!editMode || undefined}
               tabIndex={!editMode ? -1 : undefined} onClick={editMode ? toggleEditMode : undefined}>Practice</button>

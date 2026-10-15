@@ -13,13 +13,13 @@ const position = { measure: 0, beat: 1, voice: 1 };
 
 describe('imported marking boundaries', () => {
   it('defaults a barline without a location to the right and preserves its ending when clearing its style', () => {
-    const source = '<score-partwise><part id="P1"><measure number="1"><barline><bar-style>light-light</bar-style><ending number="1" type="stop"/></barline></measure></part></score-partwise>';
+    const source = '<score-partwise><part id="P1"><measure number="1"><barline><bar-style>light-light</bar-style><ending number="1" type="stop"/></barline></measure><measure number="2"/></part></score-partwise>';
     expect(inspectMusicXmlBarline(source, 0)).toBe('double');
     const cleared = setMusicXmlBarlines(source, [0], 'regular');
     expect(cleared).toContain('<ending number="1" type="stop"/>');
     expect(cleared).not.toContain('bar-style');
     expect(inspectMusicXmlBarline(cleared, 0)).toBe('regular');
-    expect(setMusicXmlBarlines('<score-partwise><part><measure/></part></score-partwise>', [0], 'regular')).not.toContain('barline');
+    expect(() => setMusicXmlBarlines('<score-partwise><part><measure/></part></score-partwise>', [0], 'regular')).toThrow('final measure');
   });
 
   it('removing an absent system break leaves the existing measure intact', () => {
