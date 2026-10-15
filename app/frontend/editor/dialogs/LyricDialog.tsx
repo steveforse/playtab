@@ -1,25 +1,27 @@
 import { useEffect, useState, type RefObject } from 'react';
-import { ANCHOR_TEXT_LIMIT, LYRIC_VERSES, type BeatLyric, type LyricSyllabic } from '../../music/musicxml-editor';
+import { ANCHOR_TEXT_LIMIT, LYRIC_VERSES, type BeatLyric, type LyricSyllabic, type TextPlacement } from '../../music/musicxml-editor';
 import { useModalDialog } from '../useModalDialog';
 
 export type LyricDialogTarget = { selection: { measure: number; beat: number }; lyrics: BeatLyric[] };
-type Draft = { verse: number; text: string; syllabic: LyricSyllabic };
+type Draft = { verse: number; text: string; syllabic: LyricSyllabic; placement: TextPlacement };
 
 // One verse of a timed lyric on one beat. onApply returns an error or null.
 export function LyricDialog({ target, onApply, onClose, returnFocus }: {
-  target: LyricDialogTarget | null; onApply: (verse: number, value: { text: string; syllabic: LyricSyllabic } | null) => string | null;
+  target: LyricDialogTarget | null; onApply: (verse: number, value: { text: string; syllabic: LyricSyllabic; placement: TextPlacement } | null) => string | null;
   onClose: () => void; returnFocus?: RefObject<HTMLElement | null>;
 }) {
   const ref = useModalDialog(target !== null, returnFocus);
-  const [lyricDraft, setLyricDraft] = useState<Draft>({ verse: 1, text: '', syllabic: 'single' });
+  const [lyricDraft, setLyricDraft] = useState<Draft>({ verse: 1, text: '', syllabic: 'single', placement: 'above' });
   const [lyricError, setLyricError] = useState('');
   function chooseLyricVerse(verse: number, lyrics: BeatLyric[]) {
     const current = lyrics.find(lyric => lyric.verse === verse);
     setLyricError('');
-    setLyricDraft({ verse, text: current?.text ?? '', syllabic: current?.syllabic ?? 'single' });
+    setLyricDraft({ verse, text: current?.text ?? '', syllabic: current?.syllabic ?? 'single', placement: current?.placement ?? 'above' });
   }
   useEffect(() => { if (target) chooseLyricVerse(target.lyrics.find(lyric => lyric.verse > 0)?.verse ?? 1, target.lyrics); }, [target]);
-  const apply = (remove: boolean) => setLyricError(onApply(lyricDraft.verse, remove ? null : { text: lyricDraft.text, syllabic: lyricDraft.syllabic }) ?? '');
+  const apply = (remove: boolean) => setLyricError(onApply(lyricDraft.verse, remove ? null : {
+    text: lyricDraft.text, syllabic: lyricDraft.syllabic, placement: lyricDraft.placement,
+  }) ?? '');
   return (
   <dialog ref={ref} className="duplicate-dialog anchor-dialog" aria-label="Lyric syllable" onCancel={event => { event.preventDefault(); onClose(); }}>
     {target && (() => {
@@ -34,6 +36,8 @@ export function LyricDialog({ target, onApply, onClose, returnFocus }: {
               {verse}{target.lyrics.some(lyric => lyric.verse === verse) ? ' •' : ''}</option>)}</select></label>
           <label>Syllabic<select aria-label="Syllabic" value={lyricDraft.syllabic} onChange={event => { setLyricError(''); setLyricDraft(draft => ({ ...draft, syllabic: event.target.value as LyricSyllabic })); }}>
             <option value="single">Single</option><option value="begin">Begin</option><option value="middle">Middle</option><option value="end">End</option></select></label>
+          <label>Placement<select aria-label="Lyric placement" value={lyricDraft.placement} onChange={event => { setLyricError(''); setLyricDraft(draft => ({ ...draft, placement: event.target.value as TextPlacement })); }}>
+            <option value="above">Above tab</option><option value="below">Below tab</option></select></label>
         </div>
         <label className="anchor-text">Text<input aria-label="Lyric text" maxLength={ANCHOR_TEXT_LIMIT} value={lyricDraft.text}
           onChange={event => { setLyricError(''); setLyricDraft(draft => ({ ...draft, text: event.target.value })); }} /></label>

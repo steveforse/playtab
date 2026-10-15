@@ -38,7 +38,22 @@ it('starts an empty lyric on verse one without offering removal', () => {
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply lyric' }).disabled).toBe(true);
   fireEvent.change(screen.getByLabelText('Lyric text'), { target: { value: 'Sing' } });
   fireEvent.click(screen.getByRole('button', { name: 'Apply lyric' }));
-  expect(onApply).toHaveBeenCalledWith(1, { text: 'Sing', syllabic: 'single' });
+  expect(onApply).toHaveBeenCalledWith(1, { text: 'Sing', syllabic: 'single', placement: 'above' });
+});
+
+it('loads a persisted lyric placement into its draft', () => {
+  render(<LyricDialog target={{ selection: position, lyrics: [{ verse: 1, text: 'Join', syllabic: 'middle', placement: 'below' }] }} onApply={() => null} onClose={vi.fn()} />);
+  expect(screen.getByLabelText<HTMLSelectElement>('Lyric placement').value).toBe('below');
+  expect(screen.getByLabelText<HTMLSelectElement>('Syllabic').value).toBe('middle');
+});
+
+it('loads and changes an annotation placement', () => {
+  const onApply = vi.fn(() => null);
+  render(<AnchorDialog target={{ kind: 'words', selection: position, items: [{ text: 'Solo', placement: 'above' }] }} onApply={onApply} onClose={vi.fn()} />);
+  expect(screen.getByLabelText<HTMLSelectElement>('Annotation placement').value).toBe('above');
+  fireEvent.change(screen.getByLabelText('Annotation placement'), { target: { value: 'below' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Apply annotation' }));
+  expect(onApply).toHaveBeenCalledWith(0, 'Solo', 'below');
 });
 
 it('directs an opening tempo edit to score settings', () => {

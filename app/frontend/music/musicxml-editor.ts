@@ -20,7 +20,7 @@ export type { TiePosition, GraceTransition, PickingHand, FrettingHand, BendAmoun
 export { removeMusicXmlGrace, inspectMusicXmlGraceGroup, applyMusicXmlGraceGroup, addMusicXmlGraceGroup, removeMusicXmlGraceGroup, graceBeatPlacement, isAfterGraceGroup } from './editor/grace';
 export type { GraceRemoval, GraceMember, GraceNoteSpec, GraceBeatSpec, GraceGroupInfo, GracePlacement } from './editor/grace';
 export { ANCHOR_TEXT_LIMIT, chordSpellingName, inspectMusicXmlAnchor, changeMusicXmlAnchor, LYRIC_VERSES, STANDALONE_LYRICS_LIMIT, inspectMusicXmlLyrics, setMusicXmlLyric, setMusicXmlStandaloneLyrics } from './editor/text';
-export type { ChordQuality, ChordRoot, ChordSpelling, AnchorKind, AnchorItem, AnchorInfo, LyricSyllabic, BeatLyric } from './editor/text';
+export type { ChordQuality, ChordRoot, ChordSpelling, AnchorKind, AnchorItem, AnchorInfo, LyricSyllabic, BeatLyric, TextPlacement } from './editor/text';
 export { TEMPO_LIMITS, TEMPO_DURATION_LIMIT, TUNING_LIMITS, CAPO_LIMIT, defaultFifthCapo, fifthStringOffset, FIFTH_NUT_CHOICES, FIFTH_STRING_NUT, LONG_NECK_NUT, inspectMusicXmlScoreSettings, applyMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo } from './editor/settings';
 export type { TuningMode, ScoreSettings, ScoreSettingsInfo, LocalTempoInfo, Feel } from './editor/settings';
 export { DYNAMICS, inspectMusicXmlDynamics, setMusicXmlDynamic, addMusicXmlHairpin, removeMusicXmlHairpin } from './editor/dynamics';

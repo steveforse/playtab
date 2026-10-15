@@ -27,13 +27,20 @@ describe('ED-18 timed and standalone lyrics', () => {
     expect(inspectMusicXmlLyrics(rich, score(), m1e2)).toEqual([{ verse: 1, text: 'Low', syllabic: 'single' }]);
     const second = setMusicXmlLyric(rich, score(), m1e2, 2, { text: ' High ', syllabic: 'begin' });
     expect(lyricXml(second)).toEqual(['-:single:Low', '2:begin:High', '-:single:Low', '2:begin:High']);
-    const changed = setMusicXmlLyric(second, score(second), m1e2, 1, { text: 'Lo', syllabic: 'end' });
+    const changed = setMusicXmlLyric(second, score(second), m1e2, 1, { text: 'Lo', syllabic: 'end', placement: 'above' });
     expect(lyricXml(changed)).toEqual(['1:end:Lo', '2:begin:High', '1:end:Lo', '2:begin:High']);
-    expect(inspectMusicXmlLyrics(changed, score(changed), m1e2)).toEqual([{ verse: 1, text: 'Lo', syllabic: 'end' }, { verse: 2, text: 'High', syllabic: 'begin' }]);
+    expect(inspectMusicXmlLyrics(changed, score(changed), m1e2)).toEqual([{ verse: 1, text: 'Lo', syllabic: 'end', placement: 'above' },
+      { verse: 2, text: 'High', syllabic: 'begin', placement: 'above' }]);
     const beat = score(changed).tracks[0].staves[0].bars[0].voices[1].beats[1];
-    expect(beat.lyrics).toEqual(['Lo', 'High']);
+    expect(beat.lyrics).toEqual(['Lo', 'High-']);
+    expect((beat as unknown as { playtabLyricPlacements: string[] }).playtabLyricPlacements).toEqual(['above', 'above']);
+    const below = setMusicXmlLyric(changed, score(changed), m1e2, 2, { text: 'High', syllabic: 'middle', placement: 'below' });
+    const belowBeat = score(below).tracks[0].staves[0].bars[0].voices[1].beats[1];
+    expect(inspectMusicXmlLyrics(below, score(below), m1e2)[1]).toMatchObject({ placement: 'below', syllabic: 'middle' });
+    expect(belowBeat.lyrics).toEqual(['Lo', 'High-']);
+    expect((belowBeat as unknown as { playtabLyricPlacements: string[] }).playtabLyricPlacements).toEqual(['above', 'below']);
     const next = setMusicXmlLyric(changed, score(changed), m1e3, 1, { text: 'down', syllabic: 'single' });
-    expect(inspectMusicXmlLyrics(next, score(next), m1e3)).toEqual([{ verse: 1, text: 'down', syllabic: 'single' }]);
+    expect(inspectMusicXmlLyrics(next, score(next), m1e3)).toEqual([{ verse: 1, text: 'down', syllabic: 'single', placement: 'above' }]);
     expect(inspectMusicXmlLyrics(next, score(next), m1e2)).toHaveLength(2);
     const removed = setMusicXmlLyric(next, score(next), m1e2, 2, null);
     expect(lyricXml(removed)).toEqual(['1:end:Lo', '1:single:down', '1:end:Lo', '1:single:down']);
@@ -46,6 +53,7 @@ describe('ED-18 timed and standalone lyrics', () => {
     expect(() => setMusicXmlLyric(rich, score(), m1e2, 1, { text: 'x'.repeat(161), syllabic: 'single' })).toThrow('1–160 characters');
     expect(() => setMusicXmlLyric(rich, score(), m1e2, 9, { text: 'x', syllabic: 'single' })).toThrow('verse from 1 to 8');
     expect(() => setMusicXmlLyric(rich, score(), m1e2, 1, { text: 'x', syllabic: 'both' as 'single' })).toThrow('Single, Begin, Middle, or End');
+    expect(() => setMusicXmlLyric(rich, score(), m1e2, 1, { text: 'x', syllabic: 'single', placement: 'sideways' as 'above' })).toThrow('above or below');
     expect(() => inspectMusicXmlLyrics(rich, score(), { measure: 0, beat: 0, voice: 1 })).toThrow('Select an ordinary beat');
   });
 
@@ -136,7 +144,7 @@ describe('ED-18 anchored chords, sections and annotations', () => {
       words: [{ text: 'Section A' }], sections: [] });
     const added = changeMusicXmlAnchor(rich, score(), m1e2, 'words', null, '  Play softly ');
     const addedScore = readMusicXml(added, 'rich.musicxml').score;
-    expect(inspectMusicXmlAnchor(added, addedScore, m1e2).words).toEqual([{ text: 'Section A' }, { text: 'Play softly' }]);
+    expect(inspectMusicXmlAnchor(added, addedScore, m1e2).words).toEqual([{ text: 'Section A' }, { text: 'Play softly', placement: 'below' }]);
     expect(tabBeats(added, 0)[1].text).toContain('Play softly');
     const edited = changeMusicXmlAnchor(added, addedScore, m1e2, 'words', 1, 'Play loudly');
     expect(edited.match(/<words>Play loudly<\/words>/g)).toHaveLength(2);
@@ -149,8 +157,20 @@ describe('ED-18 anchored chords, sections and annotations', () => {
     expect(removed).toContain('<direction><direction-type><words/></direction-type><sound tempo="96"/></direction>');
     const removedScore = readMusicXml(removed, 'rich.musicxml').score;
     expect(removedScore.tempo).toBe(readMusicXml(rich, 'rich.musicxml').score.tempo);
-    expect(inspectMusicXmlAnchor(removed, removedScore, m1e2).words).toEqual([{ text: 'Play loudly' }]);
+    expect(inspectMusicXmlAnchor(removed, removedScore, m1e2).words).toEqual([{ text: 'Play loudly', placement: 'below' }]);
     expect(removed).toContain('<words>Play loudly</words>');
+  });
+
+  it('persists annotation placement and renders above-tab text separately', () => {
+    const above = changeMusicXmlAnchor(rich, score(), m1e2, 'words', null, 'Above the tune', 'above');
+    expect(above.match(/<direction placement="above"><direction-type><words>Above the tune<\/words><\/direction-type><staff>\d<\/staff><\/direction>/g)).toHaveLength(2);
+    const preview = readMusicXml(above, 'rich.musicxml');
+    expect(inspectMusicXmlAnchor(above, preview.score, m1e2).words).toContainEqual({ text: 'Above the tune', placement: 'above' });
+    const beat = preview.score.tracks[0].staves[0].bars[0].voices[1].beats[1] as typeof preview.score.tracks[0]['staves'][0]['bars'][0]['voices'][1]['beats'][number] & { playtabTopText?: string };
+    expect(beat.playtabTopText).toContain('Above the tune');
+    const moved = changeMusicXmlAnchor(above, preview.score, m1e2, 'words', 1, 'Above the tune', 'below');
+    expect(moved).not.toContain('<direction placement="above"><direction-type><words>Above the tune</words>');
+    expect(inspectMusicXmlAnchor(moved, readMusicXml(moved, 'rich.musicxml').score, m1e2).words).toContainEqual({ text: 'Above the tune', placement: 'below' });
   });
 
   it('writes accidental and bass spelling, and keeps an unknown imported quality until replaced', () => {

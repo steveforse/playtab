@@ -3,6 +3,7 @@ import { expect, test, type Page } from './fixtures';
 import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
 import { DOMParser } from '@xmldom/xmldom';
+import fs from 'node:fs';
 
 async function selectBeat(page: Page, measure: string, voice: string, event: string) {
   const firstFret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
@@ -106,7 +107,7 @@ test('ED-18 edits a timed lyric verse and the separate Lyrics & chords text', as
   await page.getByRole('tab', { name: 'Tablature' }).click();
   await page.getByRole('button', { name: '＋ Save to library' }).click();
   await expect.poll(() => savedSource).not.toBe('');
-  expect(savedSource.match(/<lyric number="2"><syllabic>begin<\/syllabic><text>High<\/text><\/lyric>/g)).toHaveLength(2);
+  expect(savedSource.match(/<lyric number="2" placement="above"><syllabic>begin<\/syllabic><text>High<\/text><\/lyric>/g)).toHaveLength(2);
   expect(savedSource.match(/<text>Low<\/text>/g)).toHaveLength(2);
   expect(savedSource).toContain('LYRICS &amp; CHORDS\n\nVERSE 1\n  C       G\nLow and high\n\nCHORUS\nSing it again');
 
@@ -117,4 +118,34 @@ test('ED-18 edits a timed lyric verse and the separate Lyrics & chords text', as
   await page.getByRole('button', { name: 'View', exact: true }).click();
   await page.getByRole('tab', { name: 'Lyrics & chords' }).click();
   await expect(page.locator('#tab-lyrics-content pre')).toHaveText('VERSE 1\n  C       G\nLow and high\n\nCHORUS\nSing it again');
+});
+
+test('renders timed lyrics above or below tablature and honors syllable hyphens', async ({ page }) => {
+  let source = fs.readFileSync('tests/fixtures/techniques.musicxml', 'utf8')
+    .replace('<fret>0</fret><hammer-on type="start">H</hammer-on></technical></notations></note>',
+      '<fret>0</fret><hammer-on type="start">H</hammer-on></technical></notations><lyric number="1" placement="above"><syllabic>begin</syllabic><text>Sing</text></lyric></note>')
+    .replace('<fret>3</fret><hammer-on type="stop"/></technical></notations></note>',
+      '<fret>3</fret><hammer-on type="stop"/></technical></notations><lyric number="1" placement="below"><syllabic>middle</syllabic><text>long</text></lyric></note>')
+    .replace('<fret>3</fret><pull-off type="start">PO</pull-off></technical></notations></note>',
+      '<fret>3</fret><pull-off type="start">PO</pull-off></technical></notations><lyric number="1" placement="below"><syllabic>end</syllabic><text>now</text></lyric></note>');
+  await page.goto('/');
+  await openFile(page, 'Import a tab…');
+  await page.getByLabel('Choose tablature file').setInputFiles({ name: 'placed-lyrics.musicxml', mimeType: 'application/xml', buffer: Buffer.from(source) });
+  const notation = page.getByTestId('notation');
+  const above = notation.locator('svg text').filter({ hasText: /^Sing-$/ });
+  const below = notation.locator('svg text').filter({ hasText: /^long-$/ });
+  const end = notation.locator('svg text').filter({ hasText: /^now$/ });
+  await expect(above).toHaveCount(1);
+  await expect(below).toHaveCount(1);
+  await expect(end).toHaveCount(1);
+  const placement = await notation.locator('svg').evaluateAll(svgs => {
+    const texts = svgs.flatMap(svg => [...svg.querySelectorAll('text')]);
+    const topLyric = texts.find(text => text.textContent === 'Sing-');
+    const bottomLyric = texts.find(text => text.textContent === 'long-');
+    const frets = texts.filter(text => /^\d+$/.test(text.textContent ?? '')).map(text => text.getBoundingClientRect());
+    return { topBottom: topLyric?.getBoundingClientRect().bottom ?? 0, bottomTop: bottomLyric?.getBoundingClientRect().top ?? 0,
+      fretTop: Math.min(...frets.map(box => box.top)), fretBottom: Math.max(...frets.map(box => box.bottom)) };
+  });
+  expect(placement.topBottom).toBeLessThan(placement.fretTop);
+  expect(placement.bottomTop).toBeGreaterThan(placement.fretBottom);
 });
