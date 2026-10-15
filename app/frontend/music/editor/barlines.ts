@@ -19,7 +19,11 @@ const rightBarline = (measure: Element) => children(measure).find(item => item.l
 
 // The style the measure's closing barline is written in.
 export function inspectMusicXmlBarline(source: string, measureIndex: number): BarlineStyle {
-  const measure = measuresOf(readDocument(source))[measureIndex];
+  const measures = measuresOf(readDocument(source));
+  // alphaTab always draws a final barline at the score's end, regardless of
+  // the source measure's explicit style.
+  if (measureIndex === measures.length - 1 && measures.length > 0) return 'final';
+  const measure = measures[measureIndex];
   const written = measure && rightBarline(measure) && text(child(rightBarline(measure)!, 'bar-style'));
   return BARLINE_STYLES.find(style => BARLINES[style] === written) ?? 'regular';
 }
@@ -31,9 +35,12 @@ export function setMusicXmlBarlines(source: string, measureIndices: number[], st
   if (!measureIndices.length) throw new Error('Select a measure first.');
   const document = parseDocument(source);
   const measures = measuresOf(document);
-  for (const index of measureIndices) {
+  const selected = [...new Set(measureIndices)];
+  for (const index of selected) if (!measures[index]) throw new Error('This measure cannot be found.');
+  const editable = selected.filter(index => index < measures.length - 1);
+  if (!editable.length) throw new Error('The final measure always uses a final barline.');
+  for (const index of editable) {
     const measure = measures[index];
-    if (!measure) throw new Error('This measure cannot be found.');
     const existing = rightBarline(measure);
     if (existing && child(existing, 'repeat')) throw new Error(`Measure ${index + 1} ends with a repeat sign; remove the repeat before changing its barline.`);
     const value = BARLINES[style];

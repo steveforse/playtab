@@ -7,6 +7,7 @@ import { fretApply, withRibbonCommand } from './support/ribbon-command';
 import { retainPreviewIdentities } from './support/preview-identities';
 import { demo } from '../../app/frontend/music/score';
 import { exportAscii } from '../../app/frontend/music/ascii';
+import { insertMusicXmlMeasure as insertMusicXmlMeasureImpl } from '../../app/frontend/music/editor/measures';
 
 // Full App renders take about five seconds each under a loaded coverage run.
 vi.setConfig({ testTimeout: 15000 });
@@ -600,6 +601,9 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('choose-next-note'));
     fireEvent.click(screen.getByTestId('choose-repeat-range'));
     runCommand('Measure repeat (%)');
+    expect(screen.getByRole('dialog', { name: 'Add measure repeat' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: /Show this measure as a repeat/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add repeat' }));
     const repeated = readMusicXml.mock.calls.at(-1)?.[0] as string;
     expect(repeated).toContain('<measure-repeat type="start" slashes="1">1</measure-repeat>');
     expect(screen.getByText('Measure repeat added.')).toBeTruthy();
@@ -608,6 +612,68 @@ describe('workspace application', () => {
     expect(cleared).not.toContain('measure-repeat');
     expect(cleared.match(/<note>/g)).toHaveLength(3);
     expect(screen.getByText('Measure repeat removed.')).toBeTruthy();
+  });
+
+  it('inserts a new repeat after the selected measure when that placement is chosen', async () => {
+    const measure = `<measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes><note><pitch><step>G</step><octave>3</octave></pitch><duration>4</duration><voice>1</voice><type>whole</type><notations><technical><string>3</string><fret>0</fret></technical></notations></note></measure>`;
+    const source = `<score-partwise><part-list><score-part id="P1"><part-name>Guitar</part-name></score-part></part-list><part id="P1">${measure}</part></score-partwise>`;
+    const beats = [{ notes: [{ string: 3, fret: 0, id: 1, realValue: 55, realValueWithoutHarmonic: 55 }], playbackStart: 0, graceType: 0, isRest: false }];
+    readMusicXml.mockImplementation((value: string) => {
+      const count = [...value.matchAll(/<measure(?=\s)/g)].length;
+      return { ...preview, source: value, score: { ...preview.score,
+        masterBars: Array.from({ length: count }, () => ({ timeSignatureNumerator: 4, timeSignatureDenominator: 4 })),
+        tracks: [{ staves: [{ bars: Array.from({ length: count }, () => ({ voices: [{ beats }] })) }] }] } };
+    });
+    insertMusicXmlMeasure.mockImplementation((value, model, index, placement) => insertMusicXmlMeasureImpl(value, model as any, index, placement));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    openImport(); selectFile('import.musicxml', source);
+    await screen.findByRole('heading', { name: 'Imported tune' });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    runCommand('Measure repeat (%)');
+    fireEvent.click(screen.getByRole('radio', { name: /Insert a repeat measure after/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add repeat' }));
+    const repeated = readMusicXml.mock.calls.at(-1)?.[0] as string;
+    expect([...repeated.matchAll(/<measure(?=\s)/g)]).toHaveLength(2);
+    const measures = [...repeated.matchAll(/<measure(?=\s)[^>]*>([\s\S]*?)<\/measure>/g)].map(match => match[1]);
+    expect(measures[0]).not.toContain('<measure-repeat');
+    expect(measures[1]).toContain('<measure-repeat type="start"');
+    expect(measures[1]).toContain('<rest/>');
+    expect(screen.getByText('Measure repeat added.')).toBeTruthy();
+  });
+
+  it('keeps the first selected measure and inserts repeats before the later measures in a range', async () => {
+    const measure = (number: number) => `<measure number="${number}"><attributes><divisions>1</divisions>${number === 1 ? '<time><beats>4</beats><beat-type>4</beat-type></time>' : ''}</attributes><note><pitch><step>G</step><octave>3</octave></pitch><duration>4</duration><voice>1</voice><type>whole</type><notations><technical><string>3</string><fret>0</fret></technical></notations></note></measure>`;
+    const source = `<score-partwise><part-list><score-part id="P1"><part-name>Guitar</part-name></score-part></part-list><part id="P1">${[1, 2, 3].map(measure).join('')}</part></score-partwise>`;
+    const beats = [{ notes: [{ string: 3, fret: 0, id: 1, realValue: 55, realValueWithoutHarmonic: 55 }], playbackStart: 0, graceType: 0, isRest: false }];
+    readMusicXml.mockImplementation((value: string) => {
+      const count = [...value.matchAll(/<measure(?=\s)/g)].length;
+      return { ...preview, source: value, score: { ...preview.score,
+        masterBars: Array.from({ length: count }, () => ({ timeSignatureNumerator: 4, timeSignatureDenominator: 4 })),
+        tracks: [{ staves: [{ bars: Array.from({ length: count }, () => ({ voices: [{ beats }] })) }] }] } };
+    });
+    insertMusicXmlMeasure.mockImplementation((value, model, index, placement) => insertMusicXmlMeasureImpl(value, model as any, index, placement));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    openImport(); selectFile('import.musicxml', source);
+    await screen.findByRole('heading', { name: 'Imported tune' });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-next-note'));
+    fireEvent.click(screen.getByTestId('choose-repeat-range'));
+    runCommand('Measure repeat (%)');
+    fireEvent.click(screen.getByRole('button', { name: 'Add repeat' }));
+    const repeated = readMusicXml.mock.calls.at(-1)?.[0] as string;
+    const measures = [...repeated.matchAll(/<measure(?=\s)[^>]*>([\s\S]*?)<\/measure>/g)].map(match => match[1]);
+    expect(measures).toHaveLength(4);
+    expect(measures[0]).not.toContain('<measure-repeat');
+    expect(measures[1]).not.toContain('<measure-repeat');
+    expect(measures[2]).toContain('<measure-repeat type="start"');
+    expect(measures[2]).toContain('<rest/>');
+    expect(measures[3]).not.toContain('<measure-repeat type="start"');
+    expect(screen.getByText('Measure repeat added.')).toBeTruthy();
   });
 
   it('clears a partial range across measure boundaries with no selected note and collects shared dependencies once', async () => {
@@ -1239,10 +1305,13 @@ describe('workspace application', () => {
       runCommand('Pedal mark');
       expect(screen.getByText(/Pedal added\.|A pedal mark needs at least two beats/)).toBeTruthy();
       // The measure-level commands run the engines that read the real source, so a fake source is refused.
-      for (const name of ['Measure repeat (%)', 'Double barline', 'System break']) {
-        runCommand(name);
-        expect(screen.getAllByRole('alert').length).toBeGreaterThan(0);
-      }
+      runCommand('Measure repeat (%)');
+      const repeatDialog = screen.getByRole('dialog', { name: 'Add measure repeat' });
+      fireEvent.click(within(repeatDialog).getByRole('button', { name: 'Add repeat' }));
+      expect(within(repeatDialog).getByRole('alert')).toBeTruthy();
+      fireEvent.click(within(repeatDialog).getByRole('button', { name: 'Cancel' }));
+      expect(commandDisabled('Double barline')).toBe(true);
+      expect(commandDisabled('System break')).toBe(true);
       runCommand('Trill line');
 
       // A grace note takes its own marks and a slur to its note; its dynamics go on that note.

@@ -83,4 +83,30 @@ describe('ribbon coverage', () => {
     expect(Object.keys(commands).filter(id => !offered.has(id) && !RIBBON_EXEMPT.includes(id))).toEqual([]);
     expect([...offered].filter(id => !(id in commands))).toEqual([]);
   });
+
+  it('marks selected string transitions active and removes them when clicked again', async () => {
+    const { buildEditorCommands } = await import('../../app/frontend/editor/editorCommands');
+    const active = { kind: 'hammer-on' as const, direction: 'incoming' as const, other: { measure: 1, beat: 2, fret: 3 } };
+    const removeTransition = vi.fn();
+    const beginTransition = vi.fn();
+    const fallback: any = new Proxy(function () {}, { get: (_target, key) => key === Symbol.toPrimitive ? () => '' : fallback, apply: () => fallback });
+    const context = new Proxy(function () {}, { get: (_target, key) => {
+      if (key === 'selectedTransitions') return [active];
+      if (key === 'selectedTie') return false;
+      if (key === 'noteSelected') return true;
+      if (key === 'pendingTie') return null;
+      if (key === 'passage') return null;
+      if (key === 'selection') return { measure: 2, beat: 1, voice: 1, kind: 'note', string: 3, fret: 2, graceIndex: null };
+      if (key === 'measureCount') return 4;
+      if (key === 'removeTransition') return removeTransition;
+      if (key === 'beginTransition') return beginTransition;
+      return fallback;
+    } }) as any;
+    const commands = buildEditorCommands(context);
+    expect(commands['hammer-on'].pressed).toBe(true);
+    commands['hammer-on'].run(document.createElement('button'));
+    expect(removeTransition).toHaveBeenCalledWith(active);
+    expect(beginTransition).not.toHaveBeenCalled();
+    expect(commands['pull-off'].pressed).toBe(false);
+  });
 });

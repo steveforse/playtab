@@ -30,6 +30,19 @@ describe('barline styles', () => {
     expect(cleared).not.toContain('<barline');
   });
 
+  it('keeps the terminal measure at the renderer’s final style and excludes it from range edits', () => {
+    const count = read().masterBars.length;
+    const last = count - 1;
+    expect(inspectMusicXmlBarline(source, last)).toBe('final');
+    expect(() => setMusicXmlBarlines(source, [last], 'double')).toThrow('final measure');
+
+    const ranged = setMusicXmlBarlines(source, [last - 1, last], 'double');
+    expect(inspectMusicXmlBarline(ranged, last - 1)).toBe('double');
+    expect(inspectMusicXmlBarline(ranged, last)).toBe('final');
+    const finalMeasure = ranged.match(/<measure(?:\s[^>]*)?>[\s\S]*?<\/measure>/g)!.at(-1)!;
+    expect(finalMeasure).not.toContain('<bar-style>light-light</bar-style>');
+  });
+
   it('leaves a repeat sign alone, and refuses bad input', () => {
     const repeated = addMusicXmlRepeat(source, read(), 0, 1, 2);
     expect(() => setMusicXmlBarlines(repeated, [1], 'double')).toThrow('repeat sign');

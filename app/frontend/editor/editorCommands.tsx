@@ -19,9 +19,10 @@ import { CLEFS, type ClefId } from '../music/clefChanges';
 import type { ClefInfo, KeyInfo } from '../music/editor/clefs';
 import { NAVIGATION, type NavigationMark } from '../music/editor/navigation';
 import { MARK_IDS, MARKS, type MarkId, type MarkState } from '../music/editor/notation';
-import { type NoteTechniqueInfo, type TransitionKind } from '../music/editor/techniques';
+import { type NoteTechniqueInfo, type NoteTransition, type TransitionKind } from '../music/editor/techniques';
 import { type AnchorKind } from '../music/editor/text';
 import { type PlaybackEndpoints } from './audition';
+import { withinPassage } from './passage';
 import { type EditorCommand, type EditorCommands } from './commands';
 import { type History } from './history';
 import { ANCHOR_NAMES, TRANSITION_NAMES, capitalized } from './labels';
@@ -37,6 +38,7 @@ export type EditorCommandContext = {
   checkFret: boolean;
   confirmSelectedFret: () => void;
   beginTransition: (kind: TransitionKind) => void;
+  removeTransition: (transition: NoteTransition) => void;
   changeSelectedDuration: (denominator: DurationDenominator, dotted: boolean) => void;
   changeSelectedTriplet: (remove: boolean, size?: TupletSize) => void;
   clipboard: MeasureClipboard | null;
@@ -112,7 +114,7 @@ export type EditorCommandContext = {
   selectedTrillLine: boolean;
   changeTwoNoteTremolo: (strokes: TwoNoteTremoloStrokes | null) => void;
   selectedTwoNoteTremolo: TwoNoteTremoloInfo | null;
-  changeMeasureRepeat: (on: boolean) => void;
+  changeMeasureRepeat: (on: boolean, opener: HTMLElement) => void;
   selectedMeasureRepeat: boolean;
   changeBarline: (style: BarlineStyle) => void;
   selectedBarline: BarlineStyle;
@@ -137,6 +139,7 @@ export type EditorCommandContext = {
   changeHairpin: (kind: HairpinKind, on: boolean) => void;
   selectedRhythm: MusicXmlDurationInfo | null;
   selectedTechniques: NoteTechniqueInfo | null;
+  selectedTransitions: NoteTransition[];
   selectedTie: boolean;
   selectedTriplet: MusicXmlTripletInfo | null;
   selectedTupletLocked: boolean;
@@ -160,13 +163,17 @@ const STEM_SHIFTS: [StemShiftMove, string, string][] = [
 ];
 
 export function buildEditorCommands(context: EditorCommandContext): EditorCommands {
-  const { beginTransition, changeSelectedDuration, changeSelectedTriplet, checkFret, clipboard, confirmSelectedFret, copyPassage, focusFretEntry, fretDraft, graceReason, history,
+  const { beginTransition, removeTransition, changeSelectedDuration, changeSelectedTriplet, checkFret, clipboard, confirmSelectedFret, copyPassage, focusFretEntry, fretDraft, graceReason, history,
     insertSelectedMeasure, measureCount, moveHistory, noteSelected, onSelection, openAnchorDialog, openBendDialog,
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
-    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeStemShift, changeNotehead, changeBeam, changeCue, changeColor, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeTrillLine, selectedTrillLine, changeTwoNoteTremolo, selectedTwoNoteTremolo, changeMeasureRepeat, selectedMeasureRepeat, changeBarline, selectedBarline, changeSystemBreak, selectedSystemBreak, drumPart, selectedSpelling, changeSpelling, changeQuarterTone, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeStemShift, changeNotehead, changeBeam, changeCue, changeColor, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeTrillLine, selectedTrillLine, changeTwoNoteTremolo, selectedTwoNoteTremolo, changeMeasureRepeat, selectedMeasureRepeat, changeBarline, selectedBarline, changeSystemBreak, selectedSystemBreak, drumPart, selectedSpelling, changeSpelling, changeQuarterTone, movePitch, selectedRhythm, selectedTechniques, selectedTransitions, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleMark, toggleSecondVoice, tupletReason, updateSelectionFret } = context;
+  const barlineRange = selection && passage && withinPassage(passage, selection) ? passage : null;
+  const firstBarlineMeasure = barlineRange?.start.measure ?? selection?.measure;
+  const barlineUnavailable = !selection ? 'Select a measure first'
+    : firstBarlineMeasure! >= measureCount ? 'The final measure always uses a final barline' : undefined;
   const commands: EditorCommands = {
     undo: { label: 'Undo', shortcut: 'Ctrl+Z', disabled: !history.undo.length,
       title: history.undo.length ? `Undo: ${history.undo.at(-1)!.description}` : 'Nothing to undo', run: () => moveHistory('undo') },
@@ -260,8 +267,8 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
       return [`sticking-${hand.toLowerCase()}`, { label: hand === 'R' ? 'Sticking: right hand (R)' : 'Sticking: left hand (L)', pressed: selectedSticking === hand,
         disabled: Boolean(unavailable), reason: unavailable, title: `Write ${hand} over the selected hit; again takes it off`, run: () => changeSticking(hand) } satisfies EditorCommand];
     })),
-    ...Object.fromEntries(BARLINE_STYLES.map(style => [`barline-${style}`, { label: `${BARLINE_NAMES[style]} barline`, pressed: selectedBarline === style, disabled: !selection,
-      reason: 'Select a measure first', title: 'The closing barline of the selected measure (or of every measure of the selected range)',
+    ...Object.fromEntries(BARLINE_STYLES.map(style => [`barline-${style}`, { label: `${BARLINE_NAMES[style]} barline`, pressed: selectedBarline === style, disabled: Boolean(barlineUnavailable),
+      reason: barlineUnavailable, title: 'The closing barline of the selected measure (or of every measure of the selected range)',
       run: () => changeBarline(style) } satisfies EditorCommand])),
     'system-break': { label: 'System break', pressed: selectedSystemBreak, disabled: !selection || selection.measure === 1,
       reason: !selection ? 'Select a measure first' : 'The first measure always starts a system',
@@ -269,7 +276,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
       run: () => changeSystemBreak(!selectedSystemBreak) } satisfies EditorCommand,
     'measure-repeat': { label: 'Measure repeat (%)', pressed: selectedMeasureRepeat, disabled: !selection, reason: 'Select a measure first',
       title: 'Write the selected measure (or range) as a "%" sign that repeats the measure before it; its notes are kept for when it is turned off',
-      run: () => changeMeasureRepeat(!selectedMeasureRepeat) } satisfies EditorCommand,
+      run: opener => changeMeasureRepeat(!selectedMeasureRepeat, opener) } satisfies EditorCommand,
     ...Object.fromEntries(TWO_NOTE_TREMOLO_STROKES.map(strokes => {
       const here = selectedTwoNoteTremolo?.strokes === strokes;
       return [`tremolo-pair-${strokes}`, { label: `Tremolo between notes, ${strokes} stroke${strokes === 1 ? '' : 's'}`, pressed: here, disabled: !selection || selection.graceIndex !== null,
@@ -366,10 +373,15 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
       return [markCommandId(mark), { label: spec.label, pressed: on, disabled: Boolean(unavailable), reason: unavailable,
         run: () => toggleMark(mark, !on) } satisfies EditorCommand];
     })),
-    ...Object.fromEntries(TRANSITION_COMMANDS.map(kind => [kind, {
-      label: capitalized(TRANSITION_NAMES[kind]), disabled: !noteSelected || pendingTie !== null,
-      reason: pendingTie ? 'Finish or cancel the pending transition first' : 'Select a note first', run: () => beginTransition(kind),
-    } satisfies EditorCommand])),
+    ...Object.fromEntries(TRANSITION_COMMANDS.map(kind => {
+      const transition = selectedTransitions.find(item => item.kind === kind);
+      const active = kind === 'tie' ? selectedTie : Boolean(transition);
+      return [kind, {
+        label: capitalized(TRANSITION_NAMES[kind]), pressed: active, disabled: !noteSelected || pendingTie !== null,
+        reason: pendingTie ? 'Finish or cancel the pending transition first' : 'Select a note first',
+        run: () => active ? kind === 'tie' ? removeSelectedTie() : removeTransition(transition!) : beginTransition(kind),
+      } satisfies EditorCommand];
+    })),
     'remove-tie': { label: 'Remove tie', hidden: !selectedTie, run: () => removeSelectedTie() },
     ...Object.fromEntries((['chord', 'section', 'words'] as AnchorKind[]).map(kind => [kind, {
       label: `${ANCHOR_NAMES[kind].title}…`, disabled: !selection || selection.graceIndex !== null, reason: graceReason, run: opener => openAnchorDialog(kind, opener),

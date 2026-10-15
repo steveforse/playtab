@@ -49,6 +49,7 @@ type PendingMeasureDeletion = { originalKey: string; base: MusicXmlPreview; sour
 type MeterTarget = { originalKey: string; base: MusicXmlPreview; measureIndex: number };
 type PickupTarget = { originalKey: string; base: MusicXmlPreview; measure: number };
 type RepeatTarget = { originalKey: string; base: MusicXmlPreview; measure: number };
+type MeasureRepeatChoiceTarget = RepeatTarget & { selection: ScoreSelection; range: { start: number; end: number } | null };
 type RepeatRemoval = RepeatTarget & { region: RepeatRegion; endings: RepeatEndings | null };
 type GraceTarget = { originalKey: string; base: MusicXmlPreview; selection: ScoreSelection; destination: number; placement: GracePlacement; sides: Record<GracePlacement, GraceSide> };
 type BendTarget = { originalKey: string; selection: ScoreSelection; existing: NoteBend | 'none' | null; reason?: string };
@@ -67,6 +68,7 @@ import { DeleteMeasureDialog, DuplicateMeasureDialog, RepeatRemovalDialog } from
 import { MeterDialog, type MeterCandidate } from './editor/dialogs/MeterDialog';
 import { PickupDialog } from './editor/dialogs/PickupDialog';
 import { RepeatDialog, type RepeatDraft } from './editor/dialogs/RepeatDialog';
+import { MeasureRepeatChoiceDialog, type MeasureRepeatChoice } from './editor/dialogs/MeasureRepeatChoiceDialog';
 import { GraceDialog, type GraceSide } from './editor/dialogs/GraceDialog';
 import { NewScoreDialog, type NewScoreDraft } from './editor/dialogs/NewScoreDialog';
 import { PasteDialog } from './editor/dialogs/PasteDialog';
@@ -343,9 +345,11 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const [meterTarget, setMeterTarget] = useState<MeterTarget | null>(null);
   const meterOpener = useRef<HTMLElement | null>(null);
   const [repeatTarget, setRepeatTarget] = useState<RepeatTarget | null>(null);
+  const [measureRepeatChoiceTarget, setMeasureRepeatChoiceTarget] = useState<MeasureRepeatChoiceTarget | null>(null);
   const [repeatRemovalError, setRepeatRemovalError] = useState('');
   const [repeatRemoval, setRepeatRemoval] = useState<RepeatRemoval | null>(null);
   const repeatOpener = useRef<HTMLElement | null>(null);
+  const measureRepeatChoiceOpener = useRef<HTMLElement | null>(null);
   const [graceTarget, setGraceTarget] = useState<GraceTarget | null>(null);
   const [anchorTarget, setAnchorTarget] = useState<AnchorTarget | null>(null);
   const anchorOpener = useRef<HTMLElement | null>(null);
@@ -1260,18 +1264,81 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const changeBarline = whenSelected((selection, style: BarlineStyle) => {
     const first = withinPassage(passage, selection) && passage ? passage.start.measure : selection.measure;
     const last = withinPassage(passage, selection) && passage ? passage.end.measure : selection.measure;
-    const measures = Array.from({ length: last - first + 1 }, (_, index) => first - 1 + index);
+    // The renderer supplies the final barline at the end of the score, so a
+    // selected range stops before that non-editable measure.
+    const lastEditable = Math.min(last, measureCount - 1);
+    if (lastEditable < first) return;
+    const measures = Array.from({ length: lastEditable - first + 1 }, (_, index) => first - 1 + index);
     changeNotation(selection, base => setMusicXmlBarlines(base.source, measures, style),
-      `${BARLINE_NAMES[style]} barline at measure ${first}${last > first ? `–${last}` : ''}`, `${BARLINE_NAMES[style]} barline set.`);
+      `${BARLINE_NAMES[style]} barline at measure ${first}${lastEditable > first ? `–${lastEditable}` : ''}`, `${BARLINE_NAMES[style]} barline set.`);
   });
   // The selected measure (or every measure of the range) written as a "%" repeat of the one before it, or back.
-  const changeMeasureRepeat = whenSelected((selection, on: boolean) => {
+  const changeMeasureRepeat = whenSelected((selection, on: boolean, opener: HTMLElement) => {
     const first = withinPassage(passage, selection) && passage ? passage.start.measure : selection.measure;
     const last = withinPassage(passage, selection) && passage ? passage.end.measure : selection.measure;
     const measures = Array.from({ length: last - first + 1 }, (_, index) => first - 1 + index);
-    changeNotation(selection, base => setMusicXmlMeasureRepeat(base.source, measures, on),
-      `${on ? 'Repeat' : 'Unrepeat'} measure ${first}${last > first ? `–${last}` : ''}`, on ? 'Measure repeat added.' : 'Measure repeat removed.');
+    if (!on) {
+      changeNotation(selection, base => setMusicXmlMeasureRepeat(base.source, measures, false),
+        `Unrepeat measure ${first}${last > first ? `–${last}` : ''}`, 'Measure repeat removed.');
+      return;
+    }
+    if (pendingFret) { setError('Apply the pending fret before adding a measure repeat.'); return; }
+    try {
+      const base = preview ?? withPreviewTitle(readMusicXml(promoteNativeScore(score), `${score.title.slice(0, 148)}.musicxml`), score.title);
+      measureRepeatChoiceOpener.current = opener;
+      setMeasureRepeatChoiceTarget({ originalKey: documentKey(currentDocument), base, measure: selection.measure,
+        selection, range: withinPassage(passage, selection) && passage ? { start: first, end: last } : null });
+      setError('');
+    } catch (failure) { setError((failure as Error).message); }
   });
+  function applyMeasureRepeatChoice(choice: MeasureRepeatChoice): string | null {
+    const target = measureRepeatChoiceTarget!;
+    if (target.originalKey !== documentKey(currentDocument)) {
+      setMeasureRepeatChoiceTarget(null);
+      return 'The score changed since this repeat choice was opened. Open it again.';
+    }
+    try {
+      const { base, selection: originalSelection } = target;
+      let candidate = base.source;
+      let carries: IdentityCarry[] = [];
+      let nextMeasure = originalSelection.measure;
+      if (choice === 'replace') {
+        candidate = setMusicXmlMeasureRepeat(candidate, [target.measure - 1], true);
+      } else if (choice === 'after') {
+        const selectedIndex = target.measure - 1;
+        candidate = insertMusicXmlMeasure(candidate, base.score, selectedIndex, 'after');
+        candidate = setMusicXmlMeasureRepeat(candidate, [selectedIndex + 1], true);
+        carries = shiftedMeasureCarries(base, selectedIndex + 1);
+        nextMeasure = selectedIndex + 2;
+      } else {
+        const { start, end } = target.range ?? { start: target.measure, end: target.measure };
+        const first = start - 1;
+        const last = end - 1;
+        if (last <= first) throw new Error('Select at least two measures to insert repeats through a range.');
+        let workingScore = base.score;
+        for (let originalIndex = first + 1; originalIndex <= last; originalIndex++) {
+          const insertAt = originalIndex + (originalIndex - first - 1);
+          candidate = insertMusicXmlMeasure(candidate, workingScore, insertAt, 'before');
+          candidate = setMusicXmlMeasureRepeat(candidate, [insertAt], true);
+          workingScore = readMusicXml(candidate, base.filename, base.sourceFormat).score;
+        }
+        const shiftedIndex = (index: number) => index + Math.max(0, Math.min(index - first, last - first));
+        carries = readdressMeasureCarries(base, shiftedIndex);
+        nextMeasure = shiftedIndex(originalSelection.measure - 1) + 1;
+      }
+      const nextPreview = withPreviewTitle(readMusicXml(candidate, base.filename, base.sourceFormat,
+        base.sourceIdentity ? { source: base.source, map: base.sourceIdentity, carries } : undefined), base.score.title);
+      const after = selectionAtPosition(originalSelection, score, nextPreview, { measure: nextMeasure });
+      const description = choice === 'after' ? `Insert repeat after measure ${target.measure}`
+        : choice === 'before-range' ? `Insert repeats through measures ${target.range!.start}–${target.range!.end}`
+          : `Show measure ${target.measure} as a repeat`;
+      remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: after,
+        sourceIdentity: nextPreview.sourceIdentity }, description);
+      setPreview(nextPreview); setSelection(after); setMeasureRepeatChoiceTarget(null); setPassage(null);
+      setError(''); setMessage('Measure repeat added.');
+      return null;
+    } catch (failure) { return (failure as Error).message; }
+  }
   // A tremolo between the selected note and the next (alternating notes), or the pair taken out.
   const changeTwoNoteTremolo = whenSelected((selection, strokes: TwoNoteTremoloStrokes | null) => {
     changeNotation(selection, base => setMusicXmlTwoNoteTremolo(base.source, base.score, anchorPosition(selection), strokes),
@@ -2194,12 +2261,12 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   })();
   const typingHere = typedFret !== null && selection !== null && typedFret.key === positionKey(selection);
   const commands = buildEditorCommands({
-    beginTransition, changeSelectedDuration, changeSelectedTriplet, checkFret, clipboard, confirmSelectedFret, copyPassage, focusFretEntry, fretDraft, graceReason, history,
+    beginTransition, removeTransition, changeSelectedDuration, changeSelectedTriplet, checkFret, clipboard, confirmSelectedFret, copyPassage, focusFretEntry, fretDraft, graceReason, history,
     insertSelectedMeasure, measureCount, moveHistory, noteSelected, onSelection, openAnchorDialog, openBendDialog,
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
-    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeStemShift, changeNotehead, changeBeam, changeCue, changeColor, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeTrillLine, selectedTrillLine, changeTwoNoteTremolo, selectedTwoNoteTremolo, changeMeasureRepeat, selectedMeasureRepeat, changeBarline, selectedBarline, changeSystemBreak, selectedSystemBreak, drumPart: preview?.score.tracks?.[0]?.playbackInfo?.primaryChannel === 9, selectedSpelling, changeSpelling, changeQuarterTone, movePitch, selectedRhythm, selectedTechniques, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeStemShift, changeNotehead, changeBeam, changeCue, changeColor, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeTrillLine, selectedTrillLine, changeTwoNoteTremolo, selectedTwoNoteTremolo, changeMeasureRepeat, selectedMeasureRepeat, changeBarline, selectedBarline, changeSystemBreak, selectedSystemBreak, drumPart: preview?.score.tracks?.[0]?.playbackInfo?.primaryChannel === 9, selectedSpelling, changeSpelling, changeQuarterTone, movePitch, selectedRhythm, selectedTechniques, selectedTransitions, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleMark, toggleSecondVoice, toggleEntryPanel, entryPanel, noteInput, toggleNoteInput: () => { setNoteInput(on => !on); inputDuration.current = null; setError(''); setMessage(noteInput ? 'Note input off.' : 'Note input on: type A–G to enter a note, R for a rest.'); }, tupletReason, updateSelectionFret
   });
   const contextEntries = CONTEXT_ENTRIES[contextTarget(contextMenu?.scope, selection)];
@@ -2442,6 +2509,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     <MeterDialog target={meterTarget} onApply={confirmMeterChange} onClose={() => setMeterTarget(null)} returnFocus={meterOpener} />
     <RepeatDialog target={repeatTarget} onAdd={confirmRepeat} onAddEndings={addRepeatEndings} onRequestRemoval={previewRepeatRemoval}
       onClose={() => setRepeatTarget(null)} returnFocus={repeatOpener} />
+    <MeasureRepeatChoiceDialog target={measureRepeatChoiceTarget} onApply={applyMeasureRepeatChoice}
+      onClose={() => setMeasureRepeatChoiceTarget(null)} returnFocus={measureRepeatChoiceOpener} />
     <RepeatRemovalDialog removal={repeatRemoval} error={repeatRemovalError} onConfirm={confirmRepeatRemoval} onClose={() => setRepeatRemoval(null)} />
     <GraceDialog strings={editedStrings} target={graceTarget} onApply={confirmGrace} onRemove={removeGraceGroup} onClose={() => setGraceTarget(null)} returnFocus={graceOpener} />
     <AnchorDialog target={anchorTarget} onApply={applyAnchor} onClose={() => setAnchorTarget(null)} returnFocus={anchorOpener} />
