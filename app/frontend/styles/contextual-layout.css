@@ -1,0 +1,141 @@
+/* Contextual editor: a tool column, a part strip and a score surface switch. */
+.shell.edit-mode main {
+  padding-left: 244px;
+}
+.shell.edit-mode .edit-chrome {
+  margin-left: -244px;
+}
+/* The mixer dock is pinned above the bottom bar, so the score has to stop
+   above it: with no clearance the last staff row sits under the dock, and the
+   dock then swallows the tap that was meant for the note. The workbench's own
+   `.shell.workbench .workspace` shorthand wins on specificity, so the
+   clearance has to name it. */
+.shell.workbench.edit-mode .workspace {
+  padding-top: 0;
+  padding-bottom: calc(var(--edit-dock-bottom, var(--edit-bottombar)) + 31px);
+}
+.contextual-tools-column,
+.contextual-tools-sheet {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--doc-tabs-h, 0px) + var(--edit-ribbon));
+  bottom: calc(var(--edit-dock-bottom, var(--edit-bottombar)) + 34px);
+  left: 0;
+  z-index: 20;
+  width: 244px;
+  display: flex;
+  overflow: hidden;
+  background: var(--wb-surface);
+  border-right: 1px solid var(--wb-rule);
+}
+.contextual-tools-column .contextual-toolbox,
+.contextual-tools-sheet .contextual-toolbox {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.contextual-score-header {
+  position: sticky;
+  top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--doc-tabs-h, 0px) + var(--edit-ribbon));
+  z-index: 21;
+  margin: 0 -20px 12px;
+  background: var(--wb-canvas);
+}
+.contextual-score-header .parts-workspace {
+  z-index: 25;
+}
+.contextual-score-header .parts-workspace-dock {
+  position: fixed;
+  right: var(--edit-properties);
+  bottom: var(--edit-dock-bottom, var(--edit-bottombar));
+  left: 244px;
+  z-index: 25;
+  border-bottom: 1px solid var(--wb-rule);
+}
+/* Only the dock's own button is a target; the strip around it lets the score
+   keep its clicks. */
+.contextual-score-header .parts-workspace-dock { pointer-events: none; }
+.contextual-score-header .parts-workspace-dock > button { pointer-events: auto; }
+/* Scrolling a note into view has to clear the dock as well as the bottom bar. */
+html:has(.shell.edit-mode) { scroll-padding-bottom: calc(var(--edit-dock-bottom, var(--edit-bottombar)) + 43px); }
+.contextual-score-header .parts-workspace-drawer {
+  position: fixed;
+  right: var(--edit-properties);
+  bottom: calc(var(--edit-dock-bottom, var(--edit-bottombar)) + 31px);
+  left: 244px;
+  z-index: 30;
+  width: auto;
+}
+.shell.edit-mode.properties-hidden .parts-workspace-dock,
+.shell.edit-mode.properties-hidden .parts-workspace-drawer {
+  right: 0;
+}
+.editing-surface-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 51px;
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--wb-rule);
+  background: var(--wb-canvas);
+}
+.editing-surface-controls > button {
+  min-height: 32px;
+  padding: 5px 12px;
+  border: 1px solid var(--wb-rule);
+  border-radius: 5px;
+  background: var(--wb-surface);
+  color: var(--wb-ink);
+  font-size: 12px;
+}
+.editing-surface-controls > button[aria-pressed="true"] {
+  border-color: var(--wb-accent);
+  background: var(--wb-accent-soft);
+  color: var(--wb-accent-strong);
+  font-weight: 600;
+}
+.editing-surface-controls > button:disabled { opacity: .45; }
+.editing-surface-controls .edit-notation { margin-left: 10px; }
+.editing-surface-context {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--wb-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.contextual-tools-close { display: none; }
+@media (max-width: 800px) {
+  .shell.edit-mode main { padding-left: 0; }
+  .shell.edit-mode .edit-chrome { margin-left: 0; }
+  .shell.workbench.edit-mode .workspace { padding-inline: 8px; padding-bottom: calc(var(--edit-dock-bottom, var(--edit-bottombar)) + 31px); }
+  .contextual-score-header { margin: 0 -8px 10px; }
+  .contextual-tools-sheet {
+    top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--doc-tabs-h, 0px) + var(--edit-ribbon));
+    bottom: var(--edit-dock-bottom, var(--edit-bottombar));
+    z-index: 31;
+    width: min(280px, 85vw);
+    box-shadow: 8px 0 30px var(--shadow);
+    flex-direction: column;
+  }
+  .contextual-tools-close {
+    display: block;
+    align-self: flex-end;
+    min-height: 36px;
+    margin: 5px;
+  }
+  .contextual-score-header .parts-workspace-dock,
+  .contextual-score-header .parts-workspace-drawer { right: 0; left: 0; }
+  .editing-surface-controls { gap: 3px; padding: 7px 8px; }
+  .editing-surface-controls > button { padding-inline: 7px; font-size: 11px; }
+  .editing-surface-controls .edit-notation { margin-left: 3px; }
+  .editing-surface-context { display: none; }
+}
+.shell.edit-mode .score-viewport {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.shell.edit-mode .score-paper-continuous { min-width: 640px; }
+@media (pointer: coarse) {
+  .editing-surface-controls > button { min-height: 44px; }
+}

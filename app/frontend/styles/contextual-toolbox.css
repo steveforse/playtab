@@ -1,0 +1,32 @@
+.contextual-toolbox {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--wb-surface);
+  color: var(--wb-ink);
+  border-right: 1px solid var(--wb-rule);
+  overflow: auto;
+}
+.contextual-toolbox-header { padding: 18px 16px 12px; }
+.contextual-toolbox-eyebrow { color: var(--wb-muted); font-size: .68rem; font-weight: 700; letter-spacing: .12em; }
+.contextual-toolbox-header h2 { margin: 5px 0 3px; font-size: 1.12rem; }
+.contextual-toolbox-header p { margin: 0; color: var(--wb-muted); font-size: .82rem; }
+.contextual-toolbox-search { display: flex; align-items: center; gap: 8px; margin: 0 12px 12px; padding: 7px 10px; border: 1px solid var(--wb-rule); border-radius: 7px; color: var(--wb-muted); }
+.contextual-toolbox-search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
+.contextual-toolbox-groups { padding: 0 10px 12px; }
+.contextual-toolbox-group { border-top: 1px solid var(--wb-rule); }
+.contextual-toolbox-group summary { padding: 10px 5px; cursor: pointer; font-size: .82rem; font-weight: 650; }
+.contextual-toolbox-items { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 2px 10px; }
+.contextual-toolbox .command-button, .contextual-toolbox-glyph { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; padding: 5px 8px; border: 1px solid var(--wb-rule); border-radius: 6px; background: var(--wb-surface); color: inherit; cursor: pointer; }
+.contextual-toolbox .command-button[aria-pressed="true"], .contextual-toolbox-glyph[aria-pressed="true"] { border-color: var(--wb-accent); background: var(--wb-accent-soft); }
+.contextual-toolbox .command-button:disabled, .contextual-toolbox-glyph:disabled { opacity: .45; cursor: not-allowed; }
+.contextual-toolbox-glyph { box-sizing: border-box; flex: 0 0 44px; width: 44px; height: 44px; min-height: 44px; padding: 0; overflow: visible; font-size: 1.12rem; }
+.contextual-toolbox-glyph .notation-glyph { display: block; width: auto; height: auto; overflow: visible; font-family: 'Bravura Palette', serif; font-size: 25px; line-height: 1; text-align: center; pointer-events: none; }
+.contextual-toolbox-glyph .notation-glyph-text { display: block; min-width: 0; line-height: 1.2; font-family: inherit; font-size: .78rem; pointer-events: none; }
+.contextual-toolbox-footer { display: flex; align-items: center; gap: 8px; margin-top: auto; padding: 12px 15px; color: var(--wb-muted); font-size: .75rem; }
+.contextual-toolbox-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--wb-accent); }
+.contextual-toolbox-unavailable, .contextual-toolbox-empty { margin: 8px 14px; color: var(--wb-muted); font-size: .82rem; }
+@media (max-width: 760px) {
+  .contextual-toolbox { border-right: 0; }
+  .contextual-toolbox-header { padding-top: 14px; }
+}

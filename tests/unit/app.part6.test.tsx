@@ -3,7 +3,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/frontend/App';
-import { withRibbonCommand } from './support/ribbon-command';
+import { fretApply, withRibbonCommand } from './support/ribbon-command';
 import { retainPreviewIdentities } from './support/preview-identities';
 import { demo } from '../../app/frontend/music/score';
 import { exportAscii } from '../../app/frontend/music/ascii';
@@ -355,7 +355,7 @@ describe('workspace application', () => {
   it('asks for a range when a pedal mark would span a single beat', async () => {
     const source = '<score-partwise version="4.0"><part/></score-partwise>';
     const beat = { notes: [{ string: 3, fret: 0, id: 1 }], playbackStart: 0, graceType: 0, isRest: false };
-    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, tracks: [{ staves: [{ bars: [{ voices: [{ beats: [beat] }] }] }] }] } }));
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, tracks: [{ name: 'Piano', staves: [{ bars: [{ voices: [{ beats: [beat] }] }] }] }] } }));
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
     render(<App />);
     await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
@@ -364,7 +364,7 @@ describe('workspace application', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByRole('button', { name: 'Pedal mark', exact: true }));
+    runCommand('Pedal mark');
     expect(screen.getByRole('alert').textContent).toContain('A pedal mark needs at least two beats');
   });
 
@@ -384,7 +384,7 @@ describe('workspace application', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByRole('button', { name: 'Staccato', exact: true }));
+    runCommand('Staccato');
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
     broken = true;
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
@@ -452,7 +452,7 @@ describe('workspace application', () => {
     connectMusicXmlTransition.mockReturnValue('<score-partwise><hammer/></score-partwise>');
     removeMusicXmlTransition.mockReturnValue('<score-partwise><unhammered/></score-partwise>');
     readMusicXml.mockImplementation((source: string, filename: string) => ({ ...preview, source, filename,
-      score: { title: score.title, masterBars: [{}, {}], tracks: [{ staves: [{ bars: [1, 2].map(id => ({
+      score: { title: score.title, masterBars: [{}, {}], tracks: [{ staves: [{ tuning: [62, 59, 55, 50, 67], bars: [1, 2].map(id => ({
         voices: [{ beats: [{ notes: [{ id, string: 3, fret: 0 }] }] }],
       })) }] }] } }));
     const sessionIdentity = retainPreviewIdentities(readMusicXml);
@@ -472,7 +472,7 @@ describe('workspace application', () => {
     inspectMusicXmlTransitions.mockReturnValue([]);
     runCommand('Pull-off');
     expect(screen.getByText(/Choose the next note on string 3/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Staccato', exact: true }));
+    runCommand('Staccato');
     fireEvent.click(screen.getByTestId('choose-next-note'));
     expect(screen.getByText('The score changed since the pull-off origin was selected. Start again.')).toBeTruthy();
     // A hammer-on completes on the next note and is listed as a connection, which can be removed.
@@ -519,7 +519,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
+    fireEvent.click(fretApply());
     createBlankMusicXml.mockReturnValue('<score-partwise blank="yes"/>');
     readMusicXml.mockReturnValue({ ...preview, source: '<score-partwise blank="yes"/>', score: { title: 'Untitled', masterBars: [{}], tracks: [{ staves: [{ bars: [{ voices: [{ beats: [] }] }] }] }] } });
     fireEvent.click(screen.getByRole('button', { name: 'New score…' }));
@@ -528,7 +528,8 @@ describe('workspace application', () => {
     await screen.findByRole('dialog', { name: 'Unsaved changes' });
     fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
     fireEvent.change(screen.getAllByLabelText('Fret')[0], { target: { value: '5' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
+    const fretRow = screen.getAllByLabelText('Fret')[0].parentElement!;
+    fireEvent.click(within(fretRow).getByRole('button', { name: /^(Apply|Add note)$/, exact: true }));
     finish(response({ id: 1, title: score.title, revision: 1 }));
     await waitFor(() => expect(screen.getByText('More changes were made while saving. Save and continue again.')).toBeTruthy());
     expect(screen.getByText('Fret 5')).toBeTruthy();
@@ -551,7 +552,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
+    fireEvent.click(fretApply());
     const save = screen.getByRole('button', { name: 'Save changes' });
     fireEvent.click(save);
     fireEvent.click(save);
@@ -825,11 +826,11 @@ describe('workspace application', () => {
     // A drum hit whose sticking the engine cannot read is shown without one.
     notationMocks.inspectSticking.mockImplementation(() => { throw new Error('unreadable'); });
     fireEvent.click(screen.getByTestId('choose-note'));
-    expect(screen.getByRole('button', { name: 'Sticking: right hand (R)' }).getAttribute('aria-pressed')).not.toBe('true');
+    expect(withRibbonCommand('Sticking: right hand (R)', element => element.getAttribute('aria-pressed'))).not.toBe('true');
     notationMocks.inspectSticking.mockImplementation(() => null);
     // Sticking is written over the hit; a source the engine cannot read is refused.
-    fireEvent.click(screen.getByRole('button', { name: 'Sticking: right hand (R)' }));
-    expect(screen.getByRole('button', { name: 'Sticking: right hand (R)' })).toBeTruthy();
+    runCommand('Sticking: right hand (R)');
+    expect(withRibbonCommand('Sticking: right hand (R)', element => element)).toBeTruthy();
     // The inspector's Drum list names the drum the selected hit plays: a fret from the lane's open drum.
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Drum'), { target: { value: '46' } });

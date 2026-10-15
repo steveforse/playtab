@@ -1,5 +1,6 @@
 import { openFile } from './support/file';
 import { openLibrary } from './support/library';
+import { properties } from './support/tools';
 import { expect, test } from './fixtures';
 import { DOMParser } from '@xmldom/xmldom';
 
@@ -25,14 +26,14 @@ test('ED-21 creates a blank score, edits it, saves it, and reopens it from the l
   await dialog.getByRole('button', { name: 'Create score' }).click();
   await expect(page.getByRole('heading', { name: 'Blank waltz', level: 1 })).toBeVisible({ timeout: 45000 });
   await expect(page.getByRole('button', { name: 'Practice', exact: true })).toBeVisible();
-  const inspector = page.getByLabel('Selection inspector');
+  const inspector = properties(page);
   await expect(inspector).toContainText('Measure 1');
   await expect(inspector).toContainText('String 1');
   await expect(page.getByRole('combobox', { name: 'Selection measure' }).locator('option')).toHaveCount(4);
 
   await page.getByRole('combobox', { name: 'Selection string' }).selectOption('4');
   await page.getByLabel('Fret', { exact: true }).fill('2');
-  await page.getByRole('button', { name: 'Add note' }).click();
+  await properties(page).getByRole('button', { name: 'Add note', exact: true }).click();
   await expect(inspector).toContainText('Fret 2');
   await page.getByRole('button', { name: '1/4 duration' }).click();
   await expect(page.getByTestId('notation').locator('svg text').filter({ hasText: /^2$/ })).toHaveCount(1);

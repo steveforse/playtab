@@ -4,7 +4,7 @@ import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
-
+import { applyFret, properties } from './support/tools';
 test('adds an imported chord tone and rest note on paired staves with an aligned empty caret', async ({ page }) => {
   await page.goto('/');
   await openFile(page, 'Import a tab…');
@@ -15,7 +15,7 @@ test('adds an imported chord tone and rest note on paired staves with an aligned
   const firstFret = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   const noteBox = (await firstFret.boundingBox())!;
   await page.mouse.click(noteBox.x + noteBox.width / 2, noteBox.y + noteBox.height / 2);
-  const inspector = page.getByLabel('Selection inspector');
+  const inspector = properties(page);
   await expect(inspector).toContainText('String 1');
   await notation.focus();
   await notation.press('ArrowDown');
@@ -26,7 +26,7 @@ test('adds an imported chord tone and rest note on paired staves with an aligned
   expect(Math.abs(caret.x + caret.width / 2 - currentNoteBox.x - currentNoteBox.width / 2)).toBeLessThan(3);
 
   await page.getByLabel('Fret', { exact: true }).fill('1');
-  await page.getByRole('button', { name: 'Add note' }).click();
+  await applyFret(page);
   await expect(inspector).toContainText('Fret 1');
   await expect(notation.locator('svg text').filter({ hasText: /^1$/ })).toHaveCount(1);
   await expect(page.getByRole('alert')).toHaveCount(0);
@@ -36,7 +36,7 @@ test('adds an imported chord tone and rest note on paired staves with an aligned
   await notation.press('ArrowRight');
   await expect(inspector).toContainText('Beat 3');
   await page.getByLabel('Fret', { exact: true }).fill('0');
-  await page.getByRole('button', { name: 'Add note' }).click();
+  await applyFret(page);
   await expect(inspector).toContainText('Fret 0');
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
@@ -57,9 +57,9 @@ test('clicking an empty string and entering a two-digit fret stays aligned at 20
   const x = first.x + first.width / 2;
   const y = (first.y + first.height / 2 + second.y + second.height / 2) / 2;
   await page.mouse.click(x, y);
-  const inspector = page.getByLabel('Selection inspector');
+  const inspector = properties(page);
   await expect(inspector.locator('.editor-selection-summary')).toContainText('String 2');
-  await expect(page.getByRole('button', { name: 'Add note' })).toBeVisible();
+  await expect(properties(page).getByRole('button', { name: 'Add note' })).toBeVisible();
   const emptyCaret = (await page.locator('.editor-note-selection').boundingBox())!;
   expect(emptyCaret.width).toBeGreaterThan(16);
   expect(emptyCaret.width).toBeLessThan(40);
@@ -123,7 +123,7 @@ test('saves an added note to a TEF imported library score and reopens it', async
   await notation.focus();
   await notation.press('ArrowDown');
   await page.getByLabel('Fret', { exact: true }).fill('1');
-  await page.getByRole('button', { name: 'Add note' }).click();
+  await applyFret(page);
   await expect(notation.locator('svg text').filter({ hasText: /^1$/ })).toHaveCount(1);
   await page.getByRole('button', { name: 'Save changes' }).click();
   await page.reload();
@@ -156,8 +156,8 @@ test('new fret stays on its selected string in a private imported score', async 
   await bottom.scrollIntoViewIfNeeded();
   const bottomBox = (await bottom.boundingBox())!;
   await page.mouse.click(bottomBox.x + bottomBox.width / 2, bottomBox.y + bottomBox.height / 2 + 14.3);
-  await expect(page.getByLabel('Selection inspector')).toContainText('String 4');
-  await expect(page.getByRole('button', { name: 'Add note' })).toBeVisible();
+  await expect(properties(page)).toContainText('String 4');
+  await expect(properties(page).getByRole('button', { name: 'Add note' })).toBeVisible();
   const snapshot = () => page.evaluate(() => {
     const box = document.querySelector('.editor-note-selection')!.getBoundingClientRect();
     const notes = Array.from(document.querySelectorAll('[data-testid="notation"] svg text'))
@@ -168,11 +168,11 @@ test('new fret stays on its selected string in a private imported score', async 
   });
   const before = await snapshot();
   await notation.press('1');
-  await expect(page.getByLabel('Selection inspector')).toContainText('Fret 1');
-  await expect(page.getByLabel('Selection inspector')).toContainText('String 4');
+  await expect(properties(page)).toContainText('Fret 1');
+  await expect(properties(page)).toContainText('String 4');
   await notation.press('2');
-  await expect(page.getByLabel('Selection inspector')).toContainText('Fret 12');
-  await expect(page.getByLabel('Selection inspector')).toContainText('String 4');
+  await expect(properties(page)).toContainText('Fret 12');
+  await expect(properties(page)).toContainText('String 4');
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(notation.locator('svg text').filter({ hasText: /^12$/ })).toHaveCount(1);
   const after = await snapshot();
@@ -208,14 +208,14 @@ test('two digit insertion keeps the selected string in the saved Wellerman', asy
   await target.scrollIntoViewIfNeeded();
   const box = (await target.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2 + targetPosition!.spacing * 2);
-  await expect(page.getByLabel('Selection inspector')).toContainText('Measure 2');
-  await expect(page.getByLabel('Selection inspector')).toContainText('String 5');
-  await expect(page.getByRole('button', { name: 'Add note' })).toBeVisible();
+  await expect(properties(page)).toContainText('Measure 2');
+  await expect(properties(page)).toContainText('String 5');
+  await expect(properties(page).getByRole('button', { name: 'Add note' })).toBeVisible();
   await notation.press('1');
   await notation.press('2');
   await notation.press('Enter');
-  await expect(page.getByLabel('Selection inspector')).toContainText('String 5');
-  await expect(page.getByLabel('Selection inspector')).toContainText('Fret 12');
+  await expect(properties(page)).toContainText('String 5');
+  await expect(properties(page)).toContainText('Fret 12');
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
@@ -271,7 +271,7 @@ test('captures a two-digit edit inside the saved Wellerman zero chord', async ({
   await notation.press('1');
   await notation.press('2');
   await notation.press('Enter');
-  await expect(page.getByLabel('Selection inspector').locator('.editor-selection-summary')).toContainText('Fret 12');
+  await expect(properties(page).locator('.editor-selection-summary')).toContainText('Fret 12');
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.waitForTimeout(200);
   await page.locator('.editor-note-selection').scrollIntoViewIfNeeded();
@@ -283,7 +283,7 @@ test('captures a two-digit edit inside the saved Wellerman zero chord', async ({
   const clip = { x: Math.max(0, selected.x - 40), y: Math.max(0, selected.y - 55), width: 140, height: 150 };
   await page.screenshot({ path: testInfo.outputPath('wellerman-zero-to-12-detail.png'), clip });
   await notation.press('ArrowDown');
-  await expect(page.getByLabel('Selection inspector').locator('.editor-selection-summary')).toContainText('String 3');
+  await expect(properties(page).locator('.editor-selection-summary')).toContainText('String 3');
   const adjacentZeroGap = await markerGap('0');
   expect(adjacentZeroGap.left).toBeGreaterThan(0);
   expect(adjacentZeroGap.right).toBeGreaterThan(0);
@@ -293,8 +293,8 @@ test('captures a two-digit edit inside the saved Wellerman zero chord', async ({
     x: Math.max(0, adjacentZero.x - 40), y: Math.max(0, adjacentZero.y - 55), width: 140, height: 150,
   } });
   await notation.press('ArrowDown');
-  await expect(page.getByLabel('Selection inspector').locator('.editor-selection-summary')).toContainText('String 4');
-  await expect(page.getByRole('button', { name: 'Add note' })).toBeVisible();
+  await expect(properties(page).locator('.editor-selection-summary')).toContainText('String 4');
+  await expect(properties(page).getByRole('button', { name: 'Add note' })).toBeVisible();
   await page.locator('.editor-note-selection').scrollIntoViewIfNeeded();
   const empty = (await page.locator('.editor-note-selection').boundingBox())!;
   await page.screenshot({ path: testInfo.outputPath('wellerman-empty-detail.png'), clip: {

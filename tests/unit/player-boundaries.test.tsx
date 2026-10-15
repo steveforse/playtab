@@ -134,18 +134,25 @@ describe('player selection and layout boundaries', () => {
     expect(fourth.clefOttava).toBe(model.Ottavia._8va);
   });
 
-  it('leaves notation-only staves alone and chooses clefs by the lowest open pitch', () => {
-    const { score, staff, bar, track } = scoreWithNote();
+  it('leaves a staff that starts without a tab staff alone', () => {
+    const { score, staff } = scoreWithNote();
     staff.showTablature = false;
     staff.showStandardNotation = false;
     showNotation(score, true);
     expect(staff.showStandardNotation).toBe(false);
-    staff.showTablature = true;
+    // The staff's tab state at the first render is the one notation editing
+    // restores to, so a staff with no tab stays as it was written.
+    expect(staff.showTablature).toBe(false);
+  });
+
+  it('chooses clefs by the lowest open pitch and keeps drum notation on its tab', () => {
+    const { score, staff, bar, track } = scoreWithNote();
     for (const [pitch, clef, octave] of [[28, model.Clef.F4, model.Ottavia._8vb], [40, model.Clef.G2, model.Ottavia._8vb], [55, model.Clef.G2, model.Ottavia.Regular]]) {
       staff.stringTuning = new model.Tuning('Test', [pitch], false);
       showNotation(score, true);
       expect([bar.clef, bar.clefOttava]).toEqual([clef, octave]);
     }
+    // A drum part's notation is its own staff; the tab keeps showing the lanes.
     track.playbackInfo.primaryChannel = 9;
     showNotation(score, true);
     expect(staff.showStandardNotation).toBe(false);

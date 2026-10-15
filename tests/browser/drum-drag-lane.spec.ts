@@ -21,7 +21,7 @@ async function drumPartWithSnare(page: Page) {
   await add.getByLabel('Instrument').selectOption('drums');
   await add.getByRole('button', { name: 'Add part' }).click();
   await partsList.getByRole('button', { name: 'Close' }).click();
-  await expect(page.locator('.edit-parts [aria-current="true"]')).toContainText('Drums');
+  await expect(page.getByRole('group', { name: 'Edit a part' }).locator('[aria-current="true"]')).toContainText('Drums');
   const notation = page.getByTestId('notation');
   await notation.focus();
   await notation.press('ArrowRight');
@@ -37,7 +37,7 @@ test('dragging a hit to another drum on its lane changes the fret, and undo rest
   const { notation, status, inspector } = await drumPartWithSnare(page);
   await inspector.getByLabel('Drum').selectOption({ label: 'Low Floor Tom' });
   await expect(status).toContainText('L2 · fret 3');
-  await page.locator('.edit-notation').click();
+  await page.getByRole('group', { name: 'Editing surface' }).getByRole('button', { name: 'Show both', exact: true }).click();
   const head = notation.locator('svg text').filter({ hasText: /^[\uE0A2\uE0A3\uE0A4]$/ }).first();
   await expect(head).toBeVisible();
   await page.waitForTimeout(1500);

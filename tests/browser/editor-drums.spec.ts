@@ -18,7 +18,7 @@ test('adds drums, enters a snare hit from the Drum list, and changes a lane', as
   await add.getByLabel('Instrument').selectOption('drums');
   await add.getByRole('button', { name: 'Add part' }).click();
   await partsList.getByRole('button', { name: 'Close' }).click();
-  await expect(page.locator('.edit-parts [aria-current="true"]')).toContainText('Drums');
+  await expect(page.getByRole('group', { name: 'Edit a part' }).locator('[aria-current="true"]')).toContainText('Drums');
 
   const notation = page.getByTestId('notation');
   await notation.focus();

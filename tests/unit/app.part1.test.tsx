@@ -186,6 +186,8 @@ describe('workspace application', () => {
     // The imported preview carries its source identity, so every notation edit re-reads
     // the source with that map and the imported notes keep their identities.
     readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, sourceIdentity: identity, score: { ...preview.score, tracks: [{ staves: [{ bars: [{ voices: [{ beats }] }] }] }] } }));
+    // The Text group's lyric dialog reads the beat's lyrics; the reader always answers with a list.
+    inspectMusicXmlLyrics.mockReturnValue([]);
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
     render(<App />);
     await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
@@ -196,7 +198,14 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('choose-note'));
     // Each button once, in the order the palette lists them. A command the mocked score cannot carry
     // out reports its error instead of editing; either way the app stays usable.
-    const labels = [...document.querySelectorAll('.notation-palette-button')].map(button => button.getAttribute('aria-label')!);
+    // The notation palette is the toolbox on its notation surface, where the less common groups
+    // start folded; open every group before enumerating.
+    const box = screen.getByRole('complementary', { name: 'Editing tools' });
+    fireEvent.click(screen.getByRole('button', { name: 'Notation' }));
+    for (const folded of Array.from(box.querySelectorAll<HTMLDetailsElement>('details:not([open])'))) fireEvent.click(folded.querySelector('summary')!);
+    // The accessible names are computed once by the role query; the loop below matches them
+    // on the attributes, which is why it stays a plain query over the toolbox.
+    const labels = within(box).getAllByRole('button').map(button => button.getAttribute('aria-label') ?? button.textContent!);
     expect(labels.length).toBeGreaterThan(100);
     let ran = 0;
     const skipped: string[] = [];
@@ -205,7 +214,7 @@ describe('workspace application', () => {
     for (const label of labels) {
       fireEvent.click(screen.getByTestId('choose-note'));
       // Found by its label directly: a role query here computes every button's accessible name, 100+ times over.
-      const button = [...document.querySelectorAll<HTMLButtonElement>('.notation-palette-button')].find(item => item.getAttribute('aria-label') === label);
+      const button = [...box.querySelectorAll<HTMLButtonElement>('button')].find(item => (item.getAttribute('aria-label') ?? item.textContent) === label);
       if (!button || (button as HTMLButtonElement).disabled) { skipped.push(`${label}${button ? ' (disabled)' : ' (missing)'}`); continue; }
       fireEvent.click(button);
       ran++;
@@ -216,7 +225,7 @@ describe('workspace application', () => {
     // The identity side of the re-read: a mark on the imported score lands as its own
     // undo step, and the source is re-read with the map the preview carried.
     fireEvent.click(screen.getByTestId('choose-note'));
-    const staccato = [...document.querySelectorAll<HTMLButtonElement>('.notation-palette-button')].find(button => button.getAttribute('aria-label') === 'Staccato')!;
+    const staccato = [...box.querySelectorAll<HTMLButtonElement>('button')].find(button => (button.getAttribute('aria-label') ?? button.textContent) === 'Staccato')!;
     fireEvent.click(staccato);
     expect(screen.getByText('Staccato added.')).toBeTruthy();
     expect(undo.disabled).toBe(false);

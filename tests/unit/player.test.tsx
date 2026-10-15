@@ -387,6 +387,28 @@ describe('notation player', () => {
     expect(onContextMenu).toHaveBeenLastCalledWith(expect.objectContaining({ scope: 'range' }));
   });
 
+  it('renders the edit parts workspace into its edit chrome portal', () => {
+    const hosts = { ...chromeHosts(), parts: document.createElement('div') };
+    document.body.appendChild(hosts.parts);
+    chromeHostsInUse.push(hosts.parts);
+    const guitarStaff = { tuning: [64, 59, 55, 50, 45, 40], bars: [], showTablature: true, showStandardNotation: false };
+    const band = { ...preview, score: { ...preview.score, tracks: [
+      { name: 'Guitar', staves: [guitarStaff] }, { name: 'Bass', staves: [{ tuning: [43, 38, 33, 28], bars: [], showTablature: true }] },
+    ] } };
+    const onEditPart = vi.fn();
+    const { rerender } = render(<Player controlsRef={exportControls} score={demo} preview={band} editing editingSurface="notation" editChrome={{ ...hosts, partsWorkspace: true }} onEditPart={onEditPart} />);
+    expect(within(hosts.parts).getByRole('region', { name: 'Parts workspace' })).toBeTruthy();
+    expect(within(hosts.parts).getByRole('group', { name: 'Edit a part' })).toBeTruthy();
+    expect(within(hosts.parts).getByRole('button', { name: /Parts & mixer/ })).toBeTruthy();
+    fireEvent.click(within(within(hosts.parts).getByRole('group', { name: 'Edit a part' })).getByRole('button', { name: 'Edit Bass' }));
+    expect(onEditPart).toHaveBeenCalledWith(1);
+    expect(guitarStaff.showStandardNotation).toBe(true);
+    expect(guitarStaff.showTablature).toBe(false);
+    rerender(<Player controlsRef={exportControls} score={demo} preview={band} editing editingSurface="notation" editChrome={hosts} />);
+    expect(within(hosts.parts).queryByRole('region', { name: 'Parts workspace' })).toBeNull();
+    expect(within(hosts.parts).getByRole('region', { name: 'Parts' })).toBeTruthy();
+  });
+
   it('renames a part and chooses its sound, but not the sound of a drum part', () => {
     memoryStorage();
     const band = { ...preview, id: 'band-3', filename: `band-sound-${Date.now()}.musicxml`, score: { ...preview.score, tracks: [
@@ -649,14 +671,14 @@ describe('notation player', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Show sheet music' }));
     if (withOwner) expect(onPreferencesChange).toHaveBeenCalledWith({ showNotation: true });
     else expect(onPreferencesChange).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Notation' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Show sheet music' }).checked).toBe(true);
     expect(alphaTab.FakeAlphaTabApi.latest).not.toBe(first);
     expect(staff.showStandardNotation).toBe(true);
     expect(staff.bars[0]).toEqual({ clef: 4, clefOttava: 3 });
     expect(fiddle.bars[0]).toEqual({ clef: 4, clefOttava: 2 });
     expect(bass.bars[0]).toEqual({ clef: 3, clefOttava: 3 });
     expect(drums.showStandardNotation).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Notation' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show sheet music' }));
     expect(staff.showStandardNotation).toBe(false);
     expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Show sheet music' }).checked).toBe(false);
   });
@@ -1733,8 +1755,8 @@ describe('notation player', () => {
     const modes = [2, 3, 5];
     values.forEach((value, index) => beats[index].notes.push({ id: index + 1, string: 3, fret: 0, beat: beats[index], realValue: value, accidentalMode: modes[index] }));
     const heads = [{ y: 40, h: 8 }, { y: 28, h: 8 }, { y: 16, h: 8 }];
-    const notationBar: any = { realBounds: { y: 0, h: 80 }, visualBounds: { y: 0, h: 80 }, beats: [] };
-    const tabBar: any = { realBounds: { y: 120, h: 60 }, visualBounds: { y: 120, h: 60 }, beats: [] };
+    const notationBar: any = { realBounds: { y: 0, h: 80 }, visualBounds: { y: 0, h: 80 }, beats: [], findBeatAtPos: () => ({ beat: beats[0] }) };
+    const tabBar: any = { realBounds: { y: 120, h: 60 }, visualBounds: { y: 120, h: 60 }, beats: [], findBeatAtPos: () => ({ beat: beats[0] }) };
     beats.forEach((beat, index) => {
       notationBar.beats.push({ beat, barBounds: notationBar, onNotesX: 30 + index * 40, visualBounds: { x: 20 + index * 40, y: 0, w: 30, h: 80 }, notes: [{ note: beat.notes[0], noteHeadBounds: { x: 30 + index * 40, ...heads[index], w: 10 } }] });
       tabBar.beats.push({ beat, barBounds: tabBar, onNotesX: 30 + index * 40, visualBounds: { x: 20 + index * 40, y: 120, w: 30, h: 60 }, notes: [{ note: beat.notes[0], noteHeadBounds: { x: 30 + index * 40, y: 130 + index * 10, h: 8, w: 10 } }] });
@@ -1746,7 +1768,7 @@ describe('notation player', () => {
     api.boundsLookup = {
       staffSystems: [{ bars: [{ bars: [notationBar, tabBar] }] }],
       getBeatAtPos: vi.fn(() => current),
-      findBeat: vi.fn((beat: any) => ({ ...found(beat), barBounds: { masterBarBounds: { bars: [] } } })),
+      findBeat: vi.fn((beat: any) => ({ ...found(beat), barBounds: { masterBarBounds: { bars: [notationBar, tabBar] } } })),
       getNoteAtPos: vi.fn(() => noteAt),
     };
     const onSelection = vi.fn();
@@ -1754,7 +1776,7 @@ describe('notation player', () => {
     const detach = createEditingStaffInteractionHandler(root, api, 'continuous', onSelection, undefined, undefined, undefined, onPitchDrag);
     // Pressing on a notehead selects its note, and letting go lower down names another pitch.
     fireEvent.mouseDown(root, { button: 0, clientX: 35, clientY: 44 });
-    expect(onSelection).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'note', noteId: 1 }), false, 'beat');
+    expect(onSelection).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'note', noteId: 1, clickedSurface: 'notation' }), false, 'beat');
     fireEvent.mouseMove(window, { clientX: 35, clientY: 60, buttons: 1 });
     fireEvent.mouseUp(window, { clientX: 35, clientY: 56 });
     expect(onPitchDrag).toHaveBeenCalledWith(expect.objectContaining({ noteId: 1 }), expect.any(Number));
@@ -1779,6 +1801,16 @@ describe('notation player', () => {
     expect(onSelection.mock.lastCall![0]).toMatchObject({ kind: 'empty', staffPitch: expect.any(Number) });
     fireEvent.mouseUp(window);
     notationBar.beats.forEach((bounds: any) => bounds.notes[0].noteHeadBounds.h = 8);
+    // A rendered notehead still chooses the notation toolbox if pitch sampling
+    // is unavailable at the font baseline.
+    const notationNotes = notationBar.beats.map((bounds: any) => bounds.notes);
+    notationBar.beats.forEach((bounds: any) => { bounds.notes = undefined; });
+    noteAt = beats[0].notes[0];
+    fireEvent.mouseDown(root, { button: 0, clientX: 35, clientY: 44 });
+    expect(onSelection.mock.lastCall![0]).toMatchObject({ kind: 'note', clickedSurface: 'notation' });
+    fireEvent.mouseUp(window);
+    notationBar.beats.forEach((bounds: any, index: number) => { bounds.notes = notationNotes[index]; });
+    noteAt = null;
     beats[0].isRest = true;
     fireEvent.mouseDown(root, { button: 0, clientX: 35, clientY: 5 });
     expect(onSelection.mock.lastCall![0]).toMatchObject({ kind: 'rest', staffPitch: expect.any(Number) });
@@ -1791,7 +1823,7 @@ describe('notation player', () => {
     fireEvent.mouseUp(window);
     // On the tablature row it names the string instead.
     fireEvent.mouseDown(root, { button: 0, clientX: 35, clientY: 150 });
-    expect(onSelection).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'empty' }), false, 'beat');
+    expect(onSelection).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'empty', clickedSurface: 'tab' }), false, 'beat');
     fireEvent.mouseUp(window);
     detach();
   });
@@ -2512,6 +2544,12 @@ describe('notation player', () => {
     vi.runAllTimers();
   });
 
+  it('reports a native print error', () => {
+    const api = readyPlayer();
+    api.print.mockImplementationOnce(() => { throw new Error('Print failed.'); });
+    exportScore('pdf');
+    expect(screen.getByRole('alert').textContent).toContain('Print failed.');
+  });
   it('tolerates an export control retained after the player unmounts', () => {
     const controls = { current: null as PlayerControls | null };
     const { unmount } = render(<Player score={demo} controlsRef={controls} />);
@@ -2640,6 +2678,15 @@ describe('notation player', () => {
     rerender(<Player controlsRef={exportControls} score={demo} selection={selection} editChrome={hosts} />);
     expect(within(hosts.transport).getByRole('button', { name: 'Play' })).toBeTruthy();
     sidebarHost.remove(); Object.values(hosts).forEach(host => host.remove());
+  });
+
+  it('renders the parts workspace for a native score without an imported preview', () => {
+    const parts = document.createElement('div');
+    document.body.appendChild(parts);
+    const hosts = { ...chromeHosts(), parts, partsWorkspace: true };
+    render(<Player score={demo} editing editChrome={hosts} />);
+    expect(within(parts).getByRole('button', { name: /Parts & mixer/ })).toBeTruthy();
+    parts.remove();
   });
 
   it('reports render success, render errors and a failed re-render to its owner', () => {

@@ -16,6 +16,7 @@ import { Icon } from './ui/icons';
 import { dimOtherParts } from './music/dimParts';
 import { playerString, staffStrings } from './music/editor/strings';
 import { PartsPanel, type PartChange, type PartMix } from './PartsPanel';
+import { PartsWorkspace } from './editor/PartsWorkspace';
 import { linearAuditionMidi, pitchNoteMidi, scoreHasRepeats, writtenPlaybackRange, type PlaybackEndpoints } from './editor/audition';
 import { FIFTH_STRING_NUT, fifthStringNut } from './music/editor/tuning';
 import soundFontBanks from 'playtab:soundfonts';
@@ -40,16 +41,21 @@ const CLEF_DRAWING = {
   alto: { clef: model.Clef.C3, ottava: model.Ottavia.Regular }, tenor: { clef: model.Clef.C4, ottava: model.Ottavia.Regular },
   percussion: { clef: model.Clef.Neutral, ottava: model.Ottavia.Regular },
 } as const;
+const originalTabVisibility = new WeakMap<model.Staff, boolean>();
 
 // Standard notation above each part's tablature, written from its frets.
 // A drum part's tablature lines are drums, not pitches, so it keeps its tab.
-export function showNotation(score: model.Score, show: boolean) {
+export function showNotation(score: model.Score, show: boolean, tabVisible = true) {
   for (const track of score.tracks ?? []) {
     const drums = track.playbackInfo?.primaryChannel === 9;
     for (const staff of track.staves ?? []) {
       // A drum part's notation is its own derived staff; the tab keeps showing the lanes.
       if (isPercussionStaff(staff)) { staff.showStandardNotation = show; continue; }
-      if (!staff.showTablature) continue;
+      // Editing can show notation alone. Restore the tab when switching back;
+      // alphaTab renders the same underlying notes in either representation.
+      if (!originalTabVisibility.has(staff)) originalTabVisibility.set(staff, Boolean(staff.showTablature));
+      if (!originalTabVisibility.get(staff)) continue;
+      staff.showTablature = Boolean(originalTabVisibility.get(staff)) && tabVisible;
       staff.showStandardNotation = show && !drums;
       if (!staff.showStandardNotation) continue;
       // The clef follows the tuning, as each instrument is usually written:
@@ -79,10 +85,10 @@ function applyMultiRests(score: model.Score, tracks: number[], on: boolean) {
   stylesheet.perTrackMultiBarRest = on ? new Set(tracks) : null;
 }
 
-function renderDocument(instance: AlphaTabApi, score: Score, preview: MusicXmlPreview | null, showChordDiagrams: boolean, hideTabClef: boolean, reuseViewport = false, tracks: number[] = [0], notation = false, editing = false, multiRests = false) {
+function renderDocument(instance: AlphaTabApi, score: Score, preview: MusicXmlPreview | null, showChordDiagrams: boolean, hideTabClef: boolean, reuseViewport = false, tracks: number[] = [0], notation = false, editing = false, multiRests = false, tabVisible = true) {
   const renderedScore = preview ? preview.score : toAlphaTab(score);
   if (preview) configureChordDiagrams(renderedScore, showChordDiagrams);
-  showNotation(renderedScore, notation);
+  showNotation(renderedScore, notation, tabVisible);
   dimOtherParts(renderedScore, editing);
   const stylesheet = renderedScore.stylesheet ?? (renderedScore.stylesheet = {} as typeof renderedScore.stylesheet);
   (stylesheet as typeof stylesheet & { playtabHideTabClef?: boolean }).playtabHideTabClef = hideTabClef;
@@ -113,6 +119,8 @@ export type ScoreSelection = {
   staffPitch?: number;
   // On a drum part, the other drums written on the clicked line (an open hi-hat beside a closed one).
   staffAlternatives?: number[];
+  /** The rendered staff the pointer used when both representations are visible. */
+  clickedSurface?: 'notation' | 'tab';
   sourceId?: string;
   sourceBeatId?: string;
   sourceMeasureId?: string;
@@ -507,7 +515,7 @@ function editingStringAtY(lookup: NonNullable<AlphaTabApi['boundsLookup']>, beat
 export type SelectionScope = 'beat' | 'measure';
 // The parts host is the editor's parts column; without one (a narrow window)
 // the parts list stays in the playback settings.
-export type EditChromeHosts = { transport: HTMLElement | null; view: HTMLElement | null; parts?: HTMLElement | null };
+export type EditChromeHosts = { transport: HTMLElement | null; view: HTMLElement | null; parts?: HTMLElement | null; partsWorkspace?: boolean };
 // While editing, the title bar and context line name the score, its tuning
 // and meter, so the score drops its own title block and tuning legend.
 const SCORE_INFO = [NotationElement.ScoreTitle, NotationElement.ScoreSubTitle, NotationElement.ScoreArtist, NotationElement.ScoreAlbum,
@@ -608,11 +616,11 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
       const drumsAt = (y: number) => lines ? keysAt(Math.round((lines.y + lines.h - y) / (lines.h / 8)), lanes) : [];
       const drumAt = (y: number) => drumsAt(y)[0] ?? null;
       // A hit can be dragged up or down to another drum.
-      if (tabNote) return { selection: selectionFromNote(tabNote), scope: 'beat', pitchAt: drumAt };
+      if (tabNote) return { selection: { ...selectionFromNote(tabNote), clickedSurface: 'notation' }, scope: 'beat', pitchAt: drumAt };
       // An empty spot on the staff names the drum written at that line, which the editor turns
       // into the lane and fret that play it.
       const [key, ...others] = drumsAt(point.y);
-      return { selection: { ...selectionFromBeat(origin, origin.isRest ? 'rest' : 'empty', null), ...(key === undefined ? {} : { staffPitch: key, ...(others.length ? { staffAlternatives: others } : {}) }) }, scope: 'beat' };
+      return { selection: { ...selectionFromBeat(origin, origin.isRest ? 'rest' : 'empty', null), clickedSurface: 'notation', ...(key === undefined ? {} : { staffPitch: key, ...(others.length ? { staffAlternatives: others } : {}) }) }, scope: 'beat' };
     }
     // A notehead above the top line (a high note, or one lifted by a mark) is
     // still a note: only empty space above the staff selects the measure.
@@ -624,6 +632,11 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
     // A click well away from a beat's notehead (more than a staff space and a
     // half) is an empty position at that pitch, so a chord can take another note.
     const clicked = onEditedPart(beat) ? notationPitchAt(lookup, beat, point.y) : null;
+    // The pitch lookup can be unavailable at a notehead's font baseline. The
+    // rendered row still tells us which staff the user chose in Show both.
+    const ownRows = bars.filter(item => item.beats[0]?.beat.voice.bar.staff.track.index === beat.voice.bar.staff.track.index)
+      .sort((left, right) => left.realBounds.y - right.realBounds.y);
+    const onNotationRow = ownRows.length > 1 ? bar === ownRows[0] : Boolean(clicked);
     const onNote = note && !(clicked && clicked.distance > clicked.space * 1.5);
     const selection = onNote ? selectionFromNote(note, source?.playtabMappingReason)
       : clicked ? { ...selectionFromBeat(beat, beat.isRest ? 'rest' : 'empty', null), staffPitch: clicked.pitch }
@@ -631,7 +644,7 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
     // A point on another part shown with the edited part picks that part.
     if (!onEditedPart(beat)) return { selection, scope: 'beat', otherPart: beat.voice.bar.staff.track.index };
     // A notehead on the notation staff can be dragged to another pitch.
-    return { selection, scope: 'beat', pitchAt: onNote && clicked ? y => notationPitchAt(lookup, beat, y)?.pitch ?? null : undefined };
+    return { selection: { ...selection, clickedSurface: onNotationRow ? 'notation' : 'tab' }, scope: 'beat', pitchAt: onNote && clicked ? y => notationPitchAt(lookup, beat, y)?.pitch ?? null : undefined };
   };
   const onMouseDown = (event: MouseEvent) => {
     if (event.button !== 0) return;
@@ -923,7 +936,7 @@ function applyMix(instance: AlphaTabApi, mix: PartMix[]) {
   });
 }
 
-export function Player({ score, preview, preferences, appearance = defaultAppearance, colorModeRevision = 0, onPreferencesChange, onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, editing = false, active = true, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onNotationKey, onPitchDrag, onNoteMove, onBeforeNavigate, onSelectionDelete, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, controlsRef }: {
+export function Player({ score, preview, preferences, appearance = defaultAppearance, colorModeRevision = 0, onPreferencesChange, onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, editing = false, editingSurface = 'tab', showBoth = false, active = true, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onNotationKey, onPitchDrag, onNoteMove, onBeforeNavigate, onSelectionDelete, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, controlsRef }: {
   score: Score;
   preview?: MusicXmlPreview | null;
   preferences?: PlayerPreferences;
@@ -938,6 +951,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   // Rename a part or choose its sound; true once the change is made.
   onPartChange?: (trackIndex: number, change: PartChange) => boolean;
   editing?: boolean;
+  editingSurface?: 'notation' | 'tab';
+  showBoth?: boolean;
   active?: boolean;
   selection?: ScoreSelection | null;
   passage?: PlaybackEndpoints | null;
@@ -1054,7 +1069,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   // shown while editing: a click on a notehead selects the same note as its
   // fret number (docs/design/notation-editing.md).
   const [notationPreference, setNotationPreference] = useState(defaults.showNotation);
-  const notationShown = notationPreference;
+  const notationShown = editing ? editingSurface === 'notation' || showBoth : notationPreference;
+  const tabVisible = !editing || editingSurface === 'tab' || showBoth;
   const [soundFontId, setSoundFontId] = useState(defaults.soundFontId);
   const soundFont = availableSoundFonts.find(option => option.id === soundFontId) ?? availableSoundFonts[0];
   // A score can hold several instruments' parts. The edited part is shown by
@@ -1269,7 +1285,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     });
     // alphaTab reloads its MIDI on every render, resetting the mixer.
     instance.midiLoaded.on(() => applyMix(instance, mixRef.current));
-    renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, false, renderTracksRef.current, notationShown, editingRef.current, multiRests);
+    renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, false, renderTracksRef.current, notationShown, editingRef.current, multiRests, tabVisible);
     renderedDocument.current = { score, preview: currentPreview };
     return () => {
       // alphaTab's event subscriptions always return their unsubscribe function.
@@ -1282,7 +1298,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
       api.current = null;
       renderedDocument.current = null;
     };
-  }, [previewMode, scoreView, barsPerRow, scrollDirection, showChordDiagrams, multiRests, hideTabClef, notationShown, soundFont, audioRetryRevision, appearance.scoreFace, appearance.scoreScale, appearance.colorMode, colorModeRevision]);
+  }, [previewMode, scoreView, barsPerRow, scrollDirection, showChordDiagrams, multiRests, hideTabClef, notationShown, tabVisible, soundFont, audioRetryRevision, appearance.scoreFace, appearance.scoreScale, appearance.colorMode, colorModeRevision]);
 
   // Showing other parts draws the same score again with those tracks.
   const renderedTracks = useRef(renderTracksKey);
@@ -1290,7 +1306,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     const instance = api.current;
     if (!instance || renderedTracks.current === renderTracksKey) return;
     renderedTracks.current = renderTracksKey;
-    renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, false, renderTracksRef.current, notationShown, editingRef.current, multiRests);
+    renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, false, renderTracksRef.current, notationShown, editingRef.current, multiRests, tabVisible);
   }, [renderTracksKey]);
   // This follows the initialization effect, which installs the current renderer.
   useEffect(() => { applyMix(api.current!, mix); }, [mixKey]);
@@ -1307,7 +1323,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     setUpdatingScore(true);
     setPlaybackMessage('Score updated. Press Play to listen.');
     try {
-      renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, true, renderTracksRef.current, notationShown, editingRef.current, multiRests);
+      renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, true, renderTracksRef.current, notationShown, editingRef.current, multiRests, tabVisible);
     } catch (failure) {
       setUpdatingScore(false);
       renderResultRef.current?.({ ok: false, message: (failure as Error).message || 'The score could not be rendered.' });
@@ -1776,10 +1792,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
       disabled={!transport.ready && !updatingScore} onClick={transport.onPlayPause}><Icon name={playing || updatingScore ? 'pause' : 'play'} size={16} /></button>
     <button type="button" className="edit-transport-button" aria-label="Loop" title="Loop" aria-pressed={loop} onClick={toggleLoop}><Icon name="loop" /></button>
     {volumeControl}
-    <button type="button" className="edit-notation" aria-pressed={notationPreference}
-      title={editing ? 'Show standard notation above the tablature; click a notehead to select it' : 'Show standard notation above the tablature'}
-      onClick={() => { const value = !notationPreference; setNotationPreference(value); onPreferencesChange?.({ showNotation: value }); }}>
-      <Icon name="notation" size={14} />Notation</button>
     {editing && <button type="button" className="edit-transport-text" disabled={playSelectionDisabled} onClick={playSelection} title="Play the selected beat or range">Play selection</button>}
     {playingRange && <span className="edit-playing-range">Playing range: {playingRange}
       <button type="button" aria-label="Clear playback range" title="Clear playback range" onClick={clearPlaybackRange}><Icon name="clear" size={12} /></button></span>}
@@ -1929,7 +1941,12 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   }
   return <>
     {playbackControls}
-    {partsColumn && partsPanel && createPortal(partsPanel, partsColumn)}
+    {partsColumn && (editChrome?.partsWorkspace
+      ? createPortal(<PartsWorkspace names={partNames} tracks={preview?.score.tracks ?? []} activePart={0} onSelectPart={index => onEditPart?.(index)}
+          shown={renderTracks} onShowChange={choosePart} mix={mix} onMixChange={setMix} onPartChange={onPartChange}
+          editable={partNames.map((_, index) => !preview || (!preview.readOnlyReason && editableTrack(preview.score.tracks[index])))}
+          onAddPart={onAddPart} order={displayOrder} onMovePart={onMovePart} onRemovePart={onRemovePart} note={partsNote} />, partsColumn)
+      : partsPanel && createPortal(partsPanel, partsColumn))}
     {editChrome?.view && createPortal(<span className="edit-popover-anchor">
       <button type="button" className="edit-view-button" aria-haspopup="dialog" aria-expanded={viewOpen} onClick={() => setViewOpen(open => !open)}>View<Icon name="chevron" size={12} /></button>
       {viewOpen && <div className="edit-popover edit-view-popover" role="dialog" aria-label="View options">

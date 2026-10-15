@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Playtab · Contextual editor mockup</title>
+  <link rel="stylesheet" href="mockup.css">
+</head>
+<body>
+  <div class="review-bar"><span><b>DESIGN STUDY 01</b> Contextual editing</span><span>Interactive mockup · changes stay in this preview</span></div>
+  <header class="titlebar">
+    <a class="brand" href="index.html" aria-label="Playtab mockup home">♮ playtab<span>.</span></a>
+    <span class="divider"></span><span class="document-title">Cedar Creek <span class="muted">⌄</span></span><span class="saved">✓ Saved</span>
+    <div class="grow"></div><span class="edit-badge">Edit score</span><button data-preview="Export">Export ↗</button>
+  </header>
+  <nav class="commandbar" aria-label="Score commands">
+    <button data-preview="File menu">File</button><button data-preview="Edit menu">Edit</button><button data-preview="Measure menu">Measure</button><button data-preview="Selection menu">Selection</button><button data-preview="Score settings">Score</button>
+    <span class="divider"></span><button aria-label="Undo" data-preview="Undo">↶</button><button aria-label="Redo" data-preview="Redo">↷</button>
+    <div class="grow"></div><button id="tools-toggle" aria-expanded="true" aria-controls="palette">Tools</button><button id="properties-toggle" aria-expanded="true" aria-controls="inspector">Properties</button><button data-preview="Keyboard shortcuts" aria-label="Keyboard shortcuts">⌨</button>
+  </nav>
+  <main class="workspace">
+    <aside id="palette" aria-label="Editing tools">
+      <div class="palette-head"><span class="eyebrow">TOOLBOX</span><h1 id="palette-title">Music notation</h1><p id="palette-context">Tools for the active staff</p></div>
+      <label class="search"><span aria-hidden="true">⌕</span><input id="tool-search" type="search" placeholder="Find a tool…" aria-label="Find a tool"></label>
+      <div id="tool-groups"></div>
+      <div class="palette-foot"><span class="live-dot"></span><span id="tool-hint">A–G to enter pitches</span></div>
+    </aside>
+    <section class="score-column" aria-label="Score workspace">
+      <div class="parts-strip"><span class="strip-label">PARTS</span><div id="part-tabs" class="part-tabs" role="group" aria-label="Edit a part"></div><button id="parts-top" class="manage-parts" aria-expanded="false" aria-controls="parts-drawer" title="Open parts and mixer">Manage <span aria-hidden="true">⌄</span></button></div>
+      <div class="score-controls">
+        <div class="segmented" role="group" aria-label="Editing surface"><button data-mode="notation" aria-pressed="true">♫ <span>Notation</span></button><button data-mode="tab" aria-pressed="false">≡ <span>Tablature</span></button></div>
+        <label class="companion"><input id="show-both" type="checkbox"> Show both</label><div class="grow"></div><span class="score-key">G major · 4/4</span><button id="zoom" aria-label="Change score zoom">100% ⌄</button>
+      </div>
+      <div class="score-scroll" id="score-scroll">
+        <div class="score-context"><span><b id="active-name">Banjo</b><span id="instrument-context"> · Open G · 5 strings</span></span><span id="surface-label">EDITING NOTATION</span></div>
+        <div class="music-page"><div class="page-heading"><span class="section-marker">A</span><span>Moderately <span class="tempo">♩ = 96</span></span><span class="page-subtitle">Cedar Creek</span></div><div id="music"></div><div class="page-footer"><span id="score-instruction">Click a note to inspect it · A–G to enter pitches</span><span>1 / 4</span></div></div>
+      </div>
+      <section id="parts-drawer" aria-label="Parts and mixer" hidden>
+        <div class="drawer-head"><h2>Parts & mixer <span id="part-count">4 parts</span></h2><div class="grow"></div><button id="whole-band">Hear whole band</button><button id="add-part">+ Add part</button><button id="close-parts" aria-label="Close parts and mixer">⌄</button></div>
+        <div class="mixer-scroll"><table><thead><tr><th>Part / sound</th><th>Show</th><th>Mute</th><th>Solo</th><th>Volume</th><th>Settings</th></tr></thead><tbody id="mixer-rows"></tbody></table></div>
+      </section>
+      <div class="parts-dock"><button id="parts-bottom" aria-expanded="false" aria-controls="parts-drawer">☷ <b>Parts & mixer</b> <span id="dock-count">4</span> <span id="drawer-caret">⌃</span></button><span id="dock-summary">Banjo selected · all parts audible</span></div>
+    </section>
+    <aside id="inspector" aria-label="Selection properties">
+      <div class="inspector-head"><span class="eyebrow">PROPERTIES</span><button id="close-properties" aria-label="Close properties">×</button></div>
+      <div id="selection-properties"></div>
+      <div class="inspector-note">Select a note or passage to inspect its values.</div>
+    </aside>
+  </main>
+  <footer class="transport"><button data-preview="Return to beginning" aria-label="Return to beginning">|◀</button><button class="play" data-preview="Playback" aria-label="Play">▶</button><span class="time">0:00 <span>/ 1:24</span></span><button class="transport-extra" data-preview="Loop selection">↻ Loop</button><button class="transport-extra" data-preview="Metronome">Click</button><span class="divider"></span><span class="transport-extra">96 BPM</span><div class="grow"></div><span id="status">Banjo · Measure 1 · Beat 2 · Voice 1</span></footer>
+  <div id="toast" role="status" hidden></div>
+  <dialog id="part-dialog"><form method="dialog"><div class="dialog-heading"><h2 id="dialog-title">Part settings</h2><button value="cancel" aria-label="Close part settings">×</button></div><label>Part name<input id="part-name" required maxlength="40"></label><label>Playback sound<select id="part-sound"><option>Banjo</option><option>Acoustic guitar</option><option>Acoustic bass</option><option>Violin</option><option>Acoustic grand piano</option><option>Drum kit</option></select></label><div id="part-details"></div><p class="muted">Instrument setup belongs with the part, in either editing mode.</p><div class="dialog-actions"><button type="button" id="move-part">Move earlier</button><button type="button" id="remove-part">Remove part</button><div class="grow"></div><button value="cancel">Cancel</button><button id="save-part" value="save" class="primary">Apply</button></div></form></dialog>
+  <script src="mockup.js"></script>
+</body>
+</html>

@@ -3,7 +3,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/frontend/App';
-import { withRibbonCommand } from './support/ribbon-command';
+import { fretApply, withRibbonCommand } from './support/ribbon-command';
 import { retainPreviewIdentities } from './support/preview-identities';
 import { demo } from '../../app/frontend/music/score';
 import { exportAscii } from '../../app/frontend/music/ascii';
@@ -198,7 +198,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '28' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
+    fireEvent.click(fretApply());
     expect(promoteNativeScore).toHaveBeenCalledOnce();
     expect(screen.getByText('Fret 28')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo', exact: true }));
@@ -323,7 +323,7 @@ describe('workspace application', () => {
   it('refuses to apply a dialog that was opened on a score that has since changed', async () => {
     const source = '<score-partwise version="4.0"><part/></score-partwise>';
     const beats = [0, 1].map(index => ({ notes: [{ string: 3, fret: index, id: index + 1 }], playbackStart: index * 480, graceType: 0, isRest: false }));
-    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, masterBars: [{ timeSignatureNumerator: 4, timeSignatureDenominator: 4 }, { timeSignatureNumerator: 4, timeSignatureDenominator: 4 }], tracks: [{ staves: [{ bars: [{ voices: [{ beats }] }] }] }] } }));
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, masterBars: [{ timeSignatureNumerator: 4, timeSignatureDenominator: 4 }, { timeSignatureNumerator: 4, timeSignatureDenominator: 4 }], tracks: [{ staves: [{ tuning: [62, 59, 55, 50, 67], bars: [{ voices: [{ beats }] }] }] }] } }));
     changeMusicXmlMeasureLength.mockReturnValue({ source: '<score-partwise><pickup/></score-partwise>' });
     duplicateMusicXmlMeasure.mockReturnValue({ source: '<score-partwise><copied/></score-partwise>', excluded: [] });
     deleteMusicXmlMeasure.mockReturnValue({ source: '<score-partwise><deleted/></score-partwise>', noteCount: 1, restCount: 0, labelCount: 0 });
@@ -370,7 +370,7 @@ describe('workspace application', () => {
         runCommand(command);
         const dialog = screen.getByRole('dialog', { name: dialogName });
         // The score changes underneath the open dialog.
-        fireEvent.click(screen.getByRole('button', { name: 'Staccato', exact: true }));
+      runCommand('Staccato');
         if (dialogName === 'Score settings') fireEvent.change(within(dialog).getByLabelText('Title'), { target: { value: 'Another title' } });
         fireEvent.click(within(dialog).getByRole('button', { name: confirm }));
         expect(screen.getByRole('alert').textContent).toContain('The score changed since');
@@ -418,7 +418,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
+    fireEvent.click(fretApply());
     expect(screen.getByText('Fret 4')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'String 2' }));
     expect(screen.getByText('String 2')).toBeTruthy();
@@ -517,7 +517,7 @@ describe('workspace application', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
     promoteNativeScore.mockReturnValue('<score-partwise/>');
     readMusicXml.mockImplementation((value: string, filename: string) => ({ ...preview, source: value, filename, score: { title: score.title, masterBars: [{}],
-      tracks: [{ staves: [{ bars: [{ voices: [{ beats: [{ graceType: 0, notes: [{ string: 3, fret: 0, id: 11 }] }] }] }] }] }] } }));
+      tracks: [{ staves: [{ tuning: [62, 59, 55, 50, 67], bars: [{ voices: [{ beats: [{ graceType: 0, notes: [{ string: 3, fret: 0, id: 11 }] }] }] }] }] }] } }));
     setMusicXmlHand.mockReturnValue('<score-partwise fretting="2"/>');
     render(<App />);
     await screen.findByRole('button', { name: /Practice demo/ });
@@ -650,7 +650,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '5' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
+    fireEvent.click(fretApply());
     expect(screen.getByText('Fret 5')).toBeTruthy();
     fireEvent.click(screen.getByTestId('render-fail'));
     expect(screen.getByRole('alert').textContent).toContain('“Change fret to 5” could not be displayed, so it was undone: Layout failed.');
@@ -705,11 +705,11 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-empty'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '1' } });
-    fireEvent.click(screen.getByRole('button', { name: /^(Apply|Add note)$/, hidden: false }));
+    fireEvent.click(fretApply());
     expect(addMusicXmlNote).toHaveBeenCalledWith(imported.source, imported.score, expect.objectContaining({ measure: 0, beat: 1, string: 2, fret: 1 }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '23' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
+    fireEvent.click(fretApply());
     await waitFor(() => expect(screen.getByText('Fret 23')).toBeTruthy());
     fireEvent.keyDown(document, { key: 'Delete' });
     fireEvent.keyDown(document, { key: 'z', ctrlKey: true });
@@ -752,13 +752,13 @@ describe('workspace application', () => {
     expect(alert()).toContain('The deletion cannot be shown.');
     // Time signature on a score with no such measure.
     readMusicXml.mockImplementation((source: string, filename: string) => ({ ...preview, source, filename, score: { title: score.title, masterBars: [] } }));
-    fireEvent.click(screen.getByRole('button', { name: 'Staccato', exact: true }));
+    runCommand('Staccato');
     runCommand('Time signature…');
     expect(alert()).toContain('selected measure cannot be identified safely');
     // The pickup, on the first measure of a score that has one again.
     readMusicXml.mockImplementation((source: string, filename: string) => ({ ...preview, source, filename,
       score: { title: score.title, masterBars: [{ timeSignatureNumerator: 4, timeSignatureDenominator: 4 }] } }));
-    fireEvent.click(screen.getByRole('button', { name: 'Staccato', exact: true }));
+    runCommand('Staccato');
     changeMusicXmlMeasureLength.mockImplementation(refuse('Cannot change the pickup.'));
     runCommand('Pickup…');
     expect(screen.getByRole('dialog', { name: 'Pickup', hidden: true })).toBeTruthy();
@@ -788,12 +788,12 @@ describe('workspace application', () => {
     expect(changeMusicXmlDuration).toHaveBeenLastCalledWith(expect.any(String), expect.anything(), expect.anything(), 8, false);
     undo();
     // A system break at a measure after the first, and the hairpin the beat is under taken out.
-    fireEvent.click(screen.getByRole('button', { name: 'System break', exact: true }));
+    withRibbonCommand('System break', item => fireEvent.click(item));
     expect(screen.getByText('System break added.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'System break', exact: true }).getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(screen.getByRole('button', { name: 'System break', exact: true }));
+    expect(withRibbonCommand('System break', item => item.getAttribute('aria-pressed'))).toBe('true');
+    withRibbonCommand('System break', item => fireEvent.click(item));
     expect(screen.getByText('System break removed.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'System break', exact: true }).getAttribute('aria-pressed')).toBe('false');
+    expect(withRibbonCommand('System break', item => item.getAttribute('aria-pressed'))).toBe('false');
     expect(screen.getByRole('button', { name: 'Undo' }).getAttribute('title')).toContain('Join the system at measure 2');
   }, 60000);
 
@@ -808,7 +808,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('choose-note'));
     // Above fret 22 the score is promoted to MusicXML first; the note must be found there.
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '30' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
+    fireEvent.click(fretApply());
     expect(screen.getByRole('alert').textContent).toContain('could not be matched after promotion');
   }, 60000);
 
@@ -846,7 +846,7 @@ describe('workspace application', () => {
     runCommand('Select measure');
     expect(screen.getByText('Measure 9 selected as a passage.')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
+    fireEvent.click(fretApply());
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
   });
 
@@ -865,7 +865,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-unlisted-position'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
+    fireEvent.click(fretApply());
     expect(screen.getByRole('alert').textContent).toContain('This imported position has no source note to edit yet.');
     expect(applyMusicXmlEdits).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);

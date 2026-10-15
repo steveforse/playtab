@@ -69,7 +69,9 @@ for (const [name, width, height] of [['1100', 1100, 800], ['390', 390, 844]] as 
     await openRich(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     const toolbar = page.getByRole('toolbar', { name: 'Editing toolbar' });
-    for (const menu of ['Note', 'Techniques', 'Measure', 'Text', 'Selection', 'Score']) {
+    // The compact ribbon keeps the five structural menus; notation and
+    // technique tools live in the contextual palette, not here.
+    for (const menu of ['Note', 'Measure', 'Text', 'Selection', 'Score']) {
       const box = (await toolbar.getByRole('button', { name: menu, exact: true }).boundingBox())!;
       expect(box.x + box.width).toBeLessThanOrEqual(width);
     }

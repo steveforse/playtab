@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import type { QuarterTone } from './music/editor/pitchSpelling';
 import { setMusicXmlTwoNoteTremolo, type TwoNoteTremoloStrokes } from './music/editor/twoNoteTremolo';
 import { setMusicXmlTrillLine, trillLineExtent } from './music/editor/trillLine';
@@ -92,13 +92,15 @@ import { inspectSelection, staffSuggestion, tiePosition } from './editor/selecti
 import { useEditorShortcuts } from './editor/useEditorShortcuts';
 import { ContextMenu } from './editor/ContextMenu';
 import { EditorToolbar } from './editor/EditorToolbar';
+import { ContextualToolbox, toolboxInstrumentKind, type EditingSurface, type ToolboxInstrumentCapability } from './editor/ContextualToolbox';
+import './styles/contextual-toolbox.css';
+import './styles/contextual-layout.css';
 import { DurationSummary } from './editor/sidebar/RhythmTools';
 import { fifthStringNeck, fifthStringNut, openTabTuning, writtenFretPitch } from './music/editor/tuning';
 import { keyboardPitches, placementFor } from './music/editor/pitchEntry';
 import { PianoKeyboard } from './editor/PianoKeyboard';
 import { Fingerboard } from './editor/Fingerboard';
 import { TechniqueTools } from './editor/sidebar/TechniqueTools';
-import { NotationTools } from './editor/sidebar/NotationTools';
 import { MARKS } from './music/editor/notation';
 import { drumName } from './music/drums';
 import { altCommandFor } from './editor/keymap';
@@ -354,6 +356,19 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const newScoreOpener = useRef<HTMLElement | null>(null);
   const [narrow, setNarrow] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 800px)').matches);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [toolboxOpen, setToolboxOpen] = useState(false);
+  const [bottombarHeight, setBottombarHeight] = useState(44);
+  useLayoutEffect(() => {
+    if (!editMode) return;
+    // Edit mode always renders the bottom bar in this document.
+    const bar = queryShown<HTMLElement>('.wb-bottombar')!;
+    const measure = () => setBottombarHeight(Math.ceil(bar.getBoundingClientRect().height));
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [editMode]);
   // On wide screens the Properties panel can be hidden to give the score the
   // width; the choice is remembered in this browser.
   const [propertiesHidden, setPropertiesHidden] = useState(() => {
@@ -445,6 +460,20 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const importInput = useRef<HTMLInputElement>(null);
   const [reading, setReading] = useState(false);
   const [playerPreferences, setPlayerPreferences] = useState<PlayerPreferences>(defaultPlayerPreferences);
+  const [editingSurface, setEditingSurface] = useState<EditingSurface>('tab');
+  const [showBoth, setShowBoth] = useState(false);
+  const partSurfaces = useRef<Record<string, EditingSurface>>({});
+  const editedPartId = preview?.partIds?.[0] ?? 'native';
+  useEffect(() => {
+    if (!editMode) return;
+    // The first edit materializes a native score as MusicXML and gives its
+    // selected part a stable id. Keep the surface the user chose before that.
+    if (editedPartId !== 'native' && partSurfaces.current.native !== undefined) {
+      partSurfaces.current[editedPartId] ??= partSurfaces.current.native;
+      delete partSurfaces.current.native;
+    }
+    setEditingSurface(partSurfaces.current[editedPartId] ?? (playerPreferences.showNotation ? 'notation' : 'tab'));
+  }, [editedPartId, editMode]);
   const [colorModeRevision, setColorModeRevision] = useState(0);
   // The dark palette hangs on one attribute on the root element. The layout's
   // inline script sets it before the first paint; this keeps it current, and a
@@ -2178,6 +2207,18 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // (in the playback settings on a narrow screen).
   // A band's parts are listed in a column left of the score, in practice (to choose what is shown) and in the editor.
   const bandColumn = !narrow && (preview?.score.tracks?.length ?? 1) > 1;
+  const editedTrack = preview?.score.tracks?.[0];
+  const partName = editedTrack?.name?.replaceAll('\u00a0', ' ') ?? '';
+  const instrumentProgram = editedTrack?.playbackInfo?.program;
+  const instrument: ToolboxInstrumentCapability = {
+    hasTabStaff: !preview || Boolean(!preview.readOnlyReason && tabStaffOf(editedTrack)?.tuning?.length),
+    kind: toolboxInstrumentKind(instrumentProgram, partName, editedTrack?.playbackInfo?.primaryChannel === 9),
+  };
+  const selectEditingSurface = (surface: EditingSurface) => {
+    if (pendingFretRef.current && !commitPendingFret()) return;
+    partSurfaces.current[editedPartId] = surface;
+    setEditingSurface(surface);
+  };
   // Text anchored to the selected beat, shown in Properties; each row opens
   // its dialog.
   const textHere: { kind: AnchorKind | 'lyric'; label: string; text: string }[] = (() => {
@@ -2235,7 +2276,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
               onRemoveTransition={removeTransition} pendingTransition={pendingTie} onCompleteTransition={() => completeTransition(selection)}
               onCancelTransition={() => { const name = TRANSITION_NAMES[pendingTie!.kind]; setPendingTie(null); setError(''); setMessage(`${capitalized(name)} cancelled.`); }}
               commands={commands} />
-            <NotationTools commands={commands} />
             {textHere.length > 0 && <div className="properties-section properties-text" aria-label="Text here">
               <span className="properties-field-label">Text here</span>
               {textHere.map((item, index) => <button key={`${item.kind}:${index}`} type="button" className="properties-text-row"
@@ -2250,7 +2290,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const accountActions = <div className="account-actions">    <button type="button" onClick={event => guardAll(() => signOut().catch(e => setError(e.message)))}>Sign out</button>
     {userEmail() && <span className="account-email">{userEmail()}</span>}
   </div>;
-  return <div className={`shell workbench${editMode ? ' edit-mode' : ''}${editMode && !narrow && propertiesHidden ? ' properties-hidden' : ''}`}>
+  return <div className={`shell workbench${editMode ? ' edit-mode' : ''}${editMode && !narrow && propertiesHidden ? ' properties-hidden' : ''}`}
+    style={{ '--edit-dock-bottom': `${bottombarHeight}px` } as CSSProperties}>
     <main>
       {narrow && !editMode && <div className="phone-account">{accountActions}</div>}
       <div className="edit-chrome"><div className="edit-titlebar">
@@ -2290,13 +2331,25 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
           {userEmail() && <span className="account-email">{userEmail()}</span>}
           <button type="button" onClick={event => guardAll(() => signOut().catch(e => setError(e.message)))}>Sign out</button>
         </div>}
-        {narrow && editMode && <button type="button" className="edit-tools-toggle" aria-expanded={toolsOpen} aria-controls="edit-properties" onClick={() => setToolsOpen(open => !open)}>Properties</button>}
+        {narrow && editMode && <><button type="button" className="edit-tools-toggle" aria-expanded={toolboxOpen} aria-controls="contextual-tools" onClick={() => { setToolboxOpen(open => !open); setToolsOpen(false); }}>Tools</button>
+          <button type="button" className="edit-tools-toggle" aria-expanded={toolsOpen} aria-controls="edit-properties" onClick={() => { setToolsOpen(open => !open); setToolboxOpen(false); }}>Properties</button></>}
       </div>
       {tabBar}
-      {editMode && <div className="edit-ribbon"><EditorToolbar commands={commands} onHelp={() => setHelpOpen(true)} />
+      {editMode && <div className="edit-ribbon"><EditorToolbar commands={commands} compact onHelp={() => setHelpOpen(true)} />
         {!narrow && <button type="button" className="wb-panel-toggle" aria-pressed={!propertiesHidden} aria-controls="edit-properties"
           title={propertiesHidden ? 'Show the Properties panel' : 'Hide the Properties panel'} onClick={toggleProperties}><Icon name="properties" size={16} /><span className="visually-hidden">Properties panel</span></button>}</div>}</div>
       <div className="workspace">
+        {editMode && <div className="contextual-score-header">
+          <div ref={setPartsHost} className="parts-workspace-host" />
+          <div className="editing-surface-controls" role="group" aria-label="Editing surface">
+            <button type="button" aria-pressed={editingSurface === 'notation'} onClick={() => selectEditingSurface('notation')}>Notation</button>
+            <button type="button" aria-pressed={editingSurface === 'tab'} disabled={!instrument.hasTabStaff}
+              title={!instrument.hasTabStaff ? 'This part has no tablature staff' : undefined} onClick={() => selectEditingSurface('tab')}>Tablature</button>
+            <button type="button" className="edit-notation" aria-pressed={showBoth} disabled={!instrument.hasTabStaff}
+              onClick={() => { if (pendingFretRef.current && !commitPendingFret()) return; setShowBoth(value => !value); }}>Show both</button>
+            <span className="editing-surface-context">{partName || 'Score'} · {editingSurface === 'notation' ? 'Editing notation' : 'Editing tablature'}</span>
+          </div>
+        </div>}
         {preview?.readOnlyReason && <p id="read-only-reason" className="read-only-reason">{preview.readOnlyReason}</p>}
         {saveError && <p className="alert" role="alert">{saveError} {conflicted ? <button type="button" onClick={() => setConflictOpen(true)}>Resolve conflict…</button> : <button type="button" disabled={saving} onClick={() => void (failedCopyName ? save(failedCopyName) : saveCurrent())}>Retry save</button>}</p>}
         {error && <p className="alert" role="alert">{error}</p>}
@@ -2319,6 +2372,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
           onPartChange={changePart}
           onPreferencesChange={changes => setPlayerPreferences(current => ({ ...current, ...changes }))}
           editing={editMode}
+          editingSurface={editingSurface}
+          showBoth={showBoth}
           active={showing}
           selection={selection}
           passage={passage}
@@ -2331,6 +2386,10 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
             // Moving to another location commits a valid buffered fret once;
             // an invalid one keeps the current selection and its error.
             if (addressed && pendingFretRef.current && !commitPendingFret()) return;
+            if (addressed?.clickedSurface && showBoth && addressed.clickedSurface !== editingSurface) {
+              partSurfaces.current[editedPartId] = addressed.clickedSurface;
+              setEditingSurface(addressed.clickedSurface);
+            }
             // A click on the notation staff names a pitch: the selection takes the string that plays it.
             const played = addressed && addressed.staffPitch !== undefined && addressed.kind !== 'note' ? staffSuggestion(addressed.staffPitch, preview, score) : null;
             setSelection(played && addressed ? { ...addressed, string: played.string } : addressed);
@@ -2345,7 +2404,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
           onContextMenu={request => setContextMenu(request)} controlsRef={playerControls}
           onSelectionDelete={current => { if (passage) openClearRange(document.activeElement instanceof HTMLElement ? document.activeElement : null); else requestRemoval(current); }}
           exportBlockedReason={pendingFret ? 'Apply or clear the pending fret before exporting.' : null}
-          editChrome={{ transport: transportHost, view: viewHost, parts: bandColumn ? partsHost : null }}
+          editChrome={{ transport: transportHost, view: viewHost, parts: editMode ? partsHost : bandColumn ? partsHost : null, partsWorkspace: editMode }}
           onRenderResult={handleRenderResult}
           sessionKey={session.current}
         />
@@ -2366,13 +2425,17 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       <ContextMenu at={editMode ? contextMenu : null} entries={contextEntries} commands={commands} label="Score actions"
         onClose={() => { setContextMenu(null); documentRefocus(); }} />
     </main>
-    {bandColumn && <div className="edit-parts" ref={setPartsHost} />}
+    {bandColumn && !editMode && <div className="edit-parts" ref={setPartsHost} />}
+    {editMode && (!narrow || toolboxOpen) && <div id="contextual-tools" className={narrow ? 'contextual-tools-sheet' : 'contextual-tools-column'}>
+      {narrow && <button type="button" className="contextual-tools-close" onClick={() => { setToolboxOpen(false); queryShown<HTMLElement>('.edit-tools-toggle[aria-controls="contextual-tools"]')?.focus(); }}>Close tools</button>}
+      <ContextualToolbox surface={editingSurface} commands={commands} instrument={instrument} />
+    </div>}
     {editMode && entryPanel === 'fingerboard' && <aside className="entry-column" aria-label="Fingerboard">
       <Fingerboard tuning={entryTuning} neck={entryNeck} nut={entryNut} selectedString={selection?.string ?? null} onPress={enterPosition} />
     </aside>}
     {editMode && showProperties && <aside id="edit-properties" className={narrow ? 'edit-properties edit-properties-sheet' : 'edit-properties'} aria-label="Properties">
       {narrow && <div className="edit-sheet-header"><strong>Properties</strong>
-        <button type="button" onClick={() => { setToolsOpen(false); queryShown<HTMLElement>('.edit-tools-toggle')?.focus(); }}>Close</button></div>}
+        <button type="button" onClick={() => { setToolsOpen(false); queryShown<HTMLElement>('.edit-tools-toggle[aria-controls="edit-properties"]')?.focus(); }}>Close</button></div>}
       {editorTools}
     </aside>}
     <DeleteMeasureDialog pending={pendingMeasureDeletion} onConfirm={confirmDeleteMeasure} onClose={() => setPendingMeasureDeletion(null)} returnFocus={deleteMeasureOpener} />

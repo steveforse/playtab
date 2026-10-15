@@ -1,6 +1,8 @@
 import { asciiBars, importAscii, openFile } from './support/file';
 import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
+import { applyFret, clickTool, showSurface } from './support/tools';
+
 
 // Paths the other specs do not take: a hairpin on a grace note with nothing after it,
 // the import notice dismissed while editing, and a sign-out the server refuses on a phone.
@@ -14,7 +16,8 @@ test('a hairpin on an end-of-measure grace note says there is no note to place i
   await enterEditMode(page);
   const box = (await grace.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.getByRole('button', { name: 'Crescendo', exact: true }).click();
+  await showSurface(page, 'Notation');
+  await clickTool(page, 'Crescendo', 'Hairpin');
   await expect(page.getByRole('alert')).toContainText('This grace note has no note after it to place that on.');
 });
 
@@ -66,7 +69,7 @@ async function selectFirstNote(page: import('./fixtures').Page) {
 test('a native note moved to a string where keeping its pitch needs a fret above 22 says why', async ({ page }) => {
   const panel = await selectFirstNote(page);
   await panel.getByLabel('Fret', { exact: true }).fill('20');
-  await panel.getByRole('button', { name: 'Apply', exact: true }).click();
+  await applyFret(page);
   await expect(panel.getByLabel('Fret', { exact: true })).toHaveValue('20');
   await panel.getByRole('button', { name: 'Keep pitch' }).click();
   await panel.getByRole('button', { name: 'String 4' }).click();
@@ -115,7 +118,9 @@ for (const [command, message] of [
     await page.keyboard.down('Shift');
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await page.keyboard.up('Shift');
-    await page.getByRole('button', { name: command, exact: true }).click();
+    await showSurface(page, 'Notation');
+    const group = command === 'Crescendo' ? 'Hairpin' : command === 'Slur' ? 'Lines' : 'Octave line';
+    await clickTool(page, command, group);
     await expect(page.getByRole('alert')).toContainText(message);
   });
 }

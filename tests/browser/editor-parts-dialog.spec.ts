@@ -13,7 +13,7 @@ test('the Parts dialog adds a part, chooses between parts and configures each on
   await create.getByLabel('New score instrument').selectOption('guitar');
   await create.getByRole('group', { name: 'Other parts' }).getByLabel('Upright bass').check();
   await create.getByRole('button', { name: 'Create score' }).click();
-  await expect(page.locator('.edit-parts').locator('[aria-current="true"]')).toContainText('Guitar');
+  await expect(page.getByRole('group', { name: 'Edit a part' }).locator('[aria-current="true"]')).toContainText('Guitar');
 
   // Not in Score settings, which keeps to the score's own settings.
   await runCommand(page, 'Score settings…');

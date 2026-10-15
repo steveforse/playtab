@@ -3,6 +3,7 @@ import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
 import { DOMParser } from '@xmldom/xmldom';
+import { applyFret, properties } from './support/tools';
 import fs from 'node:fs';
 
 test('ED-12 inserts an inherited-meter rest measure and undoes it', async ({ page }) => {
@@ -18,7 +19,7 @@ test('ED-12 inserts an inherited-meter rest measure and undoes it', async ({ pag
   await page.getByText('Measure', { exact: true }).last().click();
   await runCommand(page, 'Insert measure after');
   await expect(page.getByRole('combobox', { name: 'Selection measure' }).locator('option')).toHaveCount(3);
-  await expect(page.getByLabel('Selection inspector')).toContainText('Measure 3');
+  await expect(properties(page)).toContainText('Measure 3');
   await expect(page.getByRole('alert')).toHaveCount(0);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByRole('combobox', { name: 'Selection measure' }).locator('option')).toHaveCount(2);
@@ -43,7 +44,7 @@ test('ED-12 previews excluded dependencies and duplicates a musical measure', as
   await dialog.getByRole('button', { name: 'Duplicate measure', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Selection measure' }).locator('option')).toHaveCount(3);
-  await expect(page.getByLabel('Selection inspector')).toContainText('Measure 3');
+  await expect(properties(page)).toContainText('Measure 3');
   await expect(page.getByRole('alert')).toHaveCount(0);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByRole('combobox', { name: 'Selection measure' }).locator('option')).toHaveCount(2);
@@ -73,13 +74,13 @@ test('ED-12 keeps original and copied note targets distinct after duplication', 
   await page.getByRole('combobox', { name: 'Selection string' }).selectOption('4');
   await page.getByRole('combobox', { name: 'Selection beat' }).selectOption('2');
   await page.getByLabel('Fret', { exact: true }).fill('7');
-  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await applyFret(page);
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('3');
   await page.getByRole('combobox', { name: 'Selection voice' }).selectOption('2');
   await page.getByRole('combobox', { name: 'Selection string' }).selectOption('4');
   await page.getByRole('combobox', { name: 'Selection beat' }).selectOption('2');
   await page.getByLabel('Fret', { exact: true }).fill('9');
-  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await applyFret(page);
   await expect(page.getByRole('alert')).toHaveCount(0);
   await page.getByRole('button', { name: '＋ Save to library' }).click();
   await expect.poll(() => savedSource).not.toBe('');
@@ -115,7 +116,7 @@ test('ED-12 confirms a safe deletion, clears the target, and restores it with Un
   await expect(page.getByText('Measure deleted. Edit selection cleared.')).toBeVisible();
   await expect(page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first()).toBeVisible();
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(page.getByLabel('Selection inspector')).toContainText('Measure 1');
+  await expect(properties(page)).toContainText('Measure 1');
   await expect(page.getByRole('combobox', { name: 'Selection measure' }).locator('option')).toHaveCount(2);
 });
 
@@ -139,7 +140,7 @@ test('ED-13 expands a three-quarter measure after previewing the affected range'
   await expect(page.getByText('Time signature changed in measures 2–2. Edit and playback selections cleared.')).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(page.getByLabel('Selection inspector')).toContainText('Measure 2');
+  await expect(properties(page)).toContainText('Measure 2');
 });
 
 test('ED-13 sets a first-bar eighth-note pickup without adding leading silence', async ({ page }, testInfo) => {

@@ -3,7 +3,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/frontend/App';
-import { withRibbonCommand } from './support/ribbon-command';
+import { fretApply, withRibbonCommand } from './support/ribbon-command';
 import { retainPreviewIdentities } from './support/preview-identities';
 import { demo } from '../../app/frontend/music/score';
 import { exportAscii } from '../../app/frontend/music/ascii';
@@ -211,7 +211,7 @@ describe('workspace application', () => {
     runCommand('Select measure');
     runCommand('Cut passage…');
     const cutDialog = screen.getByRole('dialog', { name: 'Cut passage', hidden: true });
-    fireEvent.click(screen.getByRole('button', { name: 'Staccato', exact: true }));
+    runCommand('Staccato');
     fireEvent.click(within(cutDialog).getByRole('button', { name: /^Cut/, hidden: true }));
     expect(screen.getByRole('alert').textContent).toContain('The score changed since Cut was opened');
   });
@@ -274,7 +274,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('choose-empty'));
     fireEvent.change(screen.getByLabelText('Selection string'), { target: { value: '3' } });
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: /^(Apply|Add note)$/, hidden: false }));
+    fireEvent.click(fretApply());
     const undo = () => screen.getByRole('button', { name: 'Undo' });
     const steps = undo().getAttribute('title');
     fireEvent.click(screen.getByRole('button', { name: 'String 4' }));
@@ -474,7 +474,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
+    fireEvent.click(fretApply());
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await screen.findByRole('dialog', { name: 'Score changed in another tab' });
     fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
@@ -514,7 +514,7 @@ describe('workspace application', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByRole('button', { name: 'Staccato', exact: true }));
+    runCommand('Staccato');
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await screen.findByRole('dialog', { name: 'Score changed in another tab' });
     fireEvent.click(screen.getByRole('button', { name: 'Reload saved version…' }));
@@ -530,11 +530,11 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-empty'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '1' } });
-    fireEvent.click(screen.getByRole('button', { name: /^(Apply|Add note)$/, hidden: false }));
+    fireEvent.click(fretApply());
     expect(screen.getByText('String 2')).toBeTruthy();
     expect(screen.getByText('Fret 1')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '2' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
+    fireEvent.click(fretApply());
     expect(screen.getByText('Fret 2')).toBeTruthy();
   });
 
@@ -632,7 +632,7 @@ describe('workspace application', () => {
     const source = '<score-partwise version="4.0"><part/></score-partwise>';
     const beats = [{ notes: [{ string: 3, fret: 0, id: 1 }], playbackStart: 0, graceType: 0, isRest: false }];
     readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, masterBars: [{}, {}],
-      tracks: [{ staves: [{ bars: [{ voices: [{ beats }] }, { voices: [{ beats }] }] }] }] } }));
+      tracks: [{ staves: [{ tuning: [62, 59, 55, 50, 67], bars: [{ voices: [{ beats }] }, { voices: [{ beats }] }] }] }] } }));
     connectMusicXmlTransition.mockImplementation((_source: string, _score: unknown, kind: string) => `<score-partwise ${kind}="yes"/>`);
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
     render(<App />);
@@ -706,10 +706,17 @@ describe('workspace application', () => {
       fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
       expect(screen.queryByRole('complementary', { name: 'Properties' })).toBeNull();
       expect(document.activeElement).toBe(toggle);
+      // The Tools sheet returns focus to its own toggle, not to the row at large.
+      const tools = screen.getByRole('button', { name: 'Tools' });
+      fireEvent.click(tools);
+      fireEvent.click(screen.getByRole('button', { name: 'Close tools' }));
+      expect(screen.queryByRole('complementary', { name: 'Editing tools' })).toBeNull();
+      expect(document.activeElement).toBe(tools);
       // Asking to edit the fret opens the sheet that holds the field.
       runCommand('Edit fret…');
       expect(screen.getByRole('complementary', { name: 'Properties' })).toBeTruthy();
       fireEvent.click(within(screen.getByRole('complementary', { name: 'Properties' })).getByRole('button', { name: 'Close' }));
+      expect(document.activeElement).toBe(toggle);
       fireEvent.click(toggle);
       expect(screen.getAllByLabelText('Selection inspector')).toHaveLength(1);
       expect(screen.getByLabelText<HTMLInputElement>('Fret').value).toBe('7');
@@ -826,7 +833,7 @@ describe('workspace application', () => {
     runCommand('Copy passage');
     runCommand('Paste passage…');
     let dialog = screen.getByRole('dialog', { name: 'Paste passage', hidden: true });
-    fireEvent.click(screen.getByRole('button', { name: 'Staccato', exact: true }));
+    runCommand('Staccato');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Paste', hidden: true }));
     expect(screen.getByRole('alert').textContent).toContain('The score changed since paste was opened');
     // Opened again on the changed score, it pastes.

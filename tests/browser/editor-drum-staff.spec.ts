@@ -2,6 +2,7 @@ import { openFile } from './support/file';
 import { test, expect, type Page } from './fixtures';
 import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
+import { clickTool, showSurface, toolPressed } from './support/tools';
 
 // Drum staff, step 2 (docs/design/drum-notation.md): a drum part's hits are also drawn on a
 // percussion staff while Notation is on, and the tab stays the staff that is edited.
@@ -19,7 +20,7 @@ async function drumPartWithSnare(page: Page) {
   await add.getByLabel('Instrument').selectOption('drums');
   await add.getByRole('button', { name: 'Add part' }).click();
   await partsList.getByRole('button', { name: 'Close' }).click();
-  await expect(page.locator('.edit-parts [aria-current="true"]')).toContainText('Drums');
+  await expect(page.getByRole('group', { name: 'Edit a part' }).locator('[aria-current="true"]')).toContainText('Drums');
 
   const notation = page.getByTestId('notation');
   await notation.focus();
@@ -35,8 +36,9 @@ test('draws a drum part on a percussion staff above its tab while Notation is on
   await page.setViewportSize({ width: 1400, height: 900 });
   const { notation, status } = await drumPartWithSnare(page);
   const before = await notation.locator('svg').first().evaluate(svg => svg.getBoundingClientRect().height);
-  await page.locator('.edit-notation').click();
-  await expect(page.locator('.edit-notation')).toHaveAttribute('aria-pressed', 'true');
+  const surface = page.getByRole('group', { name: 'Editing surface' });
+  await surface.getByRole('button', { name: 'Show both', exact: true }).click();
+  await expect(surface.getByRole('button', { name: 'Show both', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(async () => notation.locator('svg').first().evaluate(svg => svg.getBoundingClientRect().height)).toBeGreaterThan(before * 1.5);
   // Notation above tab: the snare's notehead sits higher on the page than the tab's fret number.
   const clefTop = (await notation.locator('svg text').filter({ hasText: /^[\uE0A2-\uE0A4]$/ }).first().boundingBox())!.y;
@@ -49,13 +51,14 @@ test('draws a drum part on a percussion staff above its tab while Notation is on
   const box = await head.boundingBox();
   expect(box).not.toBeNull();
   await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  await expect(surface.getByRole('button', { name: 'Notation', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(status).toContainText('M1 B1');
   await expect(status).toContainText('Acoustic Snare');
   await expect(page.locator('.editor-note-selection')).toHaveCount(2);
   // A mark set on the hit is drawn on the percussion staff.
   const accents = notation.locator('svg text').filter({ hasText: /^[\uE4A0\uE4A1]$/ });
   await expect(accents).toHaveCount(0);
-  await page.getByRole('button', { name: 'Accent', exact: true }).click();
+  await clickTool(page, 'Accent', 'Articulation');
   await expect(page.getByText('Accent added.')).toBeVisible();
   await expect(accents).toHaveCount(1);
   // An empty spot on a line names the drum written there: the snare's line, in the next measure.
@@ -66,14 +69,14 @@ test('draws a drum part on a percussion staff above its tab while Notation is on
   await expect(status).toContainText('Acoustic Snare');
   await expect(notation.locator('svg text').filter({ hasText: /^[\uE0A2\uE0A3\uE0A4]$/ })).toHaveCount(2);
   // Turning it off takes the staff away again; the tab is untouched throughout.
-  await page.locator('.edit-notation').click();
+  await surface.getByRole('button', { name: 'Show both', exact: true }).click();
   await expect.poll(async () => notation.locator('svg').first().evaluate(svg => svg.getBoundingClientRect().height)).toBeLessThan(before * 1.2);
 });
 
 test('drags a hit on the percussion staff up to another drum’s line', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
   const { notation, status } = await drumPartWithSnare(page);
-  await page.locator('.edit-notation').click();
+  await page.getByRole('group', { name: 'Editing surface' }).getByRole('button', { name: 'Show both', exact: true }).click();
   const head = notation.locator('svg text').filter({ hasText: /^[\uE0A2\uE0A3\uE0A4]$/ }).first();
   await expect(head).toBeVisible();
   await page.waitForTimeout(1500);
@@ -91,11 +94,11 @@ test('drags a hit on the percussion staff up to another drum’s line', async ({
 test('a notehead chosen for a hit is drawn on the percussion staff', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
   const { notation } = await drumPartWithSnare(page);
-  await page.locator('.edit-notation').click();
+  await showSurface(page, 'Notation');
   await page.waitForTimeout(1500);
   const glyphs = async () => (await notation.locator('svg text').allTextContents()).map(text => [...text].map(char => char.codePointAt(0)!.toString(16)).join(',')).filter(code => /^e0/.test(code));
   const before = await glyphs();
-  await page.getByRole('button', { name: 'X notehead', exact: true }).click();
+  await clickTool(page, 'X notehead', 'Notehead');
   await page.waitForTimeout(1500);
   const after = await glyphs();
   // The whole-note head becomes the X whole-note head.
@@ -108,11 +111,12 @@ test('writes a sticking R over a drum hit', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
   const { notation, status } = await drumPartWithSnare(page);
   await expect(status).toContainText('Acoustic Snare');
-  await page.getByRole('button', { name: 'Sticking: right hand (R)', exact: true }).click();
+  await showSurface(page, 'Notation');
+  await clickTool(page, 'Sticking: right hand (R)', 'Sticking');
   await expect(page.getByText('Sticking R set.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Sticking: right hand (R)', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(await toolPressed(page, 'Sticking: right hand (R)', 'Sticking')).toBe('true');
   await expect(notation.locator('svg text').filter({ hasText: /^R$/ })).toHaveCount(1);
-  await page.getByRole('button', { name: 'Sticking: left hand (L)', exact: true }).click();
+  await clickTool(page, 'Sticking: left hand (L)', 'Sticking');
   await expect(notation.locator('svg text').filter({ hasText: /^R$/ })).toHaveCount(0);
   await expect(notation.locator('svg text').filter({ hasText: /^L$/ })).toHaveCount(1);
 });

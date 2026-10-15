@@ -11,7 +11,8 @@ test('copies a measure of the banjo and guitar and inserts it in both', async ({
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-band.musicxml');
   await expect(page.locator('.edit-parts').getByRole('region', { name: 'Parts' })).toBeVisible({ timeout: 30000 });
   await enterEditMode(page);
-  const column = page.locator('.edit-parts');
+  await page.getByRole('button', { name: /Parts & mixer/ }).click();
+  const column = page.getByRole('region', { name: 'Parts and mixer' });
   await column.getByLabel('Show Guitar').check({ force: true });
   const notation = page.getByTestId('notation');
   const guitarThrees = notation.locator('svg text').filter({ hasText: /^3$/ });

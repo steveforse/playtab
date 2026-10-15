@@ -1,6 +1,7 @@
 import { openFile } from './support/file';
 import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
+import { applyFret, properties } from './support/tools';
 import { runCommand } from './support/ribbon';
 
 test('adds a second voice to a measure, enters a note in it, and removes it again', async ({ page }) => {
@@ -20,12 +21,12 @@ test('adds a second voice to a measure, enters a note in it, and removes it agai
   await runCommand(page, 'Add second voice');
   await expect(page.getByText(/Measure 1 has a second voice/)).toBeVisible();
   await expect(voice).not.toHaveValue(before);
-  await expect(page.getByLabel('Selection inspector')).toContainText(/rest/i);
+  await expect(properties(page)).toContainText(/rest/i);
 
   await page.getByRole('combobox', { name: 'Selection string' }).selectOption('3');
   const frets = await notation.locator('svg text').filter({ hasText: /^7$/ }).count();
   await page.getByLabel('Fret', { exact: true }).fill('7');
-  await page.getByRole('button', { name: 'Add note' }).click();
+  await applyFret(page);
   await expect(notation.locator('svg text').filter({ hasText: /^7$/ })).toHaveCount(frets + 1);
   await expect(page.getByRole('alert')).toHaveCount(0);
   await runCommand(page, 'Select measure');

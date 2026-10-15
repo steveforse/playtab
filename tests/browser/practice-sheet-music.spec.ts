@@ -14,14 +14,16 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     await expect(sheetMusic).toBeVisible();
     await sheetMusic.check();
     await expect(noteheads.first()).toBeVisible({ timeout: 20000 });
-    await expect(page.locator('.edit-notation')).toHaveAttribute('aria-pressed', 'true');
+    await expect(sheetMusic).toBeChecked();
     await sheetMusic.uncheck();
     await expect(noteheads).toHaveCount(0);
     await sheetMusic.check();
     await expect(noteheads.first()).toBeVisible({ timeout: 20000 });
-    await page.keyboard.press('Escape');
+    const viewOptions = page.getByRole('dialog', { name: 'View options' });
+    if (await viewOptions.isVisible()) await page.getByRole('button', { name: 'View', exact: true }).click();
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
-    await expect(page.locator('.edit-notation')).toHaveAttribute('aria-pressed', 'true');
+    // In edit mode the sheet-music preference picks the notation surface.
+    await expect(page.getByRole('group', { name: 'Editing surface' }).getByRole('button', { name: 'Notation', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: 'Practice', exact: true }).click();
     await page.getByRole('button', { name: 'View', exact: true }).click();
     await expect(sheetMusic).toBeChecked();

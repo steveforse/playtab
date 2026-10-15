@@ -1,3 +1,4 @@
+import { properties } from './support/tools';
 import { openFile } from './support/file';
 import { expect, test, type Page } from './fixtures';
 import { enterEditMode } from './support/edit';
@@ -38,23 +39,23 @@ test('ED-23 edits on a phone through the Properties sheet and title-bar playback
   const sheetBox = (await sheet.boundingBox())!;
   expect(sheetBox.height).toBeLessThanOrEqual(844 / 2 + 1);
   expect(sheetBox.y + sheetBox.height).toBeGreaterThanOrEqual(843);
-  await expect(sheet.getByLabel('Selection inspector')).toContainText('Fret 0');
+  await expect(properties(page)).toContainText('Fret 0');
   await sheet.getByLabel('Fret', { exact: true }).fill('5');
   await sheet.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(page.getByTestId('notation').locator('svg text').filter({ hasText: /^5$/ })).toHaveCount(1);
-  await expect(page.getByLabel('Selection inspector')).toHaveCount(1);
+  await expect(properties(page)).toHaveCount(1);
+  const target = await sheet.getByRole('button', { name: 'Close' }).boundingBox();
+  expect(target!.height).toBeGreaterThanOrEqual(32);
+  await page.screenshot({ path: testInfo.outputPath('phone-sheet.png') });
+  await sheet.getByRole('button', { name: 'Close' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(toggle).toBeFocused();
   const play = page.getByRole('button', { name: 'Play', exact: true });
   await expect(play).toBeEnabled({ timeout: 45000 });
   await play.click();
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
-  const target = await sheet.getByRole('button', { name: 'Close' }).boundingBox();
-  expect(target!.height).toBeGreaterThanOrEqual(32);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await page.screenshot({ path: testInfo.outputPath('phone-sheet.png') });
-  await sheet.getByRole('button', { name: 'Close' }).click();
-  await expect(sheet).toHaveCount(0);
-  await expect(toggle).toBeFocused();
 });
 
 test('ED-23 uses a side sheet on short screens and keeps the score operable at 200% zoom', async ({ page }, testInfo) => {
@@ -66,7 +67,7 @@ test('ED-23 uses a side sheet on short screens and keeps the score operable at 2
   expect(box.width).toBeLessThanOrEqual(301);
   expect(box.x).toBeGreaterThan(300);
   await tap(page, first);
-  await expect(sheet.getByLabel('Selection inspector')).toContainText('Fret 0');
+  await expect(properties(page)).toContainText('Fret 0');
   // Score settings and every other command are in the ribbon's menus.
   const scoreMenu = page.getByRole('toolbar', { name: 'Editing toolbar' }).getByRole('button', { name: 'Score', exact: true });
   await scoreMenu.scrollIntoViewIfNeeded();
@@ -91,13 +92,13 @@ test('ED-23 keeps selection, draft, range and history when crossing the 800 px b
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Properties', exact: true }).click();
   const sheet = page.getByRole('complementary', { name: 'Properties' });
-  await expect(page.getByLabel('Selection inspector')).toHaveCount(1);
+  await expect(properties(page)).toHaveCount(1);
   await expect(sheet.getByLabel('Fret', { exact: true })).toHaveValue('9');
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
   await expect(page.locator('.editor-range-summary').first()).toContainText('Measure 1');
   await page.setViewportSize({ width: 1280, height: 720 });
   await expect(page.getByRole('button', { name: 'Properties', exact: true })).toHaveCount(0);
-  await expect(page.getByLabel('Selection inspector')).toHaveCount(1);
+  await expect(properties(page)).toHaveCount(1);
   await expect(page.getByLabel('Fret', { exact: true })).toHaveValue('9');
   await expect(page.getByRole('group', { name: 'Playback controls' })).toHaveCount(1);
 });
@@ -121,7 +122,7 @@ test('ED-23 completes correction, audition, a technique and save with the keyboa
   for (let index = 0; index < 120 && !(await notation.evaluate(node => node === document.activeElement)); index++) await page.keyboard.press('Tab');
   await expect(notation).toBeFocused();
   await page.keyboard.press('ArrowRight');
-  const inspector = page.getByLabel('Selection inspector');
+  const inspector = properties(page);
   await expect(inspector.locator('.editor-selection-summary')).toContainText('Measure 1');
   await expect(inspector.locator('.editor-selection-summary')).toContainText('String 1');
   for (let step = 0; step < 3; step++) await page.keyboard.press('ArrowDown');
@@ -138,21 +139,21 @@ test('ED-23 completes correction, audition, a technique and save with the keyboa
   await page.keyboard.press(' ');
   await expect(page.getByRole('button', { name: 'Play', exact: true }).first()).toBeVisible();
 
-  // Techniques come from the ribbon's menu: ArrowDown opens it, typing a
-  // letter moves to the item.
-  const techniques = page.getByRole('toolbar', { name: 'Editing toolbar' }).getByRole('button', { name: 'Techniques', exact: true });
-  await techniques.focus();
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('b');
-  await expect(page.getByRole('menuitem', { name: /^Bend…/ })).toBeFocused();
+  // Techniques come from the contextual palette: focus a tool, arrow keys move
+  // between the palette's tools, Enter runs the focused one.
+  const toolbox = page.getByRole('complementary', { name: 'Editing tools' });
+  const bend = toolbox.getByRole('button', { name: 'Bend…', exact: true });
+  await bend.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(bend).not.toBeFocused();
+  await expect(toolbox.locator('button:focus')).toBeVisible();
+  await bend.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog', { name: 'Bend' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Bend' })).toHaveCount(0);
-  await techniques.focus();
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('h');
-  await expect(page.getByRole('menuitem', { name: /^Hammer-on/ })).toBeFocused();
+  const hammer = toolbox.getByRole('button', { name: 'Hammer-on', exact: true });
+  await hammer.focus();
   await page.keyboard.press('Enter');
   await page.getByRole('combobox', { name: 'Selection measure' }).focus();
   await page.keyboard.press('ArrowDown');

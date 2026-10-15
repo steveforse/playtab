@@ -2,6 +2,7 @@ import { openFile } from './support/file';
 import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
 import { commandDisabled, runCommand } from './support/ribbon';
+import { applyFret } from './support/tools';
 import { DOMParser } from '@xmldom/xmldom';
 
 test('ED-14 connects a cross-bar tie by pointer, blocks pitch edits, removes it, and undoes removal', async ({ page }, testInfo) => {
@@ -29,7 +30,7 @@ test('ED-14 connects a cross-bar tie by pointer, blocks pitch edits, removes it,
   await expect.poll(() => savedSource).not.toBe('');
   expect(new DOMParser().parseFromString(savedSource, 'application/xml').getElementsByTagName('tie')).toHaveLength(2);
   await page.getByLabel('Fret', { exact: true }).fill('1');
-  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await applyFret(page);
   await expect(page.getByRole('alert')).toContainText('This note is tied');
   await page.getByLabel('Fret', { exact: true }).fill('0');
   await page.getByRole('button', { name: 'Remove tie' }).click();

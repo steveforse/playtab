@@ -10,7 +10,8 @@ test('moves the guitar above the banjo, keeps editing working, and removes and r
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-band.musicxml');
   await expect(page.locator('.edit-parts').getByRole('region', { name: 'Parts' })).toBeVisible({ timeout: 30000 });
   await enterEditMode(page);
-  const column = page.locator('.edit-parts');
+  await page.getByRole('button', { name: /Parts & mixer/ }).click();
+  const column = page.getByRole('region', { name: 'Parts and mixer' });
   await column.getByLabel('Show Guitar').check({ force: true });
   await column.getByRole('button', { name: 'Rename or change the sound of Guitar' }).click();
   await column.getByRole('button', { name: 'Move Guitar up' }).click();
@@ -33,9 +34,11 @@ test('moves the guitar above the banjo, keeps editing working, and removes and r
   await expect(dialog).toContainText('another part will be edited instead');
   await dialog.getByRole('button', { name: 'Remove part' }).click();
   await expect(page.locator('.edit-parts')).toHaveCount(0);
+  await expect(column.getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByRole('group', { name: 'Edit a part' }).locator('[aria-current="true"]')).toContainText('Banjo');
   await expect(status).toContainText('Guitar removed.');
 
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(page.locator('.edit-parts').getByRole('listitem')).toHaveCount(2);
-  await expect(page.locator('.edit-parts [aria-current="true"]')).toContainText('Guitar');
+  await expect(column.getByRole('listitem')).toHaveCount(2);
+  await expect(page.getByRole('group', { name: 'Edit a part' }).locator('[aria-current="true"]')).toContainText('Guitar');
 });

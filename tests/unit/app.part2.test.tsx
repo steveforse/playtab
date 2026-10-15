@@ -3,7 +3,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/frontend/App';
-import { withRibbonCommand } from './support/ribbon-command';
+import { fretApply, withRibbonCommand } from './support/ribbon-command';
 import { retainPreviewIdentities } from './support/preview-identities';
 import { demo } from '../../app/frontend/music/score';
 import { exportAscii } from '../../app/frontend/music/ascii';
@@ -372,7 +372,7 @@ describe('workspace application', () => {
     expect(screen.getByRole('alert').textContent).toContain('Enter a whole-number fret');
     // Leaving with unsaved work asks first; Cancel keeps the work and returns focus.
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
+    fireEvent.click(fretApply());
     const home = screen.getByRole('link', { name: 'Playtab home' });
     home.focus();
     fireEvent.click(home);
@@ -515,13 +515,13 @@ describe('workspace application', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
       fireEvent.click(screen.getByTestId('choose-note'));
       const label = `Tremolo between notes, ${strokes} stroke${strokes === 1 ? '' : 's'}`;
-      fireEvent.click(buttonNamed(label));
+      runCommand(label);
       expect(tremoloPair.edit).toHaveBeenLastCalledWith(source, expect.anything(), { measure: 0, beat: 0, voice: 0 }, strokes);
       expect(screen.getByText(`Two-note tremolo with ${strokes} stroke${strokes === 1 ? '' : 's'} added.`)).toBeTruthy();
       fireEvent.click(buttonNamed('Undo'));
       tremoloPair.strokes = strokes;
       fireEvent.click(screen.getByTestId('choose-note'));
-      fireEvent.click(buttonNamed(label));
+      runCommand(label);
       expect(tremoloPair.edit).toHaveBeenLastCalledWith(source, expect.anything(), { measure: 0, beat: 0, voice: 0 }, null);
       expect(screen.getByText('Two-note tremolo removed.')).toBeTruthy();
       expect(buttonNamed('Undo').getAttribute('title')).toContain('Remove two-note tremolo');
@@ -591,7 +591,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.click(screen.getByTestId('choose-two-measures'));
-    fireEvent.click(buttonNamed('Double barline'));
+    runCommand('Double barline');
     const barred = readMusicXml.mock.calls.at(-1)?.[0] as string;
     expect(barred.match(/<bar-style>light-light<\/bar-style>/g)).toHaveLength(2);
     expect(buttonNamed('Undo').getAttribute('title')).toContain('barline at measure 1–2');
@@ -599,11 +599,11 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('clear-range'));
     fireEvent.click(screen.getByTestId('choose-next-note'));
     fireEvent.click(screen.getByTestId('choose-repeat-range'));
-    fireEvent.click(buttonNamed('Measure repeat (%)'));
+    runCommand('Measure repeat (%)');
     const repeated = readMusicXml.mock.calls.at(-1)?.[0] as string;
     expect(repeated).toContain('<measure-repeat type="start" slashes="1">1</measure-repeat>');
     expect(screen.getByText('Measure repeat added.')).toBeTruthy();
-    fireEvent.click(buttonNamed('Measure repeat (%)'));
+    runCommand('Measure repeat (%)');
     const cleared = readMusicXml.mock.calls.at(-1)?.[0] as string;
     expect(cleared).not.toContain('measure-repeat');
     expect(cleared.match(/<note>/g)).toHaveLength(3);
@@ -822,7 +822,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-empty'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add note', exact: true }));
+    fireEvent.click(fretApply());
     expect(addMusicXmlNote).toHaveBeenCalledWith(source, expect.anything(), { measure: 0, beat: 1, voice: 0, string: 2, fret: 3 });
     expect(readMusicXml).toHaveBeenLastCalledWith('<score-partwise><added/></score-partwise>', expect.any(String), expect.any(String),
       expect.objectContaining({ source, map: identity, carries: expect.arrayContaining([{ kind: 'measure', id: 'm1', address: '0' }]) }));
@@ -1005,7 +1005,8 @@ describe('workspace application', () => {
   it('takes a pedal mark and a trill line off the selected beat, and says when no trill line is there', async () => {
     const source = '<score-partwise version="4.0"><part/></score-partwise>';
     const beats = [0, 1].map(index => ({ notes: [{ string: 3, fret: index, id: index + 1 }], playbackStart: index * 480, graceType: 0, isRest: false }));
-    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, tracks: [{ staves: [{ bars: [{ voices: [{ beats }] }] }] }] } }));
+    // The part is a piano: the toolbox offers its Pedal group only for a keyboard part.
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, tracks: [{ name: 'Piano', staves: [{ bars: [{ voices: [{ beats }] }] }] }] } }));
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
     render(<App />);
     await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
@@ -1020,28 +1021,26 @@ describe('workspace application', () => {
     try {
       notationMocks.inspectMusicXmlPedal.mockReturnValue(true);
       fireEvent.click(screen.getByTestId('choose-note'));
-      fireEvent.click(screen.getByRole('button', { name: 'Pedal mark', exact: true }));
+      runCommand('Pedal mark');
       expect(notationMocks.removeMusicXmlPedal).toHaveBeenCalled();
       expect(screen.getByText('Pedal removed.')).toBeTruthy();
       fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-      // A hairpin the beat is under is taken off from the Hairpin menu.
+      // A hairpin the beat is under is taken off by the toolbox's own button for that hairpin.
       notationMocks.inspectMusicXmlDynamics.mockReturnValue({ dynamic: null, hairpin: 'crescendo' });
       fireEvent.click(screen.getByTestId('choose-note'));
-      fireEvent.click(within(screen.getByRole('toolbar', { name: 'Editing toolbar' })).getByRole('button', { name: 'Notation' }));
-      fireEvent.click(screen.getByRole('menuitem', { name: /^Hairpin/ }));
-      fireEvent.click(screen.getByRole('menuitem', { name: /Remove hairpin/ }));
+      runCommand('Crescendo');
       expect(notationMocks.removeMusicXmlHairpin).toHaveBeenCalled();
       fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
       notationMocks.inspectMusicXmlDynamics.mockReturnValue({ dynamic: null, hairpin: null });
       trillLine.under = true;
       trillLine.extent = [{ measure: 0, beat: 0, voice: 0 }];
       fireEvent.click(screen.getByTestId('choose-note'));
-      fireEvent.click(screen.getByRole('button', { name: 'Trill line', exact: true }));
+      runCommand('Trill line');
       expect(screen.getByText('Trill line removed.')).toBeTruthy();
       fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
       trillLine.extent = [];
       fireEvent.click(screen.getByTestId('choose-note'));
-      fireEvent.click(screen.getByRole('button', { name: 'Trill line', exact: true }));
+      runCommand('Trill line');
       expect(screen.getAllByRole('alert').some(alert => alert.textContent?.includes('not under a trill line'))).toBe(true);
     } finally {
       notationMocks.inspectMusicXmlPedal.mockReturnValue(false);
@@ -1069,7 +1068,8 @@ describe('workspace application', () => {
     const mocks = notationMocks;
     const source = '<score-partwise version="4.0"><part/></score-partwise>';
     const beats = [0, 1].map(index => ({ notes: [{ string: 3, fret: index, id: index + 1 }], playbackStart: index * 480, graceType: 0, isRest: false }));
-    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, tracks: [{ staves: [{ bars: [{ voices: [{ beats }] }] }] }] } }));
+    // The part is a piano: the toolbox offers its Pedal group only for a keyboard part.
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: { ...preview.score, tracks: [{ name: 'Piano', staves: [{ bars: [{ voices: [{ beats }] }] }] }] } }));
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
     render(<App />);
     await waitFor(() => expect(screen.getByTestId('player')).toBeTruthy());
@@ -1079,98 +1079,97 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     const at = { measure: 0, beat: 0, voice: 0 };
-    const press = (name: string) => fireEvent.click(buttonNamed(name));
-    const pressed = (name: string) => buttonNamed(name).getAttribute('aria-pressed');
+    const pressed = (name: string) => withRibbonCommand(name, element => element.getAttribute('aria-pressed'));
     const undo = () => fireEvent.click(buttonNamed('Undo'));
     const reselect = () => fireEvent.click(screen.getByTestId('choose-note'));
     try {
       // A mark, then the same mark taken off.
-      press('Staccato');
+      runCommand('Staccato');
       expect(mocks.setMusicXmlMarks).toHaveBeenLastCalledWith(source, expect.anything(), [at], 'staccato', true);
       expect(screen.getByText('Staccato added.')).toBeTruthy();
       undo();
       mocks.inspectMusicXmlMarks.mockReturnValue({ rest: false, marks: ['staccato'] });
       reselect();
       expect(pressed('Staccato')).toBe('true');
-      press('Staccato');
+      runCommand('Staccato');
       expect(mocks.setMusicXmlMarks).toHaveBeenLastCalledWith(source, expect.anything(), [at], 'staccato', false);
       expect(screen.getByText('Staccato removed.')).toBeTruthy();
       undo();
       mocks.inspectMusicXmlMarks.mockReturnValue({ rest: false, marks: [] });
 
       // Dynamics toggle on a beat.
-      press('Mezzo forte (mf)');
+      runCommand('Mezzo forte (mf)');
       expect(mocks.setMusicXmlDynamic).toHaveBeenLastCalledWith(source, expect.anything(), at, 'mf');
       expect(screen.getByText('Dynamic mf set.')).toBeTruthy();
       undo();
       mocks.inspectMusicXmlDynamics.mockReturnValue({ dynamic: 'mf', hairpin: 'crescendo' });
       reselect();
       expect(pressed('Mezzo forte (mf)')).toBe('true');
-      press('Mezzo forte (mf)');
+      runCommand('Mezzo forte (mf)');
       expect(mocks.setMusicXmlDynamic).toHaveBeenLastCalledWith(source, expect.anything(), at, null);
       expect(screen.getByText('Dynamic removed.')).toBeTruthy();
       undo();
       // A hairpin the beat is under is taken out by the same button.
       expect(pressed('Crescendo')).toBe('true');
-      press('Crescendo');
+      runCommand('Crescendo');
       expect(mocks.removeMusicXmlHairpin).toHaveBeenLastCalledWith(source, expect.anything(), at);
       expect(screen.getByText('Crescendo removed.')).toBeTruthy();
       undo();
       mocks.inspectMusicXmlDynamics.mockReturnValue({ dynamic: null, hairpin: null });
       reselect();
-      press('Diminuendo');
+      runCommand('Diminuendo');
       expect(mocks.addMusicXmlHairpin).toHaveBeenLastCalledWith(source, expect.anything(), at, at, 'diminuendo');
       expect(screen.getByText('Diminuendo added.')).toBeTruthy();
       undo();
 
       // Slurs, glissandi and octave lines.
-      press('Slur');
+      runCommand('Slur');
       expect(mocks.addMusicXmlSlur).toHaveBeenLastCalledWith(source, expect.anything(), at, null);
       undo();
-      press('Glissando');
+      runCommand('Glissando');
       expect(mocks.addMusicXmlGlissando).toHaveBeenLastCalledWith(source, expect.anything(), at);
       undo();
-      press('8va (octave higher)');
+      runCommand('8va (octave higher)');
       expect(mocks.addMusicXmlOttava).toHaveBeenLastCalledWith(source, expect.anything(), at, at, '8va');
       expect(screen.getByText('8va line added.')).toBeTruthy();
       undo();
       mocks.inspectMusicXmlSpanners.mockReturnValue({ slur: true, glissando: true, ottava: '8va' });
       reselect();
-      press('Slur');
+      runCommand('Slur');
       expect(mocks.removeMusicXmlSlur).toHaveBeenLastCalledWith(source, expect.anything(), at);
       undo();
-      press('Glissando');
+      runCommand('Glissando');
       expect(mocks.removeMusicXmlGlissando).toHaveBeenLastCalledWith(source, expect.anything(), at);
       undo();
-      press('8va (octave higher)');
+      runCommand('8va (octave higher)');
       expect(mocks.removeMusicXmlOttava).toHaveBeenLastCalledWith(source, expect.anything(), at);
       undo();
       mocks.inspectMusicXmlSpanners.mockReturnValue({ slur: false, glissando: false, ottava: null });
       reselect();
 
       // Spelling and moving pitch.
-      press('Flat (♭)');
+      runCommand('Flat (♭)');
       expect(mocks.setMusicXmlSpelling).toHaveBeenLastCalledWith(source, expect.anything(), [at], 'flat');
       expect(screen.getByText('Spelled as flat (♭).')).toBeTruthy();
       undo();
-      expect(screen.getByRole('button', { name: 'Natural (♮)', exact: true }).hasAttribute('disabled')).toBe(true);
-      press('Raise a semitone');
+      expect(commandDisabled('Natural (♮)')).toBe(true);
+      runCommand('Raise a semitone');
       expect(mocks.transposeMusicXmlBeats).toHaveBeenLastCalledWith(source, expect.anything(), [at], 1);
       undo();
-      press('Lower an octave');
+      runCommand('Lower an octave');
       expect(mocks.transposeMusicXmlBeats).toHaveBeenLastCalledWith(source, expect.anything(), [at], -12);
       undo();
 
       // Stem direction and notehead shape.
-      press('Stem down');
+      runCommand('Stem down');
       expect(mocks.setMusicXmlStems).toHaveBeenLastCalledWith(source, expect.anything(), [at], 'down');
       expect(screen.getByText('Stem down set.')).toBeTruthy();
       undo();
       expect(pressed('Automatic stem')).toBe('true');
-      press('Break the beam after this beat');
+      runCommand('Break the beam after this beat');
       expect(mocks.setMusicXmlBeams).toHaveBeenLastCalledWith(source, expect.anything(), [at], 'split');
       undo();
-      press('X notehead');
+      runCommand('X notehead');
       expect(mocks.setMusicXmlNoteheads).toHaveBeenLastCalledWith(source, expect.anything(), [at], 'x');
       undo();
       mocks.inspectMusicXmlNoteStyle.mockReturnValue({ stem: 'up', notehead: 'inverted triangle', rest: false });
@@ -1183,87 +1182,87 @@ describe('workspace application', () => {
       // A range takes a mark, a hairpin, a slur, an octave line and a move on every beat.
       fireEvent.click(screen.getByTestId('choose-range'));
       const both = [at, { measure: 0, beat: 1, voice: 0 }];
-      press('Accent');
+      runCommand('Accent');
       expect(mocks.setMusicXmlMarks).toHaveBeenLastCalledWith(source, expect.anything(), both, 'accent', true);
       expect(screen.getByText('Accent added on the range.')).toBeTruthy();
       undo();
-      press('Crescendo');
+      runCommand('Crescendo');
       expect(mocks.addMusicXmlHairpin).toHaveBeenLastCalledWith(source, expect.anything(), both[0], both[1], 'crescendo');
       undo();
-      press('Slur');
+      runCommand('Slur');
       expect(mocks.addMusicXmlSlur).toHaveBeenLastCalledWith(source, expect.anything(), both[0], both[1]);
       undo();
-      press('15ma (two octaves higher)');
+      runCommand('15ma (two octaves higher)');
       expect(mocks.addMusicXmlOttava).toHaveBeenLastCalledWith(source, expect.anything(), both[0], both[1], '15ma');
       undo();
-      press('Raise an octave');
+      runCommand('Raise an octave');
       expect(mocks.transposeMusicXmlBeats).toHaveBeenLastCalledWith(source, expect.anything(), both, 12);
       undo();
 
       // An engine refusal is shown and nothing is recorded.
       mocks.setMusicXmlMarks.mockImplementationOnce(() => { throw new Error('Staccato needs a note; a rest cannot take it.'); });
-      press('Staccato');
+      runCommand('Staccato');
       expect(screen.getAllByRole('alert').some(alert => alert.textContent?.includes('needs a note'))).toBe(true);
       expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
 
       // Colour, courtesy accidental, cue note, pedal and sticking go through the same single-step path.
-      press('Red notes');
+      runCommand('Red notes');
       expect(mocks.setMusicXmlColors).toHaveBeenLastCalledWith(source, expect.anything(), both, 'red');
       expect(screen.getByText('Colour red set.')).toBeTruthy();
       undo();
-      press('Automatic colour');
+      runCommand('Automatic colour');
       expect(screen.getByText('Colour cleared.')).toBeTruthy();
       undo();
-      press('Courtesy accidental (in parentheses)');
+      runCommand('Courtesy accidental (in parentheses)');
       expect(mocks.setMusicXmlCourtesy).toHaveBeenCalled();
       undo();
-      press('Cue note');
+      runCommand('Cue note');
       expect(mocks.setMusicXmlCues).toHaveBeenLastCalledWith(source, expect.anything(), both, true);
       undo();
       mocks.inspectMusicXmlSpelling.mockReturnValue({ spelling: 'sharp', available: ['auto', 'sharp', 'flat'], courtesy: true } as any);
       mocks.inspectMusicXmlNoteStyle.mockReturnValue({ stem: 'auto', notehead: 'normal', cue: true, rest: false });
       reselect();
-      press('Courtesy accidental (in parentheses)');
+      runCommand('Courtesy accidental (in parentheses)');
       expect(mocks.setMusicXmlCourtesy).toHaveBeenLastCalledWith(source, expect.anything(), both, false);
       expect(screen.getByText('Parentheses removed.')).toBeTruthy();
       undo();
-      press('Cue note');
+      runCommand('Cue note');
       expect(mocks.setMusicXmlCues).toHaveBeenLastCalledWith(source, expect.anything(), both, false);
       expect(screen.getByText('Cue note cleared.')).toBeTruthy();
       undo();
       mocks.inspectMusicXmlSpelling.mockReturnValue({ spelling: null, available: ['auto', 'sharp', 'flat'], courtesy: null, quarter: 'quarter-sharp' } as any);
       reselect();
-      press('Quarter sharp (quarter tone)');
+      runCommand('Quarter sharp (quarter tone)');
       expect(mocks.setMusicXmlQuarterTone).toHaveBeenLastCalledWith(source, expect.anything(), both, null);
       expect(screen.getByText('Quarter tone removed.')).toBeTruthy();
       undo();
-      press('Pedal mark');
+      runCommand('Pedal mark');
       expect(screen.getByText(/Pedal added\.|A pedal mark needs at least two beats/)).toBeTruthy();
       // The measure-level commands run the engines that read the real source, so a fake source is refused.
       for (const name of ['Measure repeat (%)', 'Double barline', 'System break']) {
-        press(name);
+        runCommand(name);
         expect(screen.getAllByRole('alert').length).toBeGreaterThan(0);
       }
-      press('Trill line');
+      runCommand('Trill line');
 
       // A grace note takes its own marks and a slur to its note; its dynamics go on that note.
       // The range above is still selected, so clear it first: a grace note with no range takes the grace slur.
       fireEvent.click(screen.getByTestId('clear-range'));
       fireEvent.click(screen.getByTestId('choose-grace'));
-      expect(screen.getByRole('button', { name: 'Staccato', exact: true }).hasAttribute('disabled')).toBe(false);
-      expect(screen.getByRole('button', { name: 'Glissando', exact: true }).hasAttribute('disabled')).toBe(false);
-      expect(screen.getByRole('button', { name: 'Slur', exact: true }).hasAttribute('disabled')).toBe(false);
-      fireEvent.click(screen.getByRole('button', { name: 'Slur', exact: true }));
+      expect(commandDisabled('Staccato')).toBe(false);
+      expect(commandDisabled('Glissando')).toBe(false);
+      expect(commandDisabled('Slur')).toBe(false);
+      runCommand('Slur');
       expect(mocks.addMusicXmlGraceSlur).toHaveBeenCalledTimes(1);
       expect(mocks.addMusicXmlGraceSlur).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), expect.anything(), 'slur');
       mocks.inspectMusicXmlSpanners.mockReturnValue({ slur: true, glissando: false, ottava: null });
       fireEvent.click(screen.getByTestId('choose-grace'));
-      fireEvent.click(screen.getByRole('button', { name: 'Slur', exact: true }));
+      runCommand('Slur');
       expect(mocks.removeMusicXmlGraceSlur).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), expect.anything(), 'slur');
       expect(screen.getByText('Slur removed.')).toBeTruthy();
       // A dynamic, hairpin or octave line set on a grace note goes on the note it leads to.
       fireEvent.click(screen.getByTestId('choose-grace'));
-      fireEvent.click(screen.getByRole('button', { name: 'Mezzo forte (mf)', exact: true }));
+      runCommand('Mezzo forte (mf)');
       expect(mocks.setMusicXmlDynamic).toHaveBeenLastCalledWith(expect.any(String), expect.anything(), { measure: 0, beat: 1, voice: 0 }, 'mf');
     } finally {
       for (const mock of Object.values(mocks)) mock.mockClear();
@@ -1291,7 +1290,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.click(screen.getByTestId('choose-range'));
     fireEvent.click(screen.getByTestId('choose-grace-in-range'));
-    fireEvent.click(screen.getByRole('button', { name: 'Slur', exact: true }));
+    runCommand('Slur');
     expect(mocks.addMusicXmlSlur).toHaveBeenLastCalledWith(source, expect.anything(), { measure: 0, beat: 0, voice: 0 }, { measure: 0, beat: 1, voice: 0 });
     expect(mocks.addMusicXmlGraceSlur).not.toHaveBeenCalled();
   });
@@ -1309,16 +1308,16 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
+    fireEvent.click(fretApply());
     expect(screen.getByRole('alert').textContent).toContain('The selected source note is no longer available');
     // The engine cannot read the source, or refuses the edit.
     musicXmlEditorState.mockImplementation(() => { throw new Error('This source cannot be read.'); });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
+    fireEvent.click(fretApply());
     expect(screen.getByRole('alert').textContent).toContain('This source cannot be read.');
     // A fret out of range, or the one already there, is not applied.
     musicXmlEditorState.mockReturnValue({ notes: [] });
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '40' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
+    fireEvent.click(fretApply());
     expect(screen.getByRole('alert').textContent).toContain('Frets must be whole numbers from 0 to 36.');
   });
 

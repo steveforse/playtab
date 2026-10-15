@@ -1,0 +1,185 @@
+/* Persistent part chooser and the bounded mixer drawer in the edit workspace. */
+.parts-workspace {
+  position: relative;
+  z-index: 5;
+  color: var(--ink);
+  background: var(--wb-surface);
+  border-bottom: 1px solid var(--rule);
+}
+.parts-workspace-strip {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  height: 43px;
+  padding: 0 18px;
+  gap: 15px;
+}
+.parts-workspace-label {
+  display: flex;
+  align-items: center;
+  flex: none;
+  color: var(--label);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .09em;
+}
+.parts-workspace-tabs {
+  display: flex;
+  align-items: stretch;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 3px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.parts-workspace-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  max-width: 220px;
+  min-width: 72px;
+  gap: 6px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--subtle);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.parts-workspace-tab::after {
+  position: absolute;
+  right: 8px;
+  bottom: -1px;
+  left: 8px;
+  height: 2px;
+  background: transparent;
+  content: '';
+}
+.parts-workspace-tab:hover { background: var(--surface-soft); color: var(--ink); }
+.parts-workspace-tab:disabled { color: var(--faint); cursor: not-allowed; }
+.parts-workspace-tab:disabled:hover { background: transparent; }
+.parts-workspace-tab[aria-pressed="true"] {
+  color: var(--green-ink);
+  font-weight: 700;
+}
+.parts-workspace-tab[aria-pressed="true"]::after { background: var(--green); }
+.parts-workspace-tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.parts-workspace-indicators { display: inline-flex; gap: 2px; font-size: 9px; font-weight: 700; }
+.parts-workspace-indicators span { padding: 1px 4px; border-radius: 3px; }
+.parts-workspace-indicators .is-muted { color: var(--danger-ink); background: var(--danger-surface); }
+.parts-workspace-indicators .is-solo { color: var(--ink-30); background: var(--pressed-surface); }
+.parts-workspace-manage {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 5px;
+  padding: 0 4px 0 10px;
+  border: 0;
+  border-left: 1px solid var(--rule);
+  border-radius: 0;
+  background: transparent;
+  color: var(--subtle);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.parts-workspace-manage:hover { color: var(--ink); }
+.parts-workspace.is-open .parts-workspace-manage svg,
+.parts-workspace.is-open .parts-workspace-caret svg { transform: rotate(180deg); }
+.parts-workspace-dock {
+  display: flex;
+  justify-content: center;
+  min-height: 30px;
+  border-top: 1px solid var(--rule);
+  background: var(--surface-soft);
+}
+.parts-workspace-dock > button {
+  display: flex;
+  align-items: center;
+  width: min(100%, 900px);
+  min-height: 30px;
+  gap: 8px;
+  padding: 3px 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--label);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+.parts-workspace-dock > button:hover { color: var(--ink); }
+.parts-workspace-dock strong { color: var(--ink); font-size: 11px; }
+.parts-workspace-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 99px;
+  background: var(--surface-33);
+  font-variant-numeric: tabular-nums;
+}
+.parts-workspace-dock-summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.parts-workspace-caret { display: inline-flex; margin-left: auto; }
+.parts-workspace-drawer {
+  position: absolute;
+  z-index: 30;
+  right: 0;
+  bottom: calc(100% + 1px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: min(390px, 58vh);
+  border: 1px solid var(--edge);
+  border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+  background: var(--wb-surface);
+  box-shadow: 0 -12px 30px var(--shadow);
+}
+.parts-workspace-drawer[hidden] { display: none; }
+.parts-workspace-drawer-head {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 12px;
+  min-height: 48px;
+  padding: 7px 14px 7px 18px;
+  border-bottom: 1px solid var(--rule);
+}
+.parts-workspace-drawer-head > div { display: flex; align-items: baseline; gap: 9px; }
+.parts-workspace-drawer-head h2 { margin: 0; font-size: 13px; font-weight: 700; }
+.parts-workspace-drawer-head span { color: var(--faint); font-size: 10px; }
+.parts-workspace-close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  cursor: pointer;
+}
+.parts-workspace-close svg { transform: rotate(180deg); }
+.parts-workspace-drawer-body { min-height: 0; overflow: auto; padding: 0 14px 12px; }
+.parts-workspace-drawer-body .parts-panel { gap: 8px; }
+.parts-workspace-drawer-body .parts-heading { min-height: 30px; }
+.parts-workspace-drawer-body .parts-heading .sidebar-section { display: none; }
+.parts-workspace-drawer-body .parts-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 0 12px; margin: 0; border-top: 0; }
+.parts-workspace-drawer-body .part-row { border: 1px solid var(--rule); border-radius: 7px; margin-bottom: 6px; }
+.parts-workspace-drawer-body .parts-actions { padding-top: 2px; }
+
+@media (max-width: 680px) {
+  .parts-workspace-strip { height: 40px; padding: 0 8px; gap: 7px; }
+  .parts-workspace-label { font-size: 9px; }
+  .parts-workspace-tab { min-width: 56px; max-width: 150px; padding: 0 8px; font-size: 11px; }
+  .parts-workspace-manage { padding-left: 7px; font-size: 10px; }
+  .parts-workspace-dock-summary { display: none; }
+  .parts-workspace-drawer { max-height: min(70vh, 560px); }
+  .parts-workspace-drawer-body .parts-list { grid-template-columns: 1fr; }
+}

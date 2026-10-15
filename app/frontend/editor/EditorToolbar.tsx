@@ -47,9 +47,14 @@ export function ribbonCommandIds(): Set<string> {
   return ids;
 }
 
-export function EditorToolbar({ commands, fret, onHelp }: {
-  commands: EditorCommands; fret?: { value: string; typing: boolean }; onHelp?: () => void;
+export function EditorToolbar({ commands, fret, onHelp, compact = false }: {
+  commands: EditorCommands; fret?: { value: string; typing: boolean }; onHelp?: () => void; compact?: boolean;
 }) {
+  // The contextual edit workspace puts notation and technique actions in the
+  // left palette. Keep the full inventory available for other toolbar users.
+  const groups = compact ? RIBBON_GROUPS.filter(group => group.label !== 'Duration').map(group => group.label === 'Menus'
+    ? { ...group, items: group.items.filter(item => 'menu' in item && !['Techniques', 'Notation'].includes(item.menu)) }
+    : group) : RIBBON_GROUPS;
   const ref = useRef<HTMLDivElement>(null);
   const active = useRef<string | null>(null);
   const closed = useRef({ label: '', at: 0 });
@@ -66,7 +71,7 @@ export function EditorToolbar({ commands, fret, onHelp }: {
     event.preventDefault();
     list[next].focus();
   };
-  const keys = RIBBON_GROUPS.flatMap(group => group.items.map(item => 'command' in item ? item.command : `menu:${item.menu}`));
+  const keys = groups.flatMap(group => group.items.map(item => 'command' in item ? item.command : `menu:${item.menu}`));
   const enabled = keys.filter(key => key.startsWith('menu:') || (commands[key] && !commands[key].disabled && !commands[key].hidden));
   const stop = active.current && enabled.includes(active.current) ? active.current : enabled[0];
   const openMenu = (label: string, entries: readonly MenuEntry[], trigger: HTMLElement) => {
@@ -81,7 +86,7 @@ export function EditorToolbar({ commands, fret, onHelp }: {
       <span aria-hidden="true">Fret</span>
       <output aria-label="Fret entry" className={fret.typing ? 'ribbon-fret-value typing' : 'ribbon-fret-value'}>{fret.value}</output>
     </div>}
-    {RIBBON_GROUPS.map(group => <div key={group.label} role="group" aria-label={group.label} className="editor-toolbar-group">
+    {groups.map(group => <div key={group.label} role="group" aria-label={group.label} className="editor-toolbar-group">
       {group.items.map(item => {
         if ('menu' in item) {
           const key = `menu:${item.menu}`;

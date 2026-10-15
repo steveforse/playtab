@@ -24,12 +24,27 @@ async function closeMenu(page: Page, menu: string) {
 }
 
 // Runs use on the command's button or menu item; a menu is closed after
-// use unless running the command already closed it.
+// use unless running the command already closed it. On a phone the command
+// may live in the Tools sheet, which is opened for the lookup and closed
+// again, so it never covers the score for the actions that follow.
 export async function withRibbonCommand<T>(page: Page, name: string, use: (item: Locator) => Promise<T>): Promise<T> {
   const toolbar = page.getByRole('toolbar', { name: 'Editing toolbar' });
+  const toolboxToggle = page.getByRole('button', { name: 'Tools', exact: true });
+  const openedSheet = await toolboxToggle.count() > 0 && await toolboxToggle.getAttribute('aria-expanded') !== 'true';
+  if (openedSheet) await toolboxToggle.click();
+  const toolbox = page.getByRole('complementary', { name: 'Editing tools' });
   const knownMenu = ribbonMenuFor(name);
-  const button = toolbar.getByRole('button', { name, exact: true });
-  if (await button.count()) return use(button);
+  const leaveSheet = async <V>(value: V) => {
+    // A dialog owns the screen once it is open; its own flow closes the sheet.
+    if (openedSheet && !await page.getByRole('dialog').count()) await toolboxToggle.click();
+    return value;
+  };
+  // Notation and technique commands live in the contextual palette; structural
+  // commands remain in the ribbon and its menus.
+  const contextualButton = toolbox.getByRole('button', { name, exact: true });
+  if (await contextualButton.count()) return leaveSheet(await use(contextualButton.first()));
+  const ribbonButton = toolbar.getByRole('button', { name, exact: true });
+  if (await ribbonButton.count()) return leaveSheet(await use(ribbonButton.first()));
   for (const menu of knownMenu ? [knownMenu] : RIBBON_MENUS) {
     await openMenu(page, menu);
     const item = page.getByRole('menu').getByRole('menuitem', { name: new RegExp(`^${escape(name)}`) });
@@ -37,7 +52,7 @@ export async function withRibbonCommand<T>(page: Page, name: string, use: (item:
       const result = await use(item.first());
       if (await page.getByRole('menu').count()) await closeMenu(page, menu);
       else closedAt.get(page)?.delete(menu);
-      return result;
+      return leaveSheet(result);
     }
     await closeMenu(page, menu);
   }

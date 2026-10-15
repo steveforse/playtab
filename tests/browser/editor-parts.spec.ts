@@ -1,6 +1,14 @@
 import { openFile } from './support/file';
-import { test, expect } from './fixtures';
+import { test, expect, type Page } from './fixtures';
 import { enterEditMode } from './support/edit';
+
+// While editing, the parts live in the sheet the `Parts & mixer` dock opens.
+async function mixerParts(page: Page) {
+  const sheet = page.getByRole('region', { name: 'Parts and mixer' });
+  if (!await sheet.isVisible()) await page.getByRole('button', { name: /Parts & mixer/ }).click();
+  await expect(sheet).toBeVisible();
+  return sheet.getByRole('region', { name: 'Parts', exact: true });
+}
 
 // BW-01: a band score's parts beside the score while editing.
 test('shows the parts beside the score while editing, with other parts dimmed around the edited part', async ({ page }) => {
@@ -12,8 +20,7 @@ test('shows the parts beside the score while editing, with other parts dimmed ar
   await expect(page.locator('.edit-parts').getByRole('region', { name: 'Parts' })).toBeVisible({ timeout: 30000 });
   await enterEditMode(page);
 
-  const column = page.locator('.edit-parts');
-  const parts = column.getByRole('region', { name: 'Parts' });
+  const parts = await mixerParts(page);
   await expect(parts).toBeVisible();
   await expect(parts.locator('[aria-current="true"]')).toContainText('Banjo');
   await expect(parts.getByLabel('Show Banjo')).toBeDisabled();
@@ -32,9 +39,10 @@ test('shows the parts beside the score while editing, with other parts dimmed ar
   await expect(status).toContainText('Banjo: M1 B1');
 
   await parts.getByRole('button', { name: 'Mute Guitar' }).click();
-  await column.getByRole('button', { name: 'Collapse parts' }).click();
-  await expect(column.getByRole('button', { name: 'Expand parts' })).toBeVisible();
-  await column.getByRole('button', { name: 'Expand parts' }).click();
+  await page.getByRole('button', { name: 'Close parts and mixer' }).click();
+  await expect(page.getByRole('region', { name: 'Parts and mixer' })).toBeHidden();
+  await page.getByRole('button', { name: /Parts & mixer/ }).click();
+  await expect(parts).toBeVisible();
 
   // The parts shown and the mix carry over to viewing.
   await page.getByRole('button', { name: 'Practice', exact: true }).click();
@@ -77,6 +85,10 @@ test('keeps the parts in the playback settings on a narrow screen', async ({ pag
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-band.musicxml');
   await enterEditMode(page);
   await expect(page.locator('.edit-parts')).toHaveCount(0);
+  // Editing on a narrow screen: the parts are in the Parts & mixer sheet.
+  await expect((await mixerParts(page)).getByLabel('Show Guitar')).toBeVisible();
+  // In practice they stay in the playback settings sheet.
+  await page.getByRole('button', { name: 'Practice', exact: true }).click();
   await page.getByRole('button', { name: 'Playback settings' }).click();
   await expect(page.getByRole('dialog', { name: 'Playback settings' }).getByRole('region', { name: 'Parts' })).toBeVisible();
 });

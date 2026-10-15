@@ -2,6 +2,7 @@ import { expectSaved } from './support/save';
 import { importAscii, openFile } from './support/file';
 import { openLibrary } from './support/library';
 import { expect, test } from './fixtures';
+import { applyFret, properties } from './support/tools';
 import { enterEditMode } from './support/edit';
 import { exportAscii } from '../../app/frontend/music/ascii';
 import { demo } from '../../app/frontend/music/score';
@@ -17,11 +18,11 @@ test('ED-03 applies a fret field edit and moves a note to another string', async
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   const fret = page.getByLabel('Fret', { exact: true });
   await fret.fill('12');
-  await page.getByRole('button', { name: 'Apply', exact: true }).click();
-  await expect(page.getByLabel('Selection inspector')).toContainText('Fret 12');
+  await applyFret(page);
+  await expect(properties(page)).toContainText('Fret 12');
   await expect(notation.locator('svg text').filter({ hasText: /^12$/ })).toHaveCount(1);
   await page.getByRole('button', { name: 'String 2', exact: true }).click();
-  await expect(page.getByLabel('Selection inspector')).toContainText('String 2');
+  await expect(properties(page)).toContainText('String 2');
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
@@ -34,9 +35,9 @@ test('ED-03 validates fret field values before mutating the score', async ({ pag
   const box = (await note.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByLabel('Fret', { exact: true }).fill('37');
-  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await applyFret(page);
   await expect(page.getByRole('alert')).toContainText('0 to 36');
-  await expect(page.getByLabel('Selection inspector')).toContainText('Fret 0');
+  await expect(properties(page)).toContainText('Fret 0');
 });
 
 test('ED-03 moves an imported note without breaking paired notation', async ({ page }) => {
@@ -50,10 +51,10 @@ test('ED-03 moves an imported note without breaking paired notation', async ({ p
   const box = (await note.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByRole('button', { name: 'String 2', exact: true }).click();
-  await expect(page.getByLabel('Selection inspector')).toContainText('String 2');
+  await expect(properties(page)).toContainText('String 2');
   await page.getByLabel('Fret', { exact: true }).fill('7');
-  await page.getByRole('button', { name: 'Apply', exact: true }).click();
-  await expect(page.getByLabel('Selection inspector')).toContainText('Fret 7');
+  await applyFret(page);
+  await expect(properties(page)).toContainText('Fret 7');
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
@@ -73,19 +74,19 @@ test('inspector navigation edits the newly selected imported note, not the previ
   const note = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   const box = (await note.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await expect(page.getByLabel('Selection inspector')).toContainText('String 1');
+  await expect(properties(page)).toContainText('String 1');
   await page.getByLabel('Fret', { exact: true }).fill('37');
   await page.getByLabel('Selection beat').selectOption('2');
-  await expect(page.getByLabel('Selection inspector')).toContainText('Beat 1');
+  await expect(properties(page)).toContainText('Beat 1');
   await expect(page.getByRole('alert')).toContainText('0 to 36');
   await page.getByLabel('Fret', { exact: true }).fill('5');
   await page.getByLabel('Selection beat').selectOption('2');
   await page.getByLabel('Selection string').selectOption('3');
-  await expect(page.getByLabel('Selection inspector')).toContainText('Beat 2');
-  await expect(page.getByLabel('Selection inspector')).toContainText('Fret 0');
+  await expect(properties(page)).toContainText('Beat 2');
+  await expect(properties(page)).toContainText('Fret 0');
   await page.getByLabel('Fret', { exact: true }).fill('7');
-  await page.getByRole('button', { name: 'Apply', exact: true }).click();
-  await expect(page.getByLabel('Selection inspector')).toContainText('Fret 7');
+  await applyFret(page);
+  await expect(properties(page)).toContainText('Fret 7');
   await page.getByRole('button', { name: '＋ Save to library' }).click();
   await expectSaved(page);
   const xml = new DOMParser().parseFromString(savedSource, 'application/xml');
@@ -115,12 +116,12 @@ test('ED-09 promotes a native high-fret edit as one undoable change and saves Mu
   const box = (await note.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByLabel('Fret', { exact: true }).fill('28');
-  await page.getByRole('button', { name: 'Apply', exact: true }).click();
-  await expect(page.getByLabel('Selection inspector')).toContainText('Fret 28');
+  await applyFret(page);
+  await expect(properties(page)).toContainText('Fret 28');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(page.getByLabel('Selection inspector')).toContainText('Fret 0');
+  await expect(properties(page)).toContainText('Fret 0');
   await page.getByRole('button', { name: 'Redo', exact: true }).click();
-  await expect(page.getByLabel('Selection inspector')).toContainText('Fret 28');
+  await expect(properties(page)).toContainText('Fret 28');
   await page.getByRole('button', { name: '＋ Save to library' }).click();
   await expectSaved(page);
   const persisted = saved as unknown as { score: Record<string, unknown>; source_text: string | null };
@@ -143,7 +144,7 @@ test('ED-03 applies typed frets live and joins a quick second digit into one und
   await enterEditMode(page);
   const box = (await first.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  const inspector = page.getByLabel('Selection inspector');
+  const inspector = properties(page);
   await page.keyboard.press('1');
   await expect(inspector).toContainText('Fret 1');
   await expect(notation.locator('svg text').filter({ hasText: /^1$/ })).toHaveCount(1);

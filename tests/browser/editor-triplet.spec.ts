@@ -1,7 +1,8 @@
 import { openFile } from './support/file';
 import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
-import { commandDisabled, runCommand } from './support/ribbon';
+import { applyFret } from './support/tools';
+import { runCommand, commandDisabled } from './support/ribbon';
 
 test('ED-11 creates and removes a paired triplet with one undo step each', async ({ page }, testInfo) => {
   await page.goto('/');
@@ -37,7 +38,7 @@ test('ED-11 will not remove a triplet with a sounding later child', async ({ pag
   await page.getByRole('button', { name: 'Triplet', exact: true }).click();
   await page.getByRole('combobox', { name: 'Selection beat' }).selectOption('2');
   await page.getByLabel('Fret', { exact: true }).fill('5');
-  await page.getByRole('button', { name: 'Add note' }).click();
+  await applyFret(page);
   expect(await commandDisabled(page, 'Remove triplet')).toBe(true);
   await expect(page.getByText(/Remove the last two notes or protected attachments/)).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Selection beat' }).locator('option')).toHaveCount(5);

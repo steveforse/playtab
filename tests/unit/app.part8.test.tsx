@@ -3,7 +3,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/frontend/App';
-import { withRibbonCommand } from './support/ribbon-command';
+import { fretApply, withRibbonCommand } from './support/ribbon-command';
 import { retainPreviewIdentities } from './support/preview-identities';
 import { demo } from '../../app/frontend/music/score';
 import { exportAscii } from '../../app/frontend/music/ascii';
@@ -390,7 +390,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
+    fireEvent.click(fretApply());
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(fetchMock).toHaveBeenLastCalledWith('/api/songs/7', expect.objectContaining({ method: 'PATCH' }));
     expect(fetchMock.mock.calls.filter(call => call[1]?.method === 'PATCH')).toHaveLength(1);
@@ -398,7 +398,7 @@ describe('workspace application', () => {
     expect(firstSave.revision).toBe(2);
     expect(firstSave.score.measures[0].beats[0].notes[0].fret).toBe(4);
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '5' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
+    fireEvent.click(fretApply());
     expect(screen.getAllByText('Saving…')).toHaveLength(1);
     // Ctrl+S while the save is still out does not send a second one.
     fireEvent.keyDown(document.body, { key: 's', ctrlKey: true });
@@ -425,7 +425,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
+    fireEvent.click(fretApply());
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy());
     expect(JSON.parse(fetchMock.mock.lastCall![1].body).score.display).toEqual({ scoreFace: 'arimo', scoreScale: 1.25 });
@@ -453,7 +453,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
+    fireEvent.click(fretApply());
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(screen.getByText('Could not save')).toBeTruthy());
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
@@ -499,7 +499,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
+    fireEvent.click(fretApply());
     const beforeUnload = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(beforeUnload);
     expect(beforeUnload.defaultPrevented).toBe(true);
@@ -530,7 +530,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
+    fireEvent.click(fretApply());
     fireEvent.click(screen.getByRole('button', { name: 'Practice', exact: true }));
     fireEvent.click(screen.getByRole('link', { name: 'Playtab home' }));
     await screen.findByRole('dialog', { name: 'Unsaved changes' });
@@ -644,7 +644,7 @@ describe('workspace application', () => {
     const source = '<score-partwise version="4.0"><part/></score-partwise>';
     const beat = { notes: [{ string: 3, fret: 0, id: 1 }], playbackStart: 0, graceType: 0, isRest: false };
     readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value, score: {
-      ...preview.score, tracks: [{ staves: [{ bars: [{ voices: [{ beats: [beat] }] }] }] }] } }));
+      ...preview.score, tracks: [{ staves: [{ tuning: [62, 59, 55, 50, 67], bars: [{ voices: [{ beats: [beat] }] }] }] }] } }));
     inspectMusicXmlNoteTechniques.mockReturnValue({ picking: 'T', fretting: '1', bend: 'none' });
     setMusicXmlHand.mockImplementation((_source: string, _score: unknown, _position: unknown, hand: string, value: string) => `<score-partwise ${hand}="${value}"/>`);
     setMusicXmlBend.mockImplementation((_source: string, _score: unknown, _position: unknown, bend: { amount: number } | null) => `<score-partwise bend="${bend?.amount ?? 'none'}"/>`);
@@ -967,7 +967,7 @@ describe('workspace application', () => {
     runCommand('Pickup…');
     expect(alert()).toContain('cannot be converted (1)');
     for (const name of ['Lyrics & chords…', 'Score settings…', 'Repeat / endings…', 'Time signature…', 'Feel…', 'Set tempo here…', 'Lyric syllable…', 'Duplicate measure…']) {
-      fireEvent.click(screen.getByRole('button', { name: 'Staccato', exact: true }));
+      runCommand('Staccato');
       const before = attempts;
       runCommand(name);
       expect(attempts, name).toBe(before + 1);

@@ -1,17 +1,39 @@
 import { expect, test, type Page } from './fixtures';
 import { enterEditMode } from './support/edit';
+import { clickTool, openGroup, showSurface, toolbox, toolPressed } from './support/tools';
+import { runCommand } from './support/ribbon';
 
 // Standard notation while editing (docs/design/notation-editing.md): the notehead
 // and its fret number are one note.
 const NOTEHEAD = /^$/;
+
+// A palette tool, asserted where it lives: inside its own toolbox group.
+async function pressPaletteTool(page: Page, name: string) {
+  const groups: Record<string, string> = {
+    'Raise a semitone': 'Pitch', 'Flat (♭)': 'Accidentals', 'Automatic spelling': 'Accidentals',
+    'Sharp (♯)': 'Accidentals', 'Natural (♮)': 'Accidentals', 'Courtesy accidental (in parentheses)': 'Accidentals',
+    'Slur': 'Lines', 'Glissando': 'Lines', '8va (octave higher)': 'Octave line',
+    'Cue note': 'Cue note', 'Staccatissimo': 'Articulation', 'Accent': 'Articulation',
+    'Breath mark': 'Breath', 'Caesura': 'Breath', 'Tremolo between notes, 2 strokes': 'Tremolo between notes',
+    'Shake': 'Ornament', 'Schleifer': 'Ornament', 'Snap pizzicato': 'Articulation', 'Scoop': 'Articulation',
+    'Quarter sharp (quarter tone)': 'Quarter tone', 'Red notes': 'Colour', 'Natural harmonic': 'Harmonic',
+    'Measure repeat (%)': 'Measure repeat', 'Single barline': 'Barline', 'Double barline': 'Barline',
+    'System break': 'Layout', 'Trill line': 'Trill line', 'Pedal mark': 'Pedal',
+  };
+  const group = groups[name];
+  if (!group) throw new Error(`No contextual palette group is defined for ${name}`);
+  await clickTool(page, name, group);
+}
 
 async function showNotation(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   await expect(page.getByTestId('notation').locator('svg').first()).toBeVisible({ timeout: 45000 });
   await enterEditMode(page);
-  await page.locator('.edit-notation').click();
+  await page.getByRole('group', { name: 'Editing surface' }).getByRole('button', { name: 'Show both', exact: true }).click();
   await expect(page.getByTestId('notation').locator('svg text').filter({ hasText: NOTEHEAD }).first()).toBeVisible({ timeout: 20000 });
+  // The notation tools live on the palette's notation surface.
+  await showSurface(page, 'Notation');
 }
 
 async function clickNotehead(page: Page, index: number) {
@@ -35,7 +57,7 @@ test('shows standard notation while editing and selects a note from its notehead
   await enterEditMode(page);
 
   const notation = page.getByTestId('notation');
-  const toggle = page.locator('.edit-notation');
+  const toggle = page.getByRole('group', { name: 'Editing surface' }).getByRole('button', { name: 'Show both', exact: true });
   await expect(toggle).toBeEnabled();
   await expect(notation.locator('svg text').filter({ hasText: NOTEHEAD })).toHaveCount(0);
   await toggle.click();
@@ -61,16 +83,15 @@ test('shows standard notation while editing and selects a note from its notehead
 test('sets a dynamic and a hairpin from the notation palette', async ({ page }) => {
   await showNotation(page);
   const notation = page.getByTestId('notation');
-  const press = (name: string) => page.getByRole('button', { name, exact: true }).click();
   // alphaTab draws mf with SMuFL's mezzo-forte glyph (E52D).
   const mezzo = notation.locator('svg text').filter({ hasText: new RegExp(String.fromCodePoint(0xE52D)) });
   await expect(mezzo).toHaveCount(0);
   await clickNotehead(page, 2);
-  await press('Mezzo forte (mf)');
+  await clickTool(page, 'Mezzo forte (mf)', 'Dynamics');
   await expect(page.getByText('Dynamic mf set.')).toBeVisible();
   await expect(mezzo).toHaveCount(1);
-  await expect(page.getByRole('button', { name: 'Mezzo forte (mf)', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await press('Mezzo forte (mf)');
+  await expect(await toolPressed(page, 'Mezzo forte (mf)', 'Dynamics')).toBe('true');
+  await clickTool(page, 'Mezzo forte (mf)', 'Dynamics');
   await expect(page.getByText('Dynamic removed.')).toBeVisible();
   await expect(mezzo).toHaveCount(0);
 
@@ -81,35 +102,34 @@ test('sets a dynamic and a hairpin from the notation palette', async ({ page }) 
   await page.mouse.click(last!.x + last!.width / 2, last!.y + last!.height / 2);
   await page.keyboard.up('Shift');
   await expect(page.getByText('Range', { exact: false }).first()).toBeVisible();
-  await press('Crescendo');
+  await clickTool(page, 'Crescendo', 'Hairpin');
   await expect(page.getByText('Crescendo added.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Crescendo', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await press('Crescendo');
+  await expect(await toolPressed(page, 'Crescendo', 'Hairpin')).toBe('true');
+  await clickTool(page, 'Crescendo', 'Hairpin');
   await expect(page.getByText('Crescendo removed.')).toBeVisible();
 });
 
 test('adds a slur, a glissando and an octave line from the notation palette', async ({ page }) => {
   await showNotation(page);
-  const press = (name: string) => page.getByRole('button', { name, exact: true }).click();
   await clickNotehead(page, 1);
-  await press('Slur');
+  await pressPaletteTool(page, 'Slur');
   await expect(page.getByText('Slur added.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Slur', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(await toolPressed(page, 'Slur', 'Lines')).toBe('true');
   await clickNotehead(page, 3);
-  await press('Glissando');
+  await pressPaletteTool(page, 'Glissando');
   await expect(page.getByText('Glissando added.')).toBeVisible();
   await clickNotehead(page, 5);
-  await press('8va (octave higher)');
+  await pressPaletteTool(page, '8va (octave higher)');
   await expect(page.getByText('8va line added.')).toBeVisible();
-  await expect(page.getByRole('button', { name: '8va (octave higher)', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await press('8va (octave higher)');
+  await expect(await toolPressed(page, '8va (octave higher)', 'Octave line')).toBe('true');
+  await pressPaletteTool(page, '8va (octave higher)');
   await expect(page.getByText('8va line removed.')).toBeVisible();
   await clickNotehead(page, 1);
-  await press('Slur');
+  await pressPaletteTool(page, 'Slur');
   await expect(page.getByText('Slur removed.')).toBeVisible();
   // The last note has no note after it to slur to.
   await clickNotehead(page, await page.getByTestId('notation').locator('svg text').filter({ hasText: NOTEHEAD }).count() - 1);
-  await press('Slur');
+  await pressPaletteTool(page, 'Slur');
   await expect(page.getByRole('alert')).toContainText('no later note');
 });
 
@@ -117,22 +137,22 @@ test('moves a note by semitones and spells it with a flat', async ({ page }) => 
   await showNotation(page);
   const notation = page.getByTestId('notation');
   const status = page.getByRole('status', { name: 'Editor status' });
-  const press = (name: string) => page.getByRole('button', { name, exact: true }).click();
   // The second note is B3 on string 2, fret 0; two semitones up is C♯4 at fret 2.
   await clickNotehead(page, 1);
   await expect(status).toContainText('B3');
-  await press('Raise a semitone');
+  await pressPaletteTool(page, 'Raise a semitone');
   await expect(status).toContainText('fret 1');
-  await press('Raise a semitone');
+  await pressPaletteTool(page, 'Raise a semitone');
   await expect(status).toContainText('fret 2 · C♯4');
   const flats = notation.locator('svg text').filter({ hasText: new RegExp(String.fromCodePoint(0xE260)) });
   const before = await flats.count();
-  await expect(page.getByRole('button', { name: 'Natural (♮)', exact: true })).toBeDisabled();
-  await press('Flat (♭)');
+  await openGroup(page, 'Accidentals');
+  await expect(toolbox(page).getByRole('group', { name: 'Accidentals' }).getByRole('button', { name: 'Natural (♮)', exact: true })).toBeDisabled();
+  await pressPaletteTool(page, 'Flat (♭)');
   await expect(page.getByText('Spelled as flat (♭).')).toBeVisible();
   await expect(async () => expect(await flats.count()).toBeGreaterThan(before)).toPass();
-  await expect(page.getByRole('button', { name: 'Flat (♭)', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await press('Automatic spelling');
+  await expect(await toolPressed(page, 'Flat (♭)', 'Accidentals')).toBe('true');
+  await pressPaletteTool(page, 'Automatic spelling');
   await expect(async () => expect(await flats.count()).toBe(before)).toPass();
   // The sound is the same pitch throughout: still fret 2 on string 2.
   await expect(status).toContainText('fret 2');
@@ -227,40 +247,30 @@ test('marks a note from the keyboard with Alt+letter shortcuts', async ({ page }
   await expect(page.getByText('Staccato removed.')).toBeVisible();
 });
 
-test('marks a note with an articulation from the Notation menu and takes it off again', async ({ page }) => {
+test('marks a note with an articulation from the notation palette and takes it off again', async ({ page }) => {
   await showNotation(page);
   const notation = page.getByTestId('notation');
   await clickNotehead(page, 2);
   await expect(page.getByRole('status', { name: 'Editor status' })).toContainText('M1 B3');
 
-  const toolbar = page.getByRole('toolbar', { name: 'Editing toolbar' });
+  // Articulations live in the notation surface of the contextual palette.
+  await page.getByRole('group', { name: 'Editing surface' }).getByRole('button', { name: 'Notation', exact: true }).click();
+  await openGroup(page, 'Articulation');
   const staccato = /^[]$/;
-  const openGroup = async (group: string) => {
-    await toolbar.getByRole('button', { name: 'Notation', exact: true }).click();
-    await page.getByRole('menu', { name: 'Notation' }).getByRole('menuitem', { name: group }).click();
-  };
-  const choose = async (group: string, name: string) => {
-    await openGroup(group);
-    await page.getByRole('menu', { name: group }).getByRole('menuitem', { name }).click();
-  };
+
   await expect(notation.locator('svg text').filter({ hasText: staccato })).toHaveCount(0);
-  await choose('Articulation', 'Staccato');
+  await clickTool(page, 'Staccato', 'Articulation');
   await expect(page.getByText('Staccato added.')).toBeVisible();
   await expect(notation.locator('svg text').filter({ hasText: staccato })).toHaveCount(1);
 
-  // The menu shows it is on, and choosing it again takes it off.
-  await openGroup('Articulation');
-  await expect(page.getByRole('menu', { name: 'Articulation' }).locator('.context-menu-item-pressed')).toHaveText(/Staccato/);
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
-  // The ribbon takes a press just after a menu closed for the one that closed it.
-  await page.waitForTimeout(400);
-  await choose('Articulation', 'Staccato');
+  // The palette shows it is on, and choosing it again takes it off.
+  await expect(await toolPressed(page, 'Staccato', 'Articulation')).toBe('true');
+  await clickTool(page, 'Staccato', 'Articulation');
   await expect(page.getByText('Staccato removed.')).toBeVisible();
   await expect(notation.locator('svg text').filter({ hasText: staccato })).toHaveCount(0);
 
   // A mark is one undo step.
-  await choose('Ornament', 'Trill');
+  await clickTool(page, 'Trill', 'Ornament');
   await expect(page.getByText('Trill added.')).toBeVisible();
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Redo', exact: true })).toBeEnabled();
@@ -293,16 +303,22 @@ test('note input keeps the typed duration for the notes entered after it', async
 
 test('adds a pedal mark under the staff and takes it out', async ({ page }) => {
   await showNotation(page);
+  await runCommand(page, 'Parts…');
+  const parts = page.getByRole('dialog', { name: 'Parts' });
+  await parts.getByLabel('Part name').fill('Piano');
+  await parts.getByLabel('Part sound').selectOption('0');
+  await parts.getByRole('button', { name: 'Apply settings' }).click();
+  await parts.getByRole('button', { name: 'Close' }).click();
   const notation = page.getByTestId('notation');
   // alphaTab draws a pedal-down mark with SMuFL's pedal glyph (E650) and the line to its end.
   const pedal = notation.locator('svg text').filter({ hasText: new RegExp(String.fromCodePoint(0xE650)) });
   await expect(pedal).toHaveCount(0);
   await clickNotehead(page, 0);
-  await page.getByRole('button', { name: 'Pedal mark', exact: true }).click();
+  await clickTool(page, 'Pedal mark', 'Pedal');
   await expect(page.getByText('Pedal added.')).toBeVisible();
   await expect(pedal.first()).toBeVisible({ timeout: 10000 });
-  await expect(page.getByRole('button', { name: 'Pedal mark', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Pedal mark', exact: true }).click();
+  await expect(await toolPressed(page, 'Pedal mark', 'Pedal')).toBe('true');
+  await clickTool(page, 'Pedal mark', 'Pedal');
   await expect(page.getByText('Pedal removed.')).toBeVisible();
   await expect(pedal).toHaveCount(0);
 });
@@ -313,69 +329,68 @@ test('draws the marks the alphaTab patch adds: cue note, courtesy accidental, st
   const notation = page.getByTestId('notation');
   const glyph = (code: number) => notation.locator('svg text').filter({ hasText: new RegExp(String.fromCodePoint(code)) });
   const heads = notation.locator('svg text').filter({ hasText: NOTEHEAD });
-  const press = (name: string) => page.getByRole('button', { name, exact: true }).click();
   const size = (index: number) => heads.nth(index).evaluate(element => parseFloat(getComputedStyle(element).fontSize));
 
   // A cue note's head is smaller.
   const before = await size(2);
   await clickNotehead(page, 2);
-  await press('Cue note');
+  await pressPaletteTool(page, 'Cue note');
   await expect.poll(() => size(2)).toBeLessThan(before * 0.9);
 
   // A courtesy sharp is drawn between SMuFL's accidental parentheses (E26A, E26B).
   await clickNotehead(page, 4);
-  await press('Raise a semitone');
+  await pressPaletteTool(page, 'Raise a semitone');
   await expect(page.getByText(/semitone/i).first()).toBeVisible();
   await page.waitForTimeout(800);
-  await press('Sharp (♯)');
+  await pressPaletteTool(page, 'Sharp (♯)');
   await page.waitForTimeout(800);
   await expect(glyph(0xE26A)).toHaveCount(0);
-  await press('Courtesy accidental (in parentheses)');
+  await pressPaletteTool(page, 'Courtesy accidental (in parentheses)');
   await expect(glyph(0xE26A)).toHaveCount(1);
   await expect(glyph(0xE26B)).toHaveCount(1);
 
   // Staccatissimo (E4A6), a breath mark (E4CE) and a caesura (E4D1).
   for (const [index, name, code] of [[6, 'Staccatissimo', 0xE4A6], [8, 'Breath mark', 0xE4CE], [10, 'Caesura', 0xE4D1]] as const) {
     await clickNotehead(page, index);
-    await press(name);
+    await pressPaletteTool(page, name);
     await expect(glyph(code)).toHaveCount(1);
   }
 
   // A two-note tremolo: the strokes between the stems are drawn, and the command reports the pair.
   await clickNotehead(page, 20);
-  await press('Tremolo between notes, 2 strokes');
+  await pressPaletteTool(page, 'Tremolo between notes, 2 strokes');
   await expect(page.getByText('Two-note tremolo with 2 strokes added.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Tremolo between notes, 2 strokes', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(await toolPressed(page, 'Tremolo between notes, 2 strokes', 'Tremolo between notes')).toBe('true');
 
   // A shake: the tremblement sign (E56E) over the note.
   await clickNotehead(page, 16);
-  await press('Shake');
+  await pressPaletteTool(page, 'Shake');
   await expect(glyph(0xE56E)).toHaveCount(1);
 
   // A snap pizzicato: SMuFL's sign (E631) is drawn over the note.
   await clickNotehead(page, 24);
-  await press('Snap pizzicato');
+  await pressPaletteTool(page, 'Snap pizzicato');
   await expect(glyph(0xE631)).toHaveCount(1);
 
   // A scoop: SMuFL's brass sign (E5D0) is drawn beside the note.
   await clickNotehead(page, 26);
-  await press('Scoop');
+  await pressPaletteTool(page, 'Scoop');
   await expect(glyph(0xE5D0)).toHaveCount(1);
 
   // A quarter tone: the note takes its own accidental (a natural note first), drawn with the SMuFL sign.
   await clickNotehead(page, 22);
-  await press('Natural (♮)');
-  await press('Quarter sharp (quarter tone)');
+  await pressPaletteTool(page, 'Natural (♮)');
+  await pressPaletteTool(page, 'Quarter sharp (quarter tone)');
   await expect(glyph(0xE282)).toHaveCount(1);
 
   // A schleifer: the slide ornament (E587) over the note.
   await clickNotehead(page, 18);
-  await press('Schleifer');
+  await pressPaletteTool(page, 'Schleifer');
   await expect(glyph(0xE587)).toHaveCount(1);
 
   // A colour: the head and the tab's fret number are drawn in it.
   await clickNotehead(page, 14);
-  await press('Red notes');
+  await pressPaletteTool(page, 'Red notes');
   await expect(page.getByText('Colour red set.')).toBeVisible();
   const reds = () => notation.locator('svg text').filter({ hasText: /^[\uE0A2-\uE0A4]$/ }).evaluateAll(elements => elements.filter(element => {
     const fill = getComputedStyle(element).fill;
@@ -385,7 +400,7 @@ test('draws the marks the alphaTab patch adds: cue note, courtesy accidental, st
 
   // A natural harmonic: the "N.H." label over the staff.
   await clickNotehead(page, 12);
-  await press('Natural harmonic');
+  await pressPaletteTool(page, 'Natural harmonic');
   await expect(notation.locator('svg text').filter({ hasText: /^N\.H\.$/ })).toHaveCount(1);
 });
 
@@ -400,12 +415,12 @@ test('writes a measure as a % repeat of the one before it, and brings its notes 
   // The first note of the second measure (the demo has four notes... find one past measure 1).
   await clickNotehead(page, 8);
   await expect(page.getByRole('status', { name: 'Editor status' })).toContainText('M2');
-  await page.getByRole('button', { name: 'Measure repeat (%)', exact: true }).click();
+  await pressPaletteTool(page, 'Measure repeat (%)');
   await expect(page.getByText('Measure repeat added.')).toBeVisible();
   await expect(sign.first()).toBeVisible({ timeout: 10000 });
   await expect.poll(() => heads.count()).toBeLessThan(before);
-  await expect(page.getByRole('button', { name: 'Measure repeat (%)', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Measure repeat (%)', exact: true }).click();
+  await expect(await toolPressed(page, 'Measure repeat (%)', 'Measure repeat')).toBe('true');
+  await pressPaletteTool(page, 'Measure repeat (%)');
   await expect(page.getByText('Measure repeat removed.')).toBeVisible();
   await expect(sign).toHaveCount(0);
   await expect.poll(() => heads.count()).toBe(before);
@@ -416,15 +431,14 @@ test('gives a measure a double barline and takes it off again', async ({ page })
   const notation = page.getByTestId('notation');
   const lines = notation.locator('svg path, svg rect');
   await clickNotehead(page, 4);
-  const pressed = (name: string) => page.getByRole('button', { name, exact: true });
-  await expect(pressed('Single barline')).toHaveAttribute('aria-pressed', 'true');
-  await pressed('Double barline').click();
+  await expect(await toolPressed(page, 'Single barline', 'Barline')).toBe('true');
+  await pressPaletteTool(page, 'Double barline');
   await expect(page.getByText('Double barline set.')).toBeVisible();
-  await expect(pressed('Double barline')).toHaveAttribute('aria-pressed', 'true');
-  await expect(pressed('Single barline')).toHaveAttribute('aria-pressed', 'false');
+  await expect(await toolPressed(page, 'Double barline', 'Barline')).toBe('true');
+  await expect(await toolPressed(page, 'Single barline', 'Barline')).toBe('false');
   await expect(lines.first()).toBeVisible();
-  await pressed('Single barline').click();
-  await expect(pressed('Single barline')).toHaveAttribute('aria-pressed', 'true');
+  await pressPaletteTool(page, 'Single barline');
+  await expect(await toolPressed(page, 'Single barline', 'Barline')).toBe('true');
 });
 
 test('starts a new system at a measure', async ({ page }) => {
@@ -433,13 +447,13 @@ test('starts a new system at a measure', async ({ page }) => {
   await expect(page.getByRole('status', { name: 'Editor status' })).toContainText('M3');
   const selected = async () => (await page.locator('.editor-note-selection').first().boundingBox())!;
   const before = await selected();
-  await page.getByRole('button', { name: 'System break', exact: true }).click();
+  await pressPaletteTool(page, 'System break');
   await expect(page.getByText('System break added.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'System break', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(await toolPressed(page, 'System break', 'Layout')).toBe('true');
   // Measure 3 now opens a new row: it sits lower, and further left.
   await expect.poll(async () => (await selected()).y, { timeout: 10000 }).toBeGreaterThan(before.y + 40);
   expect((await selected()).x).toBeLessThan(before.x);
-  await page.getByRole('button', { name: 'System break', exact: true }).click();
+  await pressPaletteTool(page, 'System break');
   await expect(page.getByText('System break removed.')).toBeVisible();
   // Back in the first row, at the same place along it.
   await expect.poll(async () => Math.abs((await selected()).x - before.x), { timeout: 10000 }).toBeLessThan(5);
@@ -455,11 +469,11 @@ test('draws a trill line over a range of notes and takes it out again', async ({
   await page.keyboard.down('Shift');
   await clickNotehead(page, 4);
   await page.keyboard.up('Shift');
-  await page.getByRole('button', { name: 'Trill line', exact: true }).click();
+  await pressPaletteTool(page, 'Trill line');
   await expect(page.getByText('Trill line added.')).toBeVisible();
   await expect(trill.first()).toBeVisible({ timeout: 10000 });
-  await expect(page.getByRole('button', { name: 'Trill line', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Trill line', exact: true }).click();
+  await expect(await toolPressed(page, 'Trill line', 'Trill line')).toBe('true');
+  await pressPaletteTool(page, 'Trill line');
   await expect(page.getByText('Trill line removed.')).toBeVisible();
   await expect(trill).toHaveCount(0);
 });

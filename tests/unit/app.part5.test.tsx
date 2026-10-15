@@ -3,7 +3,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/frontend/App';
-import { withRibbonCommand } from './support/ribbon-command';
+import { fretApply, withRibbonCommand } from './support/ribbon-command';
 import { retainPreviewIdentities } from './support/preview-identities';
 import { demo } from '../../app/frontend/music/score';
 import { exportAscii } from '../../app/frontend/music/ascii';
@@ -318,7 +318,7 @@ describe('workspace application', () => {
     // A second preview, then the score changes under it.
     fireEvent.click(screen.getByTestId('choose-note'));
     runCommand('Duplicate measure…');
-    fireEvent.click(screen.getByRole('button', { name: 'Staccato', exact: true }));
+    runCommand('Staccato');
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Duplicate measure', hidden: true })).getByRole('button', { name: 'Duplicate measure', exact: true, hidden: true }));
     expect(screen.getByRole('alert').textContent).toContain('score changed since this duplication preview');
   });
@@ -351,9 +351,10 @@ describe('workspace application', () => {
     const undo = () => fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     const undoEnabled = () => !screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled');
     // The fret steps up and down by one.
-    fireEvent.click(screen.getByRole('button', { name: 'Raise fret' }));
+    const stepper = screen.getByLabelText('Fret').parentElement!;
+    fireEvent.click(within(stepper).getByRole('button', { name: 'Raise fret' }));
     expect(undoEnabled()).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Lower fret' }));
+    fireEvent.click(within(stepper).getByRole('button', { name: 'Lower fret' }));
     undo();
     undo();
     // A dotted value, and a range set from its two ends and cleared again.
@@ -367,7 +368,7 @@ describe('workspace application', () => {
     expect(commandDisabled('Clear selection')).toBe(true);
     fireEvent.click(screen.getByTestId('choose-empty'));
     fireEvent.change(screen.getByLabelText('Selection string'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Raise fret' }));
+    fireEvent.click(within(screen.getByLabelText('Fret').parentElement!).getByRole('button', { name: 'Raise fret' }));
     expect(screen.getByLabelText<HTMLInputElement>('Fret').value).toBe('0');
     expect(undoEnabled()).toBe(true);
     undo();
@@ -471,7 +472,7 @@ describe('workspace application', () => {
     // A save answered with a conflict, and the newer version then gone: the reload says so.
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.click(screen.getByRole('button', { name: 'Staccato', exact: true }));
+    runCommand('Staccato');
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await screen.findByRole('dialog', { name: 'Score changed in another tab' });
     fireEvent.click(screen.getByRole('button', { name: 'Reload saved version…' }));
@@ -486,7 +487,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply', exact: true, hidden: false }));
+    fireEvent.click(fretApply());
     expect(screen.getByText('Unsaved changes')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Practice', exact: true }));
     openImport();
