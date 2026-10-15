@@ -15,7 +15,7 @@ import { createBlankMusicXml, promoteNativeScore, readMusicXml, toImportedScoreD
 import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, inspectMusicXmlTransitions, removeMusicXmlTransition, inspectMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo, inspectMusicXmlLyrics, setMusicXmlLyric, setMusicXmlStandaloneLyrics, changeMusicXmlAnchor, chordSpellingName, inspectMusicXmlAnchor, setMusicXmlBend, setMusicXmlHand, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, graceBeatPlacement, addMusicXmlNote, applyMusicXmlEdits, removeMusicXmlGrace, changeMusicXmlDuration, createMusicXmlTriplet, createMusicXmlTuplet, insertMusicXmlBeat,
   addMusicXmlVoice, removeMusicXmlVoice, measureTabVoices, confirmMusicXmlFret, inspectMusicXmlFeel, setMusicXmlFeel, deleteMusicXmlMeasure, duplicateMusicXmlMeasure, inspectMusicXmlRepeatEndings, inspectMusicXmlTie, inspectMusicXmlTriplet, insertMusicXmlMeasure, musicXmlEditorState,
   removeMusicXmlNotes, removeMusicXmlRepeat, removeMusicXmlTie, removeMusicXmlTriplet, sourceTabNoteRecords, setMusicXmlMarks, setMusicXmlDynamic, addMusicXmlHairpin, removeMusicXmlHairpin, addMusicXmlSlur, removeMusicXmlSlur, addMusicXmlGraceSlur, removeMusicXmlGraceSlur, addMusicXmlGlissando, removeMusicXmlGlissando, addMusicXmlOttava, removeMusicXmlOttava, setMusicXmlSpelling, setMusicXmlQuarterTone, transposeMusicXmlBeats, setMusicXmlStems, setMusicXmlStemShift, type StemShiftMove, setMusicXmlNoteheads, setMusicXmlBeams, setMusicXmlCues, setMusicXmlColors, type NoteColor, setMusicXmlCourtesy, inspectSticking, toggleSticking, addMusicXmlPedal, removeMusicXmlPedal, type Sticking, type BeamMode, setMusicXmlClef, setMusicXmlKey, inspectMusicXmlKey, setMusicXmlNavigation, type NavigationMark, type ClefId, type StemDirection, type Notehead, type Spelling, type OttavaKind, type MarkId, type DynamicId, type HairpinKind,
-  type Feel, type MeasureClipboard, type MeasureCut, type NoteTransition, type TransitionKind, type LocalTempoInfo, type ScoreSettingsInfo, type BeatLyric, type LyricSyllabic, type AnchorItem, type AnchorKind, type ChordSpelling, type FrettingHand, type NoteBend, type PickingHand, type GraceBeatSpec, type GracePlacement, type RepeatEndings, type RepeatRegion, type TiePosition } from './music/musicxml-editor';
+  type Feel, type MeasureClipboard, type MeasureCut, type NoteTransition, type TransitionKind, type LocalTempoInfo, type ScoreSettingsInfo, type BeatLyric, type LyricSyllabic, type TextPlacement, type AnchorItem, type AnchorKind, type ChordSpelling, type FrettingHand, type NoteBend, type PickingHand, type GraceBeatSpec, type GracePlacement, type RepeatEndings, type RepeatRegion, type TiePosition } from './music/musicxml-editor';
 import { documentKey, emptyHistory, record, travel, type Snapshot } from './editor/history';
 import { passagePositions, passagePositionsAllVoices, principalBeat, withinPassage } from './editor/passage';
 import { INPUT_DURATIONS, INPUT_SHIFTS, nearestPitch } from './editor/noteInput';
@@ -1558,7 +1558,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       setError('');
     } catch (failure) { setError((failure as Error).message); }
   });
-  function applyAnchor(anchorChoice: number | 'new', value: ChordSpelling | string | null): string | null {
+  function applyAnchor(anchorChoice: number | 'new', value: ChordSpelling | string | null, placement?: TextPlacement): string | null {
     const { base, selection: target, kind, items } = anchorTarget!;
     if (anchorTarget!.originalKey !== documentKey(currentDocument)) { setAnchorTarget(null); setError('The score changed since this text was opened. Open it again.'); return null; }
     const name = ANCHOR_NAMES[kind].item;
@@ -1566,7 +1566,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     const shown = value === null ? items[anchorChoice as number].text : typeof value === 'string' ? value.trim() : chordSpellingName(value);
     const where = kind === 'section' ? `measure ${target.measure}` : `measure ${target.measure}, beat ${target.beat}`;
     try {
-      const nextSource = changeMusicXmlAnchor(base.source, base.score, anchorPosition(target), kind, anchorChoice === 'new' ? null : anchorChoice, value);
+      const nextSource = changeMusicXmlAnchor(base.source, base.score, anchorPosition(target), kind, anchorChoice === 'new' ? null : anchorChoice, value, placement);
       const nextPreview = withPreviewTitle(readMusicXml(nextSource, base.filename, base.sourceFormat,
         base.sourceIdentity ? { source: base.source, map: base.sourceIdentity } : undefined), base.score.title);
       const after = selectionAtPosition(target, score, nextPreview, {});
@@ -1598,7 +1598,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       setError('');
     } catch (failure) { setError((failure as Error).message); }
   });
-  function applyLyric(verse: number, value: { text: string; syllabic: LyricSyllabic } | null): string | null {
+  function applyLyric(verse: number, value: { text: string; syllabic: LyricSyllabic; placement: TextPlacement } | null): string | null {
     const { base, selection: target } = lyricTarget!;
     const remove = value === null;
     if (lyricTarget!.originalKey !== documentKey(currentDocument)) { setLyricTarget(null); setError('The score changed since this lyric was opened. Open it again.'); return null; }

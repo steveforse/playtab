@@ -16,6 +16,7 @@ const staccatoId = 'mark-staccato';
 const bassClefId = 'clef-F4';
 const commandLabels: Record<string, string> = {
   'mark-snap-pizzicato': 'Snap pizzicato', 'mark-open': 'Open (o)', 'mark-stopped': 'Stopped (+)',
+  'dynamic-f': 'Forte (f)',
   triplet: 'Triplet', 'make-rest': 'Make rest',
 };
 const commands = (hidden: string[] = [], disabled: string[] = []): EditorCommands => Object.fromEntries(ids.map(id => {
@@ -87,6 +88,9 @@ describe('ContextualToolbox', () => {
     expect(screen.getByRole('button', { name: 'Open (o)' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Stopped (+)' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Make rest' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Dynamics' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Forte (f)' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Hairpin' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Fret is correct' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Edit fret…' })).toBeNull();
   });

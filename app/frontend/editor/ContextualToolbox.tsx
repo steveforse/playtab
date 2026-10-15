@@ -160,8 +160,9 @@ export function ContextualToolbox({ surface, commands, instrument }: {
     const tabGroups: ToolboxGroup[] = [
       { label: 'String techniques', ids: ['hammer-on', 'pull-off', 'slide', 'bend', 'tie', ...STRING_MARK_IDS] },
     ];
+    const tabDynamics = commonNotation.filter(group => group.label === 'Dynamics' || group.label === 'Hairpin');
     const selected = surface === 'tab'
-      ? [sharedGroups[1], ...tabGroups, sharedGroups[0], sharedGroups[3]]
+      ? [sharedGroups[1], ...tabGroups, sharedGroups[0], sharedGroups[3], ...tabDynamics]
       : [...sharedGroups.slice(0, 3), sharedGroups[3], ...notationWithArticulation];
 
     return selected.flatMap(group => {
