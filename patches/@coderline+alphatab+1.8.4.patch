@@ -832,7 +832,7 @@ index b6203da..d5abe30 100644
  	createNewGlyph(_renderer, beat) {
 -		return new DynamicsGlyph(0, 0, beat.dynamics);
 +		const glyph = new DynamicsGlyph(0, 0, beat.dynamics);
-+		glyph.playtabTabDynamic = _renderer.staff.showTablature;
++		glyph.playtabTabDynamic = beat.voice.bar.staff.tuning.length > 0;
 +		return glyph;
  	}
  	canExpand(_from, _to) {
