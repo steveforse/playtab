@@ -30,7 +30,7 @@ async function showNotation(page: Page) {
   await page.goto('/');
   await expect(page.getByTestId('notation').locator('svg').first()).toBeVisible({ timeout: 45000 });
   await enterEditMode(page);
-  await (await editingSurfaceGroup(page)).getByRole('button', { name: 'Show both', exact: true }).click();
+  await (await editingSurfaceGroup(page)).getByRole('button', { name: 'Notation', exact: true }).click();
   await expect(page.getByTestId('notation').locator('svg text').filter({ hasText: NOTEHEAD }).first()).toBeVisible({ timeout: 20000 });
   // The notation tools live on the palette's notation surface.
   await showSurface(page, 'Notation');
@@ -57,11 +57,12 @@ test('shows standard notation while editing and selects a note from its notehead
   await enterEditMode(page);
 
   const notation = page.getByTestId('notation');
-  const toggle = (await editingSurfaceGroup(page)).getByRole('button', { name: 'Show both', exact: true });
+  const toggle = (await editingSurfaceGroup(page)).getByRole('button', { name: 'Notation', exact: true });
   await expect(toggle).toBeEnabled();
   await expect(notation.locator('svg text').filter({ hasText: NOTEHEAD })).toHaveCount(0);
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: /^View/ }).click();
   const heads = notation.locator('svg text').filter({ hasText: NOTEHEAD });
   await expect(heads.first()).toBeVisible({ timeout: 20000 });
 
@@ -76,6 +77,7 @@ test('shows standard notation while editing and selects a note from its notehead
   await clickNotehead(page, 4);
   await expect(status).toContainText('M1 B5');
   await expect(page.locator('.editor-note-selection')).toHaveCount(2);
+  await page.getByRole('button', { name: /^View/ }).click();
   await toggle.click();
   await expect(heads).toHaveCount(0);
 });
@@ -276,15 +278,12 @@ test('marks a note with an articulation from the notation palette and takes it o
   await expect(page.getByRole('button', { name: 'Redo', exact: true })).toBeEnabled();
 });
 
-test('note input keeps the typed duration for the notes entered after it', async ({ page }) => {
+test('notation input keeps the typed duration for the notes entered after it', async ({ page }) => {
   await showNotation(page);
   const status = page.getByRole('status', { name: 'Editor status' });
   await clickNotehead(page, 0);
   await expect(status).toContainText('M1 B1');
-  await page.getByRole('button', { name: 'Score', exact: true }).click();
-  await page.getByRole('menuitem', { name: /^Note input/ }).click();
-  await expect(page.getByText('Note input on', { exact: false })).toBeVisible();
-  // R turns the selected note into a rest; the digit sets its duration, the letter enters a note on it.
+  // In Music Notation, R makes a rest, a digit sets duration, and a letter enters pitch.
   await clickNotehead(page, 0);
   await page.keyboard.press('r');
   await page.keyboard.press('3');

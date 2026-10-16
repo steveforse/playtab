@@ -42,8 +42,6 @@
   .at-cursors,
   .at-selection,
   .editor-note-selection,
-  .editor-range-endpoint,
-  .editor-passage-band,
   .playback-range-band {
     display: none !important;
   }

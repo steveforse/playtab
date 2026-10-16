@@ -5,7 +5,7 @@ import { Icon } from '../ui/icons';
 import { useModalDialog } from './useModalDialog';
 import '../styles/parts-workspace.css';
 
-/** Part selection strip and modal mixer used by the edit workspace. */
+/** Parts and mixer dialog opened from the edit-workspace title bar. */
 export function PartsWorkspace({
   names, tracks, activePart, onSelectPart, shown, onShowChange, mix, onMixChange,
   onPartChange, editable, onAddPart, order, onMovePart, onRemovePart, note, settingsOpen, onSettingsClose, returnFocus,
@@ -35,7 +35,6 @@ export function PartsWorkspace({
   const selectedName = names[activePart] ?? names[0] ?? 'No part';
   const summary = mix.reduce((count, part) => count + (part.mute || part.solo ? 1 : 0), 0);
   const scoreOrder = (order ?? names.map((_, index) => index)).filter(index => index >= 0 && index < names.length);
-  const tabOrder = scoreOrder;
   const panelIndexes = [activePart, ...names.map((_, index) => index).filter(index => index !== activePart)];
   const panelIndexOf = (partIndex: number) => panelIndexes.indexOf(partIndex);
   const panelShown = shown.map(panelIndexOf).filter(index => index >= 0);
@@ -49,44 +48,21 @@ export function PartsWorkspace({
   };
   const returnShown = (next: number[]) => onShowChange(next.map(index => panelIndexes[index]).filter(index => index !== undefined));
 
-  return <section className="parts-workspace" aria-label="Parts workspace">
-    <div className="parts-workspace-strip">
-      <span className="parts-workspace-label">PARTS</span>
-      <div className="parts-workspace-tabs" role="group" aria-label="Edit a part">
-        {tabOrder.map(index => {
-          const name = names[index];
-          const part = mix[index] ?? { mute: false, solo: false, volume: 1 };
-          return <button key={index} type="button" className="parts-workspace-tab"
-            aria-pressed={activePart === index} aria-current={activePart === index ? 'true' : undefined}
-            disabled={!canEdit[index]}
-            title={!canEdit[index] ? `${name} cannot be edited` : `Edit ${name}`}
-            aria-label={`Edit ${name}${part.mute ? ', muted' : ''}${part.solo ? ', solo' : ''}`}
-            onClick={() => { if (activePart !== index) onSelectPart(index); }}>
-            <span className="parts-workspace-tab-name">{name}</span>
-            {(part.mute || part.solo) && <span className="parts-workspace-indicators" aria-hidden="true">
-              {part.mute && <span className="is-muted">M</span>}{part.solo && <span className="is-solo">S</span>}
-            </span>}
-          </button>;
-        })}
+  return <dialog ref={dialog} className="parts-workspace-dialog" aria-label="Parts & mixer" onCancel={event => { event.preventDefault(); onSettingsClose(); }}>
+    {settingsOpen && <>
+      <header className="parts-workspace-drawer-head">
+        <div><h2>Parts &amp; mixer</h2><span>{names.length} {names.length === 1 ? 'part' : 'parts'} · {selectedName} selected{summary ? ` · ${summary} mix setting${summary === 1 ? '' : 's'}` : ' · all parts audible'}</span></div>
+        <button type="button" className="parts-workspace-close" aria-label="Close parts and mixer" data-dialog-first
+          onClick={onSettingsClose}><Icon name="clear" size={15} /></button>
+      </header>
+      <div className="parts-workspace-drawer-body" role="region" aria-label="Parts and mixer">
+        <PartsPanel names={panelIndexes.map(index => names[index])} tracks={panelIndexes.map(index => tracks[index])}
+          shown={panelShown} onShowChange={returnShown} mix={panelMix} onMixChange={returnMix}
+          onPartChange={onPartChange && ((index, change) => onPartChange(panelIndexes[index], change))} editing={true}
+          editable={panelEditable} onEditPart={index => onSelectPart(panelIndexes[index])} onAddPart={onAddPart}
+          order={panelOrder} onMovePart={onMovePart && ((index, direction) => onMovePart(panelIndexes[index], direction))}
+          onRemovePart={onRemovePart && ((index, opener) => onRemovePart(panelIndexes[index], opener))} note={note} />
       </div>
-    </div>
-
-    <dialog ref={dialog} className="parts-workspace-dialog" aria-label="Parts & mixer" onCancel={event => { event.preventDefault(); onSettingsClose(); }}>
-      {settingsOpen && <>
-        <header className="parts-workspace-drawer-head">
-          <div><h2>Parts &amp; mixer</h2><span>{names.length} {names.length === 1 ? 'part' : 'parts'} · {selectedName} selected{summary ? ` · ${summary} mix setting${summary === 1 ? '' : 's'}` : ' · all parts audible'}</span></div>
-          <button type="button" className="parts-workspace-close" aria-label="Close parts and mixer" data-dialog-first
-            onClick={onSettingsClose}><Icon name="clear" size={15} /></button>
-        </header>
-        <div className="parts-workspace-drawer-body" role="region" aria-label="Parts and mixer">
-          <PartsPanel names={panelIndexes.map(index => names[index])} tracks={panelIndexes.map(index => tracks[index])}
-            shown={panelShown} onShowChange={returnShown} mix={panelMix} onMixChange={returnMix}
-            onPartChange={onPartChange && ((index, change) => onPartChange(panelIndexes[index], change))} editing={true}
-            editable={panelEditable} onEditPart={index => onSelectPart(panelIndexes[index])} onAddPart={onAddPart}
-            order={panelOrder} onMovePart={onMovePart && ((index, direction) => onMovePart(panelIndexes[index], direction))}
-            onRemovePart={onRemovePart && ((index, opener) => onRemovePart(panelIndexes[index], opener))} note={note} />
-        </div>
-      </>}
-    </dialog>
-  </section>;
+    </>}
+  </dialog>;
 }

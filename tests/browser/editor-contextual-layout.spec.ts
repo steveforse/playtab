@@ -19,26 +19,44 @@ test('filters the toolbox by editing surface and remembers each part surface', a
   const tools = page.getByRole('complementary', { name: 'Editing tools' });
   const notation = surface.getByRole('button', { name: 'Notation', exact: true });
   const tablature = surface.getByRole('button', { name: 'Tablature', exact: true });
-  const parts = page.getByRole('group', { name: 'Edit a part' });
+  const partsButton = page.getByRole('button', { name: /Parts & mixer/ });
 
   await notation.click();
   await expect(notation).toHaveAttribute('aria-pressed', 'true');
+  await expect(tablature).toHaveAttribute('aria-pressed', 'true');
   await expect(tools).toContainText('Pitch spelling');
   await expect(tools).not.toContainText('Fret entry');
 
   await tablature.click();
+  await expect(tablature).toHaveAttribute('aria-pressed', 'false');
+  await expect(notation).toHaveAttribute('aria-pressed', 'true');
+  await expect(notation).toHaveAttribute('aria-disabled', 'true');
+  await expect(tools).toContainText('Pitch spelling');
+
+  await tablature.click();
   await expect(tablature).toHaveAttribute('aria-pressed', 'true');
-  await expect(tools).toContainText('Fret number');
+  await notation.click();
+  await expect(notation).toHaveAttribute('aria-pressed', 'false');
+  await expect(tablature).toHaveAttribute('aria-pressed', 'true');
+  await expect(tools).toContainText('TOOLBOX — Tablature');
   await expect(tools).toContainText('String techniques');
   await expect(tools).not.toContainText('Pitch spelling');
   await expect(tools).toContainText('Dynamics');
 
-  // Guitar remembers its own tab surface while Banjo keeps notation mode.
+  // The active editing context is remembered for each part even when both staves are visible.
   await notation.click();
+  await partsButton.click();
+  const partsDialog = page.getByRole('dialog', { name: 'Parts & mixer' });
+  const parts = partsDialog.getByRole('region', { name: 'Parts', exact: true });
   await parts.getByRole('button', { name: 'Edit Guitar' }).click();
-  await expect(parts.getByRole('button', { name: 'Edit Guitar' })).toHaveAttribute('aria-pressed', 'true');
+  await partsDialog.getByRole('button', { name: 'Close parts and mixer' }).click();
+  await page.getByRole('button', { name: /^View/ }).click();
   await expect(tablature).toHaveAttribute('aria-pressed', 'true');
+  await expect(tools).toContainText('TOOLBOX — Tablature');
+  await partsButton.click();
   await parts.getByRole('button', { name: 'Edit Banjo' }).click();
+  await partsDialog.getByRole('button', { name: 'Close parts and mixer' }).click();
+  await page.getByRole('button', { name: /^View/ }).click();
   await expect(notation).toHaveAttribute('aria-pressed', 'true');
   await expect(tools).toContainText('Pitch spelling');
 });
@@ -47,7 +65,8 @@ test('opens the Parts and mixer dialog for visibility, playback mix, volume, and
   await openBandEditor(page);
 
   // Keep a direct locator so the collapsed drawer can be asserted while hidden.
-  const drawer = page.locator('[aria-label="Parts and mixer"]');
+  const dialog = page.getByRole('dialog', { name: 'Parts & mixer' });
+  const drawer = dialog.getByRole('region', { name: 'Parts and mixer' });
   await expect(drawer).toBeHidden();
   await page.getByRole('button', { name: /Parts & mixer/ }).click();
   await expect(drawer).toBeVisible();
@@ -76,15 +95,20 @@ test('opens the Parts and mixer dialog for visibility, playback mix, volume, and
 
   // Closing the dialog hands focus back to the title-bar button that opened it.
   const dock = page.getByRole('button', { name: /Parts & mixer/ });
-  await drawer.getByRole('button', { name: 'Close parts and mixer' }).click();
+  await dialog.getByRole('button', { name: 'Close parts and mixer' }).click();
   await expect(drawer).toBeHidden();
   await expect(dock).toBeFocused();
 });
 
-test('notation-only editing selects a note and Show both exposes the matching tab', async ({ page }) => {
+test('editing surfaces toggle independently and keep at least one staff visible', async ({ page }) => {
   await openBandEditor(page);
   const surface = await editingSurfaceGroup(page);
   await surface.getByRole('button', { name: 'Notation', exact: true }).click();
+  await surface.getByRole('button', { name: 'Tablature', exact: true }).click();
+  await expect(surface.getByRole('button', { name: 'Notation', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(surface.getByRole('button', { name: 'Tablature', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await expect(surface.getByRole('button', { name: 'Notation', exact: true })).toHaveAttribute('aria-disabled', 'true');
+  await page.getByRole('button', { name: /^View/ }).click();
   const noteheads = page.getByTestId('notation').locator('svg text').filter({ hasText: /^$/ });
   await expect(noteheads.first()).toBeVisible({ timeout: 20000 });
   const note = noteheads.first();
@@ -98,16 +122,14 @@ test('notation-only editing selects a note and Show both exposes the matching ta
   await page.mouse.click(point.x, point.y);
   await expect(page.getByRole('status', { name: 'Editor status' })).toContainText('M1 B1');
   await expect(page.locator('.editor-note-selection')).toHaveCount(1);
-  await surface.getByRole('button', { name: 'Show both' }).click();
+  await page.getByRole('button', { name: /^View/ }).click();
+  await surface.getByRole('button', { name: 'Tablature', exact: true }).click();
   await expect(page.locator('.editor-note-selection')).toHaveCount(2);
-  const fret = page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first();
-  await expect(fret).toBeVisible();
-  await fret.click();
   await expect(surface.getByRole('button', { name: 'Tablature', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('complementary', { name: 'Editing tools' })).toContainText('Fret number');
+  await expect(page.getByRole('complementary', { name: 'Editing tools' })).toContainText('TOOLBOX — Tablature');
 });
 
-test('fits four toolbox buttons and aligns the toolbox and playback bar to the viewport', async ({ page }) => {
+test('fits four toolbox buttons and fills the left gutter below the toolbox', async ({ page }) => {
   await openBandEditor(page);
   const firstGroup = page.locator('.contextual-toolbox-group').first();
   if (!(await firstGroup.evaluate(element => (element as HTMLDetailsElement).open))) await firstGroup.locator('summary').click();
@@ -118,10 +140,11 @@ test('fits four toolbox buttons and aligns the toolbox and playback bar to the v
     const lastButton = buttons[buttons.length - 1].getBoundingClientRect();
     const bar = document.querySelector('.wb-bottombar')!.getBoundingClientRect();
     return { toolboxWidth: toolbox.width, toolboxRight: toolbox.right, toolboxBottom: toolbox.bottom, lastButtonRight: lastButton.right,
-      barTop: bar.top, barBottom: bar.bottom, viewportBottom: window.innerHeight };
+      barLeft: bar.left, barTop: bar.top, barBottom: bar.bottom, viewportBottom: window.innerHeight };
   });
   expect(layout.toolboxWidth).toBe(165);
   expect(layout.lastButtonRight).toBeLessThanOrEqual(layout.toolboxRight);
-  expect(Math.abs(layout.toolboxBottom - layout.barTop)).toBeLessThanOrEqual(1);
+  expect(Math.abs(layout.toolboxBottom - layout.viewportBottom)).toBeLessThanOrEqual(1);
+  expect(layout.barLeft).toBeGreaterThanOrEqual(layout.toolboxRight - 1);
   expect(Math.abs(layout.barBottom - layout.viewportBottom)).toBeLessThanOrEqual(1);
 });

@@ -46,7 +46,7 @@ describe('entering a note from the staff', () => {
     const onAlternative = vi.fn();
     const commands = new Proxy({}, { get: () => ({ label: 'x', run: () => undefined }) }) as never;
     render(<SelectionInspector selection={selection} details={{ offset: 'Offset 0', pitch: 'Closed Hi-Hat', grace: null }} measureCount={1} beatCount={1} onNavigate={() => undefined}
-      fretDraft="" onFretDraft={() => undefined} onMoveTo={() => undefined} moveMode="fret" onMoveMode={() => undefined} commands={commands}
+      fretDraft="" onFretDraft={() => undefined} commands={commands}
       staffNote={{ string: 1, fret: 0, pitch: 'Closed Hi-Hat' }} onAddStaffNote={() => undefined}
       staffAlternatives={[{ string: 2, fret: 0, pitch: 'Open Hi-Hat' }]} onAddStaffAlternative={onAlternative} />);
     fireEvent.click(screen.getByRole('button', { name: 'Add Open Hi-Hat · fret 0' }));
@@ -58,7 +58,7 @@ describe('entering a note from the staff', () => {
     const onAdd = vi.fn();
     const commands = new Proxy({}, { get: () => ({ label: 'x', run: () => undefined }) }) as never;
     const props = { selection, details: { offset: 'Offset 0', pitch: 'G3', grace: null }, measureCount: 1, beatCount: 1, onNavigate: () => undefined, fretDraft: '', onFretDraft: () => undefined,
-      onMoveTo: () => undefined, moveMode: 'fret' as const, onMoveMode: () => undefined, commands };
+      commands };
     const { rerender } = render(<SelectionInspector {...props} />);
     expect(screen.queryByRole('button', { name: /^Add G3/ })).toBeNull();
     rerender(<SelectionInspector {...props} staffNote={{ string: 3, fret: 0, pitch: 'G3' }} onAddStaffNote={onAdd} />);

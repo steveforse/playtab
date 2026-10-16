@@ -2,7 +2,7 @@ import { expectSaved } from './support/save';
 import { importAscii, openFile } from './support/file';
 import { openLibrary } from './support/library';
 import { expect, test } from './fixtures';
-import { applyFret, properties } from './support/tools';
+import { applyFret, moveSelectedNote, properties } from './support/tools';
 import { enterEditMode } from './support/edit';
 import { exportAscii } from '../../app/frontend/music/ascii';
 import { demo } from '../../app/frontend/music/score';
@@ -21,7 +21,7 @@ test('ED-03 applies a fret field edit and moves a note to another string', async
   await applyFret(page);
   await expect(properties(page)).toContainText('Fret 12');
   await expect(notation.locator('svg text').filter({ hasText: /^12$/ })).toHaveCount(1);
-  await page.getByRole('button', { name: 'String 2', exact: true }).click();
+  await moveSelectedNote(page, 2);
   await expect(properties(page)).toContainText('String 2');
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
@@ -50,7 +50,7 @@ test('ED-03 moves an imported note without breaking paired notation', async ({ p
   const note = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   const box = (await note.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.getByRole('button', { name: 'String 2', exact: true }).click();
+  await moveSelectedNote(page, 2);
   await expect(properties(page)).toContainText('String 2');
   await page.getByLabel('Fret', { exact: true }).fill('7');
   await applyFret(page);

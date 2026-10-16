@@ -1,7 +1,7 @@
 import type { AnchorKind, BendAmount, ChordQuality, ChordRoot, ChordSpelling, TransitionKind } from '../music/musicxml-editor';
 
 // User-facing names shared by the editor sidebar, dialogs and messages.
-export const BEND_LABELS: Record<BendAmount, string> = { 1: '1/2 step', 2: 'Whole step', 3: '1½ steps', 4: '2 steps' };
+export const BEND_LABELS: Record<BendAmount, string> = { 0.5: '1/4 tone', 1: '1/2 step', 2: 'Whole step', 3: '1½ steps', 4: '2 steps' };
 export const ANCHOR_NAMES: Record<AnchorKind, { title: string; item: string }> = {
   chord: { title: 'Chord name', item: 'chord' }, words: { title: 'Annotation', item: 'annotation' }, section: { title: 'Section label', item: 'section' } };
 export const CHORD_QUALITIES: [ChordQuality, string][] = [['major', 'Major'], ['minor', 'Minor'], ['dominant', '7'], ['major-seventh', 'maj7'],

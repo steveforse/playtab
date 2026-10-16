@@ -7,13 +7,13 @@ export type SelectionDetails = { offset: string; pitch: string; grace: { options
   // A drum part: its lanes' open drums and the selected hit's drum.
   drums?: boolean; tuning?: number[]; pitchValue?: number | null };
 export type MoveOutcome = { destination: number; fret: number; pitch: string; reason: string | null };
-type Navigation = Partial<Pick<ScoreSelection, 'measure' | 'beat' | 'voice' | 'string'>>;
+type Navigation = Partial<Pick<ScoreSelection, 'measure' | 'beat' | 'string'>>;
 
 // What is selected and its editable values: the location (as the Go to
 // fields), the fret, the string it is on, and for drums the drum. Other
 // commands are in the ribbon and the right-click menu.
 export function SelectionInspector({ selection, details, measureCount, beatCount, onNavigate, fretDraft, onFretDraft,
-  onMoveTo, moveMode, onMoveMode, commands, strings = 5, onDrum, staffNote, onAddStaffNote, staffAlternatives, onAddStaffAlternative }: {
+  commands, strings = 5, onDrum, staffNote, onAddStaffNote, staffAlternatives, onAddStaffAlternative }: {
   selection: ScoreSelection; details: SelectionDetails | null; measureCount: number; beatCount: number; onNavigate: (changes: Navigation) => void;
   fretDraft: string; onFretDraft: (value: string) => void;
   // The edited part's string count.
@@ -24,7 +24,6 @@ export function SelectionInspector({ selection, details, measureCount, beatCount
   staffNote?: { string: number; fret: number; pitch: string } | null; onAddStaffNote?: () => void;
   // Other drums on the clicked line of a percussion staff.
   staffAlternatives?: { string: number; fret: number; pitch: string }[]; onAddStaffAlternative?: (alternative: { string: number; fret: number }) => void;
-  onMoveTo: (string: number) => void; moveMode: 'fret' | 'pitch'; onMoveMode: (value: 'fret' | 'pitch') => void;
   commands: EditorCommands;
 }) {
   const fretId = useId();
@@ -38,7 +37,7 @@ export function SelectionInspector({ selection, details, measureCount, beatCount
   return <>
     <div className="properties-heading">
       <span className="properties-kind">{kind}</span>
-      <span className="properties-where">{details && selection.string !== null ? details.pitch : `Measure ${selection.measure} · Beat ${selection.beat}`}</span>
+      {selection.kind !== 'note' && <span className="properties-where">{details && selection.string !== null ? details.pitch : `Measure ${selection.measure} · Beat ${selection.beat}`}</span>}
     </div>
     <div className="editor-selection-summary visually-hidden" aria-live="polite">
       <span>Measure {selection.measure}</span>
@@ -51,7 +50,6 @@ export function SelectionInspector({ selection, details, measureCount, beatCount
     <div className="editor-selection-fields" aria-label="Go to">
       <label>Measure<select aria-label="Selection measure" value={selection.measure} onChange={event => onNavigate({ measure: Number(event.target.value) })}>{Array.from({ length: Math.max(1, measureCount) }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}</select></label>
       <label>Beat<select aria-label="Selection beat" value={selection.beat} onChange={event => onNavigate({ beat: Number(event.target.value) })}>{Array.from({ length: Math.max(1, beatCount) }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}</select></label>
-      <label>Voice<select aria-label="Selection voice" value={selection.voice} onChange={event => onNavigate({ voice: Number(event.target.value) })}>{[1, 2, 3, 4].map(value => <option key={value} value={value}>{value}</option>)}</select></label>
       <label>{lane}<select aria-label="Selection string" value={selection.string ?? ''} onChange={event => onNavigate({ string: event.target.value ? Number(event.target.value) : null })}><option value="">—</option>{stringNumbers.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
       {details?.grace && <label>Grace<select aria-label="Selection grace" value={selection.beat}
         onChange={event => onNavigate({ beat: Number(event.target.value) })}>
@@ -75,18 +73,6 @@ export function SelectionInspector({ selection, details, measureCount, beatCount
         <CommandButton id="fret-higher" command={commands['fret-higher']} />
         <CommandButton id="apply-fret" command={commands['apply-fret']} />
       </span></div>
-      {selection.kind === 'note' && !drums && <div className="properties-move">
-        <span className="properties-field-label">Move to {lane.toLowerCase()}</span>
-        <div className="wb-segmented properties-strings" role="group" aria-label={`Move to ${lane.toLowerCase()}`}>
-          {stringNumbers.map(value => <button key={value} type="button" aria-label={`${lane} ${value}`} aria-pressed={value === selection.string}
-            disabled={value === selection.string} title={value === selection.string ? `On ${lane.toLowerCase()} ${value}` : `Move to ${lane.toLowerCase()} ${value}`}
-            onClick={() => onMoveTo(value)}>{value}</button>)}
-        </div>
-        <div className="wb-segmented" role="group" aria-label="When moving">
-          <button type="button" aria-pressed={moveMode === 'fret'} onClick={() => onMoveMode('fret')}>Keep fret</button>
-          <button type="button" aria-pressed={moveMode === 'pitch'} onClick={() => onMoveMode('pitch')}>Keep pitch</button>
-        </div>
-      </div>}
     </div>}
   </>;
 }

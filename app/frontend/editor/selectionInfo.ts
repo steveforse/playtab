@@ -120,6 +120,9 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
   const selectedBeatCount = selection ? (preview
     ? tabStaffOf(preview.score.tracks?.[0])?.bars?.[selection.measure - 1]?.voices?.[selection.voice - 1]?.beats.length ?? 1
     : score.measures[selection.measure - 1]?.beats.length ?? 1) : 1;
+  const selectedNoteCount = selection ? (preview
+    ? selectedBeats?.[selection.beat - 1]?.notes.length ?? 0
+    : score.measures[selection.measure - 1]?.beats[selection.beat - 1]?.notes.length ?? 0) : 0;
   const selectedRhythm = selection ? preview
     ? inspectMusicXmlDuration(preview.source, { measure: selection.measure - 1, beat: selection.beat - 1,
       voice: selection.voice - 1 })
@@ -258,7 +261,7 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
   const selectedHasGrace = Boolean(selection && (selection.graceIndex !== null || (selectedBeats?.[selection.beat - 2]?.graceType
     && placementAt(selection.beat - 2) === 'before')));
   const selectedHasAfterGrace = Boolean(selection && selection.graceIndex === null && placementAt(selection.beat) === 'after');
-  return { selectedBeats, selectedDetails, moveOutcome, selectedBeatCount, selectedRhythm, selectedTriplet, selectedTupletLocked, selectedTransitions, selectedTie, selectedTechniques,
+  return { selectedBeats, selectedDetails, moveOutcome, selectedBeatCount, selectedNoteCount, selectedRhythm, selectedTriplet, selectedTupletLocked, selectedTransitions, selectedTie, selectedTechniques,
     staffNote, staffAlternatives, selectedPedal, selectedTrillLine, selectedTwoNoteTremolo, selectedMeasureRepeat, selectedBarline, selectedSystemBreak, selectedMarks, selectedDynamics, selectedSpanners, selectedNavigation, selectedClef, selectedKey, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace, selectedGracePlacement };
 }
 

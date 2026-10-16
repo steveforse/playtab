@@ -1,5 +1,6 @@
 import { expect, test, type Page } from './fixtures';
 import { enterEditMode } from './support/edit';
+import { moveSelectedNote, selectedVoice } from './support/tools';
 
 async function editDemo(page: Page) {
   await page.goto('/');
@@ -86,4 +87,29 @@ test('UI-03 the menu stays on screen near the viewport corner', async ({ page })
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(1100);
   expect(box.y + box.height).toBeLessThanOrEqual(700);
+});
+
+test('UI-03 voice and string movement are available from a note context menu', async ({ page }) => {
+  const { notation, zeros } = await editDemo(page);
+  const point = await center(zeros.first());
+  await page.mouse.click(point.x, point.y);
+
+  const menu = page.getByRole('menu', { name: 'Score actions' });
+  await page.keyboard.press('Shift+F10');
+  await expect(menu).toBeVisible();
+  const voice = menu.getByRole('menuitem', { name: 'Voice', exact: true });
+  await expect(voice).toBeVisible();
+  await voice.click();
+  const voices = page.getByRole('menu', { name: 'Voice' });
+  await expect(voices.getByRole('menuitem', { name: 'Voice 1', exact: true })).toHaveAttribute('aria-disabled', 'true');
+  await voices.getByRole('menuitem', { name: 'Voice 2', exact: true }).click();
+  await expect(menu).toHaveCount(0);
+  expect(await selectedVoice(page)).toBe(2);
+
+  // Return to the first voice's note and move it while preserving its fret.
+  const first = await center(zeros.first());
+  await page.mouse.click(first.x, first.y);
+  await moveSelectedNote(page, 2, 'fret');
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveAttribute('title', /Move note to string 2/);
+  await expect(notation).toBeVisible();
 });

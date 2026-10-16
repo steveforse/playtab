@@ -16,9 +16,9 @@ Screenshots: [Notation](mockups/editor-workspace/notation.png), [Tablature with 
 
 ## Editing context
 
-Notation / Tablature selects the active editing surface for the current part. This is independent of Practice / Edit and of which other parts are visible. Default to the surface the user was already editing; remember the choice per part. Switching surface preserves part, musical position, selection, and undo history. Settle any pending fret entry through the existing guard before switching.
+Notation and Tablature are independent visibility toggles, with at least one surface kept on. Turning on a surface also makes it the active editing context. This is independent of Practice / Edit and of which other parts are visible. Remember the active context per part. Switching context preserves part, musical position, selection, and undo history. Settle any pending fret entry through the existing guard before switching.
 
-“Show both” displays the other representation of the same music as a companion staff. Selecting a note on that staff makes its representation active, updates the switch, and replaces the toolbox. The active surface is always labelled. Never combine both complete toolboxes. Disabling Show both keeps the active surface visible.
+When both surfaces are visible, selecting a note on either one makes that representation active and updates the toolbox. Show only the active surface's toolbox. If the edited part has no tablature staff, keep Notation on and disable Tablature.
 
 | Toolbox | Contents |
 | --- | --- |
@@ -52,4 +52,4 @@ Browser verification: mode filtering, per-part mode memory, notation-only instru
 
 Reuse `EditorCommands` for palette actions, disabled states, shortcuts, and context menus. Introduce capability/context metadata rather than creating a second command implementation. Refactor `NOTATION_GROUPS` into the left palettes; move `PartsPanel` controls into tabs plus the drawer; keep `SelectionInspector` on the right. Replace the duplicated Notation/Techniques toolbar surfaces with the contextual toolbox. Keep all supported commands reachable through the appropriate group or structural menu.
 
-The application now uses contextual palettes, a part strip and mixer drawer, per-part surface choice, and a companion staff option. Continue validating instrument changes, long part lists, unsupported imported techniques, pending fret entry, keyboard focus, and touch targets as the editor evolves.
+The application now uses contextual palettes, a part strip and mixer drawer, per-part active editing context, and independent surface visibility toggles. Continue validating instrument changes, long part lists, unsupported imported techniques, pending fret entry, keyboard focus, and touch targets as the editor evolves.

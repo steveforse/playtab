@@ -17,7 +17,7 @@ const bassClefId = 'clef-F4';
 const commandLabels: Record<string, string> = {
   'mark-snap-pizzicato': 'Snap pizzicato', 'mark-open': 'Open (o)', 'mark-stopped': 'Stopped (+)',
   'dynamic-f': 'Forte (f)',
-  triplet: 'Triplet', 'make-rest': 'Make rest',
+  triplet: 'Triplet', 'make-rest': 'Replace chord with rest',
 };
 const commands = (hidden: string[] = [], disabled: string[] = []): EditorCommands => Object.fromEntries(ids.map(id => {
   const glyph = NOTATION_GROUPS.flatMap(group => group.commands).find(item => item.id === id);
@@ -80,19 +80,69 @@ describe('ContextualToolbox', () => {
     expect(screen.getByRole('button', { name: 'Snap pizzicato' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Open (o)' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Stopped (+)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Replace chord with rest' })).toBeTruthy();
     expect(screen.getByText('Pitch spelling')).toBeTruthy();
 
     rerender(<ContextualToolbox surface="tab" commands={commands()} instrument={cap()} />);
     expect(screen.getByRole('heading', { name: 'TOOLBOX — Tablature' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Snap pizzicato' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Open (o)' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Stopped (+)' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Make rest' })).toBeTruthy();
+    expect(screen.queryByText('Type a fret number to enter')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Snap pizzicato' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open (o)' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Stopped (+)' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Note entry' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Replace chord with rest' })).toBeNull();
     expect(screen.getByRole('group', { name: 'Dynamics' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Forte (f)' })).toBeTruthy();
     expect(screen.getByRole('group', { name: 'Hairpin' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Fret is correct' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Edit fret…' })).toBeNull();
+  });
+
+  it('puts both hand pickers under String techniques and keeps TIMRP and PIMACE tokens distinct', () => {
+    const onHand = vi.fn();
+    render(<ContextualToolbox surface="tab" commands={commands()} instrument={cap()}
+      techniques={{ picking: 'M', fretting: '2', bend: 'none' }} onHand={onHand} />);
+    const group = screen.getByText('String techniques').parentElement as HTMLDetailsElement;
+    expect(group.open).toBe(true);
+    const handSummary = within(group).getByText('Hand fingering');
+    const handDetails = handSummary.closest('details');
+    expect(handDetails?.open).toBe(true);
+    const timrp = within(group).getByRole('group', { name: 'Picking hand TIMRP' });
+    const pimace = within(group).getByRole('group', { name: 'Picking hand PIMACE' });
+    expect(within(group).getByRole('heading', { name: 'TIMRP' })).toBeTruthy();
+    expect(within(group).getByRole('heading', { name: 'PIMACE' })).toBeTruthy();
+    expect(within(timrp).getByRole('button', { name: 'Picking hand: M — middle finger' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(group).getByRole('button', { name: 'Fretting hand: 2' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(group).queryByRole('button', { name: 'Fretting hand: None' })).toBeNull();
+    expect(within(timrp).getAllByRole('button').map(button => button.querySelector('.contextual-toolbox-glyph-content')?.textContent)).toEqual(['T', 'I', 'M', 'R', 'P']);
+    expect(within(pimace).getAllByRole('button').map(button => button.querySelector('.contextual-toolbox-glyph-content')?.textContent)).toEqual(['p', 'i', 'm', 'a', 'c', 'e']);
+    expect(within(timrp).getByRole('button', { name: 'Picking hand: P — pinky' }).getAttribute('data-tooltip')).toBe('Pinky');
+    expect(within(pimace).getByRole('button', { name: 'Picking hand: p — thumb' }).getAttribute('data-tooltip')).toBe('Thumb');
+    expect(within(pimace).getByRole('button', { name: 'Picking hand: e — pinky' }).getAttribute('data-tooltip')).toBe('Pinky');
+    fireEvent.click(within(timrp).getByRole('button', { name: 'Picking hand: M — middle finger' }));
+    expect(onHand).toHaveBeenCalledWith('picking', 'none');
+    fireEvent.click(within(pimace).getByRole('button', { name: 'Picking hand: p — thumb' }));
+    expect(onHand).toHaveBeenCalledWith('picking', 'p');
+    fireEvent.click(within(timrp).getByRole('button', { name: 'Picking hand: P — pinky' }));
+    expect(onHand).toHaveBeenLastCalledWith('picking', 'P');
+    fireEvent.click(within(pimace).getByRole('button', { name: 'Picking hand: c — pinky' }));
+    expect(onHand).toHaveBeenLastCalledWith('picking', 'c');
+    fireEvent.click(within(pimace).getByRole('button', { name: 'Picking hand: e — pinky' }));
+    expect(onHand).toHaveBeenLastCalledWith('picking', 'e');
+    fireEvent.click(handSummary);
+    expect(handDetails?.open).toBe(false);
+    fireEvent.click(handSummary);
+    expect(handDetails?.open).toBe(true);
+  });
+
+  it('keeps voice and note string movement out of the toolbox', () => {
+    const { rerender } = render(<ContextualToolbox surface="tab" commands={commands()} instrument={cap()} />);
+    expect(screen.queryByLabelText('Voice')).toBeNull();
+    expect(screen.queryByText('Move note')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Move note to string' })).toBeNull();
+    rerender(<ContextualToolbox surface="notation" commands={commands()} instrument={cap()} />);
+    expect(screen.queryByLabelText('Voice')).toBeNull();
+    expect(screen.queryByText('Move note')).toBeNull();
   });
 
   it('gives every tool a glyph and a delayed custom tooltip without a native title', () => {

@@ -4,6 +4,7 @@ import { commandIcon, commandTitle, type EditorCommand, type EditorCommands } fr
 import { DURATION_COMMANDS } from './sidebar/RhythmTools';
 import { NOTATION_GROUPS } from './notationEntries';
 import { Icon } from '../ui/icons';
+import type { FrettingHand, NoteTechniqueInfo, PickingHand } from '../music/musicxml-editor';
 
 export type EditingSurface = 'notation' | 'tab';
 export type ToolboxInstrumentCapability = {
@@ -28,10 +29,15 @@ export function toolboxInstrumentKind(program: number | undefined, name: string,
 export const TOOLBOX_TOOLTIP_DELAY_MS = 300;
 
 type ToolboxSection = { label?: string; ids: readonly string[] };
-type ToolboxGroup = { label: string; ids?: readonly string[]; sections?: readonly ToolboxSection[] };
+type ToolboxGroup = { label: string; ids?: readonly string[]; sections?: readonly ToolboxSection[]; handTools?: boolean };
 type ToolboxEntry = { id: string; command: EditorCommand; glyph: ReactNode; glyphKind: 'music' | 'icon' | 'tuplet' | 'text'; color?: string };
 type RenderableSection = { label?: string; entries: ToolboxEntry[] };
-type RenderableGroup = { label: string; sections: RenderableSection[] };
+type RenderableGroup = { label: string; sections: RenderableSection[]; handTools?: boolean };
+type ToolboxHandChange = (hand: 'picking' | 'fretting', value: PickingHand | FrettingHand) => void;
+type ContextualToolboxProps = {
+  surface: EditingSurface; commands: EditorCommands; instrument: ToolboxInstrumentCapability;
+  techniques?: NoteTechniqueInfo | null; onHand?: ToolboxHandChange;
+};
 
 const MARK_ID = (mark: string) => `mark-${mark}`;
 
@@ -41,6 +47,31 @@ const ARTICULATION_SECTIONS: readonly ToolboxSection[] = [
   { label: 'Jazz inflections', ids: [MARK_ID('scoop'), MARK_ID('plop'), MARK_ID('doit'), MARK_ID('falloff')] },
 ];
 const STRING_MARK_IDS = [MARK_ID('snap-pizzicato'), MARK_ID('open'), MARK_ID('stopped')] as const;
+const HAND_SEARCH_TERMS = ['hand', 'fingering', 'picking', 'fretting', 'timrp', 'pimace', 'thumb', 'index', 'middle', 'ring', 'annular', 'pinky', 'little', 'clear', 'a', 'c', 'e', 't', 'i', 'm', 'r', 'p', '1', '2', '3', '4'];
+const PICKING_HAND_SYSTEMS: { name: 'TIMRP' | 'PIMACE'; options: { value: Exclude<PickingHand, 'none'>; glyph: string; name: string; title: string }[] }[] = [
+  { name: 'TIMRP', options: [
+    { value: 'T', glyph: 'T', name: 'T — thumb', title: 'Thumb' },
+    { value: 'I', glyph: 'I', name: 'I — index finger', title: 'Index finger' },
+    { value: 'M', glyph: 'M', name: 'M — middle finger', title: 'Middle finger' },
+    { value: 'R', glyph: 'R', name: 'R — ring finger', title: 'Ring finger' },
+    { value: 'P', glyph: 'P', name: 'P — pinky', title: 'Pinky' },
+  ] },
+  { name: 'PIMACE', options: [
+    { value: 'p', glyph: 'p', name: 'p — thumb', title: 'Thumb' },
+    { value: 'i', glyph: 'i', name: 'i — index finger', title: 'Index finger' },
+    { value: 'm', glyph: 'm', name: 'm — middle finger', title: 'Middle finger' },
+    { value: 'a', glyph: 'a', name: 'a — ring finger', title: 'Ring finger' },
+    { value: 'c', glyph: 'c', name: 'c — pinky', title: 'Pinky' },
+    { value: 'e', glyph: 'e', name: 'e — pinky', title: 'Pinky' },
+  ] },
+];
+const FRETTING_HANDS: { value: FrettingHand; glyph: string; name: string; title: string }[] = [
+  { value: '1', glyph: '1', name: '1', title: 'Index finger' },
+  { value: '2', glyph: '2', name: '2', title: 'Middle finger' },
+  { value: '3', glyph: '3', name: '3', title: 'Ring finger' },
+  { value: '4', glyph: '4', name: '4', title: 'Little finger' },
+  { value: 'T', glyph: 'T', name: 'Thumb', title: 'Thumb' },
+];
 
 const COMMON_NOTATION_LABELS = new Set(['Barline', 'Measure repeat', 'Dynamics', 'Hairpin', 'Lines']);
 const TUPLET_RATIOS: Record<string, string> = {
@@ -101,6 +132,47 @@ function ToolboxButton({ entry }: { entry: ToolboxEntry }) {
   </span>;
 }
 
+function HandChoiceGroup({ label, system, hand, value, reason, options, onHand }: {
+  label: string; hand: 'picking' | 'fretting'; value: PickingHand | FrettingHand | null; reason?: string;
+  system?: string;
+  options: readonly { value: PickingHand | FrettingHand; glyph: string; name: string; title: string }[];
+  onHand: ToolboxHandChange;
+}) {
+  return <div className="contextual-toolbox-hand-picker">
+    <h4>{system ?? label}</h4>
+    <div role="group" aria-label={system ? `${label} ${system}` : label} className="contextual-toolbox-items">
+      {options.map(option => {
+        const selected = value === option.value;
+        const command: EditorCommand = {
+          label: option.name, ariaLabel: `${label}: ${option.name}`, title: selected ? `${option.title} · Click again to clear` : option.title,
+          iconOnly: true, pressed: selected, disabled: value === null, reason,
+          run: () => onHand(hand, selected ? 'none' : option.value),
+        };
+        return <ToolboxButton key={option.value} entry={{ id: `hand-${hand}-${option.value}`, command, glyph: option.glyph, glyphKind: 'text' }} />;
+      })}
+    </div>
+    {reason && <p className="contextual-toolbox-hand-reason">{reason}</p>}
+  </div>;
+}
+
+function HandTools({ techniques, onHand, open, onToggle }: {
+  techniques: NoteTechniqueInfo | null; onHand: ToolboxHandChange; open: boolean; onToggle: (open: boolean) => void;
+}) {
+  const picking = techniques?.picking ?? null;
+  const fretting = techniques?.fretting ?? null;
+  const pickingReason = !techniques ? 'Select a note first.' : techniques.picking === null ? techniques.pickingReason : undefined;
+  const frettingReason = !techniques ? 'Select a note first.' : techniques.fretting === null ? techniques.frettingReason : undefined;
+  return <details className="contextual-toolbox-group contextual-toolbox-hand-tools" open={open}
+    onToggle={event => onToggle(event.currentTarget.open)}>
+    <summary>Hand fingering</summary>
+    <div className="contextual-toolbox-hand-tools-content">
+      {PICKING_HAND_SYSTEMS.map(system => <HandChoiceGroup key={system.name} label="Picking hand" system={system.name}
+        hand="picking" value={picking} reason={pickingReason} options={system.options} onHand={onHand} />)}
+      <HandChoiceGroup label="Fretting hand" hand="fretting" value={fretting} reason={frettingReason} options={FRETTING_HANDS} onHand={onHand} />
+    </div>
+  </details>;
+}
+
 function glyphFor(id: string, command: EditorCommand): Pick<ToolboxEntry, 'glyph' | 'glyphKind' | 'color'> {
   const notationGlyph = NOTATION_GLYPHS.find(item => item.id === id);
   if (notationGlyph) {
@@ -129,11 +201,7 @@ function makeGroup(label: string, sectionLabel: string | undefined, ids: readonl
 }
 
 /** Contextual editing palette. All actions are dispatched through the shared EditorCommands table. */
-export function ContextualToolbox({ surface, commands, instrument }: {
-  surface: EditingSurface;
-  commands: EditorCommands;
-  instrument: ToolboxInstrumentCapability;
-}) {
+export function ContextualToolbox({ surface, commands, instrument, techniques = null, onHand }: ContextualToolboxProps) {
   const [query, setQuery] = useState('');
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   const normalizedQuery = query.trim().toLocaleLowerCase();
@@ -148,7 +216,7 @@ export function ContextualToolbox({ surface, commands, instrument }: {
       .map(group => ({ label: group.label === 'Accidental' ? 'Pitch spelling' : group.label, ids: group.commands.map(command => command.id) }));
 
     const artGroup: ToolboxGroup = { label: 'Articulation', sections: ARTICULATION_SECTIONS };
-    const stringMarkGroup: ToolboxGroup = { label: 'String techniques', ids: STRING_MARK_IDS };
+    const stringMarkGroup: ToolboxGroup = { label: 'String techniques', ids: STRING_MARK_IDS, handTools: true };
     const notationWithArticulation = [...commonNotation, artGroup, stringMarkGroup, ...notation];
     const sharedGroups: ToolboxGroup[] = [
       // This is useful for replacing a selected chord with a rest in one action.
@@ -158,11 +226,11 @@ export function ContextualToolbox({ surface, commands, instrument }: {
       { label: 'Text', ids: ['chord', 'lyric', 'section', 'words', 'lyrics-chords'] },
     ];
     const tabGroups: ToolboxGroup[] = [
-      { label: 'String techniques', ids: ['hammer-on', 'pull-off', 'slide', 'bend', 'tie', ...STRING_MARK_IDS] },
+      { label: 'String techniques', ids: ['hammer-on', 'pull-off', 'slide', 'bend', 'tie'], handTools: true },
     ];
     const tabDynamics = commonNotation.filter(group => group.label === 'Dynamics' || group.label === 'Hairpin');
     const selected = surface === 'tab'
-      ? [sharedGroups[1], ...tabGroups, sharedGroups[0], sharedGroups[3], ...tabDynamics]
+      ? [sharedGroups[1], ...tabGroups, sharedGroups[3], ...tabDynamics]
       : [...sharedGroups.slice(0, 3), sharedGroups[3], ...notationWithArticulation];
 
     return selected.flatMap(group => {
@@ -171,9 +239,13 @@ export function ContextualToolbox({ surface, commands, instrument }: {
         const built = makeGroup(group.label, section.label, section.ids, commands, query);
         return { label: section.label, entries: built?.sections.flatMap(item => item.entries) ?? [] };
       }).filter(section => section.entries.length > 0);
-      return sections.length ? [{ label: group.label, sections }] : [];
+      const handQueryMatches = Boolean(onHand) && group.handTools && (!normalizedQuery || HAND_SEARCH_TERMS.some(term => term.includes(normalizedQuery)));
+      return sections.length || handQueryMatches ? [{ label: group.label, sections, handTools: group.handTools }] : [];
     });
-  }, [commands, instrument.kind, query, surface]);
+  }, [commands, instrument.kind, normalizedQuery, onHand, query, surface]);
+
+  const showUnavailable = surface === 'tab' && !instrument.hasTabStaff;
+  const hasMatchingTools = groups.length > 0;
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
@@ -189,10 +261,11 @@ export function ContextualToolbox({ surface, commands, instrument }: {
   return <aside className="contextual-toolbox" aria-label="Editing tools" onKeyDown={onKeyDown}>
     <header className="contextual-toolbox-header"><h2>TOOLBOX — {surface === 'notation' ? 'Music Notation' : 'Tablature'}</h2></header>
     <label className="contextual-toolbox-search"><span aria-hidden="true">⌕</span><input type="search" value={query} onChange={event => setQuery(event.currentTarget.value)} placeholder="Find a tool…" aria-label={`Find a ${surface === 'notation' ? 'notation' : 'tablature'} tool`} /></label>
-    {surface === 'tab' && !instrument.hasTabStaff
+    {showUnavailable
       ? <p className="contextual-toolbox-unavailable" role="note">Tablature tools are unavailable because this part has no tablature staff.</p>
-      : <div className="contextual-toolbox-groups">{groups.map((group, index) => <details key={`${group.label}:${normalizedQuery}`} className="contextual-toolbox-group"
-        open={Boolean(normalizedQuery) || (opened[group.label] ?? index < 4)}
+      : <div className="contextual-toolbox-groups">
+        {groups.map((group, index) => <details key={`${group.label}:${normalizedQuery}`} className="contextual-toolbox-group"
+        open={Boolean(normalizedQuery) || (opened[group.label] ?? (index < 4 || Boolean(group.handTools && techniques)))}
         onToggle={event => { if (!normalizedQuery) { const value = event.currentTarget.open; setOpened(current => ({ ...current, [group.label]: value })); } }}>
         <summary>{group.label}</summary>
         {group.sections.map((section, sectionIndex) => <section key={`${group.label}:${section.label ?? sectionIndex}`} className="contextual-toolbox-subgroup">
@@ -201,7 +274,10 @@ export function ContextualToolbox({ surface, commands, instrument }: {
             {section.entries.map(entry => <ToolboxButton key={entry.id} entry={entry} />)}
           </div>
         </section>)}
-      </details>)}{normalizedQuery && !groups.length && <p className="contextual-toolbox-empty">No tools match “{query}”.</p>}</div>}
-    <footer className="contextual-toolbox-footer"><span aria-hidden="true" className="contextual-toolbox-dot" />{surface === 'notation' ? 'A–G to enter pitches' : 'Type a fret number to enter'}</footer>
+        {group.handTools && onHand && <HandTools techniques={techniques} onHand={onHand}
+          open={Boolean(normalizedQuery) || (opened['Hand fingering'] ?? Boolean(techniques))}
+          onToggle={value => { if (!normalizedQuery) setOpened(current => ({ ...current, 'Hand fingering': value })); }} />}
+      </details>)}{normalizedQuery && !hasMatchingTools && <p className="contextual-toolbox-empty">No tools match “{query}”.</p>}</div>}
+    {surface === 'notation' && <footer className="contextual-toolbox-footer"><span aria-hidden="true" className="contextual-toolbox-dot" />A–G to enter pitches</footer>}
   </aside>;
 }

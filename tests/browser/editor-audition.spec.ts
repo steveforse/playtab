@@ -42,9 +42,9 @@ test('ED-06 Shift-click selects a written passage and Loop does not change its e
   await page.keyboard.down('Shift');
   await page.mouse.click(third.x + third.width / 2, third.y + third.height / 2);
   await page.keyboard.up('Shift');
-  await expect(page.locator('.editor-range-summary')).toHaveText('M1 B1 – M1 B3 selected');
-  await expect(notation.locator('.editor-passage-selection')).toHaveCount(1);
-  await expect(notation.locator('.editor-range-endpoint')).toHaveCount(2);
+  const selectionInspector = page.getByLabel('Selection inspector');
+  await expect(selectionInspector).toHaveText('M1 B1 – M1 B3 selected');
+  await expect(notation.locator('.at-selection > *')).toHaveCount(1);
   await page.screenshot({ path: testInfo.outputPath('edit-passage.png') });
   await page.getByRole('button', { name: 'Play selection' }).click();
   await expect(page.getByText('Playing range: M1 B1–M1 B3')).toBeVisible();
@@ -67,13 +67,13 @@ test('ED-06 sets passage endpoints through keyboard-accessible inspector control
   await notation.press('ArrowRight');
   await notation.press('ArrowRight');
   await runCommand(page, 'Set range end');
-  await expect(page.locator('.editor-range-summary')).toHaveText('M1 B1 – M1 B3 selected');
-  await expect(notation.locator('.editor-passage-selection')).toHaveCount(1);
-  await expect(notation.locator('.editor-range-endpoint')).toHaveCount(2);
+  const selectionInspector = page.getByLabel('Selection inspector');
+  await expect(selectionInspector).toHaveText('M1 B1 – M1 B3 selected');
+  await expect(notation.locator('.at-selection > *')).toHaveCount(1);
   await page.getByRole('button', { name: 'Play selection' }).click();
   await expect(page.getByText('Playing range: M1 B1–M1 B3')).toBeVisible();
   await runCommand(page, 'Clear selection');
-  await expect(page.locator('.editor-range-summary')).toHaveCount(0);
+  await expect(selectionInspector).not.toContainText('selected');
   await expect(page.getByText('Playing range: M1 B1–M1 B3')).toBeVisible();
 });
 
@@ -88,10 +88,10 @@ test('ED-06 drags a passage only after crossing the pointer threshold', async ({
   await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
   await page.mouse.down();
   await page.mouse.move(first.x + first.width / 2 + 3, first.y + first.height / 2);
-  await expect(page.locator('.editor-range-summary')).toHaveCount(0);
+  await expect(page.getByLabel('Selection inspector')).not.toContainText('selected');
   await page.mouse.move(third.x + third.width / 2, third.y + third.height / 2, { steps: 4 });
   await page.mouse.up();
-  await expect(page.locator('.editor-range-summary')).toHaveText('M1 B1 – M1 B3 selected');
+  await expect(page.getByLabel('Selection inspector')).toHaveText('M1 B1 – M1 B3 selected');
 });
 
 test('ED-06 stops selection audio on an edit and retains playback settings and endpoints', async ({ page }) => {
@@ -110,7 +110,7 @@ test('ED-06 stops selection audio on an edit and retains playback settings and e
   await notation.focus();
   await notation.press('4');
   await notation.press('Enter');
-  await expect(page.getByText('Score updated. Press Play to listen.')).toBeVisible();
+  await expect(page.getByText('Score updated. Press Play to listen.')).toHaveCount(0);
   await expect(page.getByText('Playing range: M1 B1–M1 B1')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Loop', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled();

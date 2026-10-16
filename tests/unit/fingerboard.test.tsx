@@ -42,4 +42,12 @@ describe('the fingerboard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'String 1, fret 2' }));
     expect(onPress).toHaveBeenLastCalledWith(1, 2);
   });
+
+  it('highlights every string and fret used by the selected beat', () => {
+    render(<Fingerboard tuning={openG} neck={false} selectedString={null}
+      selectedNotes={[{ string: 1, fret: 2 }, { string: 3, fret: 4 }]} onPress={() => {}} />);
+    expect(screen.getByRole('button', { name: 'String 1, fret 2, in selected beat' }).classList.contains('is-selected')).toBe(true);
+    expect(screen.getByRole('button', { name: 'String 3, fret 4, in selected beat' }).classList.contains('is-selected')).toBe(true);
+    expect(screen.getByRole('button', { name: 'String 2, fret 2' }).classList.contains('is-selected')).toBe(false);
+  });
 });

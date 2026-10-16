@@ -18,12 +18,15 @@ test('UX-03 the Properties panel follows the selection and edits the note it sho
   const box = (await zero.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(panel.locator('.properties-kind').first()).toHaveText('Note');
-  // The header names the pitch; the Go to fields show where it is.
-  await expect(panel.locator('.properties-where')).toHaveText('C3');
+  // Pitch, rhythm and applied connections live in the note hover card.
+  const hoverCard = page.getByRole('tooltip');
+  await expect(hoverCard).toContainText('C3');
+  await expect(hoverCard.locator('.tab-note-hover-duration')).toContainText('1/4');
+  await expect(hoverCard).toContainText('Hammer-on');
+  await expect(panel.locator('.properties-where')).toHaveCount(0);
+  await expect(panel.locator('.properties-duration, .properties-chip')).toHaveCount(0);
   await expect(panel.getByLabel('Selection measure')).toHaveValue('1');
   await expect(panel.getByLabel('Selection beat')).toHaveValue('1');
-  await expect(panel.locator('.properties-chip')).toContainText('Hammer-on → m1 e2');
-  await expect(panel.getByRole('button', { name: 'Remove hammer-on to m1 e2' })).toBeVisible();
   const fretField = panel.getByLabel('Fret', { exact: true });
   const typing = page.getByLabel('Editor status').locator('.editor-status-buffer');
   await expect(fretField).toHaveValue('0');

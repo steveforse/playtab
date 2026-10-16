@@ -189,6 +189,7 @@ describe('ED-17 bends and independent hand annotations', () => {
       .map(item => `${item.localName}${item.getAttribute('type') ? `:${item.getAttribute('type')}` : ''}=${item.textContent}`);
   };
   const normalized = (source: string) => new XMLSerializer().serializeToString(new DOMParser().parseFromString(source, 'application/xml'));
+  const pickingLabels = (source: string) => (lowNote(source) as ReturnType<typeof lowNote> & { playtabFingerings?: string[] }).playtabFingerings;
 
   it('changes one hand only, keeping the hammer-on and the other hand', () => {
     const score = readMusicXml(rich, 'rich.musicxml').score;
@@ -207,6 +208,56 @@ describe('ED-17 bends and independent hand annotations', () => {
     expect(inspectMusicXmlNoteTechniques(picked, readMusicXml(picked, 'rich.musicxml').score, low)).toEqual({ picking: 'I', fretting: '3', bend: 'none' });
   });
 
+  it('preserves uppercase TIMRP tokens and accepts earlier A and C labels', () => {
+    const score = readMusicXml(rich, 'rich.musicxml').score;
+    const ring = setMusicXmlHand(rich, score, low, 'picking', 'R');
+    expect(technical(ring)).toContain('other-technical=TEF fingering R');
+    expect(inspectMusicXmlNoteTechniques(ring, readMusicXml(ring, 'rich.musicxml').score, low).picking).toBe('R');
+    expect(pickingLabels(ring)).toEqual(['R']);
+
+    const pinky = setMusicXmlHand(rich, score, low, 'picking', 'P');
+    expect(technical(pinky)).toContain('other-technical=TEF fingering P');
+    expect(inspectMusicXmlNoteTechniques(pinky, readMusicXml(pinky, 'rich.musicxml').score, low).picking).toBe('P');
+    expect(pickingLabels(pinky)).toEqual(['P']);
+
+    const legacyRing = rich.replace('<other-technical>TEF fingering T</other-technical>', '<other-technical>TEF fingering A</other-technical>');
+    const legacyPinky = rich.replace('<other-technical>TEF fingering T</other-technical>', '<other-technical>TEF fingering C</other-technical>');
+    expect(inspectMusicXmlNoteTechniques(legacyRing, readMusicXml(legacyRing, 'rich.musicxml').score, low).picking).toBe('R');
+    expect(pickingLabels(legacyRing)).toEqual(['R']);
+    expect(inspectMusicXmlNoteTechniques(legacyPinky, readMusicXml(legacyPinky, 'rich.musicxml').score, low).picking).toBe('P');
+    expect(pickingLabels(legacyPinky)).toEqual(['P']);
+  });
+
+  it('reads and writes the exact lowercase PIMACE MusicXML pluck tokens', () => {
+    for (const pima of ['p', 'i', 'm', 'a', 'c', 'e'] as const) {
+      const source = rich.replace('<other-technical>TEF fingering T</other-technical>', `<pluck>${pima}</pluck>`);
+      const score = readMusicXml(source, 'rich.musicxml').score;
+      expect(inspectMusicXmlNoteTechniques(source, score, low).picking).toBe(pima);
+      expect(pickingLabels(source)).toEqual([pima]);
+    }
+
+    const pimaSource = rich.replace('<other-technical>TEF fingering T</other-technical>', '<pluck>p</pluck>');
+    const score = readMusicXml(pimaSource, 'rich.musicxml').score;
+    expect(inspectMusicXmlNoteTechniques(pimaSource, score, low).picking).toBe('p');
+    expect(pickingLabels(pimaSource)).toEqual(['p']);
+
+    const changed = setMusicXmlHand(pimaSource, score, low, 'picking', 'a');
+    expect(technical(changed)).toContain('pluck=a');
+    expect(technical(changed)).not.toContain('other-technical=TEF fingering a');
+    expect(pickingLabels(changed)).toEqual(['a']);
+    expect(inspectMusicXmlNoteTechniques(changed, readMusicXml(changed, 'rich.musicxml').score, low).picking).toBe('a');
+
+    const newPima = setMusicXmlHand(rich, readMusicXml(rich, 'rich.musicxml').score, low, 'picking', 'p');
+    expect(technical(newPima)).toContain('pluck=p');
+    expect(pickingLabels(newPima)).toEqual(['p']);
+    const distinctP = setMusicXmlHand(newPima, readMusicXml(newPima, 'rich.musicxml').score, low, 'picking', 'P');
+    expect(technical(distinctP)).toContain('other-technical=TEF fingering P');
+    expect(pickingLabels(distinctP)).toEqual(['P']);
+
+    const cleared = setMusicXmlHand(changed, readMusicXml(changed, 'rich.musicxml').score, low, 'picking', 'none');
+    expect(technical(cleared)).not.toContain('pluck=a');
+  });
+
   it('keeps a beat word under stacked picking fingerings', () => {
     const worded = rich.replace('<note><pitch><step>D</step><octave>3</octave></pitch><duration>1</duration><voice>2</voice>',
       '<direction><direction-type><words>Verse</words></direction-type><staff>2</staff></direction><note><pitch><step>D</step><octave>3</octave></pitch><duration>1</duration><voice>2</voice>');
@@ -220,7 +271,9 @@ describe('ED-17 bends and independent hand annotations', () => {
     const thumb = setMusicXmlHand(rich, score, low, 'fretting', 'T');
     expect(technical(thumb)).toContain('fingering=t');
     expect(lowNote(thumb).notes[0].leftHandFinger).toBe(0);
-    expect(lowNote(thumb).text).toContain('Ⓣ');
+    // This fixture also has a picking-hand thumb mark, so both hand labels
+    // remain visible while the fretting thumb uses only its circled form.
+    expect(lowNote(thumb).text).toBe('T Ⓣ');
     expect(inspectMusicXmlNoteTechniques(thumb, readMusicXml(thumb, 'rich.musicxml').score, low).fretting).toBe('T');
     const chord = addMusicXmlNote(rich, score, { measure: 0, beat: 1, voice: 1, string: 5, fret: 0 });
     const member = { ...low, string: 5 };
@@ -238,7 +291,7 @@ describe('ED-17 bends and independent hand annotations', () => {
     const position = { measure: 0, beat: 0, voice: 1, string: 6 - note.notes[0].string, fret: note.notes[0].fret };
     const semitone = 134_217_728;
     const center = 2_147_483_648;
-    const curve = (amount: 1 | 2 | 3 | 4, shape: 'bend' | 'release') => {
+    const curve = (amount: 0.5 | 1 | 2 | 3 | 4, shape: 'bend' | 'release') => {
       const written = setMusicXmlBend(source, score, position, { amount, shape });
       const after = readMusicXml(written, 'tie.musicxml').score;
       const bent = after.tracks[0].staves[0].bars[0].voices[0].beats[0].notes[0];
@@ -255,13 +308,17 @@ describe('ED-17 bends and independent hand annotations', () => {
     expect(peak.tick).toBeLessThanOrEqual(note.playbackDuration / 2);
     expect(whole.events.filter(event => event.tick >= peak.tick).every(event => event.value === center + 2 * semitone)).toBe(true);
     expect(Math.max(...curve(3, 'bend').events.map(event => event.value))).toBe(center + 3 * semitone);
+    const quarter = curve(0.5, 'bend');
+    expect(quarter.written).toContain('<bend><bend-alter>0.5</bend-alter></bend>');
+    expect(quarter.points).toEqual([[0, 0], [30, 1], [60, 1]]);
+    expect(Math.max(...quarter.events.map(event => event.value))).toBe(center + semitone / 2);
     const release = curve(1, 'release');
     expect(release.written).toContain('<bend><bend-alter>1</bend-alter></bend><bend><bend-alter>1</bend-alter><release/></bend>');
     expect(release.points).toEqual([[0, 0], [30, 2], [30, 2], [60, 0]]);
     expect(Math.max(...release.events.map(event => event.value))).toBe(center + semitone);
     expect(release.events.find(event => event.value === center + semitone)!.tick).toBe(note.playbackDuration / 2);
     expect(release.events.at(-1)!.value).toBeLessThan(center + semitone / 4);
-    expect(() => setMusicXmlBend(source, score, position, { amount: 5 as 4, shape: 'bend' })).toThrow('Choose a bend of 1/2, 1, 1½ or 2 steps');
+    expect(() => setMusicXmlBend(source, score, position, { amount: 5 as 4, shape: 'bend' })).toThrow('Choose a bend of 1/4, 1/2, 1, 1½ or 2 steps');
     expect(() => setMusicXmlBend(source, score, { ...position, fret: 9 }, null)).toThrow('cannot be uniquely identified');
   });
 
@@ -290,7 +347,7 @@ describe('ED-17 bends and independent hand annotations', () => {
     expect(replaced).not.toContain('<release/>');
     expect(inspectMusicXmlNoteTechniques(replaced, readMusicXml(replaced, 'rich.musicxml').score, low).bend).toEqual({ amount: 1, shape: 'bend' });
     const quarter = tefBend.replace('<bend-alter>2</bend-alter><release/>', '<bend-alter>0.5</bend-alter>');
-    expect(inspectMusicXmlNoteTechniques(quarter, readMusicXml(quarter, 'rich.musicxml').score, low).bendReason).toContain('a 0.5-semitone bend');
+    expect(inspectMusicXmlNoteTechniques(quarter, readMusicXml(quarter, 'rich.musicxml').score, low).bend).toEqual({ amount: 0.5, shape: 'bend' });
     const reasons = (xml: string) => inspectMusicXmlNoteTechniques(xml, readMusicXml(xml, 'rich.musicxml').score, low);
     expect(reasons(tefBend.replace('<bend-alter>2</bend-alter><release/>', '<bend-alter>2</bend-alter><pre-bend/>')).bendReason).toContain('a pre-bend');
     expect(reasons(tefBend.replace('<bend><bend-alter>2</bend-alter><release/></bend>', '<bend><bend-alter>1</bend-alter></bend><bend><bend-alter>1</bend-alter></bend><bend><bend-alter>1</bend-alter><release/></bend>')).bendReason).toContain('a 3-part bend curve');

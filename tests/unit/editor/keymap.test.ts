@@ -1,25 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { KEY_BINDINGS, altCommandFor, bindingOf, chordOf, keyConflicts, normalizeChord, shortcutOfCommand } from '../../../app/frontend/editor/keymap';
+import { KEY_BINDINGS, altCommandFor, bindingOf, chordOf, displayShortcut, keyConflicts, normalizeChord, shortcutOfCommand } from '../../../app/frontend/editor/keymap';
 
 describe('keyboard registry', () => {
   it('has no two bindings on one chord', () => {
     expect(keyConflicts()).toEqual([]);
   });
 
-  it('finds a clash, and lets a marked note-input chord shadow a score chord', () => {
+  it('finds clashes but allows different meanings on the two editing surfaces', () => {
     const base = { description: 'x', scope: 'score' as const };
     expect(keyConflicts([{ ...base, chords: ['Alt+S'] }, { ...base, chords: ['alt+s'] }])).toHaveLength(1);
     expect(keyConflicts([{ ...base, chords: ['Ctrl+Z'], scope: 'global' }, { ...base, chords: ['Cmd+Z'] }])).toHaveLength(1);
-    expect(keyConflicts([{ ...base, chords: ['1'] }, { ...base, chords: ['1'], scope: 'note-input' }])).toHaveLength(1);
-    expect(keyConflicts([{ ...base, chords: ['1'] }, { ...base, chords: ['1'], scope: 'note-input', shadows: true }])).toEqual([]);
-    expect(keyConflicts([{ ...base, chords: ['1'], scope: 'note-input', shadows: true }, { ...base, chords: ['1'] }])).toEqual([]);
-    expect(keyConflicts([{ ...base, chords: ['1'], scope: 'global', shadows: true }, { ...base, chords: ['1'] }])).toHaveLength(1);
+    expect(keyConflicts([{ ...base, chords: ['1'], scope: 'tablature' }, { ...base, chords: ['1'], scope: 'notation' }])).toEqual([]);
+    expect(keyConflicts([{ ...base, chords: ['1'], scope: 'score' }, { ...base, chords: ['1'], scope: 'notation' }])).toHaveLength(1);
+    expect(keyConflicts([{ ...base, chords: ['1'], scope: 'notation' }, { ...base, chords: ['1'], scope: 'notation' }])).toHaveLength(1);
   });
 
   it('treats modifier order and case as the same chord', () => {
     expect(normalizeChord('Shift+Ctrl+z')).toBe(normalizeChord('Ctrl+Shift+Z'));
     expect(normalizeChord('Cmd+A')).toBe('Ctrl+A');
     expect(normalizeChord('+')).toBe('+');
+  });
+
+  it('labels the shared command modifier for the detected operating system', () => {
+    expect(displayShortcut('Ctrl+Shift+Z', 'MacIntel')).toBe('Cmd+Shift+Z');
+    expect(displayShortcut('Ctrl+S', 'Win32')).toBe('Ctrl+S');
+    expect(displayShortcut('Ctrl+S', 'Linux x86_64')).toBe('Ctrl+S');
   });
 
   it('maps the Alt+letter keys to commands and back', () => {

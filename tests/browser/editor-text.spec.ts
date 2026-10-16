@@ -2,6 +2,7 @@ import { openFile } from './support/file';
 import { expect, test, type Page } from './fixtures';
 import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
+import { chooseVoice } from './support/tools';
 import { DOMParser } from '@xmldom/xmldom';
 import fs from 'node:fs';
 
@@ -12,7 +13,7 @@ async function selectBeat(page: Page, measure: string, voice: string, event: str
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption(measure);
-  await page.getByRole('combobox', { name: 'Selection voice' }).selectOption(voice);
+  await chooseVoice(page, Number(voice));
   await page.getByRole('combobox', { name: 'Selection beat' }).selectOption(event);
 }
 

@@ -3,7 +3,7 @@ import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
 import { hasCommand, runCommand } from './support/ribbon';
 import { DOMParser } from '@xmldom/xmldom';
-import { applyFret, properties } from './support/tools';
+import { applyFret, chooseVoice, properties } from './support/tools';
 import fs from 'node:fs';
 
 test('ED-16 adds a grace chord before a note and saves it without changing the note', async ({ page }, testInfo) => {
@@ -81,7 +81,7 @@ test('ED-16 edits and removes grace notes without disturbing the destination', a
   await dialog.getByLabel('Grace note 1 string 2', { exact: true }).selectOption('3');
   await dialog.getByRole('button', { name: 'Apply grace group' }).click();
   await expect(properties(page)).toContainText('Fret 2');
-  expect(await hasCommand(page, 'Make rest')).toBe(false);
+  expect(await hasCommand(page, 'Replace chord with rest')).toBe(false);
 
   await page.getByLabel('Fret', { exact: true }).fill('3');
   await applyFret(page);
@@ -188,7 +188,7 @@ test('ED-16 keeps an imported grace group read-only until it is removed whole', 
   await enterEditMode(page);
   const box = (await lowNote.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.getByRole('combobox', { name: 'Selection voice' }).selectOption('2');
+  await chooseVoice(page, 2);
   await page.getByRole('combobox', { name: 'Selection beat' }).selectOption('1');
   await page.getByRole('combobox', { name: 'Selection string' }).selectOption('4');
   await expect(properties(page)).toContainText('Fret 0');

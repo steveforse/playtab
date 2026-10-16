@@ -16,9 +16,12 @@ describe('duration inspection boundaries', () => {
   it('distinguishes grace beats, editable triplets and unsupported imported ratios', () => {
     expect(inspectMusicXmlDuration(source('<note><grace/><rest/><type>eighth</type></note>'), position)).toMatchObject({ reason: 'Grace durations are edited with their group.' });
     const tuplet = (actual: number, normal: number) => source(`<note><rest/><type>eighth</type><time-modification><actual-notes>${actual}</actual-notes><normal-notes>${normal}</normal-notes></time-modification></note>`);
-    expect(inspectMusicXmlDuration(tuplet(3, 2), position)).toMatchObject({ denominator: null, rest: true, reason: 'Edit this triplet as a group.' });
-    expect(inspectMusicXmlDuration(tuplet(5, 4), position)).toMatchObject({ denominator: null, rest: true, reason: 'Edit this quintuplet as a group.' });
-    expect(inspectMusicXmlDuration(tuplet(5, 2), position)).toMatchObject({ denominator: null, rest: true, reason: 'This imported tuplet ratio is preserved; timing editing is unavailable.' });
+    expect(inspectMusicXmlDuration(tuplet(3, 2), position)).toMatchObject({ denominator: null, rest: true, writtenDenominator: 8, writtenDots: 0,
+      reason: 'Edit this triplet as a group.' });
+    expect(inspectMusicXmlDuration(tuplet(5, 4), position)).toMatchObject({ denominator: null, rest: true, writtenDenominator: 8, writtenDots: 0,
+      reason: 'Edit this quintuplet as a group.' });
+    expect(inspectMusicXmlDuration(tuplet(5, 2), position)).toMatchObject({ denominator: null, rest: true, writtenDenominator: 8, writtenDots: 0,
+      reason: 'This imported tuplet ratio is preserved; timing editing is unavailable.' });
   });
 
   it('rejects an unsupported duration, a stale beat, or an unidentifiable source measure', () => {

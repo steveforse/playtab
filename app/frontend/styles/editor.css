@@ -233,6 +233,55 @@
   border-color: var(--danger-ink);
   color: var(--ink-on-accent);
 }
+.fret-dialog {
+  width: min(320px,calc(100vw - 32px));
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 20px;
+  background: var(--wb-surface);
+  color: var(--ink);
+  box-shadow: 0 12px 36px var(--shadow);
+}
+.fret-dialog::backdrop {
+  background: var(--backdrop);
+}
+.fret-dialog h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+.fret-dialog label {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+}
+.fret-dialog input {
+  min-height: 38px;
+  padding: 6px 9px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: var(--wb-surface);
+  color: var(--ink);
+  font-weight: 600;
+}
+.fret-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+.fret-dialog-actions button {
+  min-height: 36px;
+  padding: 7px 14px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: var(--surface-soft);
+  color: var(--ink);
+}
+.fret-dialog-actions button:last-child {
+  background: var(--wb-accent);
+  border-color: var(--wb-accent-strong);
+  color: var(--ink-on-accent);
+}
 .audition-controls {
   display: grid;
   gap: 6px;
@@ -298,24 +347,6 @@
   border-color: var(--danger-ink);
   background: var(--danger-surface);
   color: var(--ink-on-accent);
-}
-.editor-passage-selection {
-  position: absolute;
-  z-index: 7;
-  box-sizing: border-box;
-  pointer-events: none;
-  background: var(--surface-18);
-  outline: 2px solid var(--rule-17);
-  outline-offset: -2px;
-  border-radius: 3px;
-}
-.editor-range-endpoint {
-  position: absolute;
-  z-index: 7;
-  box-sizing: border-box;
-  pointer-events: none;
-  border: 2px solid var(--rule-17);
-  border-radius: 3px;
 }
 .editor-playback-selection {
   position: absolute;
@@ -561,10 +592,15 @@
   color: var(--accent);
   font-size: 12px;
 }
-/* The typeface the score would use, shown under the Score typeface dropdown. */
+/* The typeface sample sits beside the selector and aligns with its control. */
 .settings-face-sample {
+  align-self: end;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 32px;
   margin: 0;
-  padding: 6px 8px;
+  padding: 4px 8px;
   border: 1px solid var(--rule);
   border-radius: 6px;
   color: var(--ink);
@@ -678,6 +714,11 @@
   gap: 6px 14px;
   font-size: 12px;
   margin: 8px 0;
+}
+.keyboard-help {
+  width: min(820px,calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
 }
 .keyboard-help dt {
   font-weight: 600;

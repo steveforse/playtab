@@ -117,7 +117,7 @@ function measureMarks(measure: Element, startDivisions: number, previous?: Eleme
     let removedBend: Element | undefined;
     const bendAlter = bends.length === 1 && !bends[0].attributes.length && children(bends[0]).length === 1
       ? Number(value(bends[0], 'bend-alter')) : NaN;
-    if ([1, 2, 3, 4].includes(bendAlter)) {
+    if ([0.5, 1, 2, 3, 4].includes(bendAlter)) {
       markers.push({ tick: onset, staff: Number(value(item, 'staff') || 1) - 1, voice: value(item, 'voice') || '1',
         string: Number(value(technical, 'string')), fret: Number(value(technical, 'fret')),
         ghost: child(item, 'notehead')?.getAttribute('parentheses') === 'yes', grace: Boolean(child(item, 'grace')),
@@ -130,11 +130,15 @@ function measureMarks(measure: Element, startDivisions: number, previous?: Eleme
       let kind = tag.localName;
       const annotation = tag.textContent || '';
       let number = tag.localName === 'fingering' ? annotation.trim() : tag.getAttribute('number') || '1';
-      if (tag.localName === 'other-technical') {
+      if (tag.localName === 'pluck') {
+        number = annotation.trim();
+        if (!/^(?:[TIMRP]|[pimace])$/.test(number)) continue;
+        kind = 'pluck';
+      } else if (tag.localName === 'other-technical') {
         const unresolved = annotation.match(/(?:Unresolved TEF fingering annotation code|TEF fingering code)\s+(\d+)/i);
         // TablEdit's thumb stroke (stroke 1) is drawn as the thumb's T.
         const thumb = annotation.match(/TEF (?:fingering\s+T(?:humb)?|stroke 1)$/i);
-        const rightHand = annotation.match(/TEF fingering\s+([IMRP])$/i);
+        const rightHand = annotation.match(/TEF fingering\s+([IMRPAC])$/i);
         const pdfRightHand = annotation.match(/TEF right-hand fingering\s+([mpt])$/i);
         const pdfStrum = annotation.match(/TEF strum\s+(up|down)$/i);
         const rake = annotation.match(/TEF rake/i);
@@ -166,7 +170,7 @@ function measureMarks(measure: Element, startDivisions: number, previous?: Eleme
           number = unresolved?.[1] ?? (thumb ? 'T' : rightHand ? rightHand[1].toUpperCase() : pdfRightHand![1].toLowerCase());
         }
       }
-      if (kind !== 'hammer-on' && kind !== 'pull-off' && kind !== 'fingering' && kind !== 'tef-fingering' && kind !== 'tef-right-hand' && kind !== 'rake' && kind !== 'check-fret' && kind !== 'silent' && kind !== 'fifth-neck' && kind !== 'tef-strum' && kind !== 'tef-slide' && kind !== 'tef-bend') continue;
+      if (kind !== 'hammer-on' && kind !== 'pull-off' && kind !== 'fingering' && kind !== 'tef-fingering' && kind !== 'tef-right-hand' && kind !== 'pluck' && kind !== 'rake' && kind !== 'check-fret' && kind !== 'silent' && kind !== 'fifth-neck' && kind !== 'tef-strum' && kind !== 'tef-slide' && kind !== 'tef-bend') continue;
       markers.push({ tick: onset, staff: Number(value(item, 'staff') || 1) - 1, voice: value(item, 'voice') || '1',
         string: Number(value(technical, 'string')), fret: Number(value(technical, 'fret')),
         ghost: child(item, 'notehead')?.getAttribute('parentheses') === 'yes', grace: Boolean(child(item, 'grace')),
@@ -315,7 +319,8 @@ export function applyTechniques(score: model.Score, tab: model.Staff, staffIndex
       continue;
     }
     if (marker.kind === 'fingering' && marker.number.toLowerCase() === 't') {
-      note.leftHandFinger = model.Fingers.Thumb;
+      // Render one circled text mark, matching the numbered fretting marks.
+      // Setting alphaTab's native thumb finger here also draws a plain T.
       note.beat.text = [note.beat.text, 'Ⓣ'].filter(Boolean).join(' ');
       continue;
     }
@@ -329,11 +334,15 @@ export function applyTechniques(score: model.Score, tab: model.Staff, staffIndex
       continue;
     }
     if (marker.kind === 'tef-fingering') {
-      if (marker.number === '6' || /^[IMT]$/.test(marker.number)) {
-        const label = marker.number === '6' ? 'T' : marker.number;
+      if (marker.number === '6' || /^[IMTRPAC]$/.test(marker.number)) {
+        const label = marker.number === '6' ? 'T' : marker.number === 'A' ? 'R' : marker.number === 'C' ? 'P' : marker.number;
         appendFingering(note, label);
       }
       else note.beat.text = [note.beat.text, `TEF ${marker.number}`].filter(Boolean).join(' ');
+      continue;
+    }
+    if (marker.kind === 'pluck') {
+      appendFingering(note, marker.number);
       continue;
     }
     if (marker.kind === 'tef-right-hand') {

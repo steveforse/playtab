@@ -3,7 +3,7 @@ import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
 import { DOMParser } from '@xmldom/xmldom';
-import { applyFret, properties } from './support/tools';
+import { applyFret, chooseVoice, properties } from './support/tools';
 import fs from 'node:fs';
 
 test('ED-12 inserts an inherited-meter rest measure and undoes it', async ({ page }) => {
@@ -70,13 +70,13 @@ test('ED-12 keeps original and copied note targets distinct after duplication', 
   await runCommand(page, 'Duplicate measure…');
   await page.getByRole('dialog', { name: 'Duplicate measure' }).getByRole('button', { name: 'Duplicate measure', exact: true }).click();
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
-  await page.getByRole('combobox', { name: 'Selection voice' }).selectOption('2');
+  await chooseVoice(page, 2);
   await page.getByRole('combobox', { name: 'Selection string' }).selectOption('4');
   await page.getByRole('combobox', { name: 'Selection beat' }).selectOption('2');
   await page.getByLabel('Fret', { exact: true }).fill('7');
   await applyFret(page);
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('3');
-  await page.getByRole('combobox', { name: 'Selection voice' }).selectOption('2');
+  await chooseVoice(page, 2);
   await page.getByRole('combobox', { name: 'Selection string' }).selectOption('4');
   await page.getByRole('combobox', { name: 'Selection beat' }).selectOption('2');
   await page.getByLabel('Fret', { exact: true }).fill('9');

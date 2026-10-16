@@ -1,5 +1,5 @@
 // The notation commands, grouped as submenus for the ribbon's Notation menu
-// and the right-click menu, and as a palette in the Properties panel.
+// and the right-click menu, and as a palette in the contextual toolbox.
 import { QUARTER_TONE_IDS } from '../music/editor/pitchSpelling';
 import { TWO_NOTE_TREMOLO_STROKES } from '../music/editor/twoNoteTremolo';
 import { NOTE_COLOR_IDS, NOTE_COLORS } from '../music/editor/noteStyle';

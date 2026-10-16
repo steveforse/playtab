@@ -1,6 +1,7 @@
 import { openFile } from './support/file';
 import { expect, test, type Page } from './fixtures';
 import { enterEditMode } from './support/edit';
+import { moveNoteMenu, moveSelectedNote } from './support/tools';
 
 async function openRich(page: Page) {
   await page.goto('/');
@@ -15,6 +16,23 @@ async function openRich(page: Page) {
 test('the workbench: mode switch, context line, title menu and bottom-bar playback', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const notation = await openRich(page);
+  const menuSpacing = await page.evaluate(() => {
+    const file = document.querySelector<HTMLElement>('.wb-file-menu > summary')!;
+    const view = document.querySelector<HTMLElement>('.edit-titlebar-view .edit-view-button')!;
+    const menus = Array.from(document.querySelectorAll<HTMLElement>('.edit-titlebar-commandbar .editor-toolbar-menu'));
+    const groups = Array.from(document.querySelectorAll<HTMLElement>('.edit-titlebar-commandbar .editor-toolbar-group'));
+    return {
+      fileViewGap: Math.round(view.getBoundingClientRect().left - file.getBoundingClientRect().right),
+      editMenuGap: Math.round(menus[1].getBoundingClientRect().left - menus[0].getBoundingClientRect().right),
+      filePadding: getComputedStyle(file).paddingRight,
+      viewPadding: getComputedStyle(view).paddingLeft,
+      editMenuPadding: getComputedStyle(menus[0]).paddingInline,
+      outerRule: getComputedStyle(groups[0]).borderLeft,
+      innerRule: getComputedStyle(groups[1]).borderLeft,
+    };
+  });
+  expect(menuSpacing).toMatchObject({ fileViewGap: 0, editMenuGap: 0, filePadding: '6px', viewPadding: '6px', editMenuPadding: '6px' });
+  expect(menuSpacing.outerRule).toBe(menuSpacing.innerRule);
   // One title bar: the title is a heading only; saving and discarding sit beside it.
   await expect(page.getByRole('heading', { name: 'Rich editor exercise', level: 1 })).toHaveCount(1);
   const mode = page.getByRole('group', { name: 'Mode' });
@@ -29,6 +47,23 @@ test('the workbench: mode switch, context line, title menu and bottom-bar playba
   await expect(notation.locator('svg text').filter({ hasText: /=\s*D/ }).first()).toBeVisible();
 });
 
+test('File and toolbar dropdowns close each other when opened', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openRich(page);
+  const file = page.locator('.wb-file-menu');
+  const fileSummary = file.locator(':scope > summary');
+  const noteButton = page.getByRole('button', { name: 'Note', exact: true });
+  await fileSummary.click();
+  await expect(file).toHaveAttribute('open', '');
+  await noteButton.click();
+  await expect(file).not.toHaveAttribute('open', '');
+  const noteMenu = page.getByRole('menu', { name: 'Note' });
+  await expect(noteMenu).toBeVisible();
+  await fileSummary.click();
+  await expect(file).toHaveAttribute('open', '');
+  await expect(noteMenu).toHaveCount(0);
+});
+
 test('the workbench: string buttons, hand buttons and a Properties panel that can be hidden', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const notation = await openRich(page);
@@ -36,21 +71,35 @@ test('the workbench: string buttons, hand buttons and a Properties panel that ca
   const box = (await fret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   const panel = page.getByRole('complementary', { name: 'Properties' });
-  await expect(panel.getByRole('button', { name: 'String 3', exact: true })).toBeDisabled();
+  let moveMenu = await moveNoteMenu(page);
+  await expect(moveMenu.getByRole('menuitem', { name: 'String 3', exact: true })).toHaveAttribute('aria-disabled', 'true');
   await page.screenshot({ path: testInfo.outputPath('workbench-1440.png') });
   // One click moves the note; Undo puts it back.
-  await panel.getByRole('button', { name: 'String 2', exact: true }).click();
-  await expect(panel.getByRole('button', { name: 'String 2', exact: true })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await moveSelectedNote(page, 2);
+  moveMenu = await moveNoteMenu(page);
+  await expect(moveMenu.getByRole('menuitem', { name: 'String 2', exact: true })).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(panel.getByRole('button', { name: 'String 3', exact: true })).toBeDisabled();
-  await panel.getByRole('button', { name: 'Picking hand: I' }).click();
+  moveMenu = await moveNoteMenu(page);
+  await expect(moveMenu.getByRole('menuitem', { name: 'String 3', exact: true })).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  const pickingHand = page.getByRole('button', { name: 'Picking hand: I — index finger', exact: true });
+  await pickingHand.scrollIntoViewIfNeeded();
+  await pickingHand.click();
   await expect(page.getByRole('status').filter({ hasText: 'Picking hand set to I.' })).toBeVisible();
-  await expect(panel.getByRole('button', { name: 'Picking hand: I' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(pickingHand).toHaveAttribute('aria-pressed', 'true');
 
   // Hiding the panel gives the score the width, and is remembered.
   const width = (await notation.boundingBox())!.width;
   const toggle = page.getByRole('button', { name: 'Properties panel' });
+  await expect(toggle).toHaveCSS('position', 'fixed');
+  expect(await toggle.evaluate(element => getComputedStyle(element).right)).toBe('300px');
   await toggle.click();
+  expect(await toggle.evaluate(element => getComputedStyle(element).right)).toBe('0px');
   await expect(panel).toHaveCount(0);
   await expect.poll(async () => (await notation.boundingBox())!.width).toBeGreaterThan(width + 200);
   await page.reload();
@@ -59,7 +108,9 @@ test('the workbench: string buttons, hand buttons and a Properties panel that ca
   await expect(notation.locator('svg text').first()).toBeVisible({ timeout: 45000 });
   await enterEditMode(page);
   await expect(page.getByRole('complementary', { name: 'Properties' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Properties panel' }).click();
+  const restoredToggle = page.getByRole('button', { name: 'Properties panel' });
+  await restoredToggle.click();
+  expect(await restoredToggle.evaluate(element => getComputedStyle(element).right)).toBe('300px');
   await expect(page.getByRole('complementary', { name: 'Properties' })).toBeVisible();
 });
 

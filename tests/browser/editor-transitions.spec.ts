@@ -38,8 +38,7 @@ test('ED-14 authors a cross-bar hammer-on by pointer and a slide by keyboard, th
   await expect.poll(() => savedSource).toContain('<hammer-on type="start">H</hammer-on>');
   expect(savedSource).toContain('<hammer-on type="stop"/>');
 
-  await expect(page.getByRole('button', { name: 'Remove hammer-on from m1 e1' })).toBeVisible();
-  await page.getByRole('button', { name: 'Remove hammer-on from m1 e1' }).click();
+  await runCommand(page, 'Hammer-on');
   await expect(page.getByRole('status').filter({ hasText: 'Hammer-on removed.' })).toBeVisible();
   await expect(notation.locator('svg text').filter({ hasText: /^H$/ })).toHaveCount(0);
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('1');

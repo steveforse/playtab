@@ -75,7 +75,13 @@ test('a score keeps its own typeface and text size, saved with it', async ({ pag
   await runCommand(page, 'Score settings…');
   const settings = page.getByRole('dialog', { name: 'Score settings' });
   await settings.getByLabel('Title', { exact: true }).fill(title);
-  await settings.getByLabel('Score typeface').selectOption('edwin');
+  const typeface = settings.getByLabel('Score typeface');
+  await typeface.selectOption('edwin');
+  expect(await typeface.evaluate(element => getComputedStyle(element).fontFamily)).toContain('Edwin');
+  expect(await settings.locator('option[value="edwin"]').evaluate(element => getComputedStyle(element).fontFamily)).toContain('Edwin');
+  const typefaceBox = await typeface.boundingBox();
+  const sampleBox = await settings.locator('.settings-face-sample').boundingBox();
+  expect(Math.abs((typefaceBox!.y + typefaceBox!.height) - (sampleBox!.y + sampleBox!.height))).toBeLessThanOrEqual(1);
   await settings.getByLabel('Score text size').fill('120');
   await settings.getByRole('button', { name: 'Apply settings' }).click();
   await openFile(page, '＋ Save to library');

@@ -60,29 +60,67 @@ function PartDetails({ name, sound, onSave, onCancel, onMove, onRemove }: {
   </form>;
 }
 
-// The instrument a part is played on, from its name or General MIDI program,
-// for the icon beside it.
-export function partInstrument(track: Partial<model.Track> | undefined, index: number): IconName {
+const programs = (icon: IconName, count: number): IconName[] => Array.from({ length: count }, () => icon);
+
+// GM programs are zero-based. Related sounds share a glyph when they are
+// variations of the same instrument; distinct instruments keep distinct art.
+const GENERAL_MIDI_ICONS: readonly IconName[] = [
+  ...programs('instrument-piano', 8),
+  'instrument-bell', 'instrument-bell', 'instrument-music-box', 'instrument-mallets', 'instrument-mallets', 'instrument-mallets', 'instrument-bell', 'instrument-dulcimer',
+  ...programs('instrument-organ', 5), 'instrument-accordion', 'instrument-harmonica', 'instrument-accordion',
+  'instrument-guitar', 'instrument-steel-guitar', ...programs('instrument-electric-guitar', 6),
+  ...programs('instrument-bass', 6), ...programs('instrument-synth-bass', 2),
+  'instrument-fiddle', 'instrument-viola', 'instrument-cello', 'instrument-bass', 'instrument-strings', 'instrument-pizzicato', 'instrument-harp', 'instrument-timpani',
+  ...programs('instrument-strings', 4), ...programs('instrument-choir', 3), 'instrument-orchestra',
+  'instrument-trumpet', 'instrument-trombone', 'instrument-tuba', 'instrument-trumpet', 'instrument-horn', 'instrument-brass', 'instrument-synth', 'instrument-synth',
+  ...programs('instrument-saxophone', 4), 'instrument-oboe', 'instrument-english-horn', 'instrument-bassoon', 'instrument-clarinet',
+  'instrument-flute', 'instrument-flute', 'instrument-recorder', 'instrument-pan-flute', 'instrument-whistle', 'instrument-flute', 'instrument-whistle', 'instrument-ocarina',
+  ...programs('instrument-synth', 8), ...programs('instrument-synth-pad', 8), ...programs('instrument-synth-fx', 8),
+  'instrument-sitar', 'instrument-banjo', 'instrument-shamisen', 'instrument-koto', 'instrument-kalimba', 'instrument-bagpipe', 'instrument-fiddle', 'instrument-shanai',
+  'instrument-bell', 'instrument-agogo', 'instrument-steel-drums', 'instrument-woodblock', 'instrument-taiko', 'instrument-melodic-tom', 'instrument-drums', 'instrument-cymbal',
+  'instrument-electric-guitar', 'instrument-breath-noise', 'instrument-seashore', 'instrument-bird', 'instrument-telephone', 'instrument-helicopter', 'instrument-applause', 'instrument-gunshot',
+];
+
+if (GENERAL_MIDI_ICONS.length !== GENERAL_MIDI_SOUNDS.length) throw new Error('Each General MIDI program needs an instrument icon.');
+
+function namedInstrumentIcon(track: Partial<model.Track> | undefined, index: number): IconName {
   if (!track) return index === 0 ? 'instrument-banjo' : 'instrument-other';
-  const channel = track.playbackInfo?.primaryChannel;
-  if (channel === 9 || track.staves?.some(staff => staff.isPercussion)) return 'instrument-drums';
   const name = (track.name ?? '').toLowerCase();
-  const program = track.playbackInfo?.program;
-  // TablEdit writes harmonica and keyboard parts on banjo or guitar tuned
-  // tracks, so the name comes before the tuning.
-  if (/harmonica|harp|piano|keys|keyboard|organ|accordion|voice|vocal|flute|whistle|horn|sax/.test(name)) return 'instrument-other';
   if (/banjo|bjo/.test(name)) return 'instrument-banjo';
   if (/bass|contrabass/.test(name)) return 'instrument-bass';
   if (/mandolin|mando|bouzouki/.test(name)) return 'instrument-mandolin';
-  if (/fiddle|violin|viola|cello/.test(name)) return 'instrument-fiddle';
+  if (/dobro|resonator/.test(name)) return 'instrument-dobro';
+  if (/ukulele|\buke\b/.test(name)) return 'instrument-ukulele';
+  if (/fiddle|violin|viola/.test(name)) return name.includes('viola') ? 'instrument-viola' : 'instrument-fiddle';
+  if (/cello/.test(name)) return 'instrument-cello';
   if (/drum|perc|snare|cajon|tom\b/.test(name)) return 'instrument-drums';
-  if (/guitar|gtr|dobro|resonator|ukulele|uke/.test(name)) return 'instrument-guitar';
-  if (program === 105) return 'instrument-banjo';
-  if (program !== undefined && program >= 32 && program <= 39) return 'instrument-bass';
-  if (program !== undefined && program >= 40 && program <= 43) return 'instrument-fiddle';
-  if (program !== undefined && program >= 24 && program <= 31) return 'instrument-guitar';
+  if (/guitar|gtr/.test(name)) return 'instrument-guitar';
+  if (/piano|keys|keyboard/.test(name)) return 'instrument-piano';
+  if (/organ/.test(name)) return 'instrument-organ';
+  if (/accordion/.test(name)) return 'instrument-accordion';
+  if (/harmonica/.test(name)) return 'instrument-harmonica';
+  if (/sax/.test(name)) return 'instrument-saxophone';
+  if (/flute|whistle/.test(name)) return 'instrument-flute';
   if (index === 0 || (tabStaffOf(track)?.tuning?.length ?? 0) === 5) return 'instrument-banjo';
   return 'instrument-other';
+}
+
+// The MIDI program is the source of truth for the icon. Mandolin, dobro and
+// ukulele have no dedicated GM programs, so recognize their built-in presets
+// only when their aliased GM guitar program is still selected.
+export function partInstrument(track: Partial<model.Track> | undefined, index: number): IconName {
+  if (!track) return namedInstrumentIcon(track, index);
+  const channel = track.playbackInfo?.primaryChannel;
+  if (channel === 9 || track.staves?.some(staff => staff.isPercussion)) return 'instrument-drums';
+  const program = track.playbackInfo?.program;
+  if (Number.isInteger(program) && program! >= 0 && program! < GENERAL_MIDI_ICONS.length) {
+    const name = (track.name ?? '').toLowerCase();
+    if (program === 25 && /mandolin|mando|bouzouki/.test(name)) return 'instrument-mandolin';
+    if (program === 25 && /dobro|resonator/.test(name)) return 'instrument-dobro';
+    if (program === 24 && /ukulele|\buke\b/.test(name)) return 'instrument-ukulele';
+    return GENERAL_MIDI_ICONS[program!];
+  }
+  return namedInstrumentIcon(track, index);
 }
 
 // Every part of a score with other instruments: which are shown, and how

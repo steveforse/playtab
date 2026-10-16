@@ -1,7 +1,7 @@
 import { asciiBars, importAscii, openFile } from './support/file';
 import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
-import { applyFret, clickTool, showSurface } from './support/tools';
+import { applyFret, clickTool, moveSelectedNote, showSurface } from './support/tools';
 
 
 // Paths the other specs do not take: a hairpin on a grace note with nothing after it,
@@ -37,7 +37,10 @@ test('a sign-out the server refuses on a phone is reported and keeps the page', 
     ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Could not sign out.' }) })
     : route.continue()));
   await page.goto('/');
-  await page.locator('.phone-account').getByRole('button', { name: 'Sign out' }).click();
+  await page.locator('.phone-account .wb-profile-trigger').click();
+  const signOut = page.locator('.phone-account .wb-profile-signout');
+  await expect(signOut).toBeVisible();
+  await signOut.click();
   await expect(page.getByRole('alert')).toContainText('Could not sign out');
   await expect(page).toHaveURL(/\/$/);
 });
@@ -71,8 +74,7 @@ test('a native note moved to a string where keeping its pitch needs a fret above
   await panel.getByLabel('Fret', { exact: true }).fill('20');
   await applyFret(page);
   await expect(panel.getByLabel('Fret', { exact: true })).toHaveValue('20');
-  await panel.getByRole('button', { name: 'Keep pitch' }).click();
-  await panel.getByRole('button', { name: 'String 4' }).click();
+  await moveSelectedNote(page, 4, 'pitch');
   await expect(page.getByRole('alert')).toContainText('Notes');
 });
 
@@ -87,7 +89,7 @@ test('a note of a native chord moves to another string and the chord stays in st
   await page.keyboard.press('Escape');
   await page.keyboard.press('ArrowDown');
   await expect(panel.getByLabel('Fret', { exact: true })).toHaveValue('0');
-  await panel.getByRole('button', { name: 'String 4' }).click();
+  await moveSelectedNote(page, 4);
   await expect(page.getByRole('button', { name: 'Undo' })).toHaveAttribute('title', /Move note to string 4/);
 });
 

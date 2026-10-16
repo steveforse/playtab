@@ -23,3 +23,17 @@
 .editor-status-message {
   color: var(--ink-33);
 }
+.editor-status-clipboard {
+  color: var(--ink-26);
+}
+.editor-status-pending-connection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  flex-basis: 100%;
+}
+.editor-status-pending-connection button {
+  padding: 3px 8px;
+  font-size: 12px;
+}

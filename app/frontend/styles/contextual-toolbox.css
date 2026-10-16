@@ -52,6 +52,35 @@
   font-weight: 650;
   line-height: 1.2;
 }
+.contextual-toolbox-hand-tools {
+  margin-top: 2px;
+}
+.contextual-toolbox-hand-tools-content {
+  display: grid;
+  gap: 5px;
+  padding: 2px 3px 6px;
+}
+.contextual-toolbox-hand-picker {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.contextual-toolbox-hand-picker h4 {
+  margin: 0;
+  color: var(--wb-muted);
+  font-size: .65rem;
+  font-weight: 650;
+  line-height: 1.2;
+}
+.contextual-toolbox-hand-picker .contextual-toolbox-items {
+  padding: 0 0 2px;
+}
+.contextual-toolbox-hand-reason {
+  margin: 0;
+  color: var(--wb-muted);
+  font-size: .62rem;
+  line-height: 1.25;
+}
 .contextual-toolbox-items {
   display: grid;
   grid-template-columns: repeat(4, 35px);
@@ -101,7 +130,7 @@
 .contextual-toolbox-glyph-content.notation-glyph svg { max-width: 100%; max-height: 100%; }
 .contextual-toolbox-glyph-content[data-kind="text"] { font-family: inherit; font-size: .7rem; line-height: 1; }
 .contextual-toolbox-glyph-content .icon { display: block; flex: 0 0 auto; max-width: 24px; max-height: 24px; }
-.contextual-toolbox-glyph[data-glyph-kind="text"] .contextual-toolbox-glyph-content { font-family: inherit; font-size: .62rem; line-height: 1; }
+.contextual-toolbox-glyph[data-glyph-kind="text"] .contextual-toolbox-glyph-content { font-family: inherit; font-size: .62rem; font-weight: 700; line-height: 1; }
 .contextual-toolbox-glyph[data-glyph-kind="tuplet"] .contextual-toolbox-glyph-content {
   font-size: .62rem;
   font-weight: 750;

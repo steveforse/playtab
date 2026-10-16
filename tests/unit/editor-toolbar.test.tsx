@@ -9,25 +9,24 @@ afterEach(cleanup);
 describe('editing ribbon', () => {
   it('shows the fret entry, reflects command state and moves focus with arrow keys from one tab stop', () => {
     const copy = vi.fn();
-    const onHelp = vi.fn();
     const commands: EditorCommands = {
       'duration-8': { label: '1/8', ariaLabel: '1/8 duration', pressed: true, run: vi.fn() },
-      'make-rest': { label: 'Make rest', run: vi.fn() },
+      'make-rest': { label: 'Replace chord with rest', run: vi.fn() },
       'copy-passage': { label: 'Copy passage', shortcut: 'Ctrl+C', run: copy },
       'cut-passage': { label: 'Cut passage…', disabled: true, reason: 'Select a range first', run: vi.fn() },
       'paste-passage': { label: 'Paste passage…', hidden: true, run: vi.fn() },
     };
-    render(<EditorToolbar commands={commands} fret={{ value: '12', typing: true }} onHelp={onHelp} />);
+    render(<EditorToolbar commands={commands} fret={{ value: '12', typing: true }} />);
     const toolbar = screen.getByRole('toolbar', { name: 'Editing toolbar' });
     expect(within(toolbar).getByRole('group', { name: 'Duration' })).toBeTruthy();
     expect(screen.getByLabelText('Fret entry').textContent).toBe('12');
     expect(screen.getByLabelText('Fret entry').className).toContain('typing');
     const eighth = screen.getByRole('button', { name: '1/8 duration' });
-    const rest = screen.getByRole('button', { name: 'Rest' });
+    const rest = screen.getByRole('button', { name: 'Replace chord with rest' });
     const note = screen.getByRole('button', { name: 'Note' });
     const copyButton = screen.getByRole('button', { name: 'Copy' });
     expect(eighth.getAttribute('aria-pressed')).toBe('true');
-    expect(rest.getAttribute('title')).toBe('Make rest');
+    expect(rest.getAttribute('title')).toBe('Replace chord with rest');
     expect(copyButton.getAttribute('title')).toBe('Copy passage (Ctrl+C)');
     expect(screen.getByRole('button', { name: 'Cut' }).getAttribute('title')).toBe('Cut passage… — Select a range first');
     expect(screen.queryByRole('button', { name: 'Paste' })).toBeNull();
@@ -42,12 +41,12 @@ describe('editing ribbon', () => {
     fireEvent.keyDown(rest, { key: 'Home' });
     expect(document.activeElement).toBe(eighth);
     fireEvent.keyDown(eighth, { key: 'End' });
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Keyboard shortcuts' }));
+    const enabledButtons = toolbar.querySelectorAll('button:not(:disabled)');
+    expect(document.activeElement).toBe(enabledButtons[enabledButtons.length - 1]);
     fireEvent.keyDown(eighth, { key: 'x' });
     fireEvent.click(copyButton);
     expect(copy).toHaveBeenCalledWith(copyButton);
-    fireEvent.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }));
-    expect(onHelp).toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Keyboard shortcuts' })).toBeNull();
   });
 
   it('opens a labelled command menu from its button and closes it again', () => {

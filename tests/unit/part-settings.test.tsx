@@ -27,10 +27,14 @@ describe('part settings', () => {
     render(<SettingsDialog target={{ base, info: inspectMusicXmlScoreSettings(band, base.score) }} display={{ scoreFace: 'lora', scoreScale: 1.2 }}
       onApply={onApply} onClose={() => undefined} />);
     const dialog = screen.getByRole('dialog', { name: 'Score settings' });
-    expect(within(dialog).getByLabelText<HTMLSelectElement>('Score typeface').value).toBe('lora');
+    const typeface = within(dialog).getByLabelText<HTMLSelectElement>('Score typeface');
+    expect(typeface.value).toBe('lora');
+    expect(typeface.style.fontFamily).toContain('Lora');
+    expect(typeface.querySelector<HTMLOptionElement>('option[value="alegreya"]')?.style.fontFamily).toContain('Alegreya');
     expect(within(dialog).getByLabelText<HTMLInputElement>('Score text size').value).toBe('120');
 
     fireEvent.change(within(dialog).getByLabelText('Score typeface'), { target: { value: 'alegreya' } });
+    expect(typeface.style.fontFamily).toContain('Alegreya');
     fireEvent.change(within(dialog).getByLabelText('Score text size'), { target: { value: '90' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Apply settings' }));
     const [, draft] = onApply.mock.calls[0] as unknown as [unknown, { scoreFace: string; scoreScale: number }];
@@ -214,8 +218,8 @@ describe('part settings', () => {
     const onDrum = vi.fn();
     const selection = { track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 2, fret: 0, kind: 'note' as const, noteId: 1, graceIndex: null, graceGroupId: null };
     const { unmount } = render(<SelectionInspector selection={selection} details={{ offset: 'Offset 0', pitch: 'Acoustic Snare', grace: null, drums: true, tuning: [42, 38, 36], pitchValue: 38 }}
-      measureCount={1} beatCount={1} onNavigate={() => undefined} fretDraft="0" onFretDraft={() => undefined} moveString="1" onMoveString={() => undefined}
-      moveMode="fret" onMoveMode={() => undefined} moveOutcome={null} commands={commands} strings={3} onDrum={onDrum} />);
+      measureCount={1} beatCount={1} onNavigate={() => undefined} fretDraft="0" onFretDraft={() => undefined}
+      commands={commands} strings={3} onDrum={onDrum} />);
     expect(screen.getByText('Drum hit')).toBeTruthy();
     expect(screen.getByText('Lane 2')).toBeTruthy();
     const drum = screen.getByLabelText<HTMLSelectElement>('Drum');
@@ -228,8 +232,8 @@ describe('part settings', () => {
     // A rest on a lane has no drum yet: the menu offers drums and sends none of them.
     const onNoDrum = vi.fn();
     render(<SelectionInspector selection={{ ...selection, kind: 'rest' as const, fret: null }} details={{ offset: 'Offset 0', pitch: 'Closed Hi-Hat', grace: null, drums: true, tuning: [42, 38, 36], pitchValue: null }}
-      measureCount={1} beatCount={1} onNavigate={() => undefined} fretDraft="0" onFretDraft={() => undefined} moveString="1" onMoveString={() => undefined}
-      moveMode="fret" onMoveMode={() => undefined} commands={commands} strings={3} onDrum={onNoDrum} />);
+      measureCount={1} beatCount={1} onNavigate={() => undefined} fretDraft="0" onFretDraft={() => undefined}
+      commands={commands} strings={3} onDrum={onNoDrum} />);
     expect(screen.getByText('Rest')).toBeTruthy();
     const empty = screen.getByLabelText<HTMLSelectElement>('Drum');
     expect(empty.selectedOptions[0].textContent).toBe('Choose a drum…');
@@ -245,8 +249,8 @@ describe('part settings', () => {
       return { run, commands };
     };
     const renderWith = (commands: unknown) => render(<SelectionInspector selection={selection} details={{ offset: 'Offset 0', pitch: 'E2', grace: null }}
-      measureCount={1} beatCount={1} onNavigate={() => undefined} fretDraft="5" onFretDraft={() => undefined} onMoveTo={() => undefined}
-      moveMode="fret" onMoveMode={() => undefined} commands={commands as never} strings={5} />);
+      measureCount={1} beatCount={1} onNavigate={() => undefined} fretDraft="5" onFretDraft={() => undefined}
+      commands={commands as never} strings={5} />);
     const disabled = commandsWith(true);
     const first = renderWith(disabled.commands);
     fireEvent.keyDown(screen.getByLabelText('Fret'), { key: 'Enter' });
@@ -262,25 +266,23 @@ describe('part settings', () => {
     const commands = new Proxy({}, { get: () => ({ label: 'Command', run: () => undefined }) }) as never;
     const selection = { track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 2, kind: 'note' as const, noteId: 1, graceIndex: null, graceGroupId: null, mappingReason: 'No string plays this pitch.' };
     render(<SelectionInspector selection={selection} details={{ offset: 'Offset 0', pitch: 'G3', grace: null }}
-      measureCount={1} beatCount={1} onNavigate={() => undefined} fretDraft="2" onFretDraft={() => undefined} onMoveTo={() => undefined}
-      moveMode="fret" onMoveMode={() => undefined} commands={commands} strings={5} />);
+      measureCount={1} beatCount={1} onNavigate={() => undefined} fretDraft="2" onFretDraft={() => undefined}
+      commands={commands} strings={5} />);
     const reason = screen.getByText('No string plays this pitch.');
     expect(reason.tagName).toBe('P');
     expect(reason.className).toContain('editor-selection-reason');
   });
 
-  it('offers every string but the selected one as a move target, from 1 to the score\'s strings', () => {
+  it('keeps the selected string field in Properties while voice and move controls live in the toolbox', () => {
     const selection = { track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 2, kind: 'note' as const, noteId: 1, graceIndex: null, graceGroupId: null };
-    const onMoveTo = vi.fn(); const onNavigate = vi.fn();
+    const onNavigate = vi.fn();
     const commands = new Proxy({}, { get: () => ({ label: 'Command', run: () => undefined }) }) as never;
     render(<SelectionInspector selection={selection} details={{ offset: 'Offset 0', pitch: 'G3', grace: null }}
-      measureCount={1} beatCount={1} onNavigate={onNavigate} fretDraft="2" onFretDraft={() => undefined} onMoveTo={onMoveTo}
-      moveMode="fret" onMoveMode={() => undefined} commands={commands} strings={4} />);
-    const targets = screen.getAllByRole('button', { name: /^String \d$/ });
-    expect(targets.map(button => button.getAttribute('aria-label'))).toEqual(['String 1', 'String 2', 'String 3', 'String 4']);
-    expect(screen.getByRole('button', { name: 'String 3' }).hasAttribute('disabled')).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'String 1' }));
-    expect(onMoveTo).toHaveBeenCalledWith(1);
+      measureCount={1} beatCount={1} onNavigate={onNavigate} fretDraft="2" onFretDraft={() => undefined}
+      commands={commands} strings={4} />);
+    expect(screen.queryByLabelText('Voice')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Move note to string' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Keep pitch' })).toBeNull();
     // The empty choice in the string menu clears the string the selection is on.
     fireEvent.change(screen.getByLabelText('Selection string'), { target: { value: '' } });
     expect(onNavigate).toHaveBeenLastCalledWith({ string: null });

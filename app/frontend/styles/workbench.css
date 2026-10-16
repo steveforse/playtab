@@ -41,6 +41,12 @@
   max-width: 100%;
   overflow: hidden;
 }
+.edit-titlebar-menus {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 0;
+}
 .edit-titlebar-commandbar .editor-toolbar {
   position: static;
   z-index: auto;
@@ -60,7 +66,10 @@
 .edit-titlebar-commandbar .editor-toolbar-group {
   gap: 0;
   padding: 0 4px;
-  border-color: var(--wb-rule);
+  border-left: 1px solid var(--wb-rule);
+}
+.edit-titlebar-commandbar .editor-toolbar-group:first-child {
+  border-left: 1px solid var(--wb-rule);
 }
 .edit-titlebar-commandbar .editor-toolbar-button {
   width: 28px;
@@ -82,24 +91,107 @@
   gap: 8px;
   margin-left: auto;
 }
-.edit-titlebar-account-controls .signout-button,
-.phone-account .signout-button {
+.wb-profile-menu {
+  position: relative;
+  flex: none;
+}
+.wb-profile-trigger {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  gap: 3px;
+  height: 36px;
+  padding: 2px 5px 2px 3px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--wb-ink);
+  cursor: pointer;
+  list-style: none;
+}
+.wb-profile-trigger::-webkit-details-marker { display: none; }
+.wb-profile-trigger:hover,
+.wb-profile-menu[open] .wb-profile-trigger,
+.wb-profile-trigger:focus-visible {
+  border-color: var(--wb-rule);
+  background: var(--surface-32);
+}
+.wb-profile-trigger:focus-visible { outline: 2px solid var(--wb-accent); outline-offset: 2px; }
+.wb-profile-avatar {
+  position: relative;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--wb-rule);
+  border-radius: 50%;
+  background: var(--wb-accent-soft);
+  color: var(--wb-ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+.wb-profile-avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.wb-profile-popover {
+  position: absolute;
+  z-index: 100;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  width: min(260px, calc(100vw - 20px));
   gap: 7px;
-  height: 34px;
-  padding: 0 11px;
-  border: 1px solid var(--wb-accent);
+  padding: 8px;
+  border: 1px solid var(--wb-rule);
+  border-radius: 9px;
+  background: var(--wb-surface);
+  box-shadow: 0 8px 24px var(--shadow);
+}
+.wb-profile-email {
+  overflow-wrap: anywhere;
+  padding: 5px 7px 9px;
+  border-bottom: 1px solid var(--wb-rule);
+  color: var(--wb-muted);
+  font-size: 12px;
+}
+.wb-profile-appearance {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--wb-ink);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.wb-profile-appearance:hover { background: var(--wb-accent-soft); }
+.wb-profile-appearance:focus-visible { outline: 2px solid var(--wb-accent); outline-offset: 1px; }
+.wb-profile-signout {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 0;
   border-radius: 6px;
   background: var(--wb-accent);
   color: var(--ink-on-accent);
   font-size: 13px;
   font-weight: 600;
-  white-space: nowrap;
+  text-align: left;
+  cursor: pointer;
 }
-.edit-titlebar-account-controls .signout-button:hover,
-.phone-account .signout-button:hover { filter: brightness(1.06); }
+.wb-profile-signout:hover { filter: brightness(1.06); }
 .wb-titlebar-parts {
   display: inline-flex;
   align-items: center;
@@ -181,33 +273,6 @@
   color: var(--wb-accent-strong);
 }
 
-.wb-panel-toggle {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--wb-muted);
-}
-.wb-panel-toggle[aria-pressed="true"] {
-  background: var(--wb-accent-soft);
-  color: var(--wb-accent-strong);
-}
-.wb-panel-toggle:hover {
-  border-color: var(--wb-rule);
-}
-/* With the panel hidden the score takes the width. */
-.shell.edit-mode.properties-hidden main {
-  padding-right: 0;
-}
-.shell.edit-mode.properties-hidden .edit-chrome {
-  margin-right: 0;
-}
-
 /* Score area: the score on a flat sheet, a context line above it. */
 .shell.edit-mode .score-paper {
   margin: 0;
@@ -267,7 +332,7 @@ html:has(.shell.workbench) {
   position: sticky;
   bottom: 0;
   margin: auto -20px 0;
-  z-index: 24;
+  z-index: 32;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -276,6 +341,11 @@ html:has(.shell.workbench) {
   padding-bottom: env(safe-area-inset-bottom, 0px);
   background: var(--wb-surface);
   border-top: 1px solid var(--wb-rule);
+}
+@media (min-width: 801px) {
+  .shell.edit-mode:has(.entry-column) .wb-bottombar {
+    margin-right: calc(-20px - var(--entry-column));
+  }
 }
 .wb-transport {
   flex: none;
@@ -318,11 +388,6 @@ html:has(.shell.workbench) {
   color: var(--ink-36);
 }
 
-/* Inspector. */
-.shell.edit-mode .edit-properties {
-  background: var(--wb-surface);
-  border-left: 1px solid var(--wb-rule);
-}
 .shell.workbench .edit-parts {
   /* Practice has no editing ribbon under the title bar; editing does. */
   top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--doc-tabs-h, 0px));
@@ -416,7 +481,6 @@ html:has(.shell.workbench) {
 .edit-properties .properties-stepper .command-button {
   height: 40px;
 }
-.properties-move,
 .properties-hand {
   display: grid;
   gap: 6px;
@@ -457,43 +521,17 @@ html:has(.shell.workbench) {
   color: var(--ink-on-accent);
   opacity: 1;
 }
-.properties-strings button {
-  font-family: var(--font-mono);
-}
 .edit-properties .editor-hand-tools {
   display: grid;
   gap: 10px;
-}
-.edit-properties .properties-value {
-  font-family: var(--font-mono);
-  font-weight: 500;
-}
-.edit-properties .properties-chip {
-  border-color: var(--wb-rule);
 }
 .edit-properties .properties-text-row {
   border-color: var(--wb-rule);
 }
 
-@media (min-width: 801px) {
-  /* The inspector shows the selection; the status line keeps the keys. */
-  .wb-bottombar .editor-status-selection {
-    display: none;
-  }
-}
 @media (max-width: 1100px) {
-  :root {
-    --edit-properties: 264px;
-  }
   .shell.workbench .edit-titlebar h1 {
     max-width: 24vw;
-  }
-  .edit-properties .properties-stepper .command-button .command-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
   }
 }
 @media (max-width: 800px) {
@@ -527,7 +565,7 @@ html:has(.shell.workbench) {
   .edit-titlebar-commandbar::-webkit-scrollbar { display: none; }
   .edit-titlebar-commandbar .editor-toolbar { min-width: max-content; }
   .edit-titlebar-commandbar .editor-toolbar-button { width: 34px; }
-  .edit-titlebar-commandbar .editor-toolbar-menu { padding-inline: 5px; font-size: 12px; }
+  .edit-titlebar-commandbar .editor-toolbar-menu { padding-inline: 6px; font-size: 12px; }
   .edit-titlebar-account-controls { order: 9; }
   .wb-bottombar {
     gap: 8px;
@@ -542,8 +580,10 @@ html:has(.shell.workbench) {
   .wb-mode button {
     height: 44px;
   }
-  .edit-titlebar-account-controls .signout-button,
-  .phone-account .signout-button { height: 44px; }
+  .wb-profile-trigger { height: 44px; }
+  .wb-profile-avatar { width: 34px; height: 34px; }
+  .wb-profile-appearance,
+  .wb-profile-signout { min-height: 44px; }
   .edit-titlebar-commandbar .editor-toolbar-menu { height: 40px; }
 }
 
@@ -567,6 +607,7 @@ html:has(.shell.workbench) {
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
+    margin-left: auto;
   }
   .phone-account .account-email {
     flex-basis: 100%;
@@ -596,27 +637,6 @@ html:has(.shell.workbench) {
   color: var(--wb-ink);
   font-size: 12px;
 }
-.account-actions button {
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--wb-rule);
-  border-radius: 6px;
-  background: var(--wb-surface);
-  color: var(--wb-ink);
-  font-size: 13px;
-  text-align: left;
-}
-.account-actions button.primary {
-  background: var(--wb-accent);
-  border-color: var(--wb-accent);
-  color: var(--ink-on-accent);
-  font-weight: 600;
-}
-.account-actions .account-email {
-  overflow-wrap: anywhere;
-  color: var(--wb-muted);
-  font-size: 11px;
-}
 .wb-hint {
   flex: 1;
   min-width: 0;
@@ -641,32 +661,6 @@ html:has(.shell.workbench) {
 }
 .shell.workbench .volume-value small {
   font-family: var(--font-mono);
-}
-.shell.workbench .edit-notation {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 10px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--wb-ink);
-  font-size: 12px;
-  white-space: nowrap;
-}
-.shell.workbench .edit-notation:hover:not(:disabled) {
-  background: var(--wb-accent-soft);
-}
-.shell.workbench .edit-notation[aria-pressed="true"] {
-  background: var(--wb-accent-soft);
-  border-color: var(--wb-rule);
-  color: var(--wb-accent-strong);
-}
-.shell.workbench .edit-notation:disabled {
-  color: var(--wb-muted);
-  opacity: 0.6;
-  cursor: default;
 }
 @media (max-width: 800px) {
   .shell.workbench .wb-bottombar {
@@ -718,7 +712,7 @@ html:has(.shell.workbench) {
   align-items: center;
   gap: 4px;
   height: 32px;
-  padding: 0 10px;
+  padding: 0 6px;
   border: 0;
   border-radius: 6px;
   background: var(--wb-surface);
@@ -837,19 +831,6 @@ html:has(.shell.workbench) {
   font-size: 13px;
   white-space: nowrap;
 }
-.wb-appearance:hover:not(:disabled) {
-  background: var(--surface-32);
-}
-.wb-appearance {
-  height: 32px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--wb-ink);
-  font-size: 13px;
-  white-space: nowrap;
-}
 .shell.workbench .edit-ribbon-spacer {
   flex: 1;
 }
@@ -954,13 +935,12 @@ html:has(.shell.workbench) {
   display: none;
 }
 
-/* Fingerboard column (Score menu): a fixed column between the score and the
-   Properties panel, with the same top edge. The score keeps its padding clear
-   of it. The piano keyboard is a row in the bottom bar instead. */
+/* Fingerboard column (Score menu): a fixed column at the score's right edge.
+   The piano keyboard is a row in the bottom bar instead. */
 .entry-column {
   position: fixed;
   top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--doc-tabs-h, 0px) + var(--edit-ribbon));
-  right: var(--edit-properties);
+  right: 0;
   bottom: var(--edit-bottombar);
   z-index: 20;
   width: var(--entry-column);
@@ -972,7 +952,7 @@ html:has(.shell.workbench) {
   border-left: 1px solid var(--rule);
 }
 .shell.edit-mode:has(.entry-column) main {
-  padding-right: calc(var(--edit-properties) + var(--entry-column));
+  padding-right: var(--entry-column);
 }
 @media (max-width: 800px) {
   .entry-column {
@@ -1095,6 +1075,14 @@ html:has(.shell.workbench) {
 .fingerboard-cell.is-open {
   border-bottom: 3px solid var(--wb-ink);
 }
+.fingerboard-cell.is-selected {
+  background: var(--wb-accent-soft);
+  box-shadow: inset 0 0 0 2px var(--wb-accent);
+}
+.fingerboard-cell.is-selected::after {
+  width: 4px;
+  background: var(--wb-accent);
+}
 .fingerboard-cell:hover:not(:disabled) {
   background: var(--wb-accent-soft);
 }
@@ -1133,4 +1121,65 @@ html:has(.shell.workbench) {
 .notation-glyph-text {
   font-family: var(--font-ui, system-ui, sans-serif);
   font-size: 13px;
+}
+
+/* Note details appear beside the tablature note under the pointer, or the
+   selected note when the score is reached by keyboard or touch. */
+.tab-note-hover-card {
+  position: fixed;
+  z-index: 1200;
+  display: grid;
+  gap: 5px;
+  width: max-content;
+  max-width: min(280px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: hidden;
+  padding: 7px 9px;
+  border: 1px solid var(--wb-rule);
+  border-radius: 7px;
+  background: var(--wb-surface);
+  box-shadow: 0 4px 14px var(--shadow);
+  color: var(--wb-ink);
+  font-size: 11px;
+  line-height: 1.35;
+  pointer-events: none;
+}
+.tab-note-hover-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.tab-note-hover-pitch {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+}
+.tab-note-hover-duration {
+  color: var(--wb-muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.tab-note-hover-hands {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 0;
+}
+.tab-note-hover-hands dt { color: var(--wb-muted); }
+.tab-note-hover-hands dd { margin: 0; font-weight: 600; }
+.tab-note-hover-techniques {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tab-note-hover-techniques li {
+  padding: 2px 6px;
+  border-radius: 99px;
+  background: var(--wb-accent-soft);
+  color: var(--accent-ink);
+  font-size: 10px;
+  font-weight: 600;
 }

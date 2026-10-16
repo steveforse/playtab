@@ -1,7 +1,7 @@
 import { openFile } from './support/file';
 import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
-import { applyFret, properties } from './support/tools';
+import { applyFret, chooseVoice, properties, selectedVoice } from './support/tools';
 import { runCommand } from './support/ribbon';
 
 test('adds a second voice to a measure, enters a note in it, and removes it again', async ({ page }) => {
@@ -15,12 +15,11 @@ test('adds a second voice to a measure, enters a note in it, and removes it agai
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 
-  const voice = page.getByRole('combobox', { name: 'Selection voice' });
-  const before = await voice.inputValue();
+  const before = await selectedVoice(page);
   await page.getByText('Measure', { exact: true }).last().click();
   await runCommand(page, 'Add second voice');
   await expect(page.getByText(/Measure 1 has a second voice/)).toBeVisible();
-  await expect(voice).not.toHaveValue(before);
+  expect(await selectedVoice(page)).not.toBe(before);
   await expect(properties(page)).toContainText(/rest/i);
 
   await page.getByRole('combobox', { name: 'Selection string' }).selectOption('3');
@@ -36,5 +35,6 @@ test('adds a second voice to a measure, enters a note in it, and removes it agai
   await expect(page.getByRole('alert')).toContainText('Clear the second voice to rests');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(voice).toHaveValue(before);
+  await chooseVoice(page, before);
+  expect(await selectedVoice(page)).toBe(before);
 });

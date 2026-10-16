@@ -1,5 +1,68 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { ribbonMenuFor } from '../../support/ribbon-menus';
+import type { ScoreSelection } from '../../../app/frontend/Player';
+
+let mockedSelectionHandler: ((selection: ScoreSelection | null) => void) | null = null;
+
+/** Capture the selection callback exposed by App's mocked Player. */
+export function captureMockPlayerSelection(handler: (selection: ScoreSelection | null) => void) {
+  mockedSelectionHandler = handler;
+  return null;
+}
+
+/** Set a Player selection directly in App tests that previously used Properties navigation. */
+export function selectMockPlayerPosition(selection: ScoreSelection | null) {
+  if (!mockedSelectionHandler) throw new Error('The mocked Player has not rendered a selection handler.');
+  act(() => mockedSelectionHandler?.(selection));
+}
+
+/** Build the ordinary tablature note used by the mocked Player. */
+export function mockTabNote(changes: Partial<ScoreSelection> = {}): ScoreSelection {
+  return {
+    track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 0,
+    kind: 'note', noteId: 1, graceIndex: null, graceGroupId: null, ...changes,
+  };
+}
+
+/** Open the contextual score menu at the mocked current selection. */
+export function openContextMenu() {
+  // A previous command may have left the score menu open after inspection.
+  // Escape closes nested levels first; repeat until the score menu is gone.
+  while (screen.queryByRole('menu', { name: 'Score actions' })) {
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+  }
+  fireEvent.click(screen.getByTestId('context-beat'));
+  return screen.getByRole('menu', { name: 'Score actions' });
+}
+
+/** Open a nested context-menu path and return its final menu. */
+export function openContextSubmenu(...path: string[]) {
+  let menu = openContextMenu();
+  for (const label of path) {
+    fireEvent.click(within(menu).getByRole('menuitem', { name: new RegExp(`^${label.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}$`) }));
+    menu = screen.getByRole('menu', { name: label });
+  }
+  return menu;
+}
+
+/** Run an item in a nested context-menu path. */
+export function runContextCommand(...path: string[]) {
+  if (!path.length) throw new Error('A context command path is required.');
+  const menu = openContextSubmenu(...path.slice(0, -1));
+  const label = path.at(-1)!;
+  fireEvent.click(within(menu).getByRole('menuitem', { name: new RegExp(`^${label.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}$`) }));
+}
+
+/** Return the voice marked current in the context menu, then dismiss it. */
+export function selectedContextVoice() {
+  const menu = openContextSubmenu('Voice');
+  const voice = [1, 2, 3, 4].find(number => within(menu)
+    .getByRole('menuitem', { name: `Voice ${number}` }).getAttribute('aria-disabled') === 'true');
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+  if (voice === undefined) throw new Error('The context menu did not mark a current voice.');
+  return voice;
+}
 
 // Open the expected menu directly. The independent navigation inventory makes
 // a misplaced command fail instead of finding it by opening every menu.
@@ -53,7 +116,7 @@ export function withRibbonCommand<T>(name: string, use: (element: HTMLElement, c
     if (trigger) {
       // A disabled item leaves its menu open. Reuse that menu for the next action.
       if (trigger.getAttribute('aria-expanded') !== 'true') fireEvent.click(trigger);
-      const menu = screen.getByRole('menu');
+      const menu = screen.getByRole('menu', { name: menuName });
       const item = within(menu).queryByRole('menuitem', { name: start });
       if (item) return use(item, () => { if (menu.isConnected) fireEvent.click(trigger); });
       fireEvent.click(trigger);
@@ -79,11 +142,20 @@ export function withRibbonCommand<T>(name: string, use: (element: HTMLElement, c
 }
 
 /**
- * The Apply (or Add note) button of the Properties panel's fret row. The
- * toolbox carries the same command on the tablature surface, so a bare
- * `Apply` query matches both.
+ * The Apply button for the context-menu fret dialog.
  */
 export function fretApply(name: string | RegExp = /^(Apply|Add note)$/): HTMLElement {
-  const stepper = screen.getByLabelText('Fret').parentElement!;
-  return within(stepper as HTMLElement).getByRole('button', { name });
+  const dialog = screen.getByRole('dialog', { name: 'Edit fret' });
+  return within(dialog).getByRole('button', { name });
+}
+
+/** Open the context-menu fret editor and return its input. */
+export function fretInput(): HTMLElement {
+  let dialog = screen.queryByRole('dialog', { name: 'Edit fret' });
+  if (!dialog) {
+    const menu = openContextMenu();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /^(Edit fret|Add a note)…$/ }));
+    dialog = screen.getByRole('dialog', { name: 'Edit fret' });
+  }
+  return within(dialog).getByLabelText('Fret');
 }

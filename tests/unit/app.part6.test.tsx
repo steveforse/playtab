@@ -3,7 +3,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/frontend/App';
-import { fretApply, withRibbonCommand } from './support/ribbon-command';
+import { fretApply, withRibbonCommand, fretInput, captureMockPlayerSelection, selectMockPlayerPosition, mockTabNote } from './support/ribbon-command';
 import { retainPreviewIdentities } from './support/preview-identities';
 import { demo } from '../../app/frontend/music/score';
 import { exportAscii } from '../../app/frontend/music/ascii';
@@ -42,8 +42,10 @@ const notationMocks = vi.hoisted(() => {
   };
 });
 vi.mock('../../app/frontend/Player', () => ({
-  Player: ({ onPreferencesChange, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, onEditingSurfaceChange, onShowBothChange, editingSurface, showBoth, selection, onSelectionDelete, editing, exportBlockedReason, onRenderResult, onContextMenu, controlsRef,
+  Player: ({ onPreferencesChange, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, onEditingSurfaceChange, onTabNoteHover, editingSurface, showBoth, selection, onSelectionDelete, editing, exportBlockedReason, onRenderResult, onContextMenu, controlsRef,
     onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, onPitchDrag, onNoteMove, onNotationKey }: any) => <>
+    {captureMockPlayerSelection(onSelectionChange)}
+    {onTabNoteHover && selection && <button type="button" data-testid="hover-note" onClick={() => onTabNoteHover({ selection, x: 5, y: 5, source: 'pointer' })}>Hover note</button>}
     <button type="button" data-testid="edit-part" onClick={() => onEditPart?.(1, selection)}>Edit part 2</button>
     <button type="button" data-testid="add-part" onClick={event => onAddPart?.(event.currentTarget)}>Add part here</button>
     <button type="button" data-testid="move-part" onClick={() => onMovePart?.(1, 'up')}>Move part 2</button>
@@ -64,9 +66,8 @@ vi.mock('../../app/frontend/Player', () => ({
     <span data-testid="export-blocked">{exportBlockedReason ?? ''}</span>
     {editing && <>
       <div role="group" aria-label="Editing surface">
-        <button type="button" aria-pressed={editingSurface === 'notation'} onClick={() => onEditingSurfaceChange?.('notation')}>Notation</button>
-        <button type="button" aria-pressed={editingSurface === 'tab'} onClick={() => onEditingSurfaceChange?.('tab')}>Tablature</button>
-        <button type="button" aria-pressed={showBoth} onClick={() => onShowBothChange?.()}>Show both</button>
+        <button type="button" aria-pressed={editingSurface === 'notation' || showBoth} onClick={() => onEditingSurfaceChange?.('notation')}>Notation</button>
+        <button type="button" aria-pressed={editingSurface === 'tab' || showBoth} onClick={() => onEditingSurfaceChange?.('tab')}>Tablature</button>
       </div>
       <button type="button" data-testid="choose-note" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 0, kind: 'note', noteId: 1, graceIndex: null, graceGroupId: null })}>Choose note</button>
       <button type="button" data-testid="choose-grace" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 2, kind: 'note', noteId: 5, graceIndex: 0, graceGroupId: 'g1' })}>Choose grace</button>
@@ -157,6 +158,14 @@ function runCommand(name: string) {
   withRibbonCommand(name, element => fireEvent.click(element));
 }
 
+function selectSurface(name: 'Notation' | 'Tablature') {
+  const group = within(screen.getByRole('group', { name: 'Editing surface' }));
+  const target = group.getByRole('button', { name });
+  const other = group.getByRole('button', { name: name === 'Notation' ? 'Tablature' : 'Notation' });
+  if (target.getAttribute('aria-pressed') === 'true' && other.getAttribute('aria-pressed') === 'true') fireEvent.click(other);
+  else if (target.getAttribute('aria-pressed') !== 'true') { fireEvent.click(target); fireEvent.click(other); }
+}
+
 // Whether a ribbon command is unavailable; its menu is closed again.
 function commandDisabled(name: string) {
   return withRibbonCommand(name, (element, close) => {
@@ -202,7 +211,7 @@ describe('workspace application', () => {
     expect((screen.getByRole('button', { name: 'Undo' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('sets the beat duration from the digits and the dot in note input mode', async () => {
+  it('sets the beat duration from the digits and the dot on the notation surface', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
     promoteNativeScore.mockReturnValue('<score-partwise/>');
     changeMusicXmlDuration.mockReturnValue('<score-partwise><rhythm/></score-partwise>');
@@ -211,9 +220,9 @@ describe('workspace application', () => {
     render(<App />);
     await screen.findByRole('button', { name: /Practice demo/ });
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    selectSurface('Notation');
     fireEvent.click(screen.getByTestId('choose-note'));
-    // The digit types a fret; in note input it is the beat's duration.
-    runCommand('Note input');
+    // The active surface gives the digit its input meaning.
     fireEvent.click(screen.getByTestId('key-3'));
     expect(changeMusicXmlDuration).toHaveBeenCalledWith('<score-partwise/>', expect.anything(), { measure: 0, beat: 0, voice: 0 }, 16, false);
     fireEvent.click(screen.getByTestId('key-.'));
@@ -237,7 +246,7 @@ describe('workspace application', () => {
       { measure: 0, beat: 0, voice: 0 });
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
     inspectMusicXmlTriplet.mockReturnValue({ triplet: true, canRemove: true, start: 0 });
-    fireEvent.change(screen.getByRole('combobox', { name: 'Selection string' }), { target: { value: '2' } });
+    selectMockPlayerPosition(mockTabNote({ string: 2 }));
     runCommand('Remove triplet');
     expect(removeMusicXmlTriplet).toHaveBeenCalledWith('<score-partwise><triplet/></score-partwise>', expect.anything(),
       { measure: 0, beat: 0, voice: 0 });
@@ -480,29 +489,29 @@ describe('workspace application', () => {
     runCommand('Staccato');
     fireEvent.click(screen.getByTestId('choose-next-note'));
     expect(screen.getByText('The score changed since the pull-off origin was selected. Start again.')).toBeTruthy();
-    // A hammer-on completes on the next note and is listed as a connection, which can be removed.
+    // A hammer-on completes on the next note and can be toggled off from the toolbox.
     fireEvent.click(screen.getByTestId('choose-note'));
     runCommand('Hammer-on');
     fireEvent.click(screen.getByTestId('choose-next-note'));
     expect(screen.getByText('Hammer-on added between the selected notes.')).toBeTruthy();
     inspectMusicXmlTransitions.mockReturnValue([{ kind: 'hammer-on', direction: 'incoming', other: { measure: 0, beat: 0, fret: 0 } }]);
     fireEvent.click(screen.getByTestId('choose-next-note'));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove hammer-on from m0 e0' }));
+    runCommand('Hammer-on');
     expect(removeMusicXmlTransition).toHaveBeenCalled();
     expect(screen.getByText('Hammer-on removed.')).toBeTruthy();
     // A removal the engine refuses is reported.
     removeMusicXmlTransition.mockImplementation(() => { throw new Error('Remove the slide first.'); });
-    fireEvent.click(screen.getByRole('button', { name: 'Remove hammer-on from m0 e0' }));
+    runCommand('Hammer-on');
     expect(screen.getByText('Remove the slide first.')).toBeTruthy();
     // A tie that cannot be removed is reported too.
     inspectMusicXmlTie.mockReturnValue({ canRemove: true });
     removeMusicXmlTie.mockImplementation(() => { throw new Error('Tie is shared.'); });
     fireEvent.click(screen.getByTestId('choose-next-note'));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove tie' }));
+    runCommand('Tie');
     expect(screen.getByText('Tie is shared.')).toBeTruthy();
     // With a fret still being typed the removal waits.
-    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '7' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Remove tie' }));
+    fireEvent.change(fretInput(), { target: { value: '7' } });
+    runCommand('Tie');
     expect(screen.getByText('Apply the pending fret before removing a tie.')).toBeTruthy();
     expect(readMusicXml.mock.calls.some(call => (call[3] as { map?: unknown } | undefined)?.map === sessionIdentity)).toBe(true);
   });
@@ -523,7 +532,7 @@ describe('workspace application', () => {
     await waitFor(() => expect(document.querySelector('.wb-file-primary')).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
+    fireEvent.change(fretInput(), { target: { value: '4' } });
     fireEvent.click(fretApply());
     createBlankMusicXml.mockReturnValue('<score-partwise blank="yes"/>');
     readMusicXml.mockReturnValue({ ...preview, source: '<score-partwise blank="yes"/>', score: { title: 'Untitled', masterBars: [{}], tracks: [{ staves: [{ bars: [{ voices: [{ beats: [] }] }] }] }] } });
@@ -532,15 +541,14 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: `Close ${score.title}`, hidden: false }));
     await screen.findByRole('dialog', { name: 'Unsaved changes' });
     fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
-    fireEvent.change(screen.getAllByLabelText('Fret')[0], { target: { value: '5' } });
-    const fretRow = screen.getAllByLabelText('Fret')[0].parentElement!;
-    fireEvent.click(within(fretRow).getByRole('button', { name: /^(Apply|Add note)$/, exact: true }));
+    const toolbar = screen.getAllByRole('toolbar', { name: 'Editing toolbar' })[0];
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'Undo' }));
     finish(response({ id: 1, title: score.title, revision: 1 }));
     await waitFor(() => expect(screen.getByText('More changes were made while saving. Save and continue again.')).toBeTruthy());
-    expect(screen.getByText('Fret 5')).toBeTruthy();
+    expect(within(toolbar).getByRole('button', { name: 'Redo' }).hasAttribute('disabled')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
     await waitFor(() => expect(document.querySelector('.wb-file-primary')).toBeTruthy());
-    expect(JSON.parse(fetchMock.mock.lastCall![1].body).score.measures[0].beats[0].notes[0].fret).toBe(5);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
   });
 
   it('ignores a second save while the first is still on its way', async () => {
@@ -556,7 +564,7 @@ describe('workspace application', () => {
     await waitFor(() => expect(document.querySelector('.wb-file-primary')).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '4' } });
+    fireEvent.change(fretInput(), { target: { value: '4' } });
     fireEvent.click(fretApply());
     const save = screen.getByRole('button', { name: 'Save changes' });
     fireEvent.click(save);
@@ -572,6 +580,7 @@ describe('workspace application', () => {
     const root = document.createElement('div');
     root.id = 'playtab-root';
     root.dataset.userEmail = 'user@example.com';
+    root.dataset.userAvatar = '/avatars/user.png';
     document.body.append(root);
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(response([]))
@@ -580,7 +589,13 @@ describe('workspace application', () => {
     render(<App />);
 
     const account = narrow ? document.querySelector<HTMLElement>('.phone-account')! : document.body;
+    const profile = await within(account).findByLabelText('Profile menu');
+    expect(document.querySelector('.wb-profile-avatar img')?.getAttribute('src')).toBe('/avatars/user.png');
+    fireEvent.click(profile);
     await waitFor(() => expect(within(account).getByText('user@example.com')).toBeTruthy());
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(profile.closest('details')?.open).toBe(false);
+    fireEvent.click(profile);
     fireEvent.click(within(account).getByRole('button', { name: 'Sign out' }));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Could not sign out.'));
     root.remove();
@@ -600,7 +615,7 @@ describe('workspace application', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    runCommand('Make rest');
+    runCommand('Remove note');
     expect(screen.queryByRole('dialog', { name: 'Confirm note removal', hidden: true })).toBeNull();
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
   });
@@ -621,7 +636,7 @@ describe('workspace application', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Imported tune' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.click(screen.getByTestId('choose-note'));
-    runCommand('Make rest');
+    runCommand('Remove note');
     fireEvent.click(screen.getByRole('dialog', { name: 'Confirm note removal' }).querySelector('button:last-child')!);
     expect(screen.getByRole('alert').textContent).toContain('could not be rendered');
     expect(screen.getByText('Fret 0')).toBeTruthy();
@@ -710,7 +725,7 @@ describe('workspace application', () => {
     inspectMusicXmlAnchor.mockImplementationOnce(() => { throw new Error('Select an ordinary beat to anchor text to it.'); });
     runCommand('Annotation…');
     expect(screen.getByRole('alert').textContent).toContain('Select an ordinary beat');
-    fireEvent.change(screen.getByLabelText('Fret'), { target: { value: '3' } });
+    fireEvent.change(fretInput(), { target: { value: '3' } });
     runCommand('Annotation…');
     expect(screen.getByRole('alert').textContent).toContain('Apply the pending fret');
     if (sessionIdentity) {
@@ -836,9 +851,10 @@ describe('workspace application', () => {
     // Sticking is written over the hit; a source the engine cannot read is refused.
     runCommand('Sticking: right hand (R)');
     expect(withRibbonCommand('Sticking: right hand (R)', element => element)).toBeTruthy();
-    // The inspector's Drum list names the drum the selected hit plays: a fret from the lane's open drum.
+    // Changing a fret in the context dialog is guarded by the selected hit's MusicXML identity.
     fireEvent.click(screen.getByTestId('choose-note'));
-    fireEvent.change(screen.getByLabelText('Drum'), { target: { value: '46' } });
+    fireEvent.change(fretInput(), { target: { value: '3' } });
+    fireEvent.click(fretApply());
     expect(screen.getByRole('alert').textContent).toContain('no unique source identity');
   }, 60000);
 

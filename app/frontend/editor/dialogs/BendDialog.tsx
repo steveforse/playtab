@@ -21,7 +21,7 @@ export function BendDialog({ target, onApply, onClose, returnFocus }: {
       {target?.reason && <p className="grace-read-only" role="note">{target.reason}</p>}
       <div className="insert-dialog-fields">
         <label>Amount<select data-dialog-first="" value={draft.amount} onChange={event => setDraft(current => ({ ...current, amount: Number(event.target.value) as BendAmount }))}>
-          {([1, 2, 3, 4] as BendAmount[]).map(amount => <option key={amount} value={amount}>{BEND_LABELS[amount]}</option>)}</select></label>
+          {([0.5, 1, 2, 3, 4] as BendAmount[]).map(amount => <option key={amount} value={amount}>{BEND_LABELS[amount]}</option>)}</select></label>
         <label>Shape<select value={draft.shape} onChange={event => setDraft(current => ({ ...current, shape: event.target.value as NoteBend['shape'] }))}>
           <option value="bend">Bend</option><option value="release">Bend and release</option></select></label>
       </div>

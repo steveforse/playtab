@@ -6,7 +6,7 @@ const commandsByMenu: Record<string, readonly string[]> = {
   Measure: ['Select measure', 'Insert measure before', 'Insert measure after', 'Duplicate measure…', 'Delete measure…', 'Time signature…', 'Feel…', 'Repeat / endings…', 'Pickup…', 'Measure length…', 'Add second voice', 'Remove second voice'],
   Text: ['Chord name…', 'Section label…', 'Annotation…', 'Lyric syllable…', 'Lyrics & chords…'],
   Selection: ['Set range start', 'Set range end', 'Clear selection', 'Copy passage', 'Cut passage…', 'Paste passage…', 'Clear to rests…'],
-  Score: ['Score settings…', 'Add part…', 'Parts…', 'Note input', 'Piano keyboard', 'Fingerboard', 'Keyboard help…'],
+  Score: ['Score settings…', 'Add part…', 'Parts…', 'Piano keyboard', 'Fingerboard', 'Keyboard help…'],
 };
 
 export const RIBBON_MENUS = Object.keys(commandsByMenu);

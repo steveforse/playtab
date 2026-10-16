@@ -29,6 +29,14 @@ it('loads an existing bend into its draft and applies or removes that curve', ()
   expect(onApply).toHaveBeenLastCalledWith(null);
 });
 
+it('offers and applies a quarter-tone bend', () => {
+  const onApply = vi.fn();
+  render(<BendDialog target={{ selection: position, existing: 'none' }} onApply={onApply} onClose={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText<HTMLSelectElement>('Amount'), { target: { value: '0.5' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Apply bend' }));
+  expect(onApply).toHaveBeenCalledWith({ amount: 0.5, shape: 'bend' });
+});
+
 it('starts an empty lyric on verse one without offering removal', () => {
   const onApply = vi.fn();
   render(<LyricDialog target={{ selection: position, lyrics: [] }} onApply={onApply} onClose={vi.fn()} />);

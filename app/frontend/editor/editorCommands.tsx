@@ -27,7 +27,7 @@ import { type EditorCommand, type EditorCommands } from './commands';
 import { type History } from './history';
 import { ANCHOR_NAMES, TRANSITION_NAMES, capitalized } from './labels';
 import { dynamicCommandId, DYNAMIC_NAMES, markCommandId, OTTAVA_NAMES, PITCH_MOVES, SPELLING_NAMES, STEM_NAMES, BEAM_NAMES, NOTEHEAD_NAMES, notehead, CLEF_NAMES, KEY_FIFTHS, keyCommandId, keyName, NAVIGATION_NAMES, BARLINE_NAMES } from './notationEntries';
-import { KEY_BINDINGS, shortcutOfCommand } from './keymap';
+import { displayShortcut, KEY_BINDINGS, shortcutOfCommand } from './keymap';
 import { DURATION_DENOMINATORS, type DurationDenominator } from './rhythm';
 import { TRANSITION_COMMANDS } from './sidebar/TechniqueTools';
 import { type Dispatch, type RefObject, type SetStateAction } from 'react';
@@ -43,7 +43,7 @@ export type EditorCommandContext = {
   changeSelectedTriplet: (remove: boolean, size?: TupletSize) => void;
   clipboard: MeasureClipboard | null;
   copyPassage: () => void;
-  focusFretEntry: () => void;
+  openFretDialog: (opener: HTMLElement) => void;
   fretDraft: string;
   graceReason: "Not available on a grace note" | undefined;
   history: History;
@@ -51,6 +51,7 @@ export type EditorCommandContext = {
   measureCount: number;
   moveHistory: (direction: "undo" | "redo") => void;
   noteSelected: boolean;
+  selectedNoteCount: number;
   onSelection: (run: (current: ScoreSelection) => void) => (_opener: HTMLElement) => void;
   openAnchorDialog: (kind: AnchorKind, opener: HTMLElement) => void;
   openBendDialog: (opener: HTMLElement) => void;
@@ -72,9 +73,6 @@ export type EditorCommandContext = {
   pendingTie: object | null;
   // The note-entry panel above the status line: one at a time, or none.
   entryPanel: 'piano' | 'fingerboard' | null;
-  // Note input mode: type A–G to enter notes, R for a rest.
-  noteInput: boolean;
-  toggleNoteInput: () => void;
   toggleEntryPanel: (panel: 'piano' | 'fingerboard') => void;
   playReason: "Playback is not ready yet" | undefined;
   playerControls: RefObject<PlayerControls | null>;
@@ -163,11 +161,11 @@ const STEM_SHIFTS: [StemShiftMove, string, string][] = [
 ];
 
 export function buildEditorCommands(context: EditorCommandContext): EditorCommands {
-  const { beginTransition, removeTransition, changeSelectedDuration, changeSelectedTriplet, checkFret, clipboard, confirmSelectedFret, copyPassage, focusFretEntry, fretDraft, graceReason, history,
+  const { beginTransition, removeTransition, changeSelectedDuration, changeSelectedTriplet, checkFret, clipboard, confirmSelectedFret, copyPassage, openFretDialog, fretDraft, graceReason, history,
     insertSelectedMeasure, measureCount, moveHistory, noteSelected, onSelection, openAnchorDialog, openBendDialog,
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
-    previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
+    previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectedNoteCount, selectWholeMeasure,
     selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeStemShift, changeNotehead, changeBeam, changeCue, changeColor, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeTrillLine, selectedTrillLine, changeTwoNoteTremolo, selectedTwoNoteTremolo, changeMeasureRepeat, selectedMeasureRepeat, changeBarline, selectedBarline, changeSystemBreak, selectedSystemBreak, drumPart, selectedSpelling, changeSpelling, changeQuarterTone, movePitch, selectedRhythm, selectedTechniques, selectedTransitions, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleMark, toggleSecondVoice, tupletReason, updateSelectionFret } = context;
   const barlineRange = selection && passage && withinPassage(passage, selection) ? passage : null;
@@ -175,9 +173,9 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
   const barlineUnavailable = !selection ? 'Select a measure first'
     : firstBarlineMeasure! >= measureCount ? 'The final measure always uses a final barline' : undefined;
   const commands: EditorCommands = {
-    undo: { label: 'Undo', shortcut: 'Ctrl+Z', disabled: !history.undo.length,
+    undo: { label: 'Undo', shortcut: displayShortcut('Ctrl+Z'), disabled: !history.undo.length,
       title: history.undo.length ? `Undo: ${history.undo.at(-1)!.description}` : 'Nothing to undo', run: () => moveHistory('undo') },
-    redo: { label: 'Redo', shortcut: 'Ctrl+Shift+Z', disabled: !history.redo.length,
+    redo: { label: 'Redo', shortcut: displayShortcut('Ctrl+Shift+Z'), disabled: !history.redo.length,
       title: history.redo.length ? `Redo: ${history.redo.at(-1)!.description}` : 'Nothing to redo', run: () => moveHistory('redo') },
     'apply-fret': { label: noteSelected ? 'Apply' : 'Add note', disabled: selection?.string == null,
       run: onSelection(current => updateSelectionFret(current, Number(fretDraft))) },
@@ -187,7 +185,8 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
       run: onSelection(current => updateSelectionFret(current, (current.fret ?? -1) + 1)) },
     'confirm-fret': { label: 'Fret is correct', hidden: !checkFret, title: 'This fret was hard to read in the scan; keep it as written', run: () => confirmSelectedFret() },
     'remove-note': { label: 'Remove note', shortcut: 'Delete', disabled: !noteSelected, run: onSelection(current => requestRemoval(current)) },
-    'make-rest': { label: 'Make rest', hidden: !noteSelected || selection?.graceIndex !== null, reason: 'Select a note first', run: onSelection(current => requestRemoval(current, 'rest')) },
+    'make-rest': { label: 'Replace chord with rest', hidden: !noteSelected || selection?.graceIndex !== null || selectedNoteCount < 2,
+      run: onSelection(current => requestRemoval(current, 'rest')) },
     ...Object.fromEntries(DURATION_DENOMINATORS.map(value => [`duration-${value}`, {
       label: value === 1 ? '1' : `1/${value}`, iconOnly: true, ariaLabel: value === 1 ? 'Whole note duration' : `1/${value} duration`,
       pressed: selectedRhythm ? selectedRhythm.denominator === value && selectedRhythm.dots === 0 : undefined,
@@ -224,7 +223,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
         run: () => changeSelectedTriplet(false, size) } satisfies EditorCommand];
     })),
     'remove-triplet': { label: selectedTriplet?.size && selectedTriplet.size !== 3 ? `Remove ${tupletName(selectedTriplet.size)}` : 'Remove triplet', hidden: !selectedTriplet?.triplet,
-      disabled: !selectedTriplet?.canRemove, run: () => changeSelectedTriplet(true) },
+      disabled: !selectedTriplet?.canRemove, reason: selectedTriplet?.canRemove ? undefined : selectedTriplet?.reason, run: () => changeSelectedTriplet(true) },
     grace: { label: selectedHasGrace || selectedHasAfterGrace ? 'Edit grace…' : 'Add grace…', disabled: !noteSelected, reason: 'Select a note first', run: opener => openGraceDialog(opener) },
     'remove-grace': { label: 'Remove grace', hidden: !noteSelected || selection?.graceIndex === null, run: onSelection(current => requestRemoval(current, 'grace')) },
     bend: { label: 'Bend…', disabled: !selectedTechniques, reason: 'Select a note first', run: opener => openBendDialog(opener) },
@@ -397,9 +396,9 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     }) },
     'clear-passage': { label: 'Clear selection', disabled: !passage, run: () => setPassage(null) },
     'clear-range': { label: 'Clear to rests…', icon: 'make-rest', shortcut: 'Delete', disabled: !passage, run: opener => openClearRange(opener) },
-    'copy-passage': { label: 'Copy passage', shortcut: 'Ctrl+C', disabled: Boolean(rangeReason), reason: rangeReason, run: () => copyPassage() },
-    'cut-passage': { label: 'Cut passage…', shortcut: 'Ctrl+X', disabled: Boolean(rangeReason), reason: rangeReason, run: opener => openCutDialog(opener) },
-    'paste-passage': { label: 'Paste passage…', shortcut: 'Ctrl+V', disabled: !clipboard || !selection, reason: 'Copy or cut measures first', run: opener => openPasteDialog(opener) },
+    'copy-passage': { label: 'Copy passage', shortcut: displayShortcut('Ctrl+C'), disabled: Boolean(rangeReason), reason: rangeReason, run: () => copyPassage() },
+    'cut-passage': { label: 'Cut passage…', shortcut: displayShortcut('Ctrl+X'), disabled: Boolean(rangeReason), reason: rangeReason, run: opener => openCutDialog(opener) },
+    'paste-passage': { label: 'Paste passage…', shortcut: displayShortcut('Ctrl+V'), disabled: !clipboard || !selection, reason: 'Copy or cut measures first', run: opener => openPasteDialog(opener) },
     'select-measure': { label: 'Select measure', disabled: !selection, run: () => selectWholeMeasure() },
     'insert-measure-before': { label: 'Insert measure before', disabled: !selection, run: () => insertSelectedMeasure('before') },
     'insert-measure-after': { label: 'Insert measure after', disabled: !selection, run: () => insertSelectedMeasure('after') },
@@ -411,13 +410,12 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     repeat: { label: 'Repeat / endings…', disabled: !selection, run: opener => openRepeatDialog(opener) },
     pickup: { label: selection?.measure === 1 ? 'Pickup…' : 'Measure length…', disabled: !selection, reason: 'Select a measure first', run: opener => openPickupDialog(opener) },
     'edit-fret': { label: noteSelected ? 'Edit fret…' : 'Add a note…', icon: noteSelected ? 'edit-tools' : 'add-note', disabled: selection?.string == null,
-      reason: 'Select a string position first', run: () => focusFretEntry() },
+      reason: 'Select a string position first', run: opener => openFretDialog(opener) },
     'play-from-here': { label: 'Play from here', icon: 'play', disabled: !selection || Boolean(playReason), reason: playReason, run: () => playerControls.current?.playFrom() },
     'play-selection': { label: passage ? 'Play range' : 'Play selection', icon: 'play', disabled: !selection || Boolean(playReason), reason: playReason, run: () => playerControls.current?.playSelection() },
     'score-settings': { label: 'Score settings…', run: opener => openSettingsDialog(opener) },
     parts: { label: 'Parts…', icon: 'parts', title: 'Add parts and set each one\'s name, sound, tuning and capo', run: opener => openPartsDialog(opener) },
     'keyboard-help': { label: 'Keyboard help…', shortcut: '?', run: () => setHelpOpen(true) },
-    'note-input': { label: 'Note input', title: 'Type A–G to enter a note at the selected beat and move on; R makes a rest', pressed: context.noteInput, run: () => context.toggleNoteInput() },
     'piano-keyboard': { label: 'Piano keyboard', icon: 'piano', title: 'Show a piano keyboard that enters notes by pitch', pressed: context.entryPanel === 'piano', run: () => context.toggleEntryPanel('piano') },
     fingerboard: { label: 'Fingerboard', icon: 'fretboard', title: 'Show a fingerboard that enters notes by string and fret', pressed: context.entryPanel === 'fingerboard', run: () => context.toggleEntryPanel('fingerboard') },
   };

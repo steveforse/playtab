@@ -16,25 +16,25 @@ const base = (overrides: Partial<React.ComponentProps<typeof PartsWorkspace>> = 
 });
 
 describe('PartsWorkspace', () => {
-  it('shows ordered edit tabs and returns focus to the title-bar opener when the modal closes', () => {
+  it('keeps part selection in the title-bar mixer and returns focus when it closes', () => {
     const props = base({ order: [2, 1, 0], editable: [true, false, true] });
     const opener = document.createElement('button');
     document.body.appendChild(opener);
     const returnFocus = { current: opener };
     const { rerender } = render(<PartsWorkspace {...props} returnFocus={returnFocus} />);
-    const group = screen.getByRole('group', { name: 'Edit a part' });
-    const tabs = within(group).getAllByRole('button');
-    expect(tabs.map(tab => tab.getAttribute('aria-label'))).toEqual(['Edit Piano, solo', 'Edit Bass, muted', 'Edit Guitar']);
-    expect((tabs[1] as HTMLButtonElement).disabled).toBe(true);
-    expect(tabs[1].getAttribute('title')).toBe('Bass cannot be edited');
-    fireEvent.click(tabs[0]);
+    const dialog = screen.getByRole('dialog', { name: 'Parts & mixer' });
+    expect(screen.queryByRole('group', { name: 'Edit a part' })).toBeNull();
+    const panel = within(dialog).getByRole('region', { name: 'Parts and mixer' });
+    expect(within(panel).getAllByRole('button', { name: /^Edit / }).map(button => button.getAttribute('aria-label')))
+      .toEqual(['Edit Piano', 'Edit Guitar']);
+    expect(within(panel).getByText('Bass').closest('.part-name')?.getAttribute('title')).toBe('Editing Bass');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Edit Piano' }));
     expect(props.onSelectPart).toHaveBeenCalledWith(2);
-    expect(props.onSelectPart).not.toHaveBeenCalledWith(1);
-
-    const panel = screen.getByRole('region', { name: 'Parts and mixer' });
-    expect(within(screen.getByRole('dialog', { name: 'Parts & mixer' })).getByText(/3 parts/)).toBeTruthy();
     fireEvent.click(within(panel).getByRole('button', { name: 'Edit Guitar' }));
     expect(props.onSelectPart).toHaveBeenCalledWith(0);
+    expect(props.onSelectPart).not.toHaveBeenCalledWith(1);
+
+    expect(within(dialog).getByText(/3 parts/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Close parts and mixer' }));
     expect(props.onSettingsClose).toHaveBeenCalledOnce();
     rerender(<PartsWorkspace {...props} settingsOpen={false} returnFocus={returnFocus} />);
@@ -64,15 +64,15 @@ describe('PartsWorkspace', () => {
     expect(onRemovePart).toHaveBeenLastCalledWith(0, expect.any(HTMLElement));
   });
 
-  it('handles missing part metadata, empty names, and keeps the active tab selected', () => {
+  it('handles missing part metadata and empty part lists in the dialog', () => {
     const onSelectPart = vi.fn();
     const { rerender } = render(<PartsWorkspace names={['Guitar', 'Bass']} tracks={[{}, {}]} activePart={0}
       onSelectPart={onSelectPart} shown={[]} onShowChange={vi.fn()} mix={[]} onMixChange={vi.fn()}
       order={[-1, 0, 1, 8]} editable={[]} settingsOpen onSettingsClose={vi.fn()} />);
-    const active = screen.getByRole('button', { name: 'Edit Guitar' });
-    fireEvent.click(active);
+    expect(screen.getByRole('dialog', { name: 'Parts & mixer' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Edit Guitar' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit Bass' })).toBeNull();
     expect(onSelectPart).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Edit Bass' }).getAttribute('title')).toBe('Bass cannot be edited');
     expect(screen.getByRole('dialog', { name: 'Parts & mixer' }).textContent).toContain('all parts audible');
 
     rerender(<PartsWorkspace names={[]} tracks={[]} activePart={5} onSelectPart={onSelectPart} shown={[]}
@@ -87,8 +87,8 @@ describe('PartsWorkspace', () => {
     render(<PartsWorkspace names={['Solo']} tracks={[{}]} activePart={0} onSelectPart={onSelectPart}
       shown={[0]} onShowChange={vi.fn()} mix={[{ mute: true, solo: false, volume: 1 }]} onMixChange={vi.fn()}
       settingsOpen onSettingsClose={vi.fn()} />);
-    const tab = screen.getByRole('button', { name: 'Edit Solo, muted' });
-    fireEvent.click(tab);
+    expect(screen.queryByRole('group', { name: 'Edit a part' })).toBeNull();
+    expect(screen.getByText('Solo').closest('.part-row')?.getAttribute('aria-current')).toBe('true');
     expect(onSelectPart).not.toHaveBeenCalled();
     expect(screen.getByRole('dialog', { name: 'Parts & mixer' }).textContent).toContain('1 mix setting');
     expect(screen.getByText(/1 part/)).toBeTruthy();

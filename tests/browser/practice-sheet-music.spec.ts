@@ -24,7 +24,12 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     if (await viewOptions.isVisible()) await page.getByRole('button', { name: 'View', exact: true }).click();
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     // In edit mode the sheet-music preference picks the notation surface.
-    await expect((await editingSurfaceGroup(page)).getByRole('button', { name: 'Notation', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    const surface = await editingSurfaceGroup(page);
+    await expect(surface.getByRole('button', { name: 'Notation', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    const editViewOptions = page.getByRole('dialog', { name: 'View options' });
+    await expect(editViewOptions.getByRole('checkbox', { name: 'Show sheet music' })).toHaveCount(0);
+    await expect(editViewOptions.getByRole('tab', { name: 'Tablature', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'View', exact: true }).click();
     await page.getByRole('button', { name: 'Practice', exact: true }).click();
     await page.getByRole('button', { name: 'View', exact: true }).click();
     await expect(sheetMusic).toBeChecked();

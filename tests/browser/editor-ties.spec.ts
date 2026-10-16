@@ -33,10 +33,10 @@ test('ED-14 connects a cross-bar tie by pointer, blocks pitch edits, removes it,
   await applyFret(page);
   await expect(page.getByRole('alert')).toContainText('This note is tied');
   await page.getByLabel('Fret', { exact: true }).fill('0');
-  await page.getByRole('button', { name: 'Remove tie' }).click();
+  await runCommand(page, 'Tie');
   await expect(page.getByText('Tie removed.')).toBeVisible();
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Remove tie' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Tie', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('ED-14 connects the same tie through inspector navigation and can cancel pending mode', async ({ page }) => {

@@ -126,6 +126,13 @@ export type ScoreSelection = {
   sourceMeasureId?: string;
 };
 
+export type TabNoteHoverTarget = {
+  selection: ScoreSelection;
+  x: number;
+  y: number;
+  source: 'pointer' | 'touch' | 'keyboard';
+};
+
 type SelectionTarget = { selection: ScoreSelection; beat: model.Beat; note: model.Note | null };
 
 function beatNumberOf(beat: model.Beat) {
@@ -457,6 +464,28 @@ function tabRowBounds(lookup: NonNullable<AlphaTabApi['boundsLookup']>, beat: mo
   return allBeatBounds(lookup, beat).sort((left, right) => right.barBounds.realBounds.y - left.barBounds.realBounds.y)[0] ?? lookup.findBeat(beat);
 }
 
+function screenPointForTabNote(root: HTMLElement, api: AlphaTabApi, view: ScoreView, selection: ScoreSelection) {
+  const score = api.score;
+  const lookup = api.boundsLookup;
+  const target = score ? resolveSelectionTarget(score, selection) : null;
+  if (!target?.note || !lookup) return null;
+  const rows = allBeatBounds(lookup, target.beat).sort((left, right) => left.barBounds.realBounds.y - right.barBounds.realBounds.y);
+  const tabRow = rows.at(-1);
+  if (!tabRow) return null;
+  const noteBounds = tabRow.notes?.find(item => item.note === target.note || item.note.id === target.note?.id);
+  const bounds = noteBounds?.noteHeadBounds ?? tabRow.visualBounds;
+  const surface = root.querySelector<HTMLElement>('.at-surface');
+  if (!surface) return null;
+  const offset = view === 'continuous' ? { x: 0, y: 0 } : paginatedCursorPosition(root, bounds.y);
+  const rect = surface.getBoundingClientRect();
+  const scaleX = rect.width / (surface.offsetWidth || rect.width) || 1;
+  const scaleY = rect.height / (surface.offsetHeight || rect.height) || 1;
+  return {
+    x: rect.left + (bounds.x + offset.x + bounds.w / 2) * scaleX,
+    y: rect.top + (bounds.y + offset.y + bounds.h / 2) * scaleY,
+  };
+}
+
 // Every bounds entry of a beat: one per staff row it is drawn on (the
 // standard-notation row and the tablature row).
 function allBeatBounds(lookup: NonNullable<AlphaTabApi['boundsLookup']>, beat: model.Beat) {
@@ -580,12 +609,18 @@ export function editableTrack(track: Partial<model.Track> | undefined) {
 
 export function createEditingStaffInteractionHandler(root: HTMLElement, api: AlphaTabApi, view: ScoreView, onSelection: (selection: ScoreSelection, extend: boolean, scope?: SelectionScope) => void,
   onContext?: (selection: ScoreSelection, scope: SelectionScope, x: number, y: number) => boolean, suppressKeyboardMenu: () => boolean = () => false,
-  onOtherPart?: (trackIndex: number, selection: ScoreSelection) => void, onPitchDrag?: (selection: ScoreSelection, pitch: number) => void, onNoteMove?: (from: ScoreSelection, to: ScoreSelection) => void) {
+  onOtherPart?: (trackIndex: number, selection: ScoreSelection) => void, onPitchDrag?: (selection: ScoreSelection, pitch: number) => void, onNoteMove?: (from: ScoreSelection, to: ScoreSelection) => void,
+  onTabNoteHover?: (target: TabNoteHoverTarget | null) => void) {
   let dragStart: { x: number; y: number } | null = null;
   // A notehead pressed on the notation staff: letting go higher or lower moves its pitch.
   let dragPitch: { selection: ScoreSelection; pitchAt: (y: number) => number | null } | null = null;
   // A note pressed with Alt held: letting go on another beat moves it there.
   let dragMove: ScoreSelection | null = null;
+  let hoverTimer: number | undefined;
+  let touchDismissTimer: number | undefined;
+  let hoverKey = '';
+  let hoverSource: TabNoteHoverTarget['source'] | null = null;
+  let lastPointerType: string | null = null;
   // A point on another part drawn around the edited one: its note or string
   // position there, found in that part's own bar.
   const hitAt = (event: MouseEvent): { selection: ScoreSelection; scope: SelectionScope; otherPart?: number; pitchAt?: (y: number) => number | null } | null => {
@@ -636,7 +671,7 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
     // half) is an empty position at that pitch, so a chord can take another note.
     const clicked = onEditedPart(beat) ? notationPitchAt(lookup, beat, point.y) : null;
     // The pitch lookup can be unavailable at a notehead's font baseline. The
-    // rendered row still tells us which staff the user chose in Show both.
+    // rendered row still tells us which staff the user chose with both surfaces visible.
     const ownRows = bars.filter(item => item.beats[0]?.beat.voice.bar.staff.track.index === beat.voice.bar.staff.track.index)
       .sort((left, right) => left.realBounds.y - right.realBounds.y);
     const onNotationRow = ownRows.length > 1 ? bar === ownRows[0] : Boolean(clicked);
@@ -649,10 +684,50 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
     // A notehead on the notation staff can be dragged to another pitch.
     return { selection: { ...selection, clickedSurface: onNotationRow ? 'notation' : 'tab' }, scope: 'beat', pitchAt: onNote && clicked ? y => notationPitchAt(lookup, beat, y)?.pitch ?? null : undefined };
   };
+  const hoverTargetAt = (event: MouseEvent, source: TabNoteHoverTarget['source']) => {
+    const hit = hitAt(event);
+    if (!hit || hit.otherPart !== undefined || hit.selection.kind !== 'note' || hit.selection.clickedSurface !== 'tab') return null;
+    return { selection: hit.selection, x: event.clientX, y: event.clientY, source } satisfies TabNoteHoverTarget;
+  };
+  const noteHoverKey = (selection: ScoreSelection) => [selection.track, selection.staff, selection.measure, selection.beat,
+    selection.voice, selection.string, selection.fret, selection.noteId, selection.graceIndex].join(':');
+  const clearHoverTimers = () => {
+    if (hoverTimer !== undefined) window.clearTimeout(hoverTimer);
+    if (touchDismissTimer !== undefined) window.clearTimeout(touchDismissTimer);
+    hoverTimer = undefined;
+    touchDismissTimer = undefined;
+  };
+  const clearHover = (force = false) => {
+    if (!force && hoverSource === 'touch') return;
+    clearHoverTimers();
+    if (!hoverKey && !hoverSource) return;
+    hoverKey = '';
+    hoverSource = null;
+    onTabNoteHover?.(null);
+  };
+  const showHover = (target: TabNoteHoverTarget | null, delay = 0) => {
+    if (!target) { clearHover(true); return; }
+    if (touchDismissTimer !== undefined) window.clearTimeout(touchDismissTimer);
+    touchDismissTimer = undefined;
+    const key = noteHoverKey(target.selection);
+    if (key === hoverKey && target.source === hoverSource) return;
+    if (hoverTimer !== undefined) window.clearTimeout(hoverTimer);
+    hoverTimer = undefined;
+    if (hoverSource === 'pointer' || target.source !== 'pointer') onTabNoteHover?.(null);
+    hoverKey = key;
+    hoverSource = target.source;
+    if (delay > 0) {
+      hoverTimer = window.setTimeout(() => {
+        hoverTimer = undefined;
+        if (hoverKey === key && hoverSource === target.source) onTabNoteHover?.(target);
+      }, delay);
+    } else onTabNoteHover?.(target);
+  };
   const onMouseDown = (event: MouseEvent) => {
     if (event.button !== 0) return;
     const hit = hitAt(event);
     if (!hit) return;
+    if (lastPointerType !== 'touch') showHover(hoverTargetAt(event, 'pointer'));
     event.preventDefault();
     if (hit.otherPart !== undefined) { onOtherPart?.(hit.otherPart, hit.selection); return; }
     // Resolve populated note heads here as well as through alphaTab's beat.
@@ -718,6 +793,11 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
   };
   const cancelPress = () => { window.clearTimeout(pressTimer); pressTimer = undefined; pressStart = null; };
   const onPointerDown = (event: PointerEvent) => {
+    lastPointerType = event.pointerType;
+    if (event.pointerType === 'touch') {
+      showHover(hoverTargetAt(event, 'touch'));
+      if (!onContext) return;
+    } else showHover(hoverTargetAt(event, 'pointer'));
     if (event.pointerType !== 'touch' || !onContext) return;
     cancelPress();
     pressStart = { x: event.clientX, y: event.clientY };
@@ -728,23 +808,55 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
   };
   const onPointerMove = (event: PointerEvent) => {
     if (pressStart && Math.hypot(event.clientX - pressStart.x, event.clientY - pressStart.y) > 10) cancelPress();
+    if (event.pointerType === 'touch') return;
+    if (event.pointerType === 'mouse') return;
+    if ((event.buttons ?? 0) !== 0) { clearHover(); return; }
+    showHover(hoverTargetAt(event, 'pointer'), 350);
+  };
+  const onHoverMouseMove = (event: MouseEvent) => {
+    if ((event.buttons ?? 0) !== 0) { clearHover(); return; }
+    showHover(hoverTargetAt(event, 'pointer'), 350);
+  };
+  const onPointerLeave = (event: PointerEvent) => { if (event.pointerType !== 'touch') clearHover(true); };
+  const onPointerUp = (event: PointerEvent) => {
+    cancelPress();
+    if (event.pointerType !== 'touch' || hoverSource !== 'touch') return;
+    if (touchDismissTimer !== undefined) window.clearTimeout(touchDismissTimer);
+    touchDismissTimer = window.setTimeout(() => clearHover(true), 5000);
+  };
+  const onPointerCancel = () => { cancelPress(); clearHover(true); };
+  const onOutsidePointerDown = (event: PointerEvent) => {
+    if (hoverSource === 'touch' && event.target instanceof Node && !root.contains(event.target)) clearHover(true);
+  };
+  const onFocusOut = (event: FocusEvent) => {
+    if (event.relatedTarget instanceof Node && root.contains(event.relatedTarget)) return;
+    if (hoverSource === 'keyboard') clearHover(true);
   };
   root.addEventListener('mousedown', onMouseDown, true);
   root.addEventListener('contextmenu', onContextMenu, true);
   root.addEventListener('pointerdown', onPointerDown, true);
   root.addEventListener('pointermove', onPointerMove, true);
-  root.addEventListener('pointerup', cancelPress, true);
-  root.addEventListener('pointercancel', cancelPress, true);
+  root.addEventListener('mousemove', onHoverMouseMove, true);
+  root.addEventListener('pointerleave', onPointerLeave);
+  root.addEventListener('pointerup', onPointerUp, true);
+  root.addEventListener('pointercancel', onPointerCancel, true);
+  root.addEventListener('focusout', onFocusOut, true);
+  document.addEventListener('pointerdown', onOutsidePointerDown, true);
   window.addEventListener('mousemove', onMouseMove, true);
   window.addEventListener('mouseup', onMouseUp, true);
   return () => {
     cancelPress();
+    clearHover(true);
     root.removeEventListener('mousedown', onMouseDown, true);
     root.removeEventListener('contextmenu', onContextMenu, true);
     root.removeEventListener('pointerdown', onPointerDown, true);
     root.removeEventListener('pointermove', onPointerMove, true);
-    root.removeEventListener('pointerup', cancelPress, true);
-    root.removeEventListener('pointercancel', cancelPress, true);
+    root.removeEventListener('mousemove', onHoverMouseMove, true);
+    root.removeEventListener('pointerleave', onPointerLeave);
+    root.removeEventListener('pointerup', onPointerUp, true);
+    root.removeEventListener('pointercancel', onPointerCancel, true);
+    root.removeEventListener('focusout', onFocusOut, true);
+    document.removeEventListener('pointerdown', onOutsidePointerDown, true);
     window.removeEventListener('mousemove', onMouseMove, true);
     window.removeEventListener('mouseup', onMouseUp, true);
   };
@@ -939,7 +1051,7 @@ function applyMix(instance: AlphaTabApi, mix: PartMix[]) {
   });
 }
 
-export function Player({ score, preview, preferences, appearance = defaultAppearance, colorModeRevision = 0, onPreferencesChange, onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, editing = false, editingSurface = 'tab', showBoth = false, onEditingSurfaceChange, onShowBothChange, active = true, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onNotationKey, onPitchDrag, onNoteMove, onBeforeNavigate, onSelectionDelete, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, controlsRef }: {
+export function Player({ score, preview, preferences, appearance = defaultAppearance, colorModeRevision = 0, onPreferencesChange, onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, editing = false, editingSurface = 'tab', showBoth = false, onEditingSurfaceChange, active = true, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onNotationKey, onPitchDrag, onNoteMove, onBeforeNavigate, onSelectionDelete, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, onTabNoteHover, tabNoteHoverDescriptionId, controlsRef }: {
   score: Score;
   preview?: MusicXmlPreview | null;
   preferences?: PlayerPreferences;
@@ -957,7 +1069,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   editingSurface?: 'notation' | 'tab';
   showBoth?: boolean;
   onEditingSurfaceChange?: (surface: 'notation' | 'tab') => void;
-  onShowBothChange?: () => void;
   active?: boolean;
   selection?: ScoreSelection | null;
   passage?: PlaybackEndpoints | null;
@@ -972,6 +1083,9 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   onPitchDrag?: (selection: ScoreSelection, pitch: number) => void;
   // A note dragged with Alt held onto another beat.
   onNoteMove?: (from: ScoreSelection, to: ScoreSelection) => void;
+  // Details for a tablature note under the pointer, touched, or keyboard-selected.
+  onTabNoteHover?: (target: TabNoteHoverTarget | null) => void;
+  tabNoteHoverDescriptionId?: string;
   onBeforeNavigate?: () => boolean;
   exportBlockedReason?: string | null;
   // Edit mode moves playback, view options, parts and Export into the edit
@@ -1009,6 +1123,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   const passageRef = useRef<PlaybackEndpoints | null>(passage);
   const rangeAnchor = useRef<PlaybackEndpoints | null>(null);
   const selectionCallbackRef = useRef(onSelectionChange);
+  const tabNoteHoverCallbackRef = useRef(onTabNoteHover);
+  const tabNoteHoverSourceRef = useRef<TabNoteHoverTarget['source'] | null>(null);
   const passageCallbackRef = useRef(onPassageChange);
   const fretKeyCallbackRef = useRef(onFretKey);
   const notationKeyCallbackRef = useRef(onNotationKey);
@@ -1039,12 +1155,12 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   const keyboardMenuAt = useRef(0);
   contextMenuRef.current = onContextMenu;
   updatingScoreRef.current = updatingScore;
-  const [playbackMessage, setPlaybackMessage] = useState('');
   playbackEndpointsRef.current = playbackEndpoints;
   editingRef.current = editing;
   selectionRef.current = selection;
   passageRef.current = passage;
   selectionCallbackRef.current = onSelectionChange;
+  tabNoteHoverCallbackRef.current = onTabNoteHover;
   passageCallbackRef.current = onPassageChange;
   fretKeyCallbackRef.current = onFretKey;
   notationKeyCallbackRef.current = onNotationKey;
@@ -1066,6 +1182,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   const [scoreView, setScoreView] = useState<ScoreView>(defaults.scoreView);
   const [scrollDirection, setScrollDirection] = useState<ScrollDirection>(defaults.scrollDirection);
   const [activeView, setActiveView] = useState<'tablature' | 'lyrics'>('tablature');
+  const scoreTabsVisible = !editing || Boolean(preview?.lyricsSection) || activeView === 'lyrics';
   const [exportFormat, setExportFormat] = useState('pdf');
   const [showChordDiagrams, setShowChordDiagrams] = useState(defaults.showChordDiagrams);
   const [multiRests, setMultiRests] = useState(defaults.multiRests);
@@ -1074,8 +1191,9 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   // shown while editing: a click on a notehead selects the same note as its
   // fret number (docs/design/notation-editing.md).
   const [notationPreference, setNotationPreference] = useState(defaults.showNotation);
+  const tabSurfaceAvailable = !preview || Boolean(tabStaffOf(preview.score.tracks?.[0])?.tuning?.length);
   const notationShown = editing ? editingSurface === 'notation' || showBoth : notationPreference;
-  const tabVisible = !editing || editingSurface === 'tab' || showBoth;
+  const tabVisible = tabSurfaceAvailable && (!editing || editingSurface === 'tab' || showBoth);
   const [soundFontId, setSoundFontId] = useState(defaults.soundFontId);
   const soundFont = availableSoundFonts.find(option => option.id === soundFontId) ?? availableSoundFonts[0];
   // A score can hold several instruments' parts. The edited part is shown by
@@ -1134,7 +1252,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     playbackEndpointsRef.current = null;
     usingLinearMidi.current = false;
     setPlaybackEndpoints(null);
-    setPlaybackMessage('');
   }, [sessionKey]);
   // A score that is switched away from stops playing.
   useEffect(() => {
@@ -1231,6 +1348,9 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
       if (editingRef.current) pitchDragRef.current?.(selection, pitch);
     }, (from, to) => {
       if (editingRef.current) noteMoveRef.current?.(from, to);
+    }, target => {
+      tabNoteHoverSourceRef.current = target?.source ?? null;
+      tabNoteHoverCallbackRef.current?.(target);
     });
     let detachPaginatedInteraction: (() => void) | undefined;
     let detachPaginatedSelection: (() => void) | undefined;
@@ -1326,7 +1446,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     if (instance.playerState === 1) instance.stop();
     setPlaying(false);
     setUpdatingScore(true);
-    setPlaybackMessage('Score updated. Press Play to listen.');
     try {
       renderDocument(instance, score, currentPreview, showChordDiagrams, hideTabClef, true, renderTracksRef.current, notationShown, editingRef.current, multiRests, tabVisible);
     } catch (failure) {
@@ -1340,6 +1459,10 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     // The renderer is created by the effect before this one.
     const instance = api.current!;
     instance.settings.player.enableUserInteraction = !editing;
+    // Practice ranges belong to the practice surface. Drop their marker when
+    // changing modes, and discard the stored playback range on entry to edit.
+    instance.clearPlaybackRangeHighlight();
+    if (editing) clearPlaybackRange();
     const shown = instance.settings.notation.elements.get(NotationElement.ScoreTitle) !== false;
     if (shown === !editing) return;
     showScoreInfo(instance, !editing);
@@ -1367,11 +1490,10 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     return () => observer.disconnect();
   });
 
-  // Draws a range as one band per system row spanning the staff height,
-  // like alphaTab's playback highlight, and outlines its first and last beats.
-  function renderRangeOverlay(endpoints: PlaybackEndpoints | null, className: string, endpointClass?: string) {
+  // Draws playback ranges as one band per system row spanning the staff height.
+  function renderRangeOverlay(endpoints: PlaybackEndpoints | null, className: string) {
     const root = element.current!;
-    root.querySelectorAll(`.${className}${endpointClass ? `, .${endpointClass}` : ''}`).forEach(node => node.remove());
+    root.querySelectorAll(`.${className}`).forEach(node => node.remove());
     const instance = api.current;
     if (!editingRef.current || !instance?.score || !endpoints || !instance.boundsLookup) return;
     const range = writtenPlaybackRange(instance.score, endpoints);
@@ -1379,8 +1501,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     if (!range || !surface) return;
     type Box = { x: number; y: number; w: number; h: number };
     const rows = new Map<number, { left: number; right: number; line: Box }>();
-    let first: { start: number; bounds: Box; line: Box } | null = null;
-    let last: { start: number; bounds: Box; line: Box } | null = null;
     const seen = new Set<number>();
     for (const bar of tabStaffOf(instance.score.tracks[0])?.bars ?? []) {
       for (const voice of bar.voices) for (const beat of voice.beats) {
@@ -1395,8 +1515,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
         const row = rows.get(line.y);
         if (row) { row.left = Math.min(row.left, bounds.x); row.right = Math.max(row.right, bounds.x + bounds.w); }
         else rows.set(line.y, { left: bounds.x, right: bounds.x + bounds.w, line });
-        if (!first || start < first.start) first = { start, bounds: beatBounds.visualBounds, line };
-        if (!last || start >= last.start) last = { start, bounds: beatBounds.visualBounds, line };
       }
     }
     const place = (name: string, x: number, width: number, line: Box) => {
@@ -1412,11 +1530,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
       surface.append(overlay);
     };
     for (const row of rows.values()) place(className, row.left, row.right - row.left, row.line);
-    if (!endpointClass) return;
-    const edges: Array<{ bounds: Box; line: Box }> = [];
-    if (first) edges.push(first);
-    if (last && last.start !== first?.start) edges.push(last);
-    for (const edge of edges) place(endpointClass, edge.bounds.x - 2, edge.bounds.w + 4, edge.line);
   }
 
   function renderSelectionOverlay() {
@@ -1425,7 +1538,13 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     const currentSelection = selectionRef.current;
     if (!root) return;
     renderRangeOverlay(playbackEndpointsRef.current, 'editor-playback-selection');
-    renderRangeOverlay(passageRef.current, 'editor-passage-selection', 'editor-range-endpoint');
+    if (editingRef.current && currentApi) {
+      const passage = passageRef.current;
+      const start = passage && currentApi.score && resolveSelectionTarget(currentApi.score, passage.start)?.beat;
+      const end = passage && currentApi.score && resolveSelectionTarget(currentApi.score, passage.end)?.beat;
+      if (start && end && start !== end) currentApi.highlightPlaybackRange(start, end);
+      else currentApi.clearPlaybackRangeHighlight();
+    }
     root.querySelectorAll('.editor-note-selection').forEach(node => node.remove());
     if (!editingRef.current || !currentApi || !currentSelection) return;
     const renderedScore = currentApi.score;
@@ -1603,6 +1722,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   }
 
   function handleEditorKeyDown(event: { key: string; preventDefault: () => void; target?: EventTarget | null; shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; code?: string }) {
+    tabNoteHoverSourceRef.current = 'keyboard';
     const key = event.key.toLowerCase();
     const binding = bindingOf(event);
     if (binding?.id === 'select-all') {
@@ -1667,7 +1787,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     }
     // Alt+letter runs a notation command on the selected beat or range.
     if (event.altKey && !event.ctrlKey && !event.metaKey && /^Key[A-Z]$/.test(event.code ?? "") && notationKeyCallbackRef.current?.(event.code!)) { event.preventDefault(); return; }
-    // A plain letter is offered to the editor (note input mode names notes with them).
+    // Plain letters are offered to the editor for Music Notation pitch entry.
     if (/^[a-z+\-',.]$/.test(key) && !event.altKey && !event.ctrlKey && !event.metaKey && fretKeyCallbackRef.current?.(current, key)) { event.preventDefault(); return; }
     // Tab leaves the surface normally after committing a buffered fret.
     if (key === 'tab') fretKeyCallbackRef.current?.(current, 'Tab');
@@ -1704,6 +1824,17 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     update();
   }, [editing, selection, passage, playbackEndpoints, scoreView, scrollDirection]);
 
+  useEffect(() => {
+    if (tabNoteHoverSourceRef.current !== 'keyboard') return;
+    if (!editing || !selection || selection.kind !== 'note' || selection.string === null || !api.current || document.activeElement !== element.current) {
+      tabNoteHoverSourceRef.current = null;
+      tabNoteHoverCallbackRef.current?.(null);
+      return;
+    }
+    const point = screenPointForTabNote(element.current!, api.current, scoreView, selection);
+    if (point) tabNoteHoverCallbackRef.current?.({ selection, ...point, source: 'keyboard' });
+  }, [editing, selection, scoreView]);
+
   const baseTempo = preview?.score.tempo ?? score.tempo;
   const maxPlaybackSpeed = Math.max(
     DEFAULT_MAX_PLAYBACK_SPEED,
@@ -1722,7 +1853,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     instance.tickPosition = ticks.startTick;
     playbackEndpointsRef.current = endpoints;
     setPlaybackEndpoints(endpoints);
-    setPlaybackMessage('');
     instance.play();
   }
   // Plays from the selected beat to the end of the score.
@@ -1735,7 +1865,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     if (playing) instance.stop();
     clearPlaybackRange();
     instance.tickPosition = ticks.startTick;
-    setPlaybackMessage('');
     instance.play();
   }
   // A piano key sounds its pitch on the edited part's channel, so it sounds like the banjo.
@@ -1810,7 +1939,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     </span>
     {retryAudio}
     {updatingScore && <span className="visually-hidden" role="status">Updating score</span>}
-    {playbackMessage && <span className="edit-playback-message" role="status">{playbackMessage}</span>}
   </div>;
   const playbackControls = editChrome?.transport && createPortal(editTransport, editChrome.transport);
   function printPreviewWithLyrics() {
@@ -1960,22 +2088,29 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
       {editing && <div className="view-editor-controls">
         <strong>Editing surface</strong>
         <div className="editing-surface-controls" role="group" aria-label="Editing surface">
-          <button type="button" aria-pressed={editingSurface === 'notation'} onClick={() => onEditingSurfaceChange?.('notation')}>Notation</button>
-          <button type="button" aria-pressed={editingSurface === 'tab'} disabled={Boolean(preview && !tabStaffOf(preview.score.tracks?.[0])?.tuning?.length)}
-            title={preview && !tabStaffOf(preview.score.tracks?.[0])?.tuning?.length ? 'This part has no tablature staff' : undefined}
+          <button type="button" aria-pressed={editingSurface === 'notation' || showBoth}
+            aria-disabled={!showBoth && editingSurface === 'notation' ? true : undefined}
+            title={!showBoth && editingSurface === 'notation' ? 'At least one editing surface must remain visible.' : undefined}
+            onClick={() => onEditingSurfaceChange?.('notation')}>Notation</button>
+          <button type="button" aria-pressed={tabSurfaceAvailable && (editingSurface === 'tab' || showBoth)}
+            aria-disabled={!showBoth && editingSurface === 'tab' ? true : undefined}
+            disabled={!tabSurfaceAvailable}
+            title={!tabSurfaceAvailable
+              ? 'This part has no tablature staff'
+              : !showBoth && editingSurface === 'tab' ? 'At least one editing surface must remain visible.' : undefined}
             onClick={() => onEditingSurfaceChange?.('tab')}>Tablature</button>
-          <button type="button" className="edit-notation" aria-pressed={showBoth} disabled={Boolean(preview && !tabStaffOf(preview.score.tracks?.[0])?.tuning?.length)}
-            onClick={() => onShowBothChange?.()}>Show both</button>
         </div>
       </div>}
-      <div className="segmented" role="tablist" aria-label="Score views">
+      {scoreTabsVisible && <div className="segmented" role="tablist" aria-label="Score views">
         <button id="tab-tablature" type="button" role="tab" aria-selected={activeView === 'tablature'} aria-controls="tab-score" className={activeView === 'tablature' ? 'selected' : ''} onClick={() => setActiveView('tablature')}>Tablature</button>
         {preview?.lyricsSection && <button id="tab-lyrics" type="button" role="tab" aria-selected={activeView === 'lyrics'} aria-controls="tab-lyrics-content" className={activeView === 'lyrics' ? 'selected' : ''} onClick={() => setActiveView('lyrics')}>Lyrics &amp; chords</button>}
-      </div>
+      </div>}
         <div className="layout-controls" aria-label="Layout settings">
           {activeView === 'tablature' && <>
-            <label className="layout-checkbox"><input aria-label="Show sheet music" type="checkbox" checked={notationPreference}
-              onChange={event => { const value = event.target.checked; setNotationPreference(value); onPreferencesChange?.({ showNotation: value }); }} /> Sheet music</label>
+            {!editing && (
+              <label className="layout-checkbox"><input aria-label="Show sheet music" type="checkbox" checked={notationPreference}
+                onChange={event => { const value = event.target.checked; setNotationPreference(value); onPreferencesChange?.({ showNotation: value }); }} /> Sheet music</label>
+            )}
             <label>View <select aria-label="Score view" value={scoreView} onChange={e => { const value = e.target.value as ScoreView; setScoreView(value); onPreferencesChange?.({ scoreView: value }); }}>
               {Object.entries(scoreViews).map(([value, option]) => <option key={value} value={value}>{option.label}</option>)}
             </select></label>
@@ -1998,9 +2133,18 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     {error && <p className="alert" role="alert">{error}</p>}
     {exportNotice && <p className="success export-notice" role="status">{exportNotice}</p>}
     <div ref={scoreViewport} className={`score-viewport score-viewport-${scrollDirection}`}>
-    <section ref={scorePaper} id="tab-score" role="tabpanel" aria-labelledby="tab-tablature" className={`score-paper score-paper-${scoreView} score-paper-${scrollDirection}${scoreView !== 'continuous' ? ' score-paper-paginated' : ''}`} aria-label="Banjo tablature" hidden={activeView !== 'tablature'}>
+    <section ref={scorePaper} id="tab-score" role="tabpanel" aria-labelledby={scoreTabsVisible ? 'tab-tablature' : undefined} className={`score-paper score-paper-${scoreView} score-paper-${scrollDirection}${scoreView !== 'continuous' ? ' score-paper-paginated' : ''}`} aria-label="Banjo tablature" hidden={activeView !== 'tablature'}>
       {!rendered && <p className="loading">Setting out your music…</p>}
-      <div ref={element} data-testid="notation" tabIndex={editing ? 0 : -1} />
+      <div ref={element} data-testid="notation" tabIndex={editing ? 0 : -1} aria-describedby={tabNoteHoverDescriptionId}
+        onFocus={() => {
+          if (tabNoteHoverSourceRef.current === 'pointer' || tabNoteHoverSourceRef.current === 'touch') return;
+          const current = selectionRef.current;
+          if (!editingRef.current || !current || current.kind !== 'note' || current.string === null || !api.current) return;
+          const point = screenPointForTabNote(element.current!, api.current, scoreView, current);
+          if (!point) return;
+          tabNoteHoverSourceRef.current = 'keyboard';
+          tabNoteHoverCallbackRef.current?.({ selection: current, ...point, source: 'keyboard' });
+        }} />
     </section>
     </div>
     {preview?.lyricsSection && <section ref={lyricsSection} id="tab-lyrics-content" role="tabpanel" aria-labelledby="tab-lyrics" className="lyrics-section" aria-label="Lyrics and chords" hidden={activeView !== 'lyrics'}>

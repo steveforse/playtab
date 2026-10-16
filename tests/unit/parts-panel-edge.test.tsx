@@ -6,10 +6,10 @@ import { PartsPanel, partInstrument } from '../../app/frontend/PartsPanel';
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('part instruments by name and program', () => {
-  it('picks drums by name, a banjo by its General MIDI program, and anything else as other', () => {
+  it('uses the GM program when present, with names as a fallback', () => {
     expect(partInstrument({ name: 'Snare and kick' }, 2)).toBe('instrument-drums');
     expect(partInstrument({ name: 'Lead', playbackInfo: { program: 105 } } as never, 2)).toBe('instrument-banjo');
-    expect(partInstrument({ name: 'Lead', playbackInfo: { program: 12 } } as never, 2)).toBe('instrument-other');
+    expect(partInstrument({ name: 'Lead', playbackInfo: { program: 12 } } as never, 2)).toBe('instrument-mallets');
     expect(partInstrument({ name: 'Lead' }, 2)).toBe('instrument-other');
   });
 });

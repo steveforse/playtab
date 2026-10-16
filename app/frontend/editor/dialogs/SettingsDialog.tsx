@@ -72,16 +72,19 @@ export function SettingsDialog({ target, display = defaultScoreDisplay, onApply,
         </fieldset>
         <fieldset className="settings-section settings-display"><legend>Display</legend>
           <label className="anchor-text">Score typeface<select aria-label="Score typeface" value={draft.scoreFace}
+            style={{ fontFamily: scoreFontFamilies(draft.scoreFace).join(', ') }}
             onChange={event => update({ scoreFace: event.target.value as ScoreFaceId })}>
             {faceGroups.map(group => (
               <optgroup key={group.id} label={group.label}>
                 {faceIds.filter(id => scoreFaces[id].group === group.id).map(id => (
-                  <option key={id} value={id}>{scoreFaces[id].note ? `${scoreFaces[id].label} — ${scoreFaces[id].note}` : scoreFaces[id].label}</option>
+                  <option key={id} value={id} style={{ fontFamily: scoreFontFamilies(id).join(', ') }}>
+                    {scoreFaces[id].note ? `${scoreFaces[id].label} — ${scoreFaces[id].note}` : scoreFaces[id].label}
+                  </option>
                 ))}
               </optgroup>
             ))}
           </select></label>
-          {/* A native option cannot show its own typeface, so the chosen face is sampled here. */}
+          {/* The sample shares the selector's row and aligns with the control. */}
           <p className="settings-face-sample" aria-hidden="true"
             style={{ fontFamily: scoreFontFamilies(draft.scoreFace).join(', '), fontSize: `${Math.round(16 * draft.scoreScale)}px` }}>
             0 2 3 5 7 12 · Lyrics and chords

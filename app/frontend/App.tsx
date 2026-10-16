@@ -8,7 +8,7 @@ import { setMusicXmlBarlines, type BarlineStyle } from './music/editor/barlines'
 import { tupletName, type TupletSize } from './music/editor/durations';
 import { setMusicXmlMeasureRepeat } from './music/editor/measureRepeat';
 import { flushSync } from 'react-dom';
-import { defaultPlayerPreferences, Player, type ContextMenuRequest, type PlayerControls, type PlayerPreferences, type ScoreSelection } from './Player';
+import { defaultPlayerPreferences, Player, type ContextMenuRequest, type PlayerControls, type PlayerPreferences, type ScoreSelection, type TabNoteHoverTarget } from './Player';
 import { demo, isImportedScoreDocument, MAX_MUSICXML_BYTES, normalizeScore, validateScore, type Score, type StoredScore } from './music/score';
 import { parseAscii } from './music/ascii';
 import { createBlankMusicXml, promoteNativeScore, readMusicXml, toImportedScoreDocument, type MusicXmlPreview } from './music/musicxml';
@@ -41,7 +41,13 @@ function rangeDescription(passage: PlaybackEndpoints, whole: { first: number; la
   return `M${start.measure} B${start.beat} – M${end.measure} B${end.beat} selected${several && rank >= 0 ? `, voice ${rank + 1}` : ''}`;
 }
 
-type PendingRemoval = { beforeSource: string; afterSource: string; selection: ScoreSelection; mode: RemovalMode; dependencies: string[] };
+type PendingRemoval = { beforeSource: string; afterSource: string; selection: ScoreSelection; mode: RemovalMode; actionLabel: string; dependencies: string[] };
+function removalActionLabel(selection: ScoreSelection, mode: RemovalMode, beatNoteCount = 1) {
+  if (mode === 'grace') return 'Remove grace';
+  if (selection.graceIndex !== null) return 'Remove grace note';
+  if (mode === 'rest') return beatNoteCount > 1 ? 'Replace chord with rest' : 'Make rest';
+  return 'Remove note';
+}
 type PendingDuplication = { originalKey: string; base: MusicXmlPreview; source: string; measureIndex: number;
   excluded: string[]; noteCount: number; restCount: number };
 type PendingMeasureDeletion = { originalKey: string; base: MusicXmlPreview; source: string; measureIndex: number;
@@ -85,11 +91,9 @@ import { useScoreSession, type OpenRequest, type SessionSnapshot } from './edito
 import { queryShown } from './ui/shown';
 import { apiRequest } from './api';
 import { readImportedDocument, withPreviewTitle } from './music/previewDocument';
-import { CommandButton } from './editor/commands';
 import { Icon } from './ui/icons';
 import { CONTEXT_ENTRIES, contextTarget } from './editor/contextEntries';
 import { buildEditorCommands, type RemovalMode } from './editor/editorCommands';
-import { SelectionInspector } from './editor/sidebar/SelectionInspector';
 import { inspectSelection, staffSuggestion, tiePosition } from './editor/selectionInfo';
 import { useEditorShortcuts } from './editor/useEditorShortcuts';
 import { ContextMenu } from './editor/ContextMenu';
@@ -97,23 +101,70 @@ import { EditorToolbar } from './editor/EditorToolbar';
 import { ContextualToolbox, toolboxInstrumentKind, type EditingSurface, type ToolboxInstrumentCapability } from './editor/ContextualToolbox';
 import './styles/contextual-toolbox.css';
 import './styles/contextual-layout.css';
-import { DurationSummary } from './editor/sidebar/RhythmTools';
+import { durationText as formatRhythmDuration } from './editor/sidebar/RhythmTools';
 import { fifthStringNeck, fifthStringNut, openTabTuning, writtenFretPitch } from './music/editor/tuning';
 import { keyboardPitches, placementFor } from './music/editor/pitchEntry';
 import { PianoKeyboard } from './editor/PianoKeyboard';
 import { Fingerboard } from './editor/Fingerboard';
-import { TechniqueTools } from './editor/sidebar/TechniqueTools';
+import { TabNoteHoverCard } from './editor/TabNoteHoverCard';
 import { MARKS } from './music/editor/notation';
 import { drumName } from './music/drums';
 import { altCommandFor } from './editor/keymap';
 import { CLEF_NAMES, keyName, NAVIGATION_NAMES, BEAM_NAMES, NOTEHEAD_NAMES, PITCH_MOVES, SPELLING_NAMES, STEM_NAMES } from './editor/notationEntries';
 import { InsertBeatDialog, type InsertBeatDraft } from './editor/dialogs/InsertBeatDialog';
+import { FretDialog } from './editor/dialogs/FretDialog';
 import { ConflictDialog, DiscardDialog, LeaveDialog, RemovalDialog, SaveCopyDialog } from './editor/dialogs/SessionDialogs';
 import { ANCHOR_NAMES, BEND_LABELS, capitalized, midiName, TRANSITION_NAMES } from './editor/labels';
 import { applyColorMode, defaultScoreDisplay, readAppearance, scoreDisplayOf, writeColourMode, type AppearanceSettings, type ScoreDisplay } from './appearance';
 import { AppearancePanel, type AppearancePanelHandle } from './AppearancePanel';
 import { tabStaffOf } from './music/percussionStaff';
 const userEmail = () => document.getElementById('playtab-root')?.dataset.userEmail ?? '';
+const userAvatarUrl = () => document.getElementById('playtab-root')?.dataset.userAvatar?.trim() ?? '';
+function ProfileMenu({ onSignOut, onOpenAppearance }: { onSignOut: () => void; onOpenAppearance: () => void }) {
+  const menuRef = useRef<HTMLDetailsElement>(null);
+  const email = userEmail();
+  const avatarUrl = userAvatarUrl();
+  useEffect(() => {
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !menuRef.current?.contains(event.target)) {
+        if (menuRef.current) menuRef.current.open = false;
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !menuRef.current?.open) return;
+      menuRef.current.open = false;
+      menuRef.current.querySelector('summary')?.focus();
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, []);
+  return <details ref={menuRef} className="wb-profile-menu">
+    <summary className="wb-profile-trigger" aria-label="Profile menu" title={email || 'Profile'}>
+      <span className="wb-profile-avatar" aria-hidden="true">
+        <span>{email.trim().charAt(0).toUpperCase() || '?'}</span>
+        {avatarUrl && <img src={avatarUrl} alt="" onError={event => { event.currentTarget.hidden = true; }} />}
+      </span>
+      <Icon name="chevron" size={12} />
+    </summary>
+    <div className="wb-profile-popover">
+      {email && <span className="wb-profile-email">{email}</span>}
+      <button type="button" className="wb-profile-appearance" onClick={event => {
+        const menu = event.currentTarget.closest('details');
+        if (menu) menu.open = false;
+        onOpenAppearance();
+      }}><Icon name="settings" size={16} />Appearance</button>
+      <button type="button" className="wb-profile-signout" onClick={event => {
+        const menu = event.currentTarget.closest('details');
+        if (menu) menu.open = false;
+        onSignOut();
+      }}><Icon name="sign-out" size={16} />Sign out</button>
+    </div>
+  </details>;
+}
 function structuralCarries(preview: MusicXmlPreview, selection: ScoreSelection, carryBeat = true): IdentityCarry[] {
   const measure = selection.measure - 1;
   const address = `${measure}:${selection.voice}:${selection.beat - 1}`;
@@ -300,13 +351,14 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const [warnings, setWarnings] = useState<string[]>([]);
   const [showWarnings, setShowWarnings] = useState(false);
   const fileMenu = useRef<HTMLDetailsElement>(null);
+  const [fileMenuOpen, setFileMenuOpen] = useState(false);
   // The File menu is a native details element, which stays open until its
   // summary is clicked again. Close it on an outside press, as the toolbar's
   // menus do, and when the window resizes or loses focus.
   useEffect(() => {
     const menu = fileMenu.current!;
-    const outside = (event: Event) => { if (menu.open && !menu.contains(event.target as Node)) menu.open = false; };
-    const close = () => { menu.open = false; };
+    const close = () => { menu.open = false; setFileMenuOpen(false); };
+    const outside = (event: Event) => { if (menu.open && !menu.contains(event.target as Node)) close(); };
     document.addEventListener('pointerdown', outside, true);
     window.addEventListener('resize', close);
     window.addEventListener('blur', close);
@@ -318,6 +370,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   }, []);
   const [editMode, setEditMode] = useState(false);
   const [selection, setSelection] = useState<ScoreSelection | null>(null);
+  const [tabNoteHover, setTabNoteHover] = useState<TabNoteHoverTarget | null>(null);
   // Runs a handler on the selection, and does nothing without one (its commands are disabled then).
   const whenSelected = <Args extends unknown[]>(handler: (selection: ScoreSelection, ...args: Args) => void) => (...args: Args) => { if (selection) handler(selection, ...args); };
   const [passage, setPassage] = useState<PlaybackEndpoints | null>(null);
@@ -329,15 +382,13 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const [fretEdit, setFretEdit] = useState<{ key: string; value: string; buffer: boolean } | null>(null);
   const fretDraft = fretEdit?.key === selectionFretKey ? fretEdit.value : selectionFretText;
   const setFretDraft = (value: string, buffer = false) => setFretEdit({ key: selectionFretKey, value, buffer });
-  const [moveMode, setMoveMode] = useState<'fret' | 'pitch'>('fret');
   const [helpOpen, setHelpOpen] = useState(false);
-  // Note input mode: the letters A–G enter notes at the selected beat, R a rest.
-  const [noteInput, setNoteInput] = useState(false);
+  const [fretDialogOpen, setFretDialogOpen] = useState(false);
+  const fretDialogOpener = useRef<HTMLElement | null>(null);
   const lastInputPitch = useRef<number | null>(null);
   // A semitone or octave shift typed before the next letter: + - raise and lower, ' and , move an octave.
   const pendingShift = useRef(0);
-  // The duration last typed in note input. Each note entered after it takes that duration
-  // (the beat is resized as the note goes in, in the same undo step) until input is turned off.
+  // In notation view, the duration last typed applies to notes entered afterward.
   const inputDuration = useRef<{ denominator: DurationDenominator; dots: boolean } | null>(null);
   const [pendingRemoval, setPendingRemoval] = useState<PendingRemoval | null>(null);
   const [pendingDuplication, setPendingDuplication] = useState<PendingDuplication | null>(null);
@@ -359,7 +410,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const [newScoreOpen, setNewScoreOpen] = useState(false);
   const newScoreOpener = useRef<HTMLElement | null>(null);
   const [narrow, setNarrow] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 800px)').matches);
-  const [toolsOpen, setToolsOpen] = useState(false);
   const [toolboxOpen, setToolboxOpen] = useState(false);
   const [bottombarHeight, setBottombarHeight] = useState(44);
   const titlebarRef = useRef<HTMLDivElement>(null);
@@ -384,15 +434,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     observer.observe(bar);
     return () => observer.disconnect();
   }, [editMode]);
-  // On wide screens the Properties panel can be hidden to give the score the
-  // width; the choice is remembered in this browser.
-  const [propertiesHidden, setPropertiesHidden] = useState(() => {
-    try { return window.localStorage.getItem('playtab:properties-hidden') === '1'; } catch { return false; }
-  });
-  const toggleProperties = () => setPropertiesHidden(hidden => {
-    try { window.localStorage.setItem('playtab:properties-hidden', hidden ? '0' : '1'); } catch { /* storage unavailable */ }
-    return !hidden;
-  });
   const [contextMenu, setContextMenu] = useState<ContextMenuRequest | null>(null);
   const playerControls = useRef<PlayerControls | null>(null);
   const [transportHost, setTransportHost] = useState<HTMLElement | null>(null);
@@ -481,6 +522,11 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const [showBoth, setShowBoth] = useState(false);
   const partSurfaces = useRef<Record<string, EditingSurface>>({});
   const editedPartId = preview?.partIds?.[0] ?? 'native';
+  const tabSurfaceAvailable = !preview || Boolean(tabStaffOf(preview.score.tracks?.[0])?.tuning?.length);
+  useEffect(() => {
+    inputDuration.current = null;
+    pendingShift.current = 0;
+  }, [editingSurface]);
   useEffect(() => {
     if (!editMode) return;
     // The first edit materializes a native score as MusicXML and gives its
@@ -489,8 +535,10 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       partSurfaces.current[editedPartId] ??= partSurfaces.current.native;
       delete partSurfaces.current.native;
     }
-    setEditingSurface(partSurfaces.current[editedPartId] ?? (playerPreferences.showNotation ? 'notation' : 'tab'));
-  }, [editedPartId, editMode]);
+    setEditingSurface(tabSurfaceAvailable
+      ? partSurfaces.current[editedPartId] ?? (playerPreferences.showNotation ? 'notation' : 'tab')
+      : 'notation');
+  }, [editedPartId, editMode, tabSurfaceAvailable]);
   const [colorModeRevision, setColorModeRevision] = useState(0);
   // The dark palette hangs on one attribute on the root element. The layout's
   // inline script sets it before the first paint; this keeps it current, and a
@@ -514,6 +562,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     setPreview(null);
     setEditMode(false);
     setSelection(null);
+    setTabNoteHover(null);
     setPassage(null);
     setPendingRemoval(null);
     setPendingTie(null);
@@ -525,6 +574,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     setHistory(emptyHistory()); setHistoryRevision(value => value + 1);
     setEditMode(false);
     setSelection(null);
+    setTabNoteHover(null);
     setPassage(null);
     setPendingRemoval(null);
     setPendingTie(null);
@@ -532,6 +582,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   }
   function toggleEditMode() {
     if (editMode) setPendingTie(null);
+    else setPassage(null);
+    setTabNoteHover(null);
     setHistoryRevision(value => value + 1);
     setEditMode(current => !current);
   }
@@ -551,7 +603,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     window.clearTimeout(typingTimer.current);
     setTypedFret(null);
   }
-  // Note input: enters the letter's note at the beat, nearest the last one, and moves on.
+  // Music Notation keyboard entry: enter the letter's pitch at the beat and move on.
   function enterLetter(target: ScoreSelection, key: string): boolean {
     if (target.graceIndex !== null) { setError('Select an ordinary beat to enter a note.'); return true; }
     if (key in INPUT_SHIFTS) { pendingShift.current += INPUT_SHIFTS[key]; setMessage(`Next note ${pendingShift.current > 0 ? 'up' : 'down'} ${Math.abs(pendingShift.current)} semitone${Math.abs(pendingShift.current) === 1 ? '' : 's'}.`); return true; }
@@ -560,7 +612,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       else navigateInspector({ beat: target.beat + 1 });
       return true;
     }
-    if (target.kind === 'note') { setError('This beat already has a note. Select an empty beat to enter one, or turn off Note input to edit it.'); return true; }
+    if (target.kind === 'note') { setError('This beat already has a note. Select an empty beat to enter another note.'); return true; }
     const fifths = preview ? inspectMusicXmlKey(preview.source, target.measure - 1).effective : 0;
     const natural = nearestPitch(key, fifths, lastInputPitch.current ?? selectedDetails?.pitchValue ?? 67);
     const pitch = natural + pendingShift.current;
@@ -577,7 +629,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     navigateInspector({ beat: target.beat + 1 });
     return true;
   }
-  // Note input: the empty beat takes the carried duration and then the note, as one undo step.
+  // A notation-entry duration and note are applied to the empty beat as one undo step.
   // When the duration does not fit (it would pass the barline), the note keeps the beat's own.
   function enterWithDuration(target: ScoreSelection, fret: number, wanted: { denominator: DurationDenominator; dots: boolean }) {
     const position = { measure: target.measure - 1, beat: target.beat - 1, voice: target.voice - 1 };
@@ -593,8 +645,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       return addMusicXmlNote(source, rendered, { ...position, string: target.string!, fret });
     }, `Enter a note at measure ${target.measure} beat ${target.beat}`, 'Note entered.');
   }
-  // Note input: the digits 1–7 pick the selected beat's duration (64th to whole, as in
-  // MuseScore) and . toggles the dot, before the note is typed.
+  // On the Music Notation surface, digits 1–7 pick duration and . toggles the dot.
   function setInputDuration(key: string): boolean {
     // A locked tuplet always has a reason: its supplied reason or the shared default below.
     if (selectedTupletLocked) { setError(tupletReason!); return true; }
@@ -607,9 +658,11 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     return true;
   }
   function handleFretKey(target: ScoreSelection, key: string): boolean {
-    if (noteInput && (INPUT_DURATIONS[key] || key === '.')) return setInputDuration(key);
-    if (/^[a-z+\-',]$/.test(key)) return noteInput && /^([a-gr]|[+\-',])$/.test(key) ? enterLetter(target, key) : false;
-    if (/^[0-9]$/.test(key)) {
+    if (editingSurface === 'notation') {
+      if (INPUT_DURATIONS[key] || key === '.') return setInputDuration(key);
+      if (/^[a-z+\-',]$/.test(key)) return /^([a-gr]|[+\-',])$/.test(key) ? enterLetter(target, key) : false;
+    }
+    if (editingSurface === 'tab' && /^[0-9]$/.test(key)) {
       if (target.string === null) return false;
       const now = Date.now();
       const position = positionKey(target);
@@ -684,13 +737,19 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       documentRefocus();
     } catch (error) { setError((error as Error).message); }
   }
-  function focusFretEntry() {
-    if (narrow) setToolsOpen(true);
-    requestAnimationFrame(() => {
-      const input = queryShown<HTMLInputElement>('input[aria-label="Fret"]');
-      input?.focus({ preventScroll: true });
-      input?.select();
-    });
+  function openFretDialog(opener: HTMLElement) {
+    fretDialogOpener.current = opener;
+    setError('');
+    setFretDialogOpen(true);
+  }
+  function applyFretDialog() {
+    if (!selection || !/^\d+$/.test(fretDraft)) { setError('Enter a whole-number fret from 0 to 36.'); return; }
+    const fret = Number(fretDraft);
+    if (fret > 36) { setError('Frets must be whole numbers from 0 to 36.'); return; }
+    if (fret === selection.fret || updateSelectionFret(selection, fret)) {
+      setError('');
+      setFretDialogOpen(false);
+    }
   }
   function documentRefocus() { queryShown<HTMLElement>('[data-testid="notation"]')?.focus({ preventScroll: true }); }
   // Ctrl/Cmd+C, X and V act on the editing range and Playtab's measure
@@ -1532,7 +1591,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   }
   const changeHand = whenSelected((selection, hand: 'picking' | 'fretting', value: PickingHand | FrettingHand) => {
     const label = hand === 'picking' ? 'Picking hand' : 'Fretting hand';
-    const shown = value === 'none' ? 'None' : value === 'T' ? 'Thumb' : value;
+    const shown = value === 'none' ? 'None' : value === 'T' ? 'Thumb' : value === 'R' ? 'Ring (R)' : value === 'P' ? 'Pinky (P)' : value;
     changeNoteTechnique(selection, (base, position) => setMusicXmlHand(base.source, base.score, position, hand, value),
       `${label}: ${shown}`, `${label} set to ${shown}.`);
   });
@@ -2033,6 +2092,13 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       setMessage(`${capitalized(name)} added between the selected notes.`); setError('');
     } catch (failure) { setError((failure as Error).message); }
   }
+  function cancelPendingTransition() {
+    if (!pendingTie) return;
+    const name = TRANSITION_NAMES[pendingTie.kind];
+    setPendingTie(null);
+    setError('');
+    setMessage(`${capitalized(name)} cancelled.`);
+  }
   const removeTransition = whenSelected((selection, transition: NoteTransition) => {
     const name = TRANSITION_NAMES[transition.kind];
     if (pendingFret) { setError(`Apply the pending fret before removing a ${name}.`); return; }
@@ -2058,10 +2124,10 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       setPreview(nextPreview); setSelection(after); setPassage(null); setMessage('Tie removed.'); setError('');
     } catch (failure) { setError((failure as Error).message); }
   });
-  // Moves the selected note to another string (the inspector's string
-  // buttons pass the string; the command uses the chosen one).
-  const moveSelectedString = whenSelected((selection, destination: number) => {
-    const outcome = inspectSelection(selection, preview, score, String(destination), moveMode).moveOutcome;
+  // A right-click move chooses both its destination and whether to preserve
+  // the written fret or sounding pitch.
+  const moveSelectedString = whenSelected((selection, destination: number, mode: 'fret' | 'pitch') => {
+    const outcome = inspectSelection(selection, preview, score, String(destination), mode).moveOutcome;
     if (!outcome || outcome.reason) { if (outcome?.reason) setError(outcome.reason); return; }
     const fret = outcome.fret;
     const after = { ...selection, string: destination, fret };
@@ -2072,10 +2138,10 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       existing.fret = fret;
       notes.sort((left, right) => left.string - right.string);
     }, note => { note.string = destination; note.fret = fret; }, after,
-    `Move note to string ${destination}${moveMode === 'pitch' ? ` keeping pitch (fret ${fret})` : ''}`, undefined, destination)) return;
+    `Move note to string ${destination}${mode === 'pitch' ? ` keeping pitch (fret ${fret})` : ''}`, undefined, destination)) return;
     setSelection(after);
   });
-  function commitImportedRemoval(nextSource: string, selectionToDelete: ScoreSelection, mode: RemovalMode) {
+  function commitImportedRemoval(nextSource: string, selectionToDelete: ScoreSelection, mode: RemovalMode, actionLabel = removalActionLabel(selectionToDelete, mode)) {
     if (selectionToDelete.graceIndex !== null) { commitGraceRemoval(nextSource, selectionToDelete, mode); return; }
     try {
       const beat = tabStaffOf(preview!.score.tracks[0])?.bars[selectionToDelete.measure - 1]?.voices[selectionToDelete.voice - 1]?.beats[selectionToDelete.beat - 1];
@@ -2090,7 +2156,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       const after: ScoreSelection = { ...selectionToDelete, beat: matchingBeat < 0 ? selectionToDelete.beat : matchingBeat + 1,
         kind: lastMember ? 'rest' : 'empty', noteId: null, fret: null, sourceId: undefined };
       refreshStructuralSelection(after, nextPreview);
-      remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: after, sourceIdentity: nextPreview.sourceIdentity }, mode === 'rest' ? 'Make rest' : 'Remove note');
+      remember({ document: toImportedScoreDocument(nextPreview, warnings), selection: after, sourceIdentity: nextPreview.sourceIdentity }, actionLabel);
       setPreview(nextPreview);
       setSelection(after);
       setError('');
@@ -2116,6 +2182,10 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   }
   function requestRemoval(selectionToDelete: ScoreSelection, mode: RemovalMode = 'note') {
     if (selectionToDelete.kind !== 'note' || selectionToDelete.string === null) return;
+    const beatNoteCount = preview
+      ? tabStaffOf(preview.score.tracks?.[0])?.bars?.[selectionToDelete.measure - 1]?.voices?.[selectionToDelete.voice - 1]?.beats?.[selectionToDelete.beat - 1]?.notes.length ?? 0
+      : score.measures[selectionToDelete.measure - 1]?.beats[selectionToDelete.beat - 1]?.notes.length ?? 0;
+    const actionLabel = removalActionLabel(selectionToDelete, mode, beatNoteCount);
     if (preview && selectionToDelete.graceIndex !== null) {
       try {
         const result = removeMusicXmlGrace(preview.source, preview.score, {
@@ -2124,7 +2194,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
         });
         if (result.dependencies.length) {
           removalOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-          setPendingRemoval({ beforeSource: preview.source, afterSource: result.source, selection: selectionToDelete, mode, dependencies: result.dependencies });
+          setPendingRemoval({ beforeSource: preview.source, afterSource: result.source, selection: selectionToDelete, mode, actionLabel, dependencies: result.dependencies });
         } else commitGraceRemoval(result.source, selectionToDelete, mode);
       } catch (failure) { setError((failure as Error).message); }
       return;
@@ -2139,8 +2209,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
         if (!result) return;
         if (result.dependencies.length) {
           removalOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-          setPendingRemoval({ beforeSource: preview.source, afterSource: result.source, selection: selectionToDelete, mode, dependencies: result.dependencies });
-        } else commitImportedRemoval(result.source, selectionToDelete, mode);
+          setPendingRemoval({ beforeSource: preview.source, afterSource: result.source, selection: selectionToDelete, mode, actionLabel, dependencies: result.dependencies });
+        } else commitImportedRemoval(result.source, selectionToDelete, mode, actionLabel);
       } catch (failure) { setError((failure as Error).message); }
       return;
     }
@@ -2156,7 +2226,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
         // The earlier membership check and synchronous clone guarantee this index exists.
         notes.splice(index, 1);
       }
-    }, undefined, after, mode === 'rest' ? 'Make rest' : 'Remove note');
+    }, undefined, after, actionLabel);
     setSelection(after);
     documentRefocus();
   }
@@ -2167,7 +2237,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       setError('The score changed while removal was pending. Select the beat again.');
       return;
     }
-    commitImportedRemoval(pending!.afterSource, pending!.selection, pending!.mode);
+    commitImportedRemoval(pending!.afterSource, pending!.selection, pending!.mode, pending!.actionLabel);
   }
   // The score's own typeface and text size take effect with the score.
   function applyDisplay(display: ScoreDisplay) {
@@ -2238,10 +2308,23 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       }
     } catch (e) { setError((e as Error).message); } finally { setReading(false); }
   }
-  // Read-only facts about the selected location: exact offset from the bar
-  // start, sounding pitch, grace-group navigation, and string-move outcome.
-  const { selectedDetails, selectedBeatCount, selectedRhythm, selectedTriplet, selectedTupletLocked,
-    selectedTransitions, selectedTie, selectedTechniques, staffNote, staffAlternatives, selectedPedal, selectedTrillLine, selectedTwoNoteTremolo, selectedMeasureRepeat, selectedBarline, selectedSystemBreak, selectedMarks, selectedDynamics, selectedSpanners, selectedNavigation, selectedClef, selectedKey, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace } = inspectSelection(selection, preview, score, null, moveMode);
+  // Read-only facts about the selected location, plus state exposed in the
+  // hover card and selection-specific context-menu actions.
+  const { selectedDetails, selectedNoteCount, selectedRhythm, selectedTriplet, selectedTupletLocked,
+    selectedTransitions, selectedTie, selectedTechniques, selectedPedal, selectedTrillLine, selectedTwoNoteTremolo, selectedMeasureRepeat, selectedBarline, selectedSystemBreak, selectedMarks, selectedDynamics, selectedSpanners, selectedNavigation, selectedClef, selectedKey, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace } = inspectSelection(selection, preview, score, null, 'fret');
+  const tabNoteHoverInfo = tabNoteHover && editMode && (editingSurface === 'tab' || showBoth)
+    ? inspectSelection(tabNoteHover.selection, preview, score, null, 'fret') : null;
+  const selectedFingerboardNotes = (() => {
+    if (!selection) return [];
+    if (preview) {
+      const notes = tabStaffOf(preview.score.tracks?.[0])?.bars?.[selection.measure - 1]?.voices?.[selection.voice - 1]?.beats?.[selection.beat - 1]?.notes ?? [];
+      return notes.flatMap(note => {
+        const string = playerString(note);
+        return string === null ? [] : [{ string, fret: note.fret }];
+      });
+    }
+    return score.measures[selection.measure - 1]?.beats[selection.beat - 1]?.notes ?? [];
+  })();
   const measureCount = preview?.score.masterBars.length ?? score.measures.length;
   const onSelection = (run: (current: ScoreSelection) => void) => (_opener: HTMLElement) => { if (selection) run(selection); };
   const noteSelected = selection?.kind === 'note';
@@ -2252,39 +2335,91 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const checkFret = Boolean((selectedModelNote as { playtabCheckFret?: boolean } | undefined)?.playtabCheckFret);
   const secondVoice = Boolean(preview && selection && measureTabVoices(preview.source, selection.measure - 1).length > 1);
   const graceReason = selection?.graceIndex !== null && selection ? 'Not available on a grace note' : undefined;
-  const tupletReason = !selectedRhythm ? 'Select a beat first' : selectedTupletLocked ? selectedTriplet?.reason ?? 'Change the triplet as a whole' : undefined;
+  const tupletReason = !selectedRhythm ? 'Select a beat first' : selectedTupletLocked ? selectedRhythm.reason ?? selectedTriplet?.reason ?? 'Change the tuplet as a whole' : undefined;
   const wholeRange = wholeMeasurePassage();
   const rangeReason = !passage ? 'Select a range first' : !wholeRange ? 'Select whole measures first' : undefined;
   const playReason = playerControls.current?.canPlay ? undefined : 'Playback is not ready yet';
-  // The status bar summarises the selection in the compact form other
-  // notation editors use, e.g. "M3 B2 S4 · fret 5 · G3 · 1/8".
+  // Keep the selected location and pitch available in the bottom status bar;
+  // the tablature hover card carries the fuller note details.
   const durationText = selectedRhythm?.denominator
     ? `${selectedRhythm.denominator === 1 ? 'whole' : `1/${selectedRhythm.denominator}`}${'.'.repeat(selectedRhythm.dots)}${selectedRhythm.rest ? ' rest' : ''}` : null;
   const selectionStatus = passage ? rangeDescription(passage, wholeRange, preview?.source) : selection
-    ? [`M${selection.measure} B${selection.beat}${selection.string !== null ? ` ${selectedDetails?.drums ? 'L' : 'S'}${selection.string}` : ''}`,
-      selection.fret !== null ? `fret ${selection.fret}` : null, selectedDetails?.pitchValue != null ? selectedDetails.pitch : null, durationText]
+    ? [`Measure ${selection.measure}`, `Beat ${selection.beat}`,
+      selection.string !== null ? `${selectedDetails?.drums ? 'Lane' : 'String'} ${selection.string}` : null,
+      selection.fret !== null ? `Fret ${selection.fret}` : null, selectedDetails?.pitchValue != null ? selectedDetails.pitch : null, durationText]
       .filter(Boolean).join(' · ')
     : 'Nothing selected';
   // A band score names the part being edited.
   const editedName = (preview?.score.tracks?.length ?? 0) > 1 ? preview!.score.tracks[0].name.replaceAll('\u00a0', ' ').trim() : '';
   const statusSelection = editedName ? `${editedName}: ${selectionStatus}` : selectionStatus;
+  const clipboardStatus = clipboard
+    ? `Clipboard: ${clipboard.measures.length} measure${clipboard.measures.length === 1 ? '' : 's'} from “${clipboard.title}”.`
+    : null;
   // The sticking over the selected drum hit's beat (drum parts only).
   const selectedSticking: Sticking | null = (() => {
     if (!selection || !preview || preview.score.tracks?.[0]?.playbackInfo?.primaryChannel !== 9) return null;
     try { return inspectSticking(preview.source, preview.score, selection.graceIndex === null ? anchorPosition(selection) : principalPosition(preview, selection)); }
     catch { return null; }
   })();
+  const staffNote = selection?.staffPitch === undefined ? null : staffSuggestion(selection.staffPitch, preview, score);
+  const staffAlternatives = (selection?.staffAlternatives ?? []).flatMap(pitch => {
+    const suggestion = staffSuggestion(pitch, preview, score);
+    return suggestion ? [{ ...suggestion, pitch: preview?.score.tracks?.[0]?.playbackInfo?.primaryChannel === 9 ? drumName(pitch) : midiName(pitch) }] : [];
+  });
   const typingHere = typedFret !== null && selection !== null && typedFret.key === positionKey(selection);
   const commands = buildEditorCommands({
-    beginTransition, removeTransition, changeSelectedDuration, changeSelectedTriplet, checkFret, clipboard, confirmSelectedFret, copyPassage, focusFretEntry, fretDraft, graceReason, history,
+    beginTransition, removeTransition, changeSelectedDuration, changeSelectedTriplet, checkFret, clipboard, confirmSelectedFret, copyPassage, openFretDialog, fretDraft, graceReason, history,
     insertSelectedMeasure, measureCount, moveHistory, noteSelected, onSelection, openAnchorDialog, openBendDialog,
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectWholeMeasure,
-    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeStemShift, changeNotehead, changeBeam, changeCue, changeColor, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeTrillLine, selectedTrillLine, changeTwoNoteTremolo, selectedTwoNoteTremolo, changeMeasureRepeat, selectedMeasureRepeat, changeBarline, selectedBarline, changeSystemBreak, selectedSystemBreak, drumPart: preview?.score.tracks?.[0]?.playbackInfo?.primaryChannel === 9, selectedSpelling, changeSpelling, changeQuarterTone, movePitch, selectedRhythm, selectedTechniques, selectedTransitions, selectedTie, selectedTriplet, selectedTupletLocked, selection,
-    setHelpOpen, setPassage, toggleMark, toggleSecondVoice, toggleEntryPanel, entryPanel, noteInput, toggleNoteInput: () => { setNoteInput(on => !on); inputDuration.current = null; setError(''); setMessage(noteInput ? 'Note input off.' : 'Note input on: type A–G to enter a note, R for a rest.'); }, tupletReason, updateSelectionFret
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeStemShift, changeNotehead, changeBeam, changeCue, changeColor, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeTrillLine, selectedTrillLine, changeTwoNoteTremolo, selectedTwoNoteTremolo, changeMeasureRepeat, selectedMeasureRepeat, changeBarline, selectedBarline, changeSystemBreak, selectedSystemBreak, drumPart: preview?.score.tracks?.[0]?.playbackInfo?.primaryChannel === 9, selectedSpelling, changeSpelling, changeQuarterTone, movePitch, selectedRhythm, selectedTechniques, selectedTransitions, selectedTie, selectedTriplet, selectedTupletLocked, selection, selectedNoteCount,
+    setHelpOpen, setPassage, toggleMark, toggleSecondVoice, toggleEntryPanel, entryPanel, tupletReason, updateSelectionFret
   });
-  const contextEntries = CONTEXT_ENTRIES[contextTarget(contextMenu?.scope, selection)];
+  for (const voice of [1, 2, 3, 4]) {
+    commands[`voice-${voice}`] = {
+      label: `Voice ${voice}`, disabled: selection?.voice === voice, hidden: !selection || contextMenu?.scope === 'range',
+      run: () => navigateInspector({ voice }),
+    };
+  }
+  const selectedForMove = Boolean(editMode && selection?.kind === 'note' && selection.string !== null && selection.fret !== null
+    && selectedDetails?.pitchValue != null && editedStrings > 0 && !selectedDetails?.drums && !preview?.readOnlyReason
+    && (editingSurface === 'tab' || (showBoth && selection.clickedSurface === 'tab')));
+  for (const mode of ['fret', 'pitch'] as const) {
+    for (let destination = 1; destination <= 12; destination++) {
+      const id = `move-${mode}-string-${destination}`;
+      const outcome = selectedForMove && destination <= editedStrings
+        ? inspectSelection(selection, preview, score, String(destination), mode).moveOutcome : null;
+      const onCurrentString = Boolean(selectedForMove && destination === selection?.string);
+      commands[id] = {
+        label: `String ${destination}`, hidden: !selectedForMove || destination > editedStrings || (!outcome && !onCurrentString),
+        disabled: Boolean(onCurrentString || outcome?.reason || !outcome),
+        reason: onCurrentString ? `Already on string ${destination}.` : outcome?.reason ?? undefined,
+        pressed: onCurrentString,
+        run: () => moveSelectedString(destination, mode),
+      };
+    }
+  }
+  const writtenPitchCommands: string[] = [];
+  if (selection && selection.kind !== 'note' && staffNote) {
+    const id = 'add-staff-note';
+    const pitchName = preview?.score.tracks?.[0]?.playbackInfo?.primaryChannel === 9 ? drumName(selection.staffPitch!) : midiName(selection.staffPitch!);
+    commands[id] = { label: `Add ${pitchName} · fret ${staffNote.fret}`, hidden: false,
+      run: () => { if (selection) updateSelectionFret(selection, staffNote.fret); } };
+    writtenPitchCommands.push(id);
+  }
+  if (selection && selection.kind !== 'note') {
+    staffAlternatives.forEach((alternative, index) => {
+      const id = `add-staff-alternative-${index}`;
+      commands[id] = { label: `Add ${alternative.pitch} · fret ${alternative.fret}`, hidden: false,
+        run: () => { if (selection) updateSelectionFret({ ...selection, string: alternative.string }, alternative.fret); } };
+      writtenPitchCommands.push(id);
+    });
+  }
+  const target = contextTarget(contextMenu?.scope, selection);
+  const contextEntries = target === 'position' && writtenPitchCommands.length
+    ? [{ label: 'Add written pitch', items: writtenPitchCommands }, ...CONTEXT_ENTRIES[target]]
+    : CONTEXT_ENTRIES[target];
   // A band score's parts stay in a column beside the score while editing
   // (in the playback settings on a narrow screen).
   // A band's parts are listed in a column left of the score, in practice (to choose what is shown) and in the editor.
@@ -2298,117 +2433,68 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   };
   const selectEditingSurface = (surface: EditingSurface) => {
     if (pendingFretRef.current && !commitPendingFret()) return;
+    setTabNoteHover(null);
+    if (!tabSurfaceAvailable) {
+      if (surface !== 'notation') return;
+      if (showBoth) setShowBoth(false);
+      if (editingSurface !== 'notation') {
+        partSurfaces.current[editedPartId] = 'notation';
+        setEditingSurface('notation');
+      }
+      return;
+    }
+    if (showBoth) {
+      const remainingSurface = surface === editingSurface ? (surface === 'notation' ? 'tab' : 'notation') : editingSurface;
+      setShowBoth(false);
+      partSurfaces.current[editedPartId] = remainingSurface;
+      setEditingSurface(remainingSurface);
+      return;
+    }
+    // Keep at least one editing surface visible. Turning on the other surface
+    // shows both and makes it the active editing context.
+    if (surface === editingSurface) return;
     partSurfaces.current[editedPartId] = surface;
     setEditingSurface(surface);
+    setShowBoth(true);
   };
-  // Text anchored to the selected beat, shown in Properties; each row opens
-  // its dialog.
-  const textHere: { kind: AnchorKind | 'lyric'; label: string; text: string }[] = (() => {
-    if (!editMode || !preview || !selection || selection.graceIndex !== null) return [];
-    try {
-      const position = anchorPosition(selection);
-      const anchors = inspectMusicXmlAnchor(preview.source, preview.score, position);
-      return [
-        ...anchors.chords.map(item => ({ kind: 'chord' as const, label: 'Chord', text: item.text })),
-        ...anchors.sections.map(item => ({ kind: 'section' as const, label: 'Section', text: item.text })),
-        ...anchors.words.map(item => ({ kind: 'words' as const, label: 'Words', text: item.text })),
-        ...inspectMusicXmlLyrics(preview.source, preview.score, position).filter(lyric => lyric.text)
-          .map(lyric => ({ kind: 'lyric' as const, label: lyric.verse ? `Lyric, verse ${lyric.verse}` : 'Lyric', text: lyric.text })),
-      ];
-    } catch { return []; }
-  })();
-  const scoreSummary = preview ? {
-    // From the highest-numbered string, as players name a tuning (gDGBD).
-    tuning: (tabStaffOf(preview.score.tracks?.[0]) ? openTabTuning(preview.score) : []).map(midiName).reverse().join(' '),
-    tempo: Math.round(preview.score.tempo), meter: preview.score.masterBars?.[0]
-      ? `${preview.score.masterBars[0].timeSignatureNumerator}/${preview.score.masterBars[0].timeSignatureDenominator}` : null,
-  } : { tuning: score.tuning.map(midiName).reverse().join(' '), tempo: score.tempo, meter: null };
-  // Properties shows and edits the selection; every command is in the
-  // ribbon, and the common ones in the right-click menu.
-  const editorTools = <section className="editor-sidebar" aria-label="Edit tools">
-        <div className="editor-selection" aria-label="Selection inspector">
-          {passage && <div className="properties-range">
-            <span className="properties-kind">Range</span>
-            <p className="editor-range-summary" role="status">{rangeDescription(passage, wholeRange, preview?.source)}</p>
-            <p className="properties-hint">Copy, cut, clear or play it from the Selection menu or by right-clicking it.</p>
-          </div>}
-          {!selection ? <div className="properties-empty">
-            <span className="properties-kind">Score</span>
-            <p className="properties-where">{scoreTitle}</p>
-            <dl className="properties-facts">
-              <div><dt>Tuning</dt><dd>{scoreSummary.tuning || '—'}</dd></div>
-              <div><dt>Tempo</dt><dd>{scoreSummary.tempo} BPM</dd></div>
-              {scoreSummary.meter && <div><dt>Time</dt><dd>{scoreSummary.meter}</dd></div>}
-            </dl>
-            <p className="editor-selection-empty">No note, rest, or staff position selected.</p>
-            <p className="properties-hint">Select a note or empty string position to begin editing.</p>
-            <p className="properties-hint">Click above the staff or double-click an empty spot to select a measure; Shift-click extends. Right-click for actions.</p>
-          </div> : <>
-            <SelectionInspector strings={editedStrings} onDrum={key => {
-              // SelectionInspector only mounts this picker for a lane with a defined open drum.
-              const open = selectedDetails!.tuning![selection.string! - 1];
-              updateSelectionFret(selection, key - open);
-            }} selection={selection} details={selectedDetails} measureCount={measureCount} beatCount={selectedBeatCount}
-              onNavigate={navigateInspector} fretDraft={fretDraft} onFretDraft={setFretDraft}
-              onMoveTo={moveSelectedString} moveMode={moveMode} onMoveMode={setMoveMode} commands={commands}
-              staffNote={staffNote} onAddStaffNote={() => updateSelectionFret(selection, staffNote!.fret)}
-              staffAlternatives={staffAlternatives} onAddStaffAlternative={alternative => updateSelectionFret({ ...selection, string: alternative.string }, alternative.fret)} />
-            {selectedRhythm && <DurationSummary rhythm={selectedRhythm} triplet={selectedTriplet} />}
-            <TechniqueTools selection={selection} techniques={selectedTechniques} onHand={changeHand} transitions={selectedTransitions}
-              onRemoveTransition={removeTransition} pendingTransition={pendingTie} onCompleteTransition={() => completeTransition(selection)}
-              onCancelTransition={() => { const name = TRANSITION_NAMES[pendingTie!.kind]; setPendingTie(null); setError(''); setMessage(`${capitalized(name)} cancelled.`); }}
-              commands={commands} />
-            {textHere.length > 0 && <div className="properties-section properties-text" aria-label="Text here">
-              <span className="properties-field-label">Text here</span>
-              {textHere.map((item, index) => <button key={`${item.kind}:${index}`} type="button" className="properties-text-row"
-                title={`Edit ${item.label.toLowerCase()}`} onClick={event => item.kind === 'lyric' ? openLyricDialog(event.currentTarget) : openAnchorDialog(item.kind, event.currentTarget)}>
-                <span className="properties-text-kind">{item.label}</span><span className="properties-text-value">{item.text}</span></button>)}
-            </div>}
-          </>}
-          {clipboard && <p className="properties-hint">Clipboard: {clipboard.measures.length} measure{clipboard.measures.length === 1 ? '' : 's'} from “{clipboard.title}”.</p>}
-        </div>
-      </section>;
-  const showProperties = narrow ? toolsOpen : !propertiesHidden;
-  const accountActions = <div className="account-actions">    <button type="button" className="primary signout-button" onClick={event => guardAll(() => signOut().catch(e => setError(e.message)))}><Icon name="sign-out" size={16} />Sign out</button>
-    {userEmail() && <span className="account-email">{userEmail()}</span>}
-  </div>;
-  return <div className={`shell workbench${editMode ? ' edit-mode' : ''}${editMode && !narrow && propertiesHidden ? ' properties-hidden' : ''}`}
+  const signOutFromProfile = () => guardAll(() => signOut().catch(e => setError(e.message)));
+  const openAppearance = () => appearancePanel.current?.open();
+  const accountActions = <div className="account-actions"><ProfileMenu onSignOut={signOutFromProfile} onOpenAppearance={openAppearance} /></div>;
+  return <div className={`shell workbench${editMode ? ' edit-mode' : ''}`}
     style={{ '--edit-titlebar': `${titlebarHeight}px`, '--edit-ribbon': '0px', '--edit-dock-bottom': `${bottombarHeight}px` } as CSSProperties}>
     <main>
       {narrow && !editMode && <div className="phone-account">{accountActions}</div>}
       <div className="edit-chrome"><div ref={titlebarRef} className="edit-titlebar">
         <a className="brand" href="/" aria-label="Playtab home" onClick={event => { event.preventDefault(); guardAll(() => window.location.assign('/')); }}><span className="brand-mark">♮</span>playtab<span className="brand-dot">.</span></a>
-        <details ref={fileMenu} className="wb-file-menu">
-          <summary>File<Icon name="chevron" size={12} /></summary>
-          <div className="wb-file-items" onClick={event => { (event.currentTarget.parentElement as HTMLDetailsElement).open = false; }}>
-            <button type="button" onClick={event => openNewScoreDialog(event.currentTarget)}><Icon name="plus" size={16} />New score…</button>
-            <button type="button" onClick={() => importInput.current?.click()}><Icon name="file-in" size={16} />Import a tab…</button>
-            <button type="button" disabled={saving} onClick={openCopyDialog}><Icon name="copy" size={16} />Save a copy…</button>
-            <button type="button" onClick={() => playerControls.current?.openExport()}><Icon name="export" size={16} />Export…</button>
-            {(dirty || pendingFret || hasDocumentEdits) && <>
-              <span className="wb-file-separator" />
-              <button type="button" className="wb-file-primary" disabled={saving} onClick={() => void saveCurrent()}><Icon name={savedId ? 'apply' : 'plus'} size={16} />{savedId ? 'Save changes' : '＋ Save to library'}</button>
-              <button type="button" disabled={saving} onClick={() => askDiscard(() => restoreSnapshot(savedSnapshot.current ?? initialSnapshot.current))}><Icon name="clear" size={16} />Discard changes</button>
-            </>}
-            <span className="wb-file-heading">Open</span>
-            {library.length === 0
-              ? <button type="button" onClick={() => openTab({ kind: 'score', score: demo })}><Icon name="file" size={16} />Practice demo</button>
-              : library.map(item => <button key={item.id} type="button" aria-current={savedId === item.id ? 'true' : undefined}
-                onClick={() => void openSong(item.id)}>{item.title}</button>)}
-          </div>
-        </details>
-        {editMode && <div className="edit-titlebar-commandbar"><EditorToolbar commands={commands} compact onHelp={() => setHelpOpen(true)} /></div>}
-        <span ref={setViewHost} className="edit-titlebar-view" />
+        <div className="edit-titlebar-menus">
+          <details ref={fileMenu} className="wb-file-menu" onToggle={event => setFileMenuOpen(event.currentTarget.open)}>
+            <summary>File<Icon name="chevron" size={12} /></summary>
+            <div className="wb-file-items" onClick={event => { (event.currentTarget.parentElement as HTMLDetailsElement).open = false; }}>
+              <button type="button" onClick={event => openNewScoreDialog(event.currentTarget)}><Icon name="plus" size={16} />New score…</button>
+              <button type="button" onClick={() => importInput.current?.click()}><Icon name="file-in" size={16} />Import a tab…</button>
+              <button type="button" disabled={saving} onClick={openCopyDialog}><Icon name="copy" size={16} />Save a copy…</button>
+              <button type="button" onClick={() => playerControls.current?.openExport()}><Icon name="export" size={16} />Export…</button>
+              {(dirty || pendingFret || hasDocumentEdits) && <>
+                <span className="wb-file-separator" />
+                <button type="button" className="wb-file-primary" disabled={saving} onClick={() => void saveCurrent()}><Icon name={savedId ? 'apply' : 'plus'} size={16} />{savedId ? 'Save changes' : '＋ Save to library'}</button>
+                <button type="button" disabled={saving} onClick={() => askDiscard(() => restoreSnapshot(savedSnapshot.current ?? initialSnapshot.current))}><Icon name="clear" size={16} />Discard changes</button>
+              </>}
+              <span className="wb-file-heading">Open</span>
+              {library.length === 0
+                ? <button type="button" onClick={() => openTab({ kind: 'score', score: demo })}><Icon name="file" size={16} />Practice demo</button>
+                : library.map(item => <button key={item.id} type="button" aria-current={savedId === item.id ? 'true' : undefined}
+                  onClick={() => void openSong(item.id)}>{item.title}</button>)}
+            </div>
+          </details>
+          <span ref={setViewHost} className="edit-titlebar-view" />
+        </div>
+        {editMode && <div className="edit-titlebar-commandbar"><EditorToolbar commands={commands} compact fileMenuOpen={fileMenuOpen}
+          onOpenMenu={() => { const menu = fileMenu.current; if (menu?.open) { menu.open = false; setFileMenuOpen(false); } }} /></div>}
         {editMode && <button ref={partsMixerOpener} type="button" className="wb-titlebar-parts" aria-haspopup="dialog" aria-expanded={partsMixerOpen}
           onClick={() => setPartsMixerOpen(true)}><Icon name="parts" size={15} />Parts &amp; mixer</button>}
-        <button type="button" className="wb-appearance" onClick={() => appearancePanel.current?.open()}>Appearance</button>
         <h1 className="visually-hidden">{scoreTitle}</h1>
-        {narrow && editMode && <><button type="button" className="edit-tools-toggle" aria-expanded={toolboxOpen} aria-controls="contextual-tools" onClick={() => { setToolboxOpen(open => !open); setToolsOpen(false); }}>Tools</button>
-          <button type="button" className="edit-tools-toggle" aria-expanded={toolsOpen} aria-controls="edit-properties" onClick={() => { setToolsOpen(open => !open); setToolboxOpen(false); }}>Properties</button></>}
-        {editMode && !narrow && <button type="button" className="wb-panel-toggle" aria-pressed={!propertiesHidden} aria-controls="edit-properties"
-          title={propertiesHidden ? 'Show the Properties panel' : 'Hide the Properties panel'} onClick={toggleProperties}><Icon name="properties" size={16} /><span className="visually-hidden">Properties panel</span></button>}
+        {narrow && editMode && <button type="button" className="edit-tools-toggle" aria-expanded={toolboxOpen} aria-controls="contextual-tools" onClick={() => setToolboxOpen(open => !open)}>Tools</button>}
         <div className="edit-titlebar-account-controls">
-          {!narrow && userEmail() && <span className="account-email">{userEmail()}</span>}
           <div className="wb-mode" role="group" aria-label="Mode">
             <button type="button" aria-pressed={!editMode} aria-disabled={!editMode || undefined}
               tabIndex={!editMode ? -1 : undefined} onClick={editMode ? toggleEditMode : undefined}>Practice</button>
@@ -2416,18 +2502,16 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
               disabled={!editMode && Boolean(preview?.readOnlyReason)} tabIndex={editMode ? -1 : undefined} title={preview?.readOnlyReason}
               aria-describedby={preview?.readOnlyReason ? 'read-only-reason' : undefined} onClick={editMode ? undefined : toggleEditMode}>Edit</button>
           </div>
-          <button type="button" className="primary signout-button" onClick={event => guardAll(() => signOut().catch(e => setError(e.message)))}><Icon name="sign-out" size={16} />Sign out</button>
+          <ProfileMenu onSignOut={signOutFromProfile} onOpenAppearance={openAppearance} />
         </div>
       </div>
       {tabBar}
       </div>
       <div className="workspace">
-        {editMode && <div className="contextual-score-header">
-          <div ref={setPartsHost} className="parts-workspace-host" />
-        </div>}
+        {editMode && <div ref={setPartsHost} />}
         {preview?.readOnlyReason && <p id="read-only-reason" className="read-only-reason">{preview.readOnlyReason}</p>}
         {saveError && <p className="alert" role="alert">{saveError} {conflicted ? <button type="button" onClick={() => setConflictOpen(true)}>Resolve conflict…</button> : <button type="button" disabled={saving} onClick={() => void (failedCopyName ? save(failedCopyName) : saveCurrent())}>Retry save</button>}</p>}
-        {error && <p className="alert" role="alert">{error}</p>}
+        {error && !fretDialogOpen && <p className="alert" role="alert">{error}</p>}
         {reading && <p role="status">Reading and converting your file…</p>}
         {message && !editMode && <p className="success" role="status">{message}</p>}
         {warnings.length > 0 && showWarnings && (editMode
@@ -2446,11 +2530,12 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
           onRemovePart={requestPartRemoval}
           onPartChange={changePart}
           onPreferencesChange={changes => setPlayerPreferences(current => ({ ...current, ...changes }))}
+          onTabNoteHover={editMode ? setTabNoteHover : undefined}
+          tabNoteHoverDescriptionId={tabNoteHoverInfo?.selectedDetails ? 'tab-note-hover-card' : undefined}
           editing={editMode}
           editingSurface={editingSurface}
           showBoth={showBoth}
           onEditingSurfaceChange={selectEditingSurface}
-          onShowBothChange={() => { if (pendingFretRef.current && !commitPendingFret()) return; setShowBoth(value => !value); }}
           active={showing}
           selection={selection}
           passage={passage}
@@ -2486,6 +2571,12 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
           onRenderResult={handleRenderResult}
           sessionKey={session.current}
         />
+        {tabNoteHover && tabNoteHoverInfo?.selectedDetails && <TabNoteHoverCard target={tabNoteHover}
+          pitch={tabNoteHoverInfo.selectedDetails.pitch}
+          duration={tabNoteHoverInfo.selectedRhythm ? formatRhythmDuration(tabNoteHoverInfo.selectedRhythm, tabNoteHoverInfo.selectedTriplet) : null}
+          techniques={tabNoteHoverInfo.selectedTechniques}
+          transitions={tabNoteHoverInfo.selectedTransitions} tied={tabNoteHoverInfo.selectedTie}
+          marks={tabNoteHoverInfo.selectedMarks?.marks ?? []} />}
         <div className="wb-bottombar">
           {editMode && entryPanel === 'piano' && <div className="entry-dock">
             <PianoKeyboard pitches={keyboardPitches()}
@@ -2494,9 +2585,19 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
           <span ref={setTransportHost} className="edit-titlebar-transport wb-transport" />
           {!editMode && <p className="wb-hint">Click a note to play from it · drag across notes to loop them</p>}
           {editMode && <div className="editor-status-bar" role="status" aria-label="Editor status">
-            <span className="editor-status-selection">{statusSelection}</span>
+            <span className="editor-status-selection" aria-label="Selection inspector">
+              {statusSelection.split(' · ').flatMap((item, index) => index > 0
+                ? [<span key={`separator-${index}`} aria-hidden="true"> · </span>, <span key={`selection-${index}`}>{item}</span>]
+                : [<span key="selection-0">{item}</span>])}
+            </span>
             {typingHere && <span className="editor-status-buffer">Fret {typedFret!.text} — type another digit for a two-digit fret</span>}
             {message && <span className="editor-status-message">{message}</span>}
+            {clipboardStatus && <span className="editor-status-clipboard">{clipboardStatus}</span>}
+            {pendingTie && <div className="editor-status-pending-connection" role="status">
+              <span>{pendingTie.kind === 'tie' ? 'Origin' : `${capitalized(TRANSITION_NAMES[pendingTie.kind])} origin`}: measure {pendingTie.origin.measure}, beat {pendingTie.origin.beat}, string {pendingTie.origin.string}, fret {pendingTie.origin.fret}. Select the destination note.</span>
+              <button type="button" disabled={selection?.kind !== 'note'} onClick={() => { if (selection) completeTransition(selection); }}>Use selected note</button>
+              <button type="button" onClick={cancelPendingTransition}>Cancel {TRANSITION_NAMES[pendingTie.kind]}</button>
+            </div>}
           </div>}
         </div>
       </div>
@@ -2506,16 +2607,15 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     {bandColumn && !editMode && <div className="edit-parts" ref={setPartsHost} />}
     {editMode && (!narrow || toolboxOpen) && <div id="contextual-tools" className={narrow ? 'contextual-tools-sheet' : 'contextual-tools-column'}>
       {narrow && <button type="button" className="contextual-tools-close" onClick={() => { setToolboxOpen(false); queryShown<HTMLElement>('.edit-tools-toggle[aria-controls="contextual-tools"]')?.focus(); }}>Close tools</button>}
-      <ContextualToolbox surface={editingSurface} commands={commands} instrument={instrument} />
+      <ContextualToolbox surface={editingSurface} commands={commands} instrument={instrument} techniques={selectedTechniques} onHand={changeHand} />
     </div>}
     {editMode && entryPanel === 'fingerboard' && <aside className="entry-column" aria-label="Fingerboard">
-      <Fingerboard tuning={entryTuning} neck={entryNeck} nut={entryNut} selectedString={selection?.string ?? null} onPress={enterPosition} />
+      <Fingerboard tuning={entryTuning} neck={entryNeck} nut={entryNut} selectedString={selection?.string ?? null}
+        selectedNotes={selectedFingerboardNotes} onPress={enterPosition} />
     </aside>}
-    {editMode && showProperties && <aside id="edit-properties" className={narrow ? 'edit-properties edit-properties-sheet' : 'edit-properties'} aria-label="Properties">
-      {narrow && <div className="edit-sheet-header"><strong>Properties</strong>
-        <button type="button" onClick={() => { setToolsOpen(false); queryShown<HTMLElement>('.edit-tools-toggle[aria-controls="edit-properties"]')?.focus(); }}>Close</button></div>}
-      {editorTools}
-    </aside>}
+    <FretDialog open={fretDialogOpen} value={fretDraft} error={error} onChange={value => { setFretDraft(value); setError(''); }}
+      onApply={applyFretDialog} onClose={() => { setFretDialogOpen(false); setFretEdit(null); setError(''); }}
+      returnFocus={fretDialogOpener as React.RefObject<HTMLElement | null>} />
     <DeleteMeasureDialog pending={pendingMeasureDeletion} onConfirm={confirmDeleteMeasure} onClose={() => setPendingMeasureDeletion(null)} returnFocus={deleteMeasureOpener} />
     <MeterDialog target={meterTarget} onApply={confirmMeterChange} onClose={() => setMeterTarget(null)} returnFocus={meterOpener} />
     <RepeatDialog target={repeatTarget} onAdd={confirmRepeat} onAddEndings={addRepeatEndings} onRequestRemoval={previewRepeatRemoval}

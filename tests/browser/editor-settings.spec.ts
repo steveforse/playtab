@@ -2,6 +2,7 @@ import { openFile } from './support/file';
 import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
+import { chooseVoice } from './support/tools';
 import { DOMParser } from '@xmldom/xmldom';
 import fs from 'node:fs';
 
@@ -51,7 +52,7 @@ test('ED-19 applies title, opening tempo, tuning and a local tempo intentionally
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
-  await page.getByRole('combobox', { name: 'Selection voice' }).selectOption('2');
+  await chooseVoice(page, 2);
   await page.getByRole('combobox', { name: 'Selection beat' }).selectOption('2');
   await runCommand(page, 'Set tempo here…');
   const tempo = page.getByRole('dialog', { name: 'Set tempo here' });

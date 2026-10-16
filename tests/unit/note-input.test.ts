@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { INPUT_DURATIONS, INPUT_SHIFTS, isNoteLetter, nearestPitch } from '../../app/frontend/editor/noteInput';
 
-describe('note input', () => {
+describe('Music Notation keyboard input', () => {
   it('recognises the letters A to G', () => {
     expect(['a', 'G', 'c'].every(isNoteLetter)).toBe(true);
     expect(['h', '1', 'r', 'ab'].some(isNoteLetter)).toBe(false);

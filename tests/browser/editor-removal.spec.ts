@@ -5,7 +5,7 @@ import { runCommand } from './support/ribbon';
 import { applyFret, properties } from './support/tools';
 import fs from 'node:fs';
 
-test('Remove note keeps the other chord tone; Make rest and Undo restore the beat', async ({ page }, testInfo) => {
+test('Remove note keeps the other chord tone; Replace chord with rest clears the beat and Undo restores it', async ({ page }, testInfo) => {
   await page.goto('/');
   await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/paired-staff.musicxml');
@@ -26,7 +26,7 @@ test('Remove note keeps the other chord tone; Make rest and Undo restore the bea
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(inspector).toContainText('Fret 0');
 
-  await runCommand(page, 'Make rest');
+  await runCommand(page, 'Replace chord with rest');
   await expect(inspector).not.toContainText('Fret 0');
   await notation.focus();
   await notation.press('Delete');
@@ -35,7 +35,7 @@ test('Remove note keeps the other chord tone; Make rest and Undo restore the bea
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-test('dependent deletion lists the technique, Cancel changes nothing, and confirmation is one undo step', async ({ page }, testInfo) => {
+test('dependent note removal lists the technique, Cancel changes nothing, and confirmation is one undo step', async ({ page }, testInfo) => {
   await page.goto('/');
   await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/techniques.musicxml');
@@ -46,7 +46,7 @@ test('dependent deletion lists the technique, Cancel changes nothing, and confir
   const box = (await zero.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   const inspector = properties(page);
-  await runCommand(page, 'Make rest');
+  await runCommand(page, 'Remove note');
   const dialog = page.getByRole('dialog', { name: 'Confirm note removal' });
   await expect(dialog).toContainText('hammer-on');
   await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
@@ -56,8 +56,8 @@ test('dependent deletion lists the technique, Cancel changes nothing, and confir
   await expect(inspector).toContainText('Fret 0');
   await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
 
-  await runCommand(page, 'Make rest');
-  await dialog.getByRole('button', { name: 'Make rest' }).click();
+  await runCommand(page, 'Remove note');
+  await dialog.getByRole('button', { name: 'Remove note' }).click();
   await expect(inspector).not.toContainText('Fret 0');
   await expect(notation.locator('svg text').filter({ hasText: /^0$/ })).toHaveCount(1);
   await page.getByRole('button', { name: 'Undo' }).click();
@@ -65,7 +65,7 @@ test('dependent deletion lists the technique, Cancel changes nothing, and confir
   await expect(notation.locator('svg text').filter({ hasText: /^0$/ })).toHaveCount(2);
 });
 
-test('unknown note attachment blocks Make rest without changing history', async ({ page }) => {
+test('unknown note attachment blocks note removal without changing history', async ({ page }) => {
   const source = fs.readFileSync('tests/fixtures/techniques.musicxml', 'utf8')
     .replace('<hammer-on type="start">H</hammer-on>', '<tap/>')
     .replace('<hammer-on type="stop"/>', '');
@@ -78,13 +78,13 @@ test('unknown note attachment blocks Make rest without changing history', async 
   await enterEditMode(page);
   const box = (await zero.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await runCommand(page, 'Make rest');
+  await runCommand(page, 'Remove note');
   await expect(page.getByRole('alert')).toContainText('protected tap attachment');
   await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
   await expect(properties(page)).toContainText('Fret 0');
 });
 
-test('Make rest confirms a grace group and Undo restores its original beat', async ({ page }) => {
+test('Removing a note confirms its connected grace group and Undo restores its original beat', async ({ page }) => {
   const source = fs.readFileSync('tests/fixtures/techniques.musicxml', 'utf8');
   const grace = '<note><grace slash="yes"/><pitch><step>C</step><octave>3</octave></pitch><type>16th</type><notations><technical><string>4</string><fret>0</fret></technical></notations></note>';
   const withGrace = source.replace('    <note><pitch><step>C</step><octave>3</octave></pitch>', `    ${grace}\n    <note><pitch><step>C</step><octave>3</octave></pitch>`);
@@ -99,10 +99,10 @@ test('Make rest confirms a grace group and Undo restores its original beat', asy
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   const inspector = properties(page);
   await expect(inspector).toContainText('Beat 2');
-  await runCommand(page, 'Make rest');
+  await runCommand(page, 'Remove note');
   const dialog = page.getByRole('dialog', { name: 'Confirm note removal' });
   await expect(dialog).toContainText('1 grace note');
-  await dialog.getByRole('button', { name: 'Make rest' }).click();
+  await dialog.getByRole('button', { name: 'Remove note' }).click();
   await expect(inspector).toContainText('Beat 1');
   await expect(inspector).not.toContainText('Fret 0');
   await page.getByRole('button', { name: 'Undo' }).click();
@@ -126,6 +126,7 @@ test('an overfull imported voice blocks structural removal but permits a fret co
   await runCommand(page, 'Remove note');
   await expect(page.getByRole('alert')).toContainText('extends past the measure boundary');
   await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+  await runCommand(page, 'Edit fret…');
   await page.getByLabel('Fret', { exact: true }).fill('1');
   await applyFret(page);
   await expect(properties(page)).toContainText('Fret 1');

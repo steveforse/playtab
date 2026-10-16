@@ -2,6 +2,7 @@ import { openFile } from './support/file';
 import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
+import { chooseVoice } from './support/tools';
 import { DOMParser } from '@xmldom/xmldom';
 
 test('ED-17 edits picking, fretting and bend independently on a hammer-on note', async ({ page }, testInfo) => {
@@ -27,7 +28,7 @@ test('ED-17 edits picking, fretting and bend independently on a hammer-on note',
   await enterEditMode(page);
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.getByRole('combobox', { name: 'Selection voice' }).selectOption('2');
+  await chooseVoice(page, 2);
   await page.getByRole('combobox', { name: 'Selection beat' }).selectOption('2');
   await page.getByRole('combobox', { name: 'Selection string' }).selectOption('4');
   await expect(page.getByRole('button', { name: 'Picking hand: T' })).toHaveAttribute('aria-pressed', 'true');
@@ -57,7 +58,9 @@ test('ED-17 edits picking, fretting and bend independently on a hammer-on note',
   await expect(dialog.getByLabel('Shape')).toHaveValue('release');
   await dialog.getByRole('button', { name: 'Remove bend' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Bend removed.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Picking hand: None' }).click();
+  await page.getByRole('button', { name: 'Picking hand: I' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Picking hand set to None.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Picking hand: I' })).toHaveAttribute('aria-pressed', 'false');
   await openFile(page, 'Save changes');
   await expect.poll(() => technical().join('|')).toBe('string=4|fret=0|hammer-on=H|fingering=3');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();

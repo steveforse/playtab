@@ -139,11 +139,13 @@ export function addTransitionMarker(note: Element, kind: Exclude<GraceTransition
   ensure(notations, 'technical').appendChild(marker);
 }
 
-export type PickingHand = 'none' | 'T' | 'I' | 'M';
+/** The token itself carries the picking convention; case is significant. */
+export type PickingHand = 'none' | 'T' | 'I' | 'M' | 'R' | 'P' | 'p' | 'i' | 'm' | 'a' | 'c' | 'e';
 
 export type FrettingHand = 'none' | '1' | '2' | '3' | '4' | 'T';
 
-export type BendAmount = 1 | 2 | 3 | 4;
+// MusicXML bend-alter values are semitones; 0.5 is a quarter-tone bend.
+export type BendAmount = 0.5 | 1 | 2 | 3 | 4;
 
 export type NoteBend = { amount: BendAmount; shape: 'bend' | 'release' };
 
@@ -165,10 +167,20 @@ export function annotatedSourceNote(document: Document, score: model.Score, posi
 }
 
 export function pickingValue(marker: Element): PickingHand | null {
+  if (marker.localName === 'pluck') {
+    const token = text(marker).trim();
+    return /^(?:[TIMRP]|[pimace])$/.test(token) ? token as Exclude<PickingHand, 'none'> : null;
+  }
   if (marker.localName !== 'other-technical') return null;
   const value = text(marker);
-  const tef = value.match(/^TEF fingering\s+(T|Thumb|I|M)$/i);
-  if (tef) return tef[1].toUpperCase().startsWith('T') ? 'T' : tef[1].toUpperCase() as PickingHand;
+  const tef = value.match(/^TEF fingering\s+(T|Thumb|I|M|A|C|R|P)$/i);
+  if (tef) {
+    const finger = tef[1].toUpperCase();
+    if (finger === 'T' || finger === 'THUMB') return 'T';
+    if (finger === 'A') return 'R'; // Normalize earlier TEF labels to the current TIMRP set.
+    if (finger === 'C') return 'P';
+    return finger as PickingHand;
+  }
   if (/^(?:Unresolved TEF fingering annotation code|TEF fingering code)\s+6$/i.test(value)) return 'T';
   const pdf = value.match(/^TEF right-hand fingering\s+([mpt])$/i);
   return pdf ? (pdf[1].toLowerCase() === 'm' ? 'M' : 'T') : null;
@@ -201,7 +213,7 @@ export function readBend(note: Element): Pick<NoteTechniqueInfo, 'bend' | 'bendR
     && children(bend).map(item => item.localName).join(',') === (release ? 'bend-alter,release' : 'bend-alter')
     && !(release && child(bend, 'release')!.attributes.length);
   const amount = Number(text(child(bends[0], 'bend-alter'))) as BendAmount;
-  const supported = [1, 2, 3, 4].includes(amount);
+  const supported = [0.5, 1, 2, 3, 4].includes(amount);
   if (supported && bends.length === 1 && plain(bends[0], false)) return { bend: { amount, shape: 'bend' } };
   if (supported && bends.length === 2 && plain(bends[0], false) && plain(bends[1], true)
     && Number(text(child(bends[1], 'bend-alter'))) === amount) return { bend: { amount, shape: 'release' } };
@@ -222,8 +234,8 @@ export function technicalFor(note: Element) {
   return ensure(ensureNotations(note), 'technical');
 }
 
-// Only the chosen hand's marking changes; techniques, the other hand and
-// unrelated source markings stay exactly as written.
+// Only the chosen hand's marking changes; the picking token preserves its
+// exact convention and case, while techniques and unrelated source stay intact.
 export function setMusicXmlHand(source: string, score: model.Score, position: TiePosition, hand: 'picking' | 'fretting',
   value: PickingHand | FrettingHand): string {
   const document = parseDocument(source);
@@ -233,15 +245,22 @@ export function setMusicXmlHand(source: string, score: model.Score, position: Ti
     throw new Error((hand === 'picking' ? current.pickingReason : current.frettingReason)!);
   }
   if ((hand === 'picking' ? current.picking : current.fretting) === value) return source;
-  const allowed = hand === 'picking' ? ['none', 'T', 'I', 'M'] : ['none', '1', '2', '3', '4', 'T'];
+  const allowed = hand === 'picking' ? ['none', 'T', 'I', 'M', 'R', 'P', 'p', 'i', 'm', 'a', 'c', 'e'] : ['none', '1', '2', '3', '4', 'T'];
   if (!allowed.includes(value)) throw new Error(`Choose a supported ${hand === 'picking' ? 'picking' : 'fretting'}-hand value.`);
   const technical = technicalFor(note);
-  (hand === 'picking' ? pickingMarkers(technical) : frettingMarkers(technical)).forEach(item => technical.removeChild(item));
+  const existingMarkers = hand === 'picking' ? pickingMarkers(technical) : frettingMarkers(technical);
+  existingMarkers.forEach(item => technical.removeChild(item));
   if (value !== 'none') {
-    const marker = document.createElement(hand === 'picking' ? 'other-technical' : 'fingering');
-    if (hand === 'picking') marker.textContent = `TEF fingering ${value}`;
-    else { marker.setAttribute('enclosure', 'circle'); marker.textContent = value === 'T' ? 't' : value; }
-    technical.appendChild(marker);
+    if (hand === 'picking' && /^[pimace]$/.test(value)) {
+      const marker = document.createElement('pluck');
+      marker.textContent = value;
+      technical.appendChild(marker);
+    } else {
+      const marker = document.createElement(hand === 'picking' ? 'other-technical' : 'fingering');
+      if (hand === 'picking') marker.textContent = `TEF fingering ${value}`;
+      else { marker.setAttribute('enclosure', 'circle'); marker.textContent = value === 'T' ? 't' : value; }
+      technical.appendChild(marker);
+    }
   }
   return serializeDocument(document);
 }
@@ -250,8 +269,8 @@ export function setMusicXmlHand(source: string, score: model.Score, position: Ti
 // and its verified notation partner. This explicit action is also the only
 // way an unsupported imported curve is replaced.
 export function setMusicXmlBend(source: string, score: model.Score, position: TiePosition, bend: NoteBend | null): string {
-  if (bend && (![1, 2, 3, 4].includes(bend.amount) || !['bend', 'release'].includes(bend.shape))) {
-    throw new Error('Choose a bend of 1/2, 1, 1½ or 2 steps with a Bend or Bend and release shape.');
+  if (bend && (![0.5, 1, 2, 3, 4].includes(bend.amount) || !['bend', 'release'].includes(bend.shape))) {
+    throw new Error('Choose a bend of 1/4, 1/2, 1, 1½ or 2 steps with a Bend or Bend and release shape.');
   }
   const document = parseDocument(source);
   const note = annotatedSourceNote(document, score, position);

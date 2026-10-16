@@ -1,7 +1,7 @@
 import { Icon, isIconName, type IconName } from '../ui/icons';
 
-// A single description of each editor action, shared by the edit sidebar,
-// the toolbar and context menus so every surface enables, labels and runs
+// A single description of each editor action, shared by the toolbar and
+// context menus so every surface enables, labels and runs
 // an action the same way.
 export interface EditorCommand {
   label: string;

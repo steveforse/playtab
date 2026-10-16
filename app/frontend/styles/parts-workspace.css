@@ -1,77 +1,4 @@
-/* Persistent part chooser and the all-parts mixer dialog in the edit workspace. */
-.parts-workspace {
-  position: relative;
-  z-index: 5;
-  color: var(--ink);
-  background: var(--wb-surface);
-  border-bottom: 1px solid var(--rule);
-}
-.parts-workspace-strip {
-  display: flex;
-  align-items: stretch;
-  min-width: 0;
-  height: 43px;
-  padding: 0 18px;
-  gap: 15px;
-}
-.parts-workspace-label {
-  display: flex;
-  align-items: center;
-  flex: none;
-  color: var(--label);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: .09em;
-}
-.parts-workspace-tabs {
-  display: flex;
-  align-items: stretch;
-  flex: 1 1 auto;
-  min-width: 0;
-  gap: 3px;
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-.parts-workspace-tab {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  max-width: 220px;
-  min-width: 72px;
-  gap: 6px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--subtle);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-.parts-workspace-tab::after {
-  position: absolute;
-  right: 8px;
-  bottom: -1px;
-  left: 8px;
-  height: 2px;
-  background: transparent;
-  content: '';
-}
-.parts-workspace-tab:hover { background: var(--surface-soft); color: var(--ink); }
-.parts-workspace-tab:disabled { color: var(--faint); cursor: not-allowed; }
-.parts-workspace-tab:disabled:hover { background: transparent; }
-.parts-workspace-tab[aria-pressed="true"] {
-  color: var(--green-ink);
-  font-weight: 700;
-}
-.parts-workspace-tab[aria-pressed="true"]::after { background: var(--green); }
-.parts-workspace-tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.parts-workspace-indicators { display: inline-flex; gap: 2px; font-size: 9px; font-weight: 700; }
-.parts-workspace-indicators span { padding: 1px 4px; border-radius: 3px; }
-.parts-workspace-indicators .is-muted { color: var(--danger-ink); background: var(--danger-surface); }
-.parts-workspace-indicators .is-solo { color: var(--ink-30); background: var(--pressed-surface); }
+/* Parts and mixer controls in the edit-workspace dialog. */
 .parts-workspace-dialog {
   width: min(980px, calc(100vw - 28px));
   max-width: none;
@@ -119,9 +46,6 @@
 .parts-workspace-drawer-body .parts-actions { padding-top: 2px; }
 
 @media (max-width: 680px) {
-  .parts-workspace-strip { height: 40px; padding: 0 8px; gap: 7px; }
-  .parts-workspace-label { font-size: 9px; }
-  .parts-workspace-tab { min-width: 56px; max-width: 150px; padding: 0 8px; font-size: 11px; }
   .parts-workspace-dialog { width: calc(100vw - 16px); max-height: 88vh; }
   .parts-workspace-drawer-body { max-height: calc(88vh - 55px); padding: 4px 10px 12px; }
   .parts-workspace-drawer-body .parts-list { grid-template-columns: 1fr; }

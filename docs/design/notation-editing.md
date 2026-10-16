@@ -97,7 +97,7 @@ at in the real app). Where something is not offered the reason is given, so each
 | Spanners | slur, tie, glissando, slide, octave lines (8va, 8vb, 15ma, 15mb), pedal | built |
 | Spanners | slur above/below placement | not offered; alphaTab places slurs from the stems |
 | Pitch | sharp, flat, natural, double sharp/flat, courtesy accidentals, enharmonic respelling | built (courtesy via the patch) |
-| Pitch | transpose by semitone or octave (selection, range, or Ctrl+A for the whole voice) | built |
+| Pitch | transpose by semitone or octave (selection, range, or Cmd/Ctrl+A for the whole voice) | built |
 | Pitch | quarter-tone accidentals | built (alphaTab patch), as a sign and a bend rather than a fractional pitch: quarter/three-quarters flat and sharp, on a natural note; see decision 48 |
 | Staff | clefs (treble, 8vb/8va treble, bass, alto, tenor, percussion) and mid-score clef changes | built |
 | Staff | key signatures (all 15) and key changes | built |
@@ -211,7 +211,7 @@ Decisions made without asking, in order. Each is easy to reverse.
     (the a11y audit flagged it after the import dialog was removed).
 14. **The ribbon menu is called Notation, like the display toggle**, which keeps its
     visible name. Two buttons share a name; their roles differ (menu button / toggle).
-15. **Alt+letter shortcuts for the common marks** (staccato, accent, marcato, tenuto, trill, fermata, bows, slur, glissando, hairpins), by key code so layouts and Mac Option don't matter. Plain letters and digits stay fret entry; a full note-input mode is still open.
+15. **Alt+letter shortcuts for the common marks** (staccato, accent, marcato, tenuto, trill, fermata, bows, slur, glissando, hairpins), by key code so layouts and Mac Option don't matter. Keyboard input follows the active surface: A–G enter pitches and 1–7 set durations on Music Notation; digits enter frets on Tablature.
 16. **The 90% coverage gate** drove an App-level palette test (`app.test.tsx`) that
     drives every command through the real command table with the engine mocked.
 
@@ -224,7 +224,7 @@ Decisions made without asking, in order. Each is easy to reverse.
 19. **TEF export warns** that dynamics, hairpins, slurs, glissandi, octave lines, stem
     directions and clef changes are left out; TablEdit has no place for them.
 
-20. **Note input mode** (Score menu): letters A–G enter a note at the selected empty beat, nearest the last note and in the key, on the string and fret `suggestFret` picks; R makes a rest; both advance. It never overwrites a note. Letters are only taken while the mode is on.
+20. **Surface-specific note entry.** On Music Notation, letters A–G enter a note at the selected empty beat, nearest the last note and in the key, on the string and fret `suggestFret` picks; R makes a rest; both advance. It never overwrites a note. On Tablature, digits enter fret numbers. No separate Note input mode is needed.
 
 21. **Dragging a notehead up or down changes its pitch.** Press a notehead on the notation staff, move mostly vertically and release: the note moves to the pitch under the pointer, by the same transposition as the semitone commands (one undo step). A mostly-sideways drag still selects a range.
 
@@ -237,10 +237,10 @@ Decisions made without asking, in order. Each is easy to reverse.
 
 26. **A range edit reaches every voice.** Marks, stems, noteheads, spelling and pitch moves over a selected range apply to the beats of all voices that sound inside it, matched by time rather than beat number (the voices' numbering differs). Slurs and octave lines stay in the selection's voice because they run along one.
 
-27. **One keyboard registry.** `editor/keymap.ts` lists every binding with its scope; the help dialog, the Alt+letter lookup and the ribbon hints read it, and a unit test fails if two bindings share a chord (a note-input chord may shadow a score chord only when marked). Every key handler dispatches from it through `bindingOf`: the workspace shortcuts (save, undo, redo, clipboard) and the score's keys (arrows, Alt+arrows, digits, Enter, Escape, Backspace, Delete, Space, the context-menu keys, select all, range extension). Only the note-input letters and the Alt+letter marks are matched by their own rules, so a binding cannot exist outside the table. Side effect: Ctrl+digit no longer types a fret.
-28. **Review answers (2026-10-11).** The drum staff is its own project (`drum-notation.md`), not a follow-up here. Cue notes and courtesy accidentals: patch alphaTab, since the project expects to replace it and should not be limited by it. Duration carry-forward is a standard note-input feature and will be built. Decision 24 (dynamics on grace notes) is to be re-checked against real scores rather than assumed. A flaky test is tracked in `TODO.md` item 34.
+27. **One keyboard registry.** `editor/keymap.ts` lists every binding with its scope; the help dialog, the Alt+letter lookup and the ribbon hints read it, and a unit test checks conflicts. Music Notation and Tablature are separate scopes, so digits may set a duration on one surface and enter a fret on the other. Every key handler dispatches from the registry through `bindingOf`: workspace shortcuts (save, undo, redo, clipboard) and score keys (arrows, Alt+arrows, digits, Enter, Escape, Backspace, Delete, Space, context-menu keys, select all, range extension). The visible Ctrl modifier is shown as Cmd on macOS.
+28. **Review answers (2026-10-11).** The drum staff is its own project (`drum-notation.md`), not a follow-up here. Cue notes and courtesy accidentals: patch alphaTab, since the project expects to replace it and should not be limited by it. Duration carry-forward is built as part of Music Notation entry. Decision 24 (dynamics on grace notes) is to be re-checked against real scores rather than assumed. A flaky test is tracked in `TODO.md` item 34.
 
-29. **Note input carries the typed duration.** A digit (or dot) typed in note input stays in force until the mode is turned off. When a note is entered on an empty beat of a different length, the beat is resized to that duration and the note goes in as the same undo step, rather than resizing the next beat after the move (two earlier attempts at that could not be told apart from the editor's own rest rebalancing). A duration that does not fit before the barline, or a beat in a tuplet, keeps the beat's own length.
+29. **Music Notation carries the typed duration.** A digit (or dot) typed while Music Notation is active stays in force for later entered notes until the active surface changes. When a note is entered on an empty beat of a different length, the beat is resized to that duration and the note goes in as the same undo step, rather than resizing the next beat after the move (two earlier attempts at that could not be told apart from the editor's own rest rebalancing). A duration that does not fit before the barline, or a beat in a tuplet, keeps the beat's own length.
 
 30. **Cue notes: alphaTab patched to keep them.** Upstream's MusicXML importer drops any note with `<cue/>`, so a cue note vanished from the score. The patch keeps the note, flags its beat (`playtabCue`, carried to the render worker with the other Playtab beat fields), draws its notehead and accidental at the grace scale and skips it when generating MIDI (a cue shows another part's line and must not sound). The editor's `Cue note` command writes `<cue/>` on the beat's notes in every staff lane, after any `<grace/>`. A cue note still takes its own time in the voice, as in MusicXML.
 

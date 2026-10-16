@@ -1,4 +1,4 @@
-/* Contextual editor: a tool column, a part strip and a score surface switch. */
+/* Contextual editor: a tool column and a score surface switch. */
 .shell.edit-mode { --contextual-toolbox-width: 165px; }
 .shell.edit-mode main {
   padding-left: var(--contextual-toolbox-width);
@@ -14,7 +14,7 @@
 .contextual-tools-sheet {
   position: fixed;
   top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--doc-tabs-h, 0px) + var(--edit-ribbon));
-  bottom: var(--edit-dock-bottom, var(--edit-bottombar));
+  bottom: 0;
   left: 0;
   z-index: 20;
   width: var(--contextual-toolbox-width);
@@ -23,24 +23,14 @@
   background: var(--wb-surface);
   border-right: 1px solid var(--wb-rule);
 }
+.contextual-tools-sheet { bottom: var(--edit-dock-bottom, var(--edit-bottombar)); }
 .contextual-tools-column .contextual-toolbox,
 .contextual-tools-sheet .contextual-toolbox {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
 }
-.contextual-score-header {
-  position: sticky;
-  top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--doc-tabs-h, 0px) + var(--edit-ribbon));
-  z-index: 21;
-  margin: 0 -20px 12px;
-  background: var(--wb-canvas);
-}
-.contextual-score-header .parts-workspace {
-  z-index: 25;
-}
-/* Keep focused notes clear of the playback bar. The former mixer dock is now
-   a strip above the score, so no extra clearance is needed below the canvas. */
+/* Keep focused notes clear of the playback bar. */
 html:has(.shell.edit-mode) { scroll-padding-bottom: calc(var(--edit-dock-bottom, var(--edit-bottombar)) + 12px); }
 .editing-surface-controls {
   display: flex;
@@ -67,7 +57,6 @@ html:has(.shell.edit-mode) { scroll-padding-bottom: calc(var(--edit-dock-bottom,
   font-weight: 600;
 }
 .editing-surface-controls > button:disabled { opacity: .45; }
-.editing-surface-controls .edit-notation { margin-left: 10px; }
 .editing-surface-context {
   min-width: 0;
   margin-left: auto;
@@ -82,7 +71,6 @@ html:has(.shell.edit-mode) { scroll-padding-bottom: calc(var(--edit-dock-bottom,
   .shell.edit-mode main { padding-left: 0; }
   .shell.edit-mode .edit-chrome { margin-left: 0; }
   .shell.workbench.edit-mode .workspace { padding-inline: 8px; padding-bottom: 0; }
-  .contextual-score-header { margin: 0 -8px 10px; }
   .contextual-tools-sheet {
     top: calc(env(safe-area-inset-top, 0px) + var(--edit-titlebar) + var(--doc-tabs-h, 0px) + var(--edit-ribbon));
     bottom: var(--edit-dock-bottom, var(--edit-bottombar));
@@ -99,7 +87,6 @@ html:has(.shell.edit-mode) { scroll-padding-bottom: calc(var(--edit-dock-bottom,
   }
   .editing-surface-controls { gap: 3px; padding: 7px 8px; }
   .editing-surface-controls > button { padding-inline: 7px; font-size: 11px; }
-  .editing-surface-controls .edit-notation { margin-left: 3px; }
   .editing-surface-context { display: none; }
 }
 .shell.edit-mode .score-viewport {

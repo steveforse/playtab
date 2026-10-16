@@ -9,7 +9,9 @@ import { protectedNoteAttachment, replaceRestWithNote } from './notes';
 import { documentFifthStringNeck, documentFifthStringNut, neckFretError, openTabTuning, writtenFretPitch } from './tuning';
 import { tabStaffOf } from '../percussionStaff';
 
-export type MusicXmlDurationInfo = { denominator: DurationDenominator | null; dots: number; rest: boolean; reason?: string };
+export type MusicXmlDurationInfo = { denominator: DurationDenominator | null; dots: number; rest: boolean; reason?: string;
+  // The written note value remains useful for display when a tuplet locks edits.
+  writtenDenominator?: DurationDenominator | null; writtenDots?: number };
 
 export function inspectMusicXmlDuration(source: string, position: RhythmPosition): MusicXmlDurationInfo {
   const document = readDocument(source);
@@ -20,10 +22,12 @@ export function inspectMusicXmlDuration(source: string, position: RhythmPosition
   const note = group[0];
   const rest = Boolean(child(note, 'rest'));
   if (group.some(item => child(item, 'grace'))) return { denominator: null, dots: 0, rest, reason: 'Grace durations are edited with their group.' };
-  if (group.some(item => child(item, 'time-modification'))) return { denominator: null, dots: 0, rest,
-    reason: tupletSizeOf(group) ? `Edit this ${tupletName(tupletSizeOf(group)!)} as a group.` : 'This imported tuplet ratio is preserved; timing editing is unavailable.' };
   const byType: Record<string, DurationDenominator> = { whole: 1, half: 2, quarter: 4, eighth: 8,
     '16th': 16, '32nd': 32, '64th': 64 };
+  if (group.some(item => child(item, 'time-modification'))) return { denominator: null, dots: 0, rest,
+    writtenDenominator: byType[text(child(note, 'type'))] ?? null,
+    writtenDots: children(note).filter(item => item.localName === 'dot').length,
+    reason: tupletSizeOf(group) ? `Edit this ${tupletName(tupletSizeOf(group)!)} as a group.` : 'This imported tuplet ratio is preserved; timing editing is unavailable.' };
   const denominator = byType[text(child(note, 'type'))] ?? null;
   const dots = children(note).filter(item => item.localName === 'dot').length;
   return { denominator, dots, rest, reason: denominator === null ? 'This imported duration is preserved but cannot be edited with these buttons.'

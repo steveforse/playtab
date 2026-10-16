@@ -4,7 +4,7 @@ import { useModalDialog } from '../useModalDialog';
 // Confirms removing a note, rest or grace together with the connected
 // music it would remove or disconnect.
 export function RemovalDialog({ pending, onConfirm, onClose, returnFocus, onFocusFallback }: {
-  pending: { mode: 'note' | 'rest' | 'grace'; dependencies: string[] } | null; onConfirm: () => void; onClose: () => void;
+  pending: { mode: 'note' | 'rest' | 'grace'; actionLabel?: string; dependencies: string[] } | null; onConfirm: () => void; onClose: () => void;
   returnFocus?: RefObject<HTMLElement | null>; onFocusFallback?: () => void;
 }) {
   const ref = useModalDialog(pending !== null, returnFocus, '[data-dialog-first]', onFocusFallback);
@@ -15,7 +15,7 @@ export function RemovalDialog({ pending, onConfirm, onClose, returnFocus, onFocu
       <ul>{pending?.dependencies.map(dependency => <li key={dependency}>{dependency}</li>)}</ul>
       <div className="removal-dialog-actions">
         <button type="button" data-dialog-first onClick={onClose}>Cancel</button>
-        <button type="button" onClick={onConfirm}>{pending?.mode === 'rest' ? 'Make rest' : pending?.mode === 'grace' ? 'Remove grace' : 'Remove note'}</button>
+        <button type="button" onClick={onConfirm}>{pending.actionLabel ?? (pending.mode === 'rest' ? 'Make rest' : pending.mode === 'grace' ? 'Remove grace' : 'Remove note')}</button>
       </div>
     </>}
   </dialog>;

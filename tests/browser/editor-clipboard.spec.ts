@@ -3,6 +3,7 @@ import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
 import { shownScore } from './support/shown';
 import { runCommand } from './support/ribbon';
+import { chooseVoice } from './support/tools';
 import { DOMParser } from '@xmldom/xmldom';
 
 test('ED-20 copies a whole measure and pastes it before another, keeping internal spans', async ({ page }, testInfo) => {
@@ -21,7 +22,7 @@ test('ED-20 copies a whole measure and pastes it before another, keeping interna
   await enterEditMode(page);
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.getByRole('combobox', { name: 'Selection voice' }).selectOption('2');
+  await chooseVoice(page, 2);
   await runCommand(page, 'Select measure');
   await runCommand(page, 'Copy passage');
   await expect(page.getByRole('status').filter({ hasText: 'Copied 1 measure (1).' })).toBeVisible();
@@ -79,7 +80,7 @@ test('ED-20 cuts a measure to rests and pastes it over another selected measure'
   await enterEditMode(page);
   let box = (await note.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.getByRole('combobox', { name: 'Selection voice' }).selectOption('2');
+  await chooseVoice(page, 2);
   await runCommand(page, 'Set range start');
   await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
   await page.getByRole('combobox', { name: 'Selection beat' }).selectOption('3');

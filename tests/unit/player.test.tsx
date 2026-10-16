@@ -8,6 +8,9 @@ import { keysAt } from '../../app/frontend/music/percussionMap';
 import { scoreFontFamilies } from '../../app/frontend/appearance';
 import soundFontBanks from 'playtab:soundfonts';
 
+HTMLDialogElement.prototype.showModal ??= function () { this.open = true; };
+HTMLDialogElement.prototype.close ??= function () { this.open = false; };
+
 const alphaTab = vi.hoisted(() => {
   class EventBus<T = unknown> {
     listeners: ((event: T) => void)[] = [];
@@ -52,6 +55,7 @@ const alphaTab = vi.hoisted(() => {
     downloadMidi = vi.fn();
     print = vi.fn();
     highlightPlaybackRange = vi.fn();
+    clearPlaybackRangeHighlight = vi.fn();
     applyPlaybackRangeFromHighlight = vi.fn();
     constructor(_element: unknown, settings: unknown) {
       const built: Record<string, unknown> = { notation: { elements: new Map() }, ...(settings as object) };
@@ -397,10 +401,15 @@ describe('notation player', () => {
     ] } };
     const onEditPart = vi.fn();
     const { rerender } = render(<Player controlsRef={exportControls} score={demo} preview={band} editing editingSurface="notation" editChrome={{ ...hosts, partsWorkspace: true }} onEditPart={onEditPart} />);
-    expect(within(hosts.parts).getByRole('region', { name: 'Parts workspace' })).toBeTruthy();
-    expect(within(hosts.parts).getByRole('group', { name: 'Edit a part' })).toBeTruthy();
-    expect(hosts.parts.querySelector('.parts-workspace-dialog')).toBeTruthy();
-    fireEvent.click(within(within(hosts.parts).getByRole('group', { name: 'Edit a part' })).getByRole('button', { name: 'Edit Bass' }));
+    expect(within(hosts.parts).queryByRole('group', { name: 'Edit a part' })).toBeNull();
+    const closedPartsDialog = hosts.parts.querySelector('.parts-workspace-dialog') as HTMLDialogElement;
+    expect(closedPartsDialog).toBeTruthy();
+    expect(closedPartsDialog.open).toBe(false);
+    rerender(<Player controlsRef={exportControls} score={demo} preview={band} editing editingSurface="notation"
+      editChrome={{ ...hosts, partsWorkspace: true, partsSettingsOpen: true }} onEditPart={onEditPart} />);
+    const partsDialog = hosts.parts.querySelector('.parts-workspace-dialog') as HTMLDialogElement;
+    expect(partsDialog.open).toBe(true);
+    fireEvent.click(within(partsDialog).getByRole('button', { name: 'Edit Bass' }));
     expect(onEditPart).toHaveBeenCalledWith(1);
     expect(guitarStaff.showStandardNotation).toBe(true);
     expect(guitarStaff.showTablature).toBe(false);
@@ -805,7 +814,7 @@ describe('notation player', () => {
     expect(api.stop).toHaveBeenCalled();
     act(() => api.renderFinished.emit());
     expect(api.player.loadMidiFile).toHaveBeenCalledTimes(2);
-    expect(screen.getByText('Score updated. Press Play to listen.')).toBeTruthy();
+    expect(screen.queryByText('Score updated. Press Play to listen.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Clear playback range' }));
     expect(api.loadMidiForScore).toHaveBeenCalledOnce();
     expect(api.playbackRange).toBeNull();
@@ -885,14 +894,13 @@ describe('notation player', () => {
     expect(overlay.querySelectorAll('.editor-note-selection-html-note').length).toBeGreaterThanOrEqual(2);
   });
 
-  it('positions selection and passage overlays in a paper view', async () => {
+  it('positions the selected note overlay in a paper view', async () => {
     const scene = outlineScene();
     const surface = await outlined(scene.noteSelection, false, 1, 1, paperScene => {
       const bounds = paperScene.lookup.staffSystems[0].bars[0].bars[0].beats[0] as any;
       bounds.barBounds = { masterBarBounds: { lineAlignedBounds: { x: 0, y: 30, w: 200, h: 60 } } };
     }, true);
     expect(surface.querySelector('.editor-note-selection-html-note')).toBeTruthy();
-    expect(surface.querySelector('.editor-passage-selection')).toBeTruthy();
   });
 
   it('outlines a selected note by id when the renderer reports a copied note', async () => {
@@ -1014,65 +1022,28 @@ describe('notation player', () => {
     expect(onPassageChange).toHaveBeenLastCalledWith(expect.objectContaining({ start: expect.anything() }));
   });
 
-  it('projects and removes a blue written-passage overlay independently of note selection', () => {
-    const endpoint = { noteId: null, track: 1, staff: 1, measure: 1, beat: 1, voice: 1,
-      string: 3, fret: 0, kind: 'note' as const, graceIndex: null, graceGroupId: null };
-    const { rerender } = render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing passage={{ start: endpoint, end: endpoint }} />);
-    const api = alphaTab.FakeAlphaTabApi.latest;
-    const beat = { id: 1, playbackStart: 0, playbackDuration: 480 };
-    (api as any).score = { masterBars: [{ start: 0 }], tracks: [{ staves: [{ bars: [{ index: 0, voices: [{ beats: [beat] }] }] }] }] };
-    (api as any).boundsLookup = { findBeat: () => ({ visualBounds: { x: 10, y: 20, w: 25, h: 40 } }) };
-    const surface = document.createElement('div');
-    surface.className = 'at-surface';
-    screen.getByTestId('notation').append(surface);
-    const original = Object.getOwnPropertyDescriptor(window, 'requestAnimationFrame');
-    Object.defineProperty(window, 'requestAnimationFrame', { configurable: true, value: (callback: FrameRequestCallback) => { callback(0); return 0; } });
-    try {
-      act(() => api.renderFinished.emit());
-      expect(surface.querySelector('.editor-passage-selection')).toBeTruthy();
-      rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing passage={null} />);
-      expect(surface.querySelector('.editor-passage-selection')).toBeNull();
-    } finally {
-      if (original) Object.defineProperty(window, 'requestAnimationFrame', original);
-    }
-  });
-
-  it('draws a passage as a band per row, outlining its first and last beats, and skips beats outside it or with no bounds', () => {
-    const beatsOf = (bar: any, count: number) => Array.from({ length: count }, (_, index) => ({ id: bar.index * 10 + index + 1, index, playbackStart: index * 480, playbackDuration: 480, voice: { bar }, notes: [], graceType: 0, graceGroup: null, isRest: false })) as any[];
-    const staff: any = { index: 0, tuning: [60, 60, 60, 60, 60], bars: [] };
-    const track: any = { index: 0, staves: [staff] };
-    staff.track = track;
-    const bars = [0, 1].map(index => ({ index, staff, voices: [] as any[], clef: 4, clefOttava: 2, masterBar: { keySignature: 0 } })) as any[];
-    bars.forEach(bar => { const voice: any = { index: 0, bar, beats: beatsOf(bar, 3) }; bar.voices.push(voice); staff.bars.push(bar); });
-    // The second voice is iterated after the first, so its earlier beat must not replace the range's last beat.
-    const otherVoice: any = { index: 1, bar: bars[0], beats: [] };
-    otherVoice.beats.push({ ...bars[0].voices[0].beats[1], id: 99, voice: otherVoice });
-    bars[0].voices.push(otherVoice);
-    // The first beat of the second bar is listed twice (as a shared beat), one beat has no bounds.
-    bars[1].voices[0].beats.splice(1, 0, bars[1].voices[0].beats[0]);
-    audition.writtenPlaybackRange.mockReturnValue({ startTick: 480, endTick: 1920 });
-    const select = (bar: number, beat: number) => ({ noteId: null, track: 1, staff: 1, measure: bar, beat, voice: 1, string: 3, fret: null, kind: 'empty' as const, graceIndex: null, graceGroupId: null });
-    const passage = { start: select(1, 2), end: select(2, 2) };
-    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing passage={passage} />);
+  it('uses alphaTab playback range highlighting for edit passages and clears it when the passage ends', () => {
+    const scene = outlineScene();
+    const voice = scene.note.beat.voice;
+    const secondBeat: any = { ...scene.note.beat, id: 8, index: 1, playbackStart: 480, notes: [] };
+    secondBeat.voice = voice;
+    voice.beats.push(secondBeat);
+    const start = scene.noteSelection;
+    const end = { ...start, beat: 2, noteId: null, fret: null, kind: 'empty' as const };
+    const { rerender } = render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing passage={{ start, end }} />);
     const api = alphaTab.FakeAlphaTabApi.latest as any;
-    api.score = { tracks: [track], masterBars: [{ start: 0 }, { start: 1440 }] };
-    const surface = document.createElement('div');
-    surface.className = 'at-surface';
-    screen.getByTestId('notation').append(surface);
-    const boundsOf = (beat: any) => ({ beat, visualBounds: { x: beat.index * 40, y: 10 + beat.voice.bar.index * 100, w: 30, h: 30 },
-      realBounds: { x: beat.index * 40, y: 10 + beat.voice.bar.index * 100, w: 30, h: 30 }, barBounds: { masterBarBounds: { lineAlignedBounds: { x: 0, y: 5 + beat.voice.bar.index * 100, w: 200, h: 60 } } } });
-    api.boundsLookup = { findBeat: vi.fn((beat: any) => beat === bars[1].voices[0].beats[3] ? null : boundsOf(beat)) };
+    api.score = scene.score;
+    api.boundsLookup = scene.lookup;
     const original = Object.getOwnPropertyDescriptor(window, 'requestAnimationFrame');
     Object.defineProperty(window, 'requestAnimationFrame', { configurable: true, value: (callback: FrameRequestCallback) => { callback(0); return 0; } });
     try {
       act(() => api.renderFinished.emit());
+      expect(api.highlightPlaybackRange).toHaveBeenLastCalledWith(scene.note.beat, secondBeat);
+      rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing passage={null} />);
+      expect(api.clearPlaybackRangeHighlight).toHaveBeenCalled();
     } finally {
       if (original) Object.defineProperty(window, 'requestAnimationFrame', original);
     }
-    // One band for each system row the passage touches, and an outline on its first and last beats.
-    expect(surface.querySelectorAll('.editor-passage-selection')).toHaveLength(2);
-    expect(surface.querySelectorAll('.editor-range-endpoint')).toHaveLength(2);
-    audition.writtenPlaybackRange.mockReturnValue({ startTick: 0, endTick: 480 });
   });
 
   it('draws no selection or range while the score, its bounds or the beat are not there, and draws the playback range without outlines', () => {
@@ -1103,15 +1074,14 @@ describe('notation player', () => {
     api.boundsLookup = { staffSystems: [], findBeat: vi.fn(() => null), getBeatAtPos: vi.fn(), getNoteAtPos: vi.fn() };
     finish(api);
     expect(surface.querySelector('.editor-note-selection')).toBeNull();
-    // A passage that maps to no ticks is not drawn.
-    audition.writtenPlaybackRange.mockReturnValueOnce(null as any);
+    // An unresolved passage clears alphaTab's shared selection layer.
     finish(api);
-    expect(surface.querySelector('.editor-passage-selection')).toBeNull();
+    expect(api.clearPlaybackRangeHighlight).toHaveBeenCalled();
     // A loaded score can temporarily have no tablature staff.
     api.boundsLookup = scene.lookup;
     api.score = { tracks: [], masterBars: [{ start: 0 }] };
     finish(api);
-    expect(surface.querySelector('.editor-passage-selection')).toBeNull();
+    expect(api.clearPlaybackRangeHighlight).toHaveBeenCalled();
     api.score = scene.score;
     // Playing the selection draws its range as bands only.
     const beatBounds = { beat: scene.score.tracks[0].staves[0].bars[0].voices[0].beats[0], visualBounds: { x: 10, y: 20, w: 25, h: 40 }, realBounds: { x: 10, y: 20, w: 25, h: 40 }, notes: [] };
@@ -1120,7 +1090,6 @@ describe('notation player', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Play selection' }));
     finish(api);
     expect(surface.querySelectorAll('.editor-playback-selection').length).toBeGreaterThan(0);
-    expect(surface.querySelectorAll('.editor-playback-selection.editor-range-endpoint')).toHaveLength(0);
   });
 
   it('does nothing on a navigation or range key it has nowhere to take, or while not editing', () => {
@@ -1505,6 +1474,48 @@ describe('notation player', () => {
     detach();
     fireEvent.mouseMove(window, { clientX: 50, clientY: 20, buttons: 1 });
     expect(onSelection).toHaveBeenCalledTimes(count);
+  });
+
+  it('opens note details after hovering a tablature note, but not a notation note', () => {
+    vi.useFakeTimers();
+    const root = document.createElement('div');
+    const surface = document.createElement('div');
+    surface.className = 'at-surface';
+    vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, right: 200, bottom: 200, width: 200, height: 200 } as DOMRect);
+    root.append(surface);
+    const staff = { index: 0, tuning: [62, 59, 55, 50, 67], track: { index: 0 } } as any;
+    const bar = { index: 0, staff } as any;
+    const voice = { index: 0, bar } as any;
+    const beat = { index: 0, isRest: false, notes: [] as any[], voice, graceType: 0, graceGroup: null } as any;
+    const note = { id: 10, string: 3, fret: 5, beat } as any;
+    beat.notes.push(note);
+    const makeRow = (y: number) => {
+      const row: any = { realBounds: { x: 0, y, w: 200, h: 60 }, visualBounds: { x: 0, y, w: 200, h: 60 }, beats: [], findBeatAtPos: () => ({ beat }) };
+      row.beats.push({ beat, barBounds: row, onNotesX: 30, visualBounds: row.visualBounds,
+        notes: [{ note, noteHeadBounds: { x: 32, y: y + 20, w: 10, h: 10 } }] });
+      return row;
+    };
+    const notationRow = makeRow(0);
+    const tabRow = makeRow(120);
+    const foundBounds = { ...tabRow.beats[0], barBounds: { masterBarBounds: { bars: [notationRow, tabRow] } } };
+    const api = new alphaTab.FakeAlphaTabApi();
+    (api as any).boundsLookup = {
+      staffSystems: [], getBeatAtPos: vi.fn(() => beat), findBeat: vi.fn(() => foundBounds),
+      getNoteAtPos: vi.fn(() => note),
+    };
+    const onSelection = vi.fn();
+    const onHover = vi.fn();
+    const detach = createEditingStaffInteractionHandler(root, api as any, 'continuous', onSelection,
+      undefined, undefined, undefined, undefined, undefined, onHover);
+
+    fireEvent.mouseMove(root, { clientX: 35, clientY: 145, buttons: 0 });
+    act(() => vi.advanceTimersByTime(350));
+    expect(onHover).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'pointer', selection: expect.objectContaining({ noteId: 10, clickedSurface: 'tab' }) }));
+
+    fireEvent.mouseMove(root, { clientX: 35, clientY: 25, buttons: 0 });
+    expect(onHover).toHaveBeenLastCalledWith(null);
+    detach();
+    vi.useRealTimers();
   });
 
   it('moves a note to another beat with Alt held, and opens the menu on a touch long-press', () => {
@@ -2680,12 +2691,12 @@ describe('notation player', () => {
     sidebarHost.remove(); Object.values(hosts).forEach(host => host.remove());
   });
 
-  it('renders the parts workspace for a native score without an imported preview', () => {
+  it('renders parts and mixer controls for a native score without an imported preview', () => {
     const parts = document.createElement('div');
     document.body.appendChild(parts);
     const hosts = { ...chromeHosts(), parts, partsWorkspace: true };
     render(<Player score={demo} editing editChrome={hosts} />);
-    expect(within(parts).getByRole('group', { name: 'Edit a part' })).toBeTruthy();
+    expect(within(parts).queryByRole('group', { name: 'Edit a part' })).toBeNull();
     parts.remove();
   });
 
