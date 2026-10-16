@@ -1010,7 +1010,7 @@ index b6203da..d5abe30 100644
 -					g.paint(cx + this.x, cy + this.y, canvas);
 +					const sectionOffset = this._getPlaytabSectionAnnotationOffset(g);
 +					const slideOffset = g.playtabSlideAnnotation === true ? this._getPlaytabSlideAnnotationOffset(g) : 0;
-+					const textOffset = g.playtabSectionAnnotation === true || g.playtabTabLyricBelow === true || g.playtabTabDynamic === true ? 4 : 0;
++					const textOffset = g.playtabSectionAnnotation === true || g.playtabTabLyricBelow === true || g.playtabTabDynamic === true ? 8 : 0;
 +					g.paint(cx + this.x, cy + this.y - sectionOffset - slideOffset + textOffset, canvas);
  				} finally {
  					_?.[Symbol.dispose]?.();

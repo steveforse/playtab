@@ -464,6 +464,9 @@ textarea {
 .at-cursor-bar {
   background: var(--surface-13);
 }
+.shell.edit-mode .at-cursor-bar {
+  background: transparent;
+}
 .at-cursor-beat {
   background: var(--surface-14);
   width: 3px!important;

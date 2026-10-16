@@ -53,6 +53,22 @@ test('clears a practice range highlight when entering edit mode', async ({ page 
   await expect(notation.locator('.editor-playback-selection')).toHaveCount(0);
 });
 
+test('hides the practice measure cursor while editing', async ({ page }) => {
+  await page.goto('/');
+  const notation = page.getByTestId('notation');
+  const notes = notation.locator('svg text').filter({ hasText: /^0$/ });
+  await expect(notes.first()).toBeVisible({ timeout: 45000 });
+  const note = (await notes.first().boundingBox())!;
+  await page.mouse.click(note.x + note.width / 2, note.y + note.height / 2);
+
+  const measureCursor = notation.locator('.at-cursor-bar');
+  await expect.poll(() => measureCursor.evaluate(element => getComputedStyle(element).backgroundColor))
+    .not.toBe('rgba(0, 0, 0, 0)');
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect.poll(() => measureCursor.evaluate(element => getComputedStyle(element).backgroundColor))
+    .toBe('rgba(0, 0, 0, 0)');
+});
+
 test('UI-04 clicking above the staff selects the measure and Shift-click extends by measure', async ({ page }) => {
   await page.goto('/');
   const notation = page.getByTestId('notation');
