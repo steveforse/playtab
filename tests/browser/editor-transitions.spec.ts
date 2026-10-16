@@ -41,11 +41,9 @@ test('ED-14 authors a cross-bar hammer-on by pointer and a slide by keyboard, th
   await runCommand(page, 'Hammer-on');
   await expect(page.getByRole('status').filter({ hasText: 'Hammer-on removed.' })).toBeVisible();
   await expect(notation.locator('svg text').filter({ hasText: /^H$/ })).toHaveCount(0);
-  await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('1');
-  await page.getByRole('combobox', { name: 'Selection string' }).selectOption('4');
+  await click(origin);
   await runCommand(page, 'Slide');
-  await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
-  await page.getByRole('button', { name: 'Use selected note' }).click();
+  await click(destination);
   await expect(page.getByRole('status').filter({ hasText: 'Slide added between the selected notes.' })).toBeVisible();
   await notation.screenshot({ path: testInfo.outputPath('slide.png') });
   await openFile(page, 'Save changes');

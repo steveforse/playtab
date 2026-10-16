@@ -20,7 +20,7 @@ test('the piano keyboard, toggled from the Score menu, enters a note at the sele
 
   await keyboard.getByRole('button', { name: 'Enter D4', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(page.getByRole('status', { name: 'Editor status' })).toContainText('fret');
+  await expect(page.getByRole('status', { name: 'Editor status' })).toContainText('Fret');
 
   // Toggling the menu item again hides the keyboard.
   await runCommand(page, 'Piano keyboard');
@@ -48,11 +48,11 @@ test('the fingerboard enters a note at the selected beat and replaces the piano 
 
   await board.getByRole('button', { name: 'String 1, fret 2', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(page.getByRole('status', { name: 'Editor status' })).toContainText('fret 2');
+  await expect(page.getByRole('status', { name: 'Editor status' })).toContainText('Fret 2');
   await expect(board.getByRole('button', { name: 'String 1, fret 2, in selected beat' })).toHaveClass(/is-selected/);
 });
 
-test('the fingerboard uses the space beside the score when Properties is hidden', async ({ page }) => {
+test('the playback bar stays above the fingerboard and reaches the right edge', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto('/');
   await expect(page.getByTestId('notation').locator('svg text').first()).toBeVisible({ timeout: 45000 });
@@ -61,6 +61,7 @@ test('the fingerboard uses the space beside the score when Properties is hidden'
 
   const board = page.locator('.entry-column');
   await expect(board).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Properties' })).toHaveCount(0);
   const barCoversRightEdge = () => page.locator('.wb-bottombar').evaluate(element => {
     const box = element.getBoundingClientRect();
     const hit = document.elementFromPoint(window.innerWidth - 2, box.top + 2);
@@ -68,19 +69,8 @@ test('the fingerboard uses the space beside the score when Properties is hidden'
   });
   await expect.poll(barCoversRightEdge).toBe(true);
 
-  const propertiesToggle = page.getByRole('button', { name: 'Properties panel' });
-  await expect(propertiesToggle).toHaveAttribute('aria-pressed', 'true');
-  expect(await page.locator('.wb-bottombar').evaluate(element => Number(getComputedStyle(element).zIndex)))
-    .toBeGreaterThan(Number(await page.locator('.edit-properties').evaluate(element => getComputedStyle(element).zIndex)));
   expect(await page.locator('.wb-bottombar').evaluate(element => Number(getComputedStyle(element).zIndex)))
     .toBeGreaterThan(Number(await board.evaluate(element => getComputedStyle(element).zIndex)));
-  await propertiesToggle.click();
-
-  await expect.poll(async () => {
-    const box = await board.boundingBox();
-    return Math.round(page.viewportSize()!.width - box!.x - box!.width);
-  }).toBe(0);
-  await expect.poll(() => page.locator('.shell main').evaluate(element =>
-    Math.round(parseFloat(getComputedStyle(element).paddingRight)))).toBe(180);
   await expect.poll(barCoversRightEdge).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1400);
 });

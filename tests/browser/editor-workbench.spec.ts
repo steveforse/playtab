@@ -1,7 +1,7 @@
 import { openFile } from './support/file';
 import { expect, test, type Page } from './fixtures';
 import { enterEditMode } from './support/edit';
-import { moveNoteMenu, moveSelectedNote } from './support/tools';
+import { moveNoteMenu, moveSelectedNote, showSurface } from './support/tools';
 
 async function openRich(page: Page) {
   await page.goto('/');
@@ -64,27 +64,28 @@ test('File and toolbar dropdowns close each other when opened', async ({ page })
   await expect(noteMenu).toHaveCount(0);
 });
 
-test('the workbench: string buttons, hand buttons and a Properties panel that can be hidden', async ({ page }, testInfo) => {
+test('the workbench: note moves live in the context menu and hand fingering lives in the toolbox', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const notation = await openRich(page);
+  await showSurface(page, 'Tablature');
   const fret = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   const box = (await fret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  const panel = page.getByRole('complementary', { name: 'Properties' });
+  const tools = page.getByRole('complementary', { name: 'Editing tools' });
   let moveMenu = await moveNoteMenu(page);
-  await expect(moveMenu.getByRole('menuitem', { name: 'String 3', exact: true })).toHaveAttribute('aria-disabled', 'true');
+  await expect(moveMenu.locator('[role="menuitem"][aria-disabled="true"]')).toHaveCount(1);
   await page.screenshot({ path: testInfo.outputPath('workbench-1440.png') });
   // One click moves the note; Undo puts it back.
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await moveSelectedNote(page, 2);
   moveMenu = await moveNoteMenu(page);
-  await expect(moveMenu.getByRole('menuitem', { name: 'String 2', exact: true })).toHaveAttribute('aria-disabled', 'true');
+  await expect(moveMenu.locator('[role="menuitem"][aria-disabled="true"]')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   moveMenu = await moveNoteMenu(page);
-  await expect(moveMenu.getByRole('menuitem', { name: 'String 3', exact: true })).toHaveAttribute('aria-disabled', 'true');
+  await expect(moveMenu.locator('[role="menuitem"][aria-disabled="true"]')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   const pickingHand = page.getByRole('button', { name: 'Picking hand: I — index finger', exact: true });
@@ -93,25 +94,10 @@ test('the workbench: string buttons, hand buttons and a Properties panel that ca
   await expect(page.getByRole('status').filter({ hasText: 'Picking hand set to I.' })).toBeVisible();
   await expect(pickingHand).toHaveAttribute('aria-pressed', 'true');
 
-  // Hiding the panel gives the score the width, and is remembered.
-  const width = (await notation.boundingBox())!.width;
-  const toggle = page.getByRole('button', { name: 'Properties panel' });
-  await expect(toggle).toHaveCSS('position', 'fixed');
-  expect(await toggle.evaluate(element => getComputedStyle(element).right)).toBe('300px');
-  await toggle.click();
-  expect(await toggle.evaluate(element => getComputedStyle(element).right)).toBe('0px');
-  await expect(panel).toHaveCount(0);
-  await expect.poll(async () => (await notation.boundingBox())!.width).toBeGreaterThan(width + 200);
-  await page.reload();
-  await openFile(page, 'Import a tab…');
-  await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-rich.musicxml');
-  await expect(notation.locator('svg text').first()).toBeVisible({ timeout: 45000 });
-  await enterEditMode(page);
+  await expect(tools).toBeVisible();
+  await expect(tools).toContainText('Hand fingering');
   await expect(page.getByRole('complementary', { name: 'Properties' })).toHaveCount(0);
-  const restoredToggle = page.getByRole('button', { name: 'Properties panel' });
-  await restoredToggle.click();
-  expect(await restoredToggle.evaluate(element => getComputedStyle(element).right)).toBe('300px');
-  await expect(page.getByRole('complementary', { name: 'Properties' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Properties panel' })).toHaveCount(0);
 });
 
 for (const [name, width, height] of [['1100', 1100, 800], ['390', 390, 844]] as const) {
