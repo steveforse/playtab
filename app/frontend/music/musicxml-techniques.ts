@@ -281,6 +281,23 @@ export function applyTechniques(score: model.Score, tab: model.Staff, staffIndex
   const pending = new Map<string, model.Note>();
   const silent: model.Note[] = [];
   const spans: { from: model.Note; to: model.Note; label: string }[] = [];
+  const targetKey = (marker: Marker) => [marker.part, marker.bar, marker.tick, marker.staff, marker.voice,
+    marker.string, marker.fret, marker.ghost, marker.grace].join(':');
+  const handOrder = (marker: Marker) => marker.kind === 'fingering' ? 0
+    : marker.kind === 'tef-fingering' || marker.kind === 'tef-right-hand' || marker.kind === 'pluck' ? 2 : 1;
+  const relevantMarkers = markers.filter(marker => marker.staff === staffIndex && marker.kind !== 'fifth-neck');
+  const markerGroups = new Map<string, Marker[]>();
+  for (const marker of relevantMarkers) {
+    const key = targetKey(marker);
+    const group = markerGroups.get(key) ?? [];
+    group.push(marker);
+    markerGroups.set(key, group);
+  }
+  // Hand markings can be toggled in either order. Apply the fretting mark and
+  // other beat text before picking labels so the same two rows are composed
+  // regardless of the order in which the editor wrote the MusicXML elements.
+  for (const group of markerGroups.values()) group.sort((left, right) => handOrder(left) - handOrder(right));
+  const remainingByTarget = new Map([...markerGroups].map(([key, group]) => [key, [...group]]));
   const appendFingering = (note: model.Note, label: string) => {
     const beat = note.beat as PlaytabBeat;
     // Keep the beat's own words (such as a section label) and stack picking
@@ -290,10 +307,10 @@ export function applyTechniques(score: model.Score, tab: model.Staff, staffIndex
     if (!fingerings.includes(label)) fingerings.push(label);
     beat.playtabFingerings = fingerings;
     beat.text = [fingerings.join('\n'), beat.playtabBaseText].filter(Boolean).join('\n');
-    if (label === 'T') note.leftHandFinger = 0;
   };
   const beatsInBar = (bar: number) => tab.bars[bar]?.voices.flatMap(v => v.beats) ?? [];
-  for (const marker of markers.filter(m => m.staff === staffIndex && m.kind !== 'fifth-neck')) {
+  for (const original of relevantMarkers) {
+    const marker = remainingByTarget.get(targetKey(original))!.shift()!;
     const beats = beatsInBar(marker.bar);
     const normalBeats = beats.filter(b => Math.abs(b.playbackStart - marker.tick) < 0.01);
     // A grace belongs to the ordinary beat at its source time; an

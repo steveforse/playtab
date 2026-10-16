@@ -99,8 +99,10 @@ import { useEditorShortcuts } from './editor/useEditorShortcuts';
 import { ContextMenu } from './editor/ContextMenu';
 import { EditorToolbar } from './editor/EditorToolbar';
 import { ContextualToolbox, toolboxInstrumentKind, type EditingSurface, type ToolboxInstrumentCapability } from './editor/ContextualToolbox';
+import { ErrorToast } from './ui/ErrorToast';
 import './styles/contextual-toolbox.css';
 import './styles/contextual-layout.css';
+import './styles/error-toast.css';
 import { durationText as formatRhythmDuration } from './editor/sidebar/RhythmTools';
 import { fifthStringNeck, fifthStringNut, openTabTuning, writtenFretPitch } from './music/editor/tuning';
 import { keyboardPitches, placementFor } from './music/editor/pitchEntry';
@@ -347,7 +349,9 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const editedStrings = preview ? staffStrings(tabStaffOf(preview.score.tracks?.[0])) : 5;
   const [source, setSource] = useState<string | null>(null);
   const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
+  const [error, setErrorState] = useState('');
+  const [errorToast, setErrorToast] = useState('');
+  const [playerErrorToast, setPlayerErrorToast] = useState('');
   const [warnings, setWarnings] = useState<string[]>([]);
   const [showWarnings, setShowWarnings] = useState(false);
   const fileMenu = useRef<HTMLDetailsElement>(null);
@@ -384,6 +388,11 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const setFretDraft = (value: string, buffer = false) => setFretEdit({ key: selectionFretKey, value, buffer });
   const [helpOpen, setHelpOpen] = useState(false);
   const [fretDialogOpen, setFretDialogOpen] = useState(false);
+  const setError = (message: string) => {
+    setErrorState(message);
+    setErrorToast(message && !fretDialogOpen ? message : '');
+  };
+  useEffect(() => { if (!fretDialogOpen && error) setErrorToast(error); }, [error, fretDialogOpen]);
   const fretDialogOpener = useRef<HTMLElement | null>(null);
   const lastInputPitch = useRef<number | null>(null);
   // A semitone or octave shift typed before the next letter: + - raise and lower, ' and , move an octave.
@@ -485,7 +494,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const pendingFretRef = useRef<{ selection: ScoreSelection; value: string } | null>(null);
   pendingFretRef.current = pendingFret && selection ? { selection, value: fretDraft } : null;
   const {
-    library, savedId, dirty, setDirty, saving, saveError, conflicted, failedCopyName, copyTitle, copyOpen, setCopyOpen,
+    library, savedId, dirty, setDirty, saving, saveError, setSaveError, conflicted, failedCopyName, copyTitle, copyOpen, setCopyOpen,
     leaveOpen, discardOpen, setDiscardOpen, conflictOpen, setConflictOpen, guardError, currentDocumentRef, savedBaseline, initialSnapshot, savedSnapshot,
     session, beginSession, requestLeave, cancelLeave, discardAndLeave, askDiscard, confirmDiscard, saveCurrent, saveAndContinue, openSong, loadSong, hasUnsavedWork,
     reloadSavedVersion, save, openCopyDialog, signOut,
@@ -707,6 +716,9 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   function handleRenderResult(result: { ok: true } | { ok: false; message: string }) {
     const key = documentKey(currentDocumentRef.current);
     if (result.ok) { lastRenderedKey.current = key; return; }
+    // Render failures are reported through the document-level error channel
+    // below, which may replace the raw renderer message with an undo notice.
+    setPlayerErrorToast('');
     if (lastRenderedKey.current !== null && key !== lastRenderedKey.current && history.undo.length) {
       const description = history.undo.at(-1)!.description;
       moveHistory('undo');
@@ -2462,6 +2474,16 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const accountActions = <div className="account-actions"><ProfileMenu onSignOut={signOutFromProfile} onOpenAppearance={openAppearance} /></div>;
   return <div className={`shell workbench${editMode ? ' edit-mode' : ''}`}
     style={{ '--edit-titlebar': `${titlebarHeight}px`, '--edit-ribbon': '0px', '--edit-dock-bottom': `${bottombarHeight}px` } as CSSProperties}>
+    <div className="score-error-toast-stack" aria-live="polite">
+      {saveError && <ErrorToast key={`save:${saveError}`} message={saveError} onDismiss={() => setSaveError('')}>
+        <button type="button" className="score-error-toast-action" disabled={saving}
+          onClick={() => conflicted ? setConflictOpen(true) : void (failedCopyName ? save(failedCopyName) : saveCurrent())}>
+          {conflicted ? 'Resolve…' : 'Retry save'}
+        </button>
+      </ErrorToast>}
+      {errorToast && <ErrorToast key={`app:${errorToast}`} message={errorToast} onDismiss={() => setErrorToast('')} />}
+      {playerErrorToast && <ErrorToast key={`player:${playerErrorToast}`} message={playerErrorToast} onDismiss={() => setPlayerErrorToast('')} />}
+    </div>
     <main>
       {narrow && !editMode && <div className="phone-account">{accountActions}</div>}
       <div className="edit-chrome"><div ref={titlebarRef} className="edit-titlebar">
@@ -2510,8 +2532,6 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       <div className="workspace">
         {editMode && <div ref={setPartsHost} />}
         {preview?.readOnlyReason && <p id="read-only-reason" className="read-only-reason">{preview.readOnlyReason}</p>}
-        {saveError && <p className="alert" role="alert">{saveError} {conflicted ? <button type="button" onClick={() => setConflictOpen(true)}>Resolve conflict…</button> : <button type="button" disabled={saving} onClick={() => void (failedCopyName ? save(failedCopyName) : saveCurrent())}>Retry save</button>}</p>}
-        {error && !fretDialogOpen && <p className="alert" role="alert">{error}</p>}
         {reading && <p role="status">Reading and converting your file…</p>}
         {message && !editMode && <p className="success" role="status">{message}</p>}
         {warnings.length > 0 && showWarnings && (editMode
@@ -2569,6 +2589,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
           editChrome={{ transport: transportHost, view: viewHost, parts: editMode ? partsHost : bandColumn ? partsHost : null, partsWorkspace: editMode,
             partsSettingsOpen: partsMixerOpen, onClosePartsSettings: () => setPartsMixerOpen(false), partsSettingsReturnFocus: partsMixerOpener }}
           onRenderResult={handleRenderResult}
+          onPlayerError={message => setPlayerErrorToast(message ?? '')}
           sessionKey={session.current}
         />
         {tabNoteHover && tabNoteHoverInfo?.selectedDetails && <TabNoteHoverCard target={tabNoteHover}

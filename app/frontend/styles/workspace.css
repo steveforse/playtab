@@ -128,28 +128,6 @@
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
-.edit-playing-range {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 4px 2px 9px;
-  border-radius: 99px;
-  background: var(--surface-33);
-  color: var(--ink-39);
-  font-size: 11px;
-  white-space: nowrap;
-}
-.edit-playing-range button {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: inherit;
-}
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -359,7 +337,6 @@
   }
   .edit-save-pill,
   .edit-titlebar-export,
-  .edit-playing-range,
   .edit-transport-text:not([aria-label="Playback settings"]) {
     display: none;
   }

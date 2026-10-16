@@ -55,7 +55,8 @@ test('UI-03 range, keyboard and dismissal behaviour', async ({ page }) => {
   await expect(menu.getByRole('menuitem', { name: /Copy passage/ })).toHaveAttribute('aria-disabled', 'true');
   await expect(menu.getByRole('menuitem', { name: /Copy passage/ })).toContainText('Select whole measures first');
   await expect(menu.getByRole('menuitem', { name: /Clear to rests/ })).not.toHaveAttribute('aria-disabled', 'true');
-  await expect(page.locator('.editor-range-summary')).toHaveText('M1 B1 – M1 B2 selected');
+  await expect(menu.getByRole('menuitem', { name: /Play (selection|range)/ })).toHaveCount(1);
+  await expect(page.getByLabel('Selection inspector')).toHaveText('M1 B1 – M1 B2 selected');
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
   await expect(notation).toBeFocused();

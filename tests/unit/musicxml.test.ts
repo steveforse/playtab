@@ -64,13 +64,13 @@ describe('MusicXML preview', () => {
     const annotated = techniques.replace('<fret>3</fret>', '<fret>3</fret><other-technical>TEF fingering code 6</other-technical>');
     const { score } = readMusicXml(annotated, 'unknown-finger.xml');
     const note = score.tracks[0].staves[0].bars[0].voices[0].beats[1].notes[0];
-    expect([note.fret, note.realValue, note.leftHandFinger, note.beat.text]).toEqual([3, 51, 0, 'T']);
+    expect([note.fret, note.realValue, note.leftHandFinger, note.beat.text]).toEqual([3, 51, -2, 'T']);
   });
   it('shows a TEF3 thumb fingering as a tab annotation without changing the note', () => {
     const annotated = techniques.replace('<fret>3</fret>', '<fret>3</fret><other-technical>TEF fingering T</other-technical>');
     const { score } = readMusicXml(annotated, 'native-thumb.xml');
     const note = score.tracks[0].staves[0].bars[0].voices[0].beats[1].notes[0];
-    expect([note.fret, note.realValue, note.leftHandFinger, note.beat.text]).toEqual([3, 51, 0, 'T']);
+    expect([note.fret, note.realValue, note.leftHandFinger, note.beat.text]).toEqual([3, 51, -2, 'T']);
   });
   it('shows TEF index and middle finger annotations', () => {
     const annotated = techniques
@@ -89,7 +89,7 @@ describe('MusicXML preview', () => {
     );
     const { score } = readMusicXml(annotated, 'stacked-fingering.xml');
     const note = score.tracks[0].staves[0].bars[0].voices[0].beats[0].notes[0];
-    expect(note.leftHandFinger).toBe(0);
+    expect(note.leftHandFinger).toBe(-2);
     expect(note.beat.text).toBe('T\nI');
   });
   it('shows vector PDF right-hand m and t annotations below the notes', () => {
@@ -100,7 +100,7 @@ describe('MusicXML preview', () => {
     const first = score.tracks[0].staves[0].bars[0].voices[0].beats[0].notes[0];
     const second = score.tracks[0].staves[0].bars[0].voices[0].beats[1].notes[0];
     expect(first.beat.text).toBe('M');
-    expect(second.leftHandFinger).toBe(0);
+    expect(second.leftHandFinger).toBe(-2);
     expect(second.beat.text).toBe('T');
   });
   it('shows a PDF rake as an R annotation and arpeggio', () => {

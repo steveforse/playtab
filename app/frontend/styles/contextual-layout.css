@@ -1,5 +1,5 @@
 /* Contextual editor: a tool column and a score surface switch. */
-.shell.edit-mode { --contextual-toolbox-width: 165px; }
+.shell.edit-mode { --contextual-toolbox-width: 198px; }
 .shell.edit-mode main {
   padding-left: var(--contextual-toolbox-width);
 }

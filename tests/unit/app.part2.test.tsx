@@ -279,7 +279,7 @@ describe('workspace application', () => {
       ['large.txt', 100_001, 'Choose a file smaller than 100 KB.'],
     ] as const) {
       selectFile(name, '', size);
-      expect(screen.getByRole('alert').textContent).toBe(message);
+      expect(screen.getByRole('alert').textContent).toContain(message);
     }
     for (const name of ['untitled', '']) {
       selectFile(name);

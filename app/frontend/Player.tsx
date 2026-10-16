@@ -1051,7 +1051,7 @@ function applyMix(instance: AlphaTabApi, mix: PartMix[]) {
   });
 }
 
-export function Player({ score, preview, preferences, appearance = defaultAppearance, colorModeRevision = 0, onPreferencesChange, onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, editing = false, editingSurface = 'tab', showBoth = false, onEditingSurfaceChange, active = true, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onNotationKey, onPitchDrag, onNoteMove, onBeforeNavigate, onSelectionDelete, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onContextMenu, onTabNoteHover, tabNoteHoverDescriptionId, controlsRef }: {
+export function Player({ score, preview, preferences, appearance = defaultAppearance, colorModeRevision = 0, onPreferencesChange, onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, editing = false, editingSurface = 'tab', showBoth = false, onEditingSurfaceChange, active = true, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onNotationKey, onPitchDrag, onNoteMove, onBeforeNavigate, onSelectionDelete, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onPlayerError, onContextMenu, onTabNoteHover, tabNoteHoverDescriptionId, controlsRef }: {
   score: Score;
   preview?: MusicXmlPreview | null;
   preferences?: PlayerPreferences;
@@ -1092,6 +1092,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   // workspace through these hosts.
   editChrome?: EditChromeHosts;
   onRenderResult?: (result: { ok: true } | { ok: false; message: string }) => void;
+  onPlayerError?: (message: string | null) => void;
   // Opens the editor's context menu for what was right-clicked, long-pressed
   // or reached with the ContextMenu key; the selection is already updated.
   onContextMenu?: (request: ContextMenuRequest) => void;
@@ -1131,13 +1132,14 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   const beforeNavigateRef = useRef(onBeforeNavigate);
   const selectionDeleteCallbackRef = useRef(onSelectionDelete);
   const previousSessionKey = useRef(sessionKey);
-  const [playbackEndpoints, setPlaybackEndpoints] = useState<PlaybackEndpoints | null>(null);
   const playbackEndpointsRef = useRef<PlaybackEndpoints | null>(null);
   const usingLinearMidi = useRef(false);
   const [updatingScore, setUpdatingScore] = useState(false);
   const updatingScoreRef = useRef(false);
   const renderResultRef = useRef(onRenderResult);
   renderResultRef.current = onRenderResult;
+  const playerErrorRef = useRef(onPlayerError);
+  playerErrorRef.current = onPlayerError;
   const playerActive = useRef(false);
   const contextMenuRef = useRef(onContextMenu);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -1155,7 +1157,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   const keyboardMenuAt = useRef(0);
   contextMenuRef.current = onContextMenu;
   updatingScoreRef.current = updatingScore;
-  playbackEndpointsRef.current = playbackEndpoints;
   editingRef.current = editing;
   selectionRef.current = selection;
   passageRef.current = passage;
@@ -1167,8 +1168,14 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   beforeNavigateRef.current = onBeforeNavigate;
   selectionDeleteCallbackRef.current = onSelectionDelete;
   const [ready, setReady] = useState(false);
+  const readyRef = useRef(ready);
+  readyRef.current = ready;
   const [playing, setPlaying] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setErrorState] = useState('');
+  const setError = (message: string) => {
+    setErrorState(message);
+    playerErrorRef.current?.(message || null);
+  };
   const [audioRetryRevision, setAudioRetryRevision] = useState(0);
   const [exportNotice, setExportNotice] = useState('');
   const [speed, setSpeed] = useState(defaults.speed);
@@ -1251,7 +1258,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     previousSessionKey.current = sessionKey;
     playbackEndpointsRef.current = null;
     usingLinearMidi.current = false;
-    setPlaybackEndpoints(null);
   }, [sessionKey]);
   // A score that is switched away from stops playing.
   useEffect(() => {
@@ -1260,9 +1266,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   // A practice range is for listening; edit mode starts with no range.
   useEffect(() => {
     if (!editing) return;
-    playbackEndpointsRef.current = null;
-    setPlaybackEndpoints(null);
-    if (api.current) api.current.playbackRange = null;
+    clearPlaybackRange();
   }, [editing]);
   // Renderer configuration changes need a new instance; score edits do not.
   useEffect(() => {
@@ -1273,7 +1277,9 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     const instance = new AlphaTabApi(element.current!, {
       core: { fontDirectory: `${base}font/`, includeNoteBounds: true, useWorkers: !previewMode && !hideTabClef, enableLazyLoading: !previewMode && !hideTabClef },
       // 1.0 puts the staff at 13 px; TablEdit prints 9.35 pt (12.5 px). 1.1 was 14 px.
-      display: { scale: 1, barsPerRow, layoutMode },
+      // A little extra band padding keeps one-line annotations clear of beams
+      // by the same margin that stacked labels get naturally.
+      display: { scale: 1, barsPerRow, layoutMode, effectBandPaddingBottom: 4 },
       player: {
         enablePlayer: true, soundFont: `${base}soundfont/${soundFont.filename}`,
         // alphaTab's AudioWorklet output now passes the start/pause smoke
@@ -1383,7 +1389,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
           instance.tickPosition = ticks.startTick;
         } else {
           playbackEndpointsRef.current = null;
-          setPlaybackEndpoints(null);
           instance.playbackRange = null;
         }
       }
@@ -1490,54 +1495,11 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     return () => observer.disconnect();
   });
 
-  // Draws playback ranges as one band per system row spanning the staff height.
-  function renderRangeOverlay(endpoints: PlaybackEndpoints | null, className: string) {
-    const root = element.current!;
-    root.querySelectorAll(`.${className}`).forEach(node => node.remove());
-    const instance = api.current;
-    if (!editingRef.current || !instance?.score || !endpoints || !instance.boundsLookup) return;
-    const range = writtenPlaybackRange(instance.score, endpoints);
-    const surface = root.querySelector<HTMLElement>('.at-surface');
-    if (!range || !surface) return;
-    type Box = { x: number; y: number; w: number; h: number };
-    const rows = new Map<number, { left: number; right: number; line: Box }>();
-    const seen = new Set<number>();
-    for (const bar of tabStaffOf(instance.score.tracks[0])?.bars ?? []) {
-      for (const voice of bar.voices) for (const beat of voice.beats) {
-        if (seen.has(beat.id)) continue;
-        seen.add(beat.id);
-        const start = instance.score.masterBars[bar.index].start + beat.playbackStart;
-        if (start >= range.endTick || start + beat.playbackDuration <= range.startTick) continue;
-        const beatBounds = instance.boundsLookup.findBeat(beat);
-        if (!beatBounds) continue;
-        const bounds: Box = beatBounds.realBounds ?? beatBounds.visualBounds;
-        const line: Box = beatBounds.barBounds?.masterBarBounds?.lineAlignedBounds ?? beatBounds.visualBounds;
-        const row = rows.get(line.y);
-        if (row) { row.left = Math.min(row.left, bounds.x); row.right = Math.max(row.right, bounds.x + bounds.w); }
-        else rows.set(line.y, { left: bounds.x, right: bounds.x + bounds.w, line });
-      }
-    }
-    const place = (name: string, x: number, width: number, line: Box) => {
-      const page = scoreView === 'continuous' ? { x: 0, y: line.y } : paginatedCursorPosition(root, line.y);
-      const overlay = document.createElement('div');
-      overlay.className = name;
-      overlay.setAttribute('aria-hidden', 'true');
-      overlay.style.left = `${x + page.x}px`;
-      // Pad the staff height so fret numbers on the outer lines sit inside.
-      overlay.style.top = `${page.y - 7}px`;
-      overlay.style.width = `${width}px`;
-      overlay.style.height = `${line.h + 14}px`;
-      surface.append(overlay);
-    };
-    for (const row of rows.values()) place(className, row.left, row.right - row.left, row.line);
-  }
-
   function renderSelectionOverlay() {
     const root = element.current;
     const currentApi = api.current;
     const currentSelection = selectionRef.current;
     if (!root) return;
-    renderRangeOverlay(playbackEndpointsRef.current, 'editor-playback-selection');
     if (editingRef.current && currentApi) {
       const passage = passageRef.current;
       const start = passage && currentApi.score && resolveSelectionTarget(currentApi.score, passage.start)?.beat;
@@ -1749,7 +1711,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     }
     if (binding?.id === 'play-pause' && event.target instanceof Node && element.current?.contains(event.target)) {
       event.preventDefault();
-      if (updatingScoreRef.current) api.current?.pause(); else api.current?.playPause();
+      togglePlayback();
       return;
     }
     if (binding?.id === 'switch-part') {
@@ -1822,7 +1784,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
       return () => window.cancelAnimationFrame(frame);
     }
     update();
-  }, [editing, selection, passage, playbackEndpoints, scoreView, scrollDirection]);
+  }, [editing, selection, passage, scoreView, scrollDirection]);
 
   useEffect(() => {
     if (tabNoteHoverSourceRef.current !== 'keyboard') return;
@@ -1842,35 +1804,47 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   );
   function playSelection() {
     const instance = api.current;
-    const endpoints = passage ?? (selection ? { start: selection, end: selection } : null);
-    if (!instance?.score || !endpoints || !ready || updatingScore) return;
+    const currentSelection = selectionRef.current;
+    const endpoints = passageRef.current
+      ?? (currentSelection ? { start: currentSelection, end: currentSelection } : playbackEndpointsRef.current);
+    if (!instance?.score || !endpoints || !readyRef.current || updatingScoreRef.current) return;
     const ticks = writtenPlaybackRange(instance.score, endpoints);
     if (!ticks) { setError('The selected passage cannot be mapped to playable score beats.'); return; }
-    if (playing) instance.stop();
+    if (playerActive.current) instance.stop();
     usingLinearMidi.current = scoreHasRepeats(instance.score);
     if (usingLinearMidi.current) instance.player?.loadMidiFile(linearAuditionMidi(instance.score));
     instance.playbackRange = ticks;
     instance.tickPosition = ticks.startTick;
     playbackEndpointsRef.current = endpoints;
-    setPlaybackEndpoints(endpoints);
     instance.play();
   }
   // Plays from the selected beat to the end of the score.
   function playFrom() {
     const instance = api.current;
     const current = selectionRef.current;
-    if (!instance?.score || !current || !ready || updatingScore) return;
+    if (!instance?.score || !current || !readyRef.current || updatingScoreRef.current) return;
     const ticks = writtenPlaybackRange(instance.score, { start: current, end: current });
     if (!ticks) { setError('The selected beat cannot be mapped to a playable position.'); return; }
-    if (playing) instance.stop();
+    if (playerActive.current) instance.stop();
     clearPlaybackRange();
     instance.tickPosition = ticks.startTick;
     instance.play();
   }
+  function togglePlayback() {
+    const instance = api.current;
+    if (!instance) return;
+    if (updatingScoreRef.current) { instance.pause(); return; }
+    if (playerActive.current) { instance.pause(); return; }
+    if (editingRef.current && (selectionRef.current || passageRef.current || playbackEndpointsRef.current)) {
+      playSelection();
+      return;
+    }
+    instance.playPause();
+  }
   // A piano key sounds its pitch on the edited part's channel, so it sounds like the banjo.
   function playPitch(pitch: number) {
     const instance = api.current;
-    if (!instance?.player || !ready) return;
+    if (!instance?.player || !readyRef.current) return;
     instance.player.playOneTimeMidiFile(pitchNoteMidi(pitch, instance.score?.tracks[0]?.playbackInfo.primaryChannel ?? 0));
   }
   if (controlsRef) controlsRef.current = {
@@ -1881,16 +1855,16 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     clearPlayerPlaybackRange(api.current, usingLinearMidi.current);
     usingLinearMidi.current = false;
     playbackEndpointsRef.current = null;
-    setPlaybackEndpoints(null);
   }
   function restartPlayback() {
     const instance = api.current!;
     instance.stop();
-    const ticks = playbackEndpoints && instance.score ? writtenPlaybackRange(instance.score, playbackEndpoints) : null;
+    const endpoints = playbackEndpointsRef.current;
+    const ticks = endpoints && instance.score ? writtenPlaybackRange(instance.score, endpoints) : null;
     instance.tickPosition = ticks?.startTick ?? 0;
   }
   const transport = { ready: ready && !error, updating: updatingScore, playing, ...position, onRestart: restartPlayback,
-    onPlayPause: () => updatingScore ? api.current?.pause() : api.current?.playPause() };
+    onPlayPause: togglePlayback };
   const retryAudio = error && <button type="button" className="retry-audio" onClick={() => { setError(''); setAudioRetryRevision(value => value + 1); }}>Retry audio</button>;
   const speedControl = <label className="speed-control">
       <span className="speed-value">{Math.round(baseTempo * speed)} <span>BPM</span></span>
@@ -1916,8 +1890,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     mix={mix} onMixChange={setMix} onPartChange={onPartChange} editing={editing} note={partsNote}
     editable={partNames.map((_, index) => !preview?.readOnlyReason && editableTrack(preview?.score.tracks[index]))} onEditPart={onEditPart ? index => onEditPart(index) : undefined}
     onAddPart={onAddPart} onMovePart={onMovePart} onRemovePart={onRemovePart} />;
-  const playSelectionDisabled = !selection || !ready || updatingScore || Boolean(error);
-  const playingRange = playbackEndpoints && `M${playbackEndpoints.start.measure} B${playbackEndpoints.start.beat}–M${playbackEndpoints.end.measure} B${playbackEndpoints.end.beat}`;
   // Playback lives in the bottom bar: transport, loop, time and the score's
   // range, with speed, volume and sound in a popover.
   const editTransport = <div className="edit-transport" role="group" aria-label="Playback controls">
@@ -1926,9 +1898,6 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
       disabled={!transport.ready && !updatingScore} onClick={transport.onPlayPause}><Icon name={playing || updatingScore ? 'pause' : 'play'} size={16} /></button>
     <button type="button" className="edit-transport-button" aria-label="Loop" title="Loop" aria-pressed={loop} onClick={toggleLoop}><Icon name="loop" /></button>
     {volumeControl}
-    {editing && <button type="button" className="edit-transport-text" disabled={playSelectionDisabled} onClick={playSelection} title="Play the selected beat or range">Play selection</button>}
-    {playingRange && <span className="edit-playing-range">Playing range: {playingRange}
-      <button type="button" aria-label="Clear playback range" title="Clear playback range" onClick={clearPlaybackRange}><Icon name="clear" size={12} /></button></span>}
     <span className="edit-time">{formatSeconds(position.currentTime)} / {formatSeconds(position.endTime)}</span>
     <span className="edit-popover-anchor">
       <button type="button" className="edit-transport-text" aria-haspopup="dialog" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(open => !open)}
@@ -2130,7 +2099,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
         </div>
       </div>}
     </span>, editChrome.view)}
-    {error && <p className="alert" role="alert">{error}</p>}
+    {error && !onPlayerError && <p className="alert" role="alert">{error}</p>}
     {exportNotice && <p className="success export-notice" role="status">{exportNotice}</p>}
     <div ref={scoreViewport} className={`score-viewport score-viewport-${scrollDirection}`}>
     <section ref={scorePaper} id="tab-score" role="tabpanel" aria-labelledby={scoreTabsVisible ? 'tab-tablature' : undefined} className={`score-paper score-paper-${scoreView} score-paper-${scrollDirection}${scoreView !== 'continuous' ? ' score-paper-paginated' : ''}`} aria-label="Banjo tablature" hidden={activeView !== 'tablature'}>

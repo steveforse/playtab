@@ -510,16 +510,16 @@ describe('workspace application', () => {
     expect(screen.getByText('Fret 4')).toBeTruthy();
     expect(screen.getByRole('alert').textContent).toContain('Changed in another tab.');
     // Saving a copy from the conflict opens the copy dialog (and a typed fret would hold it back).
-    fireEvent.click(screen.getByRole('button', { name: 'Resolve conflict…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Resolve…' }));
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Score changed in another tab' })).getByRole('button', { name: 'Save as copy…' }));
     await waitFor(() => expect(screen.getByRole('dialog', { name: /Save a copy/, hidden: true })).toBeTruthy());
     fireEvent.click(within(screen.getByRole('dialog', { name: /Save a copy/, hidden: true })).getByRole('button', { name: 'Cancel', hidden: true }));
-    fireEvent.click(screen.getByRole('button', { name: 'Resolve conflict…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Resolve…' }));
     fireEvent.click(screen.getByRole('button', { name: 'Reload saved version…' }));
     await screen.findByRole('dialog', { name: 'Discard unsaved changes' });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel', hidden: false }));
     expect(screen.getByText('Fret 4')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Resolve conflict…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Resolve…' }));
     await screen.findByRole('dialog', { name: 'Score changed in another tab' });
     fireEvent.click(screen.getByRole('button', { name: 'Reload saved version…' }));
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Discard unsaved changes' })).getByRole('button', { name: 'Discard changes' }));

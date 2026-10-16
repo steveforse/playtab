@@ -11,7 +11,7 @@ describe('right-click menus', () => {
   it('are short lists of commands that are also in the ribbon', () => {
     const ribbon = ribbonCommandIds();
     for (const [target, entries] of Object.entries(CONTEXT_ENTRIES)) {
-      const contextOnly = (id: string) => /^voice-[1-4]$/.test(id) || /^move-(fret|pitch)-string-\d+$/.test(id);
+      const contextOnly = (id: string) => id === 'play-selection' || /^voice-[1-4]$/.test(id) || /^move-(fret|pitch)-string-\d+$/.test(id);
       expect(ids(entries).filter(id => !ribbon.has(id) && !contextOnly(id)), target).toEqual([]);
       // Hidden commands (confirm-fret) do not count against the length.
       expect(topLevel(entries.filter(entry => entry !== 'confirm-fret')), target).toBeLessThanOrEqual(10);

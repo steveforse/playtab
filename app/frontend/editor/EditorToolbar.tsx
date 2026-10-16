@@ -7,7 +7,7 @@ import { DURATION_COMMANDS } from './sidebar/RhythmTools';
 
 // Commands that belong to another control: fret entry's stepper and Apply,
 // and moving a note to another string.
-export const RIBBON_EXEMPT: readonly string[] = ['apply-fret', 'fret-lower', 'fret-higher'];
+export const RIBBON_EXEMPT: readonly string[] = ['apply-fret', 'fret-lower', 'fret-higher', 'play-selection'];
 
 type RibbonItem = { command: string; name?: string } | { menu: string; entries: readonly MenuEntry[] };
 
@@ -24,7 +24,7 @@ export const RIBBON_GROUPS: ReadonlyArray<{ label: string; items: readonly Ribbo
     { menu: 'Notation', entries: NOTATION_MENUS },
     { menu: 'Measure', entries: ['select-measure', 'insert-measure-before', 'insert-measure-after', 'duplicate-measure', 'delete-measure', '-', 'time-signature', 'feel', 'repeat', 'pickup', 'second-voice'] },
     { menu: 'Text', entries: ['chord', 'section', 'words', 'lyric', '-', 'lyrics-chords'] },
-    { menu: 'Selection', entries: ['select-measure', 'range-start', 'range-end', 'clear-passage', '-', 'copy-passage', 'cut-passage', 'paste-passage', 'clear-range', '-', 'play-from-here', 'play-selection'] },
+    { menu: 'Selection', entries: ['select-measure', 'range-start', 'range-end', 'clear-passage', '-', 'copy-passage', 'cut-passage', 'paste-passage', 'clear-range', '-', 'play-from-here'] },
     { menu: 'Score', entries: ['score-settings', 'parts', 'lyrics-chords', 'piano-keyboard', 'fingerboard', '-', 'keyboard-help'] },
   ] },
   // Short names keep the clipboard buttons readable in the compact ribbon.

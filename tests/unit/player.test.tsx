@@ -721,15 +721,16 @@ describe('notation player', () => {
     const { rerender } = render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={selection} />);
     const api = alphaTab.FakeAlphaTabApi.latest;
     act(() => { api.playerReady.emit(); api.renderFinished.emit(); });
-    expect((screen.getByRole('button', { name: 'Play selection' }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: 'Play' }) as HTMLButtonElement).disabled).toBe(false);
     rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={{ ...demo, title: 'Changed' }} editing selection={selection} />);
-    expect((screen.getByRole('button', { name: 'Play selection' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Play selection' })).toBeNull();
     expect((screen.getByRole('button', { name: 'Pause' }) as HTMLButtonElement).disabled).toBe(false);
     expect((screen.getByRole('button', { name: 'Restart' }) as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
     fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
     expect(api.pause).toHaveBeenCalled();
     expect(api.stop).toHaveBeenCalled();
+    expect(api.play).not.toHaveBeenCalled();
     // Space while the score is updating pauses instead of starting.
     api.pause.mockClear();
     api.playPause.mockClear();
@@ -737,7 +738,7 @@ describe('notation player', () => {
     expect(api.pause).toHaveBeenCalledTimes(1);
     expect(api.playPause).not.toHaveBeenCalled();
     act(() => { api.renderFinished.emit(); api.postRenderFinished.emit(); });
-    expect((screen.getByRole('button', { name: 'Play selection' }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: 'Play' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('does nothing when asked to play a selection before the player is ready or with nothing selected', () => {
@@ -766,20 +767,21 @@ describe('notation player', () => {
     }
   });
 
-  it('auditions and clears a written range without replacing normal MIDI when there are no repeats', () => {
+  it('auditions a written range without showing a badge or replacing normal MIDI when there are no repeats', () => {
     const selection = { noteId: null, track: 1, staff: 1, measure: 1, beat: 1, voice: 1,
       string: 3, fret: 0, kind: 'note' as const, graceIndex: null, graceGroupId: null };
     render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing selection={selection} />);
     const api = alphaTab.FakeAlphaTabApi.latest;
     (api as any).score = { tracks: [], masterBars: [] };
     act(() => api.playerReady.emit());
-    fireEvent.click(screen.getByRole('button', { name: 'Play selection' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play', exact: true }));
     expect(api.playbackRange).toEqual({ startTick: 0, endTick: 480 });
     expect(api.tickPosition).toBe(0);
     expect(api.play).toHaveBeenCalledOnce();
     expect(api.player.loadMidiFile).not.toHaveBeenCalled();
-    expect(screen.getByText('Playing range: M1 B1–M1 B1')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Clear playback range' }));
+    expect(screen.queryByText(/^Playing range:/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Clear playback range' })).toBeNull();
+    act(() => exportControls.current!.playFrom());
     expect(api.playbackRange).toBeNull();
     expect(api.loadMidiForScore).not.toHaveBeenCalled();
   });
@@ -791,12 +793,12 @@ describe('notation player', () => {
     const api = alphaTab.FakeAlphaTabApi.latest;
     (api as any).score = { tracks: [], masterBars: [] };
     act(() => api.playerReady.emit());
-    fireEvent.click(screen.getByRole('button', { name: 'Play selection' }));
-    expect(screen.getByText('Playing range: M1 B1–M1 B1')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Play', exact: true }));
+    expect(screen.queryByText(/^Playing range:/)).toBeNull();
     audition.writtenPlaybackRange.mockReturnValueOnce(null as any);
     act(() => api.renderFinished.emit());
     expect(api.playbackRange).toBeNull();
-    expect(screen.queryByText('Playing range: M1 B1–M1 B1')).toBeNull();
+    expect(screen.queryByText(/^Playing range:/)).toBeNull();
   });
 
   it('loads linear MIDI for repeats, restores full-score MIDI on clear, and retains the range after an edit', () => {
@@ -807,7 +809,7 @@ describe('notation player', () => {
     const api = alphaTab.FakeAlphaTabApi.latest;
     (api as any).score = { tracks: [], masterBars: [] };
     act(() => api.playerReady.emit());
-    fireEvent.click(screen.getByRole('button', { name: 'Play selection' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play', exact: true }));
     expect(api.player.loadMidiFile).toHaveBeenCalledOnce();
     (api as any).playerState = 1;
     rerender(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={{ ...demo, title: 'Edited' }} editing selection={selection} />);
@@ -815,7 +817,7 @@ describe('notation player', () => {
     act(() => api.renderFinished.emit());
     expect(api.player.loadMidiFile).toHaveBeenCalledTimes(2);
     expect(screen.queryByText('Score updated. Press Play to listen.')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Clear playback range' }));
+    act(() => exportControls.current!.playFrom());
     expect(api.loadMidiForScore).toHaveBeenCalledOnce();
     expect(api.playbackRange).toBeNull();
   });
@@ -1046,7 +1048,7 @@ describe('notation player', () => {
     }
   });
 
-  it('draws no selection or range while the score, its bounds or the beat are not there, and draws the playback range without outlines', () => {
+  it('draws no selection or range while the score, its bounds or the beat are not there, and keeps playback range highlights removed', () => {
     const scene = outlineScene();
     const selection = scene.noteSelection;
     const surfaceIn = () => {
@@ -1087,9 +1089,9 @@ describe('notation player', () => {
     const beatBounds = { beat: scene.score.tracks[0].staves[0].bars[0].voices[0].beats[0], visualBounds: { x: 10, y: 20, w: 25, h: 40 }, realBounds: { x: 10, y: 20, w: 25, h: 40 }, notes: [] };
     api.boundsLookup = { staffSystems: [], findBeat: vi.fn(() => beatBounds), getBeatAtPos: vi.fn(), getNoteAtPos: vi.fn() };
     act(() => api.playerReady.emit());
-    fireEvent.click(screen.getByRole('button', { name: 'Play selection' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play', exact: true }));
     finish(api);
-    expect(surface.querySelectorAll('.editor-playback-selection').length).toBeGreaterThan(0);
+    expect(surface.querySelectorAll('.editor-playback-selection')).toHaveLength(0);
   });
 
   it('does nothing on a navigation or range key it has nowhere to take, or while not editing', () => {
@@ -1312,9 +1314,10 @@ describe('notation player', () => {
     expect(onContextMenu).toHaveBeenLastCalledWith(expect.objectContaining({ scope: 'beat' }));
     fireEvent.keyDown(notation, { key: 'F10', shiftKey: true });
     expect(onContextMenu).toHaveBeenCalledTimes(2);
-    // Space plays or pauses from the score.
+    // Space plays the selected beat once the player is ready.
+    act(() => api.playerReady.emit());
     fireEvent.keyDown(notation, { key: ' ', code: 'Space' });
-    expect(api.playPause).toHaveBeenCalledTimes(1);
+    expect(api.play).toHaveBeenCalledTimes(1);
     // A refused guard stops navigation and range extension.
     onBeforeNavigate.mockReturnValue(false);
     const calls = onSelectionChange.mock.calls.length;
@@ -1418,7 +1421,7 @@ describe('notation player', () => {
     act(() => api.playerReady.emit());
     // A passage or beat that maps to no ticks says so, and does not start playing.
     audition.writtenPlaybackRange.mockReturnValueOnce(null as any);
-    fireEvent.click(screen.getByRole('button', { name: 'Play selection' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play', exact: true }));
     expect(screen.getByText('The selected passage cannot be mapped to playable score beats.')).toBeTruthy();
     expect(api.play).not.toHaveBeenCalled();
     audition.writtenPlaybackRange.mockReturnValueOnce(null as any);
@@ -2143,7 +2146,7 @@ describe('notation player', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
     fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
     expect(api.stop).toHaveBeenCalledOnce();
-    expect(api.playPause).toHaveBeenCalledOnce();
+    expect(api.pause).toHaveBeenCalledOnce();
 
     fireEvent.change(screen.getByLabelText('Playback speed'), { target: { value: '1.25' } });
     fireEvent.change(screen.getByLabelText('Playback volume'), { target: { value: '0.65' } });
@@ -2665,15 +2668,17 @@ describe('notation player', () => {
     const onPreferencesChange = vi.fn();
     const { rerender } = render(<Player controlsRef={exportControls} score={demo} editing selection={selection} editChrome={hosts} onPreferencesChange={onPreferencesChange} />);
     const api = alphaTab.FakeAlphaTabApi.latest;
+    api.score = { tracks: [], masterBars: [] };
     act(() => { api.playerReady.emit(); api.renderFinished.emit(); });
     expect(sidebarHost.querySelector('[aria-label="Playback settings"]')).toBeNull();
     expect(document.querySelector('.score-toolbar')).toBeNull();
     const transport = within(hosts.transport);
     fireEvent.click(transport.getByRole('button', { name: 'Play' }));
-    expect(api.playPause).toHaveBeenCalled();
+    expect(api.playPause).not.toHaveBeenCalled();
     fireEvent.click(transport.getByRole('button', { name: 'Loop' }));
     expect(onPreferencesChange).toHaveBeenCalledWith({ loop: true });
-    expect(transport.getByRole('button', { name: 'Play selection' }).hasAttribute('disabled')).toBe(false);
+    expect(transport.queryByRole('button', { name: 'Play selection' })).toBeNull();
+    expect(api.play).toHaveBeenCalledOnce();
     fireEvent.click(transport.getByRole('button', { name: 'Playback settings' }));
     expect(transport.getByRole('dialog', { name: 'Playback settings' })).toBeTruthy();
     fireEvent.change(transport.getByLabelText('Playback speed'), { target: { value: '0.5' } });

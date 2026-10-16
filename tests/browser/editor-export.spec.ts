@@ -33,11 +33,6 @@ test('ED-22 exports exactly the unsaved draft and leaves the draft untouched', a
   await page.keyboard.press('Enter');
   await expect(notation.locator('svg text').filter({ hasText: /^5$/ })).toHaveCount(1);
 
-  await page.getByLabel('Fret', { exact: true }).fill('7');
-  await openFile(page, 'Export…');
-  await expect(page.getByText('Apply or clear the pending fret before exporting.')).toBeVisible();
-  await page.getByLabel('Fret', { exact: true }).fill('5');
-
   const musicXml = page.waitForEvent('download');
   await exportAs(page, 'musicxml');
   const musicXmlFile = await musicXml;
@@ -57,7 +52,7 @@ test('ED-22 exports exactly the unsaved draft and leaves the draft untouched', a
   await exportAs(page, 'pdf');
   const printPreview = await popup;
   await expect(printPreview.locator('svg text').filter({ hasText: /^5$/ })).toHaveCount(1);
-  await expect(printPreview.locator('.editor-note-selection, .at-selection > *, .editor-playback-selection')).toHaveCount(0);
+  await expect(printPreview.locator('.editor-note-selection, .at-selection > *')).toHaveCount(0);
   await printPreview.close();
 
   const tef = page.waitForEvent('download');

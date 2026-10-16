@@ -50,7 +50,6 @@ test('clears a practice range highlight when entering edit mode', async ({ page 
 
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(practiceHighlight).toHaveCount(0);
-  await expect(notation.locator('.editor-playback-selection')).toHaveCount(0);
 });
 
 test('hides the practice measure cursor while editing', async ({ page }) => {

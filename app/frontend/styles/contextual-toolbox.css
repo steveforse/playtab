@@ -40,7 +40,7 @@
   font-size: .72rem;
 }
 .contextual-toolbox-search input::placeholder { color: var(--wb-muted); opacity: .9; }
-.contextual-toolbox-groups { padding: 0 4px 6px; }
+.contextual-toolbox-groups { padding: 0 6px 8px; }
 .contextual-toolbox-group { border-top: 1px solid var(--wb-rule); }
 .contextual-toolbox-group summary { padding: 5px 3px; cursor: pointer; font-size: .75rem; font-weight: 650; }
 .contextual-toolbox-subgroup { min-width: 0; }
@@ -83,23 +83,23 @@
 }
 .contextual-toolbox-items {
   display: grid;
-  grid-template-columns: repeat(4, 35px);
-  gap: 4px;
-  padding: 0 2px 6px;
+  grid-template-columns: repeat(6, 27px);
+  gap: 3px;
+  padding: 0 2px 7px;
 }
-.contextual-toolbox-button-slot { display: block; width: 35px; height: 35px; }
+.contextual-toolbox-button-slot { display: block; width: 27px; height: 27px; }
 .contextual-toolbox-glyph {
   position: relative;
   display: inline-flex;
   box-sizing: border-box;
   align-items: center;
   justify-content: center;
-  flex: 0 0 35px;
-  width: 35px;
-  height: 35px;
-  min-width: 35px;
-  min-height: 35px;
-  padding: 3px;
+  flex: 0 0 27px;
+  width: 27px;
+  height: 27px;
+  min-width: 27px;
+  min-height: 27px;
+  padding: 2px;
   overflow: hidden;
   border: 1px solid var(--wb-rule);
   border-radius: 5px;
@@ -120,16 +120,16 @@
   pointer-events: none;
 }
 .contextual-toolbox-glyph-content.notation-glyph {
-  width: 26px;
-  height: 26px;
+  width: 22px;
+  height: 22px;
   font-family: 'Bravura Palette', serif;
-  font-size: 22px;
+  font-size: 20px;
   line-height: 1;
   text-align: center;
 }
 .contextual-toolbox-glyph-content.notation-glyph svg { max-width: 100%; max-height: 100%; }
 .contextual-toolbox-glyph-content[data-kind="text"] { font-family: inherit; font-size: .7rem; line-height: 1; }
-.contextual-toolbox-glyph-content .icon { display: block; flex: 0 0 auto; max-width: 24px; max-height: 24px; }
+.contextual-toolbox-glyph-content .icon { display: block; flex: 0 0 auto; max-width: 21px; max-height: 21px; }
 .contextual-toolbox-glyph[data-glyph-kind="text"] .contextual-toolbox-glyph-content { font-family: inherit; font-size: .62rem; font-weight: 700; line-height: 1; }
 .contextual-toolbox-glyph[data-glyph-kind="tuplet"] .contextual-toolbox-glyph-content {
   font-size: .62rem;

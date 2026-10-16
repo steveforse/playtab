@@ -270,10 +270,9 @@ describe('ED-17 bends and independent hand annotations', () => {
     const score = readMusicXml(rich, 'rich.musicxml').score;
     const thumb = setMusicXmlHand(rich, score, low, 'fretting', 'T');
     expect(technical(thumb)).toContain('fingering=t');
-    expect(lowNote(thumb).notes[0].leftHandFinger).toBe(0);
-    // This fixture also has a picking-hand thumb mark, so both hand labels
-    // remain visible while the fretting thumb uses only its circled form.
-    expect(lowNote(thumb).text).toBe('T Ⓣ');
+    expect(lowNote(thumb).notes[0].leftHandFinger).not.toBe(0);
+    // Picking T and fretting Ⓣ occupy their own stable rows.
+    expect(lowNote(thumb).text).toBe('T\nⓉ');
     expect(inspectMusicXmlNoteTechniques(thumb, readMusicXml(thumb, 'rich.musicxml').score, low).fretting).toBe('T');
     const chord = addMusicXmlNote(rich, score, { measure: 0, beat: 1, voice: 1, string: 5, fret: 0 });
     const member = { ...low, string: 5 };
@@ -282,6 +281,30 @@ describe('ED-17 bends and independent hand annotations', () => {
     expect(stacked.playtabFingerings).toEqual(['T']);
     const mixed = setMusicXmlHand(both, readMusicXml(both, 'rich.musicxml').score, member, 'picking', 'M');
     expect((lowNote(mixed) as typeof stacked).playtabFingerings).toEqual(['T', 'M']);
+  });
+
+  it('renders picking and fretting thumbs identically regardless of edit order', () => {
+    const noFretting = setMusicXmlHand(rich, readMusicXml(rich, 'rich.musicxml').score, low, 'fretting', 'none');
+    const empty = setMusicXmlHand(noFretting, readMusicXml(noFretting, 'rich.musicxml').score, low, 'picking', 'none');
+    const markBoth = (first: 'picking' | 'fretting') => {
+      const second = first === 'picking' ? 'fretting' : 'picking';
+      let source = empty;
+      source = setMusicXmlHand(source, readMusicXml(source, 'rich.musicxml').score, low, first, 'T');
+      source = setMusicXmlHand(source, readMusicXml(source, 'rich.musicxml').score, low, second, 'T');
+      return source;
+    };
+    const describe = (source: string) => {
+      const beat = lowNote(source) as ReturnType<typeof lowNote> & { playtabFingerings?: string[] };
+      return { text: beat.text, picking: beat.playtabFingerings, frettingFinger: beat.notes[0].leftHandFinger };
+    };
+    const pickThenFret = describe(markBoth('picking'));
+    const fretThenPick = describe(markBoth('fretting'));
+
+    expect(pickThenFret).toEqual(fretThenPick);
+    expect(pickThenFret.picking).toEqual(['T']);
+    expect((pickThenFret.text?.match(/T/g) ?? [])).toHaveLength(1);
+    expect((pickThenFret.text?.match(/Ⓣ/g) ?? [])).toHaveLength(1);
+    expect(pickThenFret.frettingFinger).not.toBe(0);
   });
 
   it('writes canonical bend curves whose MIDI reaches, holds and releases the declared offset', () => {
