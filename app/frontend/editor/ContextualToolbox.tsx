@@ -214,6 +214,7 @@ export function ContextualToolbox({ surface, commands, instrument, techniques = 
       .filter(group => group.label !== 'Pedal' || instrument.kind === 'piano')
       .filter(group => group.label !== 'Bowing' || instrument.kind === 'bowed-string')
       .filter(group => group.label !== 'Sticking' || instrument.kind === 'percussion')
+      .filter(group => group.label !== 'Drum' || instrument.kind === 'percussion')
       .map(group => ({ label: group.label === 'Accidental' ? 'Pitch spelling' : group.label, ids: group.commands.map(command => command.id) }));
 
     const artGroup: ToolboxGroup = { label: 'Articulation', sections: ARTICULATION_SECTIONS };

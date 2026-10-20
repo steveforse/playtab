@@ -36,7 +36,7 @@ const MARK_GLYPHS: Record<MarkId, string> = {
   staccatissimo: '\uE4A6', portato: '\uE4B2', 'soft-accent': '\uED40', scoop: '\uE5D0', plop: '\uE5E0', doit: '\uE5D5', falloff: '\uE5D8', 'snap-pizzicato': '\uE631', stopped: '\uE633', open: '\uE5E7', shake: '\uE56E', schleifer: '\uE587', 'harmonic-natural': '\u25C7', 'harmonic-artificial': '\u25C6', 'breath-mark': '\uE4CE', caesura: '\uE4D1',
   staccato: '', accent: '', marcato: '', tenuto: '',
   trill: '', turn: '', 'inverted-turn': '', mordent: '\uE56D', 'inverted-mordent': '\uE56C',
-  'tremolo-1': '', 'tremolo-2': '', 'tremolo-3': '',
+  'tremolo-1': '', 'tremolo-2': '', 'tremolo-3': '', 'buzz-roll': '\uE22A',
   fermata: '', 'fermata-short': '', 'fermata-long': '',
   'arpeggio-up': '', 'arpeggio-down': '',
   'up-bow': '\uE612', 'down-bow': '\uE610',
@@ -113,6 +113,16 @@ export const NOTATION_GROUPS: PaletteGroup[] = [
   { label: 'Trill line', commands: [{ id: 'trill-line', glyph: '\uE566' }] },
   { label: 'Pedal', commands: [{ id: 'pedal', glyph: '\uE650' }] },
   { label: 'Sticking', commands: [{ id: 'sticking-r', glyph: 'R' }, { id: 'sticking-l', glyph: 'L' }] },
+  // Drum strokes: a buzz roll (not in the general palette), and marks a drum uses too (accent, open and
+  // closed hi-hat, tremolo strokes), gathered for drum parts.
+  { label: 'Drum', commands: [
+    { id: markCommandId('accent'), glyph: MARK_GLYPHS.accent }, { id: markCommandId('marcato'), glyph: MARK_GLYPHS.marcato },
+    { id: markCommandId('open'), glyph: MARK_GLYPHS.open }, { id: markCommandId('stopped'), glyph: MARK_GLYPHS.stopped },
+    { id: markCommandId('buzz-roll'), glyph: MARK_GLYPHS['buzz-roll'] },
+    { id: markCommandId('tremolo-1'), glyph: MARK_GLYPHS['tremolo-1'] }, { id: markCommandId('tremolo-2'), glyph: MARK_GLYPHS['tremolo-2'] },
+    { id: markCommandId('tremolo-3'), glyph: MARK_GLYPHS['tremolo-3'] },
+    { id: 'drum-ghost', glyph: '(\u25CF)' },
+  ] },
   { label: 'Colour', commands: NOTE_COLOR_IDS.map(color => ({ id: `color-${color}`, glyph: color === 'auto' ? 'auto' : '\u25A0', ...(NOTE_COLORS[color] ? { color: NOTE_COLORS[color] } : {}) })) },
   { label: 'Cue note', commands: [{ id: 'cue-note', glyph: '\uE0A4' }] },
   { label: 'Notehead', commands: NOTEHEADS.map(shape => ({ id: `notehead-${notehead(shape)}`, glyph: NOTEHEAD_GLYPHS[shape] })) },

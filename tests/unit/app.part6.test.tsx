@@ -35,7 +35,7 @@ const notationMocks = vi.hoisted(() => {
     addMusicXmlSlur: edit('slur'), removeMusicXmlSlur: edit('no-slur'), addMusicXmlGraceSlur: edit('grace-slur'), removeMusicXmlGraceSlur: edit('no-grace-slur'), addMusicXmlGlissando: edit('glissando'), removeMusicXmlGlissando: edit('no-glissando'),
     addMusicXmlOttava: edit('ottava'), removeMusicXmlOttava: edit('no-ottava'), addMusicXmlSlurRange: edit('slur-range'), removeMusicXmlSlurRange: edit('no-slur-range'), addMusicXmlOttavaRange: edit('ottava-range'), removeMusicXmlOttavaRange: edit('no-ottava-range'),
     inspectMusicXmlSpelling: vi.fn(() => ({ spelling: 'auto', available: ['auto', 'sharp', 'flat'] })), setMusicXmlSpelling: edit('spelling'), transposeMusicXmlBeats: edit('moved'),
-    inspectMusicXmlNoteStyle: vi.fn(() => ({ stem: 'auto', notehead: 'normal', cue: false, rest: false })), setMusicXmlStems: edit('stems'), setMusicXmlNoteheads: edit('noteheads'), setMusicXmlBeams: edit('beams'), setMusicXmlCues: edit('cues'), setMusicXmlColors: edit('colors'), setMusicXmlCourtesy: edit('courtesy'), inspectSticking: vi.fn(() => null), inspectMusicXmlPedal: vi.fn(() => false), addMusicXmlPedal: edit('pedal'), removeMusicXmlPedal: edit('no-pedal'), toggleSticking: edit('sticking'),
+    inspectMusicXmlNoteStyle: vi.fn(() => ({ stem: 'auto', notehead: 'normal', cue: false, rest: false })), setMusicXmlStems: edit('stems'), setMusicXmlNoteheads: edit('noteheads'), setMusicXmlBeams: edit('beams'), setMusicXmlCues: edit('cues'), setMusicXmlColors: edit('colors'), setMusicXmlCourtesy: edit('courtesy'), inspectSticking: vi.fn(() => null), inspectMusicXmlPedal: vi.fn(() => false), addMusicXmlPedal: edit('pedal'), removeMusicXmlPedal: edit('no-pedal'), toggleSticking: edit('sticking'), setMusicXmlGhost: edit('ghost'),
     inspectMusicXmlClef: vi.fn(() => ({ here: null as string | null, effective: null as string | null })), setMusicXmlClef: edit('clef'),
     inspectMusicXmlKey: vi.fn(() => ({ here: null as number | null, effective: 0 })), setMusicXmlKey: edit('key'),
     inspectMusicXmlNavigation: vi.fn(() => [] as string[]), setMusicXmlNavigation: edit('navigation'),
@@ -851,6 +851,15 @@ describe('workspace application', () => {
     // Sticking is written over the hit; a source the engine cannot read is refused.
     runCommand('Sticking: right hand (R)');
     expect(withRibbonCommand('Sticking: right hand (R)', element => element)).toBeTruthy();
+    // A ghost note draws the selected hit in parentheses, and the same command on a ghost note clears it.
+    fireEvent.click(screen.getByTestId('choose-note'));
+    runCommand('Ghost note (in parentheses)');
+    expect(notationMocks.setMusicXmlGhost).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), expect.anything(), true);
+    notationMocks.inspectMusicXmlNoteStyle.mockReturnValue({ stem: 'auto', notehead: 'normal', cue: false, rest: false, ghost: true });
+    fireEvent.click(screen.getByTestId('choose-note'));
+    runCommand('Ghost note (in parentheses)');
+    expect(notationMocks.setMusicXmlGhost).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), expect.anything(), false);
+    notationMocks.inspectMusicXmlNoteStyle.mockReturnValue({ stem: 'auto', notehead: 'normal', cue: false, rest: false });
     // Changing a fret in the context dialog is guarded by the selected hit's MusicXML identity.
     fireEvent.click(screen.getByTestId('choose-note'));
     fireEvent.change(fretInput(), { target: { value: '3' } });

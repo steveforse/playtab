@@ -8,7 +8,8 @@ import { rhythmLanes, type RhythmPosition } from './time';
 import { sourceBeatGroups } from './records';
 import { tabStaffOf } from '../percussionStaff';
 
-export type MarkGroup = 'articulation' | 'ornament' | 'tremolo' | 'fermata' | 'arpeggio' | 'bowing' | 'breath' | 'harmonic';
+// 'drum' marks are offered only in the drum palette (they are not in the general Tremolo group).
+export type MarkGroup = 'articulation' | 'ornament' | 'tremolo' | 'fermata' | 'arpeggio' | 'bowing' | 'breath' | 'harmonic' | 'drum';
 
 export type MarkSpec = {
   label: string;
@@ -52,6 +53,8 @@ export const MARKS = {
   'tremolo-1': { label: 'Tremolo, 1 stroke', group: 'tremolo', container: 'ornaments', element: 'tremolo', attributes: { type: 'single' }, text: '1', exclusive: 'tremolo' },
   'tremolo-2': { label: 'Tremolo, 2 strokes', group: 'tremolo', container: 'ornaments', element: 'tremolo', attributes: { type: 'single' }, text: '2', exclusive: 'tremolo' },
   'tremolo-3': { label: 'Tremolo, 3 strokes', group: 'tremolo', container: 'ornaments', element: 'tremolo', attributes: { type: 'single' }, text: '3', exclusive: 'tremolo' },
+  // An unmeasured tremolo with no strokes is a buzz roll (alphaTab draws it as one).
+  'buzz-roll': { label: 'Buzz roll', group: 'drum', container: 'ornaments', element: 'tremolo', attributes: { type: 'unmeasured' }, text: '0', exclusive: 'tremolo' },
   fermata: { label: 'Fermata', group: 'fermata', container: null, element: 'fermata', text: 'normal', exclusive: 'fermata', onRest: true },
   'fermata-short': { label: 'Short fermata', group: 'fermata', container: null, element: 'fermata', text: 'angled', exclusive: 'fermata', onRest: true },
   'fermata-long': { label: 'Long fermata', group: 'fermata', container: null, element: 'fermata', text: 'square', exclusive: 'fermata', onRest: true },

@@ -104,6 +104,7 @@ export type EditorCommandContext = {
   changeNotehead: (shape: Notehead) => void;
   changeBeam: (beam: BeamMode) => void;
   changeColor: (color: NoteColor) => void;
+  changeGhost: (ghost: boolean) => void;
   changeCourtesy: (courtesy: boolean) => void;
   changeSticking: (hand: Sticking) => void;
   changePedal: (on: boolean) => void;
@@ -166,7 +167,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     openClearRange, openCutDialog, openFeelDialog, openGraceDialog, openInsertBeat, openLyricDialog, openMeterDialog, openPasteDialog,
     openPickupDialog, openRepeatDialog, openSettingsDialog, openPartsDialog, openStandaloneDialog, openTempoDialog, passage, pendingTie, playReason, playerControls,
     previewDeleteMeasure, previewDuplicateMeasure, rangeReason, removeSelectedTie, requestRemoval, secondVoice, selectedNoteCount, selectWholeMeasure,
-    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeStemShift, changeNotehead, changeBeam, changeCue, changeColor, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeTrillLine, selectedTrillLine, changeTwoNoteTremolo, selectedTwoNoteTremolo, changeMeasureRepeat, selectedMeasureRepeat, changeBarline, selectedBarline, changeSystemBreak, selectedSystemBreak, drumPart, selectedSpelling, changeSpelling, changeQuarterTone, movePitch, selectedRhythm, selectedTechniques, selectedTransitions, selectedTie, selectedTriplet, selectedTupletLocked, selection,
+    selectedHasAfterGrace, selectedHasGrace, selectedMarks, selectedDynamics, changeDynamic, changeHairpin, selectedSpanners, changeSpanner, changeOttava, selectedNavigation, changeNavigation, selectedClef, selectedKey, changeClef, changeKey, selectedNoteStyle, changeStem, changeStemShift, changeNotehead, changeBeam, changeCue, changeColor, changeGhost, changeCourtesy, changeSticking, selectedSticking, changePedal, selectedPedal, changeTrillLine, selectedTrillLine, changeTwoNoteTremolo, selectedTwoNoteTremolo, changeMeasureRepeat, selectedMeasureRepeat, changeBarline, selectedBarline, changeSystemBreak, selectedSystemBreak, drumPart, selectedSpelling, changeSpelling, changeQuarterTone, movePitch, selectedRhythm, selectedTechniques, selectedTransitions, selectedTie, selectedTriplet, selectedTupletLocked, selection,
     setHelpOpen, setPassage, toggleMark, toggleSecondVoice, tupletReason, updateSelectionFret } = context;
   const barlineRange = selection && passage && withinPassage(passage, selection) ? passage : null;
   const firstBarlineMeasure = barlineRange?.start.measure ?? selection?.measure;
@@ -289,6 +290,15 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
     pedal: { label: 'Pedal mark', pressed: selectedPedal, disabled: !selection, reason: 'Select a beat first',
       title: 'Sustain pedal down at the first beat and up at the last of the selected range (or from this beat to the end of the measure)',
       run: () => changePedal(!selectedPedal) } satisfies EditorCommand,
+    // A ghost note: its head drawn in parentheses, as a soft drum stroke.
+    'drum-ghost': (() => {
+      const unavailable = !selection ? 'Select a note first'
+        : !drumPart ? 'Ghost notes are for drum parts'
+          : !selectedNoteStyle || selectedNoteStyle.rest ? 'Select a note, not a rest' : undefined;
+      return { label: 'Ghost note (in parentheses)', pressed: selectedNoteStyle?.ghost === true, disabled: Boolean(unavailable), reason: unavailable,
+        title: 'Draw the selected drum hit\'s head in parentheses (a ghost note); again takes it off',
+        run: () => changeGhost(selectedNoteStyle?.ghost !== true) } satisfies EditorCommand;
+    })(),
     'courtesy-accidental': (() => {
       const unavailable = !selection ? 'Select a note first'
         : !selectedSpelling || !selectedSpelling.available.length ? 'Select a note, not a rest'
