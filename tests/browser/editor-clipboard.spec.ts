@@ -4,6 +4,8 @@ import { enterEditMode } from './support/edit';
 import { shownScore } from './support/shown';
 import { runCommand } from './support/ribbon';
 import { chooseVoice } from './support/tools';
+import { selectPosition } from './support/navigate';
+import { clearRange, extendRangeTo } from './support/notes-edit';
 import { DOMParser } from '@xmldom/xmldom';
 
 test('ED-20 copies a whole measure and pastes it before another, keeping internal spans', async ({ page }, testInfo) => {
@@ -28,19 +30,21 @@ test('ED-20 copies a whole measure and pastes it before another, keeping interna
   await expect(page.getByRole('status').filter({ hasText: 'Copied 1 measure (1).' })).toBeVisible();
   await expect(shownScore(page).getByText('Clipboard: 1 measure from “Rich editor exercise”.')).toBeVisible();
 
-  await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
+  await clearRange(page);
+  await selectPosition(page, 2, 1);
   await runCommand(page, 'Paste passage…');
   const dialog = page.getByRole('dialog', { name: 'Paste passage' });
   await expect(dialog.getByRole('alert')).toContainText('Pasting before measure 2 would split a tie');
   await expect(dialog.getByRole('button', { name: 'Paste' })).toBeDisabled();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('1');
+  await selectPosition(page, 1, 1);
   await runCommand(page, 'Paste passage…');
   await expect(dialog.getByRole('note')).toContainText('a tie that crosses the passage edge; repeat barlines');
   await dialog.screenshot({ path: testInfo.outputPath('paste-dialog.png') });
   await dialog.getByRole('button', { name: 'Paste' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Pasted 1 measure before measure 1; they are now measures 1–1.' })).toBeVisible();
-  await expect(page.getByRole('combobox', { name: 'Selection measure' }).locator('option')).toHaveCount(3);
+  // The pasted score has a third measure to select.
+  await selectPosition(page, 3, 1);
   await expect(notation.locator('svg text').filter({ hasText: /^H$/ })).toHaveCount(2);
   await notation.screenshot({ path: testInfo.outputPath('pasted-score.png') });
   await openFile(page, '＋ Save to library');
@@ -82,8 +86,7 @@ test('ED-20 cuts a measure to rests and pastes it over another selected measure'
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await chooseVoice(page, 2);
   await runCommand(page, 'Set range start');
-  await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
-  await page.getByRole('combobox', { name: 'Selection beat' }).selectOption('3');
+  await extendRangeTo(page, 2, 3);
   await runCommand(page, 'Set range end');
   await runCommand(page, 'Cut passage…');
   await expect(page.getByRole('alert')).toContainText('Cutting these measures is blocked by a protected keep attachment');
@@ -106,7 +109,8 @@ test('ED-20 cuts a measure to rests and pastes it over another selected measure'
   await expect(page.getByRole('status').filter({ hasText: 'Cut measure 1 to the clipboard; the measures now hold rests.' })).toBeVisible();
   await expect(notation.locator('svg text').filter({ hasText: /^0$/ })).toHaveCount(1);
 
-  await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
+  await clearRange(page);
+  await selectPosition(page, 2, 1);
   await runCommand(page, 'Select measure');
   await runCommand(page, 'Paste passage…');
   const paste = page.getByRole('dialog', { name: 'Paste passage' });

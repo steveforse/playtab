@@ -2,8 +2,9 @@ import { expectSaved } from './support/save';
 import { importAscii, openFile } from './support/file';
 import { openLibrary } from './support/library';
 import { expect, test } from './fixtures';
-import { applyFret, moveSelectedNote, properties } from './support/tools';
+import { moveSelectedNote, properties } from './support/tools';
 import { enterEditMode } from './support/edit';
+import { editFret, selectPosition } from './support/navigate';
 import { exportAscii } from '../../app/frontend/music/ascii';
 import { demo } from '../../app/frontend/music/score';
 import { DOMParser } from '@xmldom/xmldom';
@@ -16,9 +17,7 @@ test('ED-03 applies a fret field edit and moves a note to another string', async
   const note = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   const box = (await note.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  const fret = page.getByLabel('Fret', { exact: true });
-  await fret.fill('12');
-  await applyFret(page);
+  await editFret(page, 12);
   await expect(properties(page)).toContainText('Fret 12');
   await expect(notation.locator('svg text').filter({ hasText: /^12$/ })).toHaveCount(1);
   await moveSelectedNote(page, 2);
@@ -34,9 +33,9 @@ test('ED-03 validates fret field values before mutating the score', async ({ pag
   const note = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   const box = (await note.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.getByLabel('Fret', { exact: true }).fill('37');
-  await applyFret(page);
+  const dialog = await editFret(page, 37);
   await expect(page.getByRole('alert')).toContainText('0 to 36');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(properties(page)).toContainText('Fret 0');
 });
 
@@ -52,8 +51,7 @@ test('ED-03 moves an imported note without breaking paired notation', async ({ p
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await moveSelectedNote(page, 2);
   await expect(properties(page)).toContainText('String 2');
-  await page.getByLabel('Fret', { exact: true }).fill('7');
-  await applyFret(page);
+  await editFret(page, 7);
   await expect(properties(page)).toContainText('Fret 7');
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
@@ -75,17 +73,18 @@ test('inspector navigation edits the newly selected imported note, not the previ
   const box = (await note.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(properties(page)).toContainText('String 1');
-  await page.getByLabel('Fret', { exact: true }).fill('37');
-  await page.getByLabel('Selection beat').selectOption('2');
-  await expect(properties(page)).toContainText('Beat 1');
+  const refused = await editFret(page, 37);
   await expect(page.getByRole('alert')).toContainText('0 to 36');
-  await page.getByLabel('Fret', { exact: true }).fill('5');
-  await page.getByLabel('Selection beat').selectOption('2');
-  await page.getByLabel('Selection string').selectOption('3');
+  await refused.getByRole('button', { name: 'Cancel' }).click();
+  await editFret(page, 5);
+  await expect(properties(page)).toContainText('Fret 5');
+  await selectPosition(page, 1, 2);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
   await expect(properties(page)).toContainText('Beat 2');
+  await expect(properties(page)).toContainText('String 3');
   await expect(properties(page)).toContainText('Fret 0');
-  await page.getByLabel('Fret', { exact: true }).fill('7');
-  await applyFret(page);
+  await editFret(page, 7);
   await expect(properties(page)).toContainText('Fret 7');
   await openFile(page, '＋ Save to library');
   await expectSaved(page);
@@ -115,8 +114,7 @@ test('ED-09 promotes a native high-fret edit as one undoable change and saves Mu
   const note = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
   const box = (await note.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.getByLabel('Fret', { exact: true }).fill('28');
-  await applyFret(page);
+  await editFret(page, 28);
   await expect(properties(page)).toContainText('Fret 28');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(properties(page)).toContainText('Fret 0');
@@ -177,16 +175,16 @@ test('selects and fills any string of a rest by pointer', async ({ page }) => {
   const strings = new Set<string>();
   for (let y = box.y; y < box.y + box.height && strings.size < 5; y += 4) {
     await page.mouse.click(box.x + 200, y);
-    const match = (await status.textContent())?.match(/^M1 B1 S(\d) · whole rest$/);
+    const match = (await status.textContent())?.match(/^Measure 1 · Beat 1 · String (\d) · whole rest$/);
     if (match) strings.add(match[1]);
   }
   expect([...strings].sort()).toEqual(['1', '2', '3', '4', '5']);
   await page.mouse.click(box.x + 200, box.y + 1);
   for (let y = box.y; y < box.y + box.height; y += 4) {
     await page.mouse.click(box.x + 200, y);
-    if ((await status.textContent())?.startsWith('M1 B1 S3')) break;
+    if ((await status.textContent())?.startsWith('Measure 1 · Beat 1 · String 3 ')) break;
   }
   await page.keyboard.press('5');
-  await expect(status).toContainText('M1 B1 S3 · fret 5');
+  await expect(status).toContainText('Measure 1 · Beat 1 · String 3 · Fret 5');
   await expect(notation.locator('svg text').filter({ hasText: /^5$/ })).toHaveCount(1);
 });
