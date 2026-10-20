@@ -275,6 +275,45 @@ class Tef2PdfRasterRecognizerTest < ActiveSupport::TestCase
     assert_nil recognizer.send(:lyrics, words_only), "single words are not lyric lines"
   end
 
+test "finds a printed lyric heading that OCR reads with a leading ampersand or without one" do
+  recognizer = Tef2::PdfRasterRecognizer.new
+  system = { page: 0, top: 400, bottom: 423, bars: [ 100, 200, 300 ], measure_start: 0, events: [] }
+  line = ->(text, y, confidence = 92, x = 72) { { text: text, x: x, y: y, confidence: confidence, visual: true } }
+  pages = [ { systems: [ system ], texts: [
+    line.call("& LYRICS CHORDS", 700),
+    line.call("Verse one line", 660),
+    line.call("t i m a", 380)
+  ] } ]
+
+  assert_equal "Verse one line", recognizer.send(:lyrics, pages)
+
+  pages[0][:texts][0] = line.call("LYRICS CHORDS", 700)
+  assert_equal "Verse one line", recognizer.send(:lyrics, pages)
+end
+
+test "keeps the words after a heading that OCR merged into the first lyric line" do
+  recognizer = Tef2::PdfRasterRecognizer.new
+  system = { page: 0, top: 400, bottom: 423, bars: [ 100, 200, 300 ], measure_start: 0, events: [] }
+  line = ->(text, y, confidence = 92, x = 72) { { text: text, x: x, y: y, confidence: confidence, visual: true } }
+  pages = [ { systems: [ system ], texts: [
+    line.call("it LYRICS Yankee Doodle, keep up,", 660),
+    line.call("Mind the music and the step,", 640),
+    line.call("LYRICS", 700, 92, 40),
+    line.call("t i m a", 380)
+  ] } ]
+
+  assert_equal "Yankee Doodle, keep up,\nMind the music and the step,", recognizer.send(:lyrics, pages)
+end
+
+test "reads a heading only from uppercase words, not from lyric text" do
+  recognizer = Tef2::PdfRasterRecognizer.new
+
+  assert_nil recognizer.send(:lyric_heading_remainder, "Sing the lyrics here")
+  assert_equal "", recognizer.send(:lyric_heading_remainder, "LYRICS & CHORDS.")
+  assert_equal "He little dirt", recognizer.send(:lyric_heading_remainder, "LYRICS He little dirt")
+  assert_equal "Line one", recognizer.send(:lyric_heading_remainder, "VERSE LYRICS AND CHORDS Line one")
+end
+
   test "keeps imported scanned lyrics out of the not-imported warning" do
     recognizer = Tef2::PdfRasterRecognizer.new
     score = { tuning_label: "gDGBD", notes: [], techniques: [], lyrics: "VERSE\nLow and high", warnings: [] }
