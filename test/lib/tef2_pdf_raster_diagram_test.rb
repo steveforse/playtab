@@ -88,6 +88,39 @@ class Tef2PdfRasterDiagramTest < ActiveSupport::TestCase
     assert_equal "", call(:raster_diagram_label_name, "")
   end
 
+  test "a label band drops the neighbouring grid's label, which is centred over that grid" do
+    width = 200
+    fill = lambda do |pixels, x0, x1, y0, y1|
+      (y0..y1).each { |y| (x0..x1).each { |x| pixels.setbyte(y * width + x, 0) } }
+    end
+    # Two grids 26 pt apart: the first grid's margin band reaches into the second grid's label.
+    first = { left: 30.0, right: 46.0, top: 150.0, bottom: 130.0, columns: [ 30.0, 46.0 ] }
+    second = { left: 56.0, right: 72.0, top: 150.0, bottom: 130.0, columns: [ 56.0, 72.0 ] }
+    pixels = "\xff".b * (width * 200)
+    fill.call(pixels, 36, 40, 38, 44)
+    fill.call(pixels, 53, 60, 38, 44)
+    band = call(:raster_diagram_label_band, first, [], [ first, second ], Page.new(200), pixels, width, 1, 1)
+    assert_equal [ 36, 5, 38, 44 ], band.values_at(:left, :width, :top, :bottom)
+    assert_includes band[:hidden], 38 * width + 55
+    assert_equal [ 53, 8, 38, 44 ], call(:raster_diagram_label_band, second, [], [ first, second ], Page.new(200), pixels, width, 1, 1).values_at(:left, :width, :top, :bottom)
+
+    only_neighbour = "\xff".b * (width * 200)
+    fill.call(only_neighbour, 53, 60, 38, 44)
+    assert_nil call(:raster_diagram_label_band, first, [], [ first, second ], Page.new(200), only_neighbour, width, 1, 1)
+  end
+
+  test "label components are grouped by touching ink and reported in band-local cells" do
+    mask = [
+      true, true, false, false,
+      false, false, false, true,
+      false, false, false, true
+    ]
+    components = call(:raster_band_components, mask, 4, 3)
+    assert_equal [ [ 0, 1 ], [ 3, 3 ] ], components.map { |component| [ component[:left], component[:right] ] }
+    assert_equal [ [ 0, 1 ], [ 7, 11 ] ], components.map { |component| component[:cells].sort.minmax }
+    assert_empty call(:raster_band_components, [ false ] * 4, 2, 2)
+  end
+
   test "thin fret bars retain both edges and stacks widen to cover overlapping bars" do
     rows = [ [ 20, 40, 10 ], [ 19, 41, 15 ], [ 18, 42, 20 ] ]
     stacks = call(:raster_diagram_stacks, rows, 1, 1)

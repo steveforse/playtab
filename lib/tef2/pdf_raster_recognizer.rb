@@ -2098,7 +2098,7 @@ module Tef2
       tile_height = DIAGRAM_LABEL_TARGET_ROWS
       pitch = tile_height + DIAGRAM_LABEL_TILE_GAP_ROWS
       bands = grids.each_with_index.map do |grid, index|
-        raster_diagram_label_band(grid, dots[index], page, pixels, width, scale_x, scale_y)
+        raster_diagram_label_band(grid, dots[index], grids, page, pixels, width, scale_x, scale_y)
       end
       atlas = "\xff".b * (tile_width * pitch * grids.length)
       bands.each_with_index do |band, index|
@@ -2113,7 +2113,8 @@ module Tef2
           target = (index * pitch + target_row) * tile_width
           columns.times do |column|
             x = band[:left] + column
-            value = band[:barres].any? { |x0, x1, by| by == source_row && x.between?(x0, x1) } ? 255 : pixels.getbyte(source_row * width + x)
+            pixel = source_row * width + x
+            value = band[:hidden].include?(pixel) ? 255 : pixels.getbyte(pixel)
             atlas.setbyte(target + column, value < OCR_PIXEL ? 0 : 255)
           end
         end
@@ -2190,9 +2191,14 @@ module Tef2
 
     # The band above the grid that holds the chord name: the ink rows between
     # the top of the band and the first blank row, which is where the grid's
-    # markers begin.
-    def raster_diagram_label_band(grid, grid_dots, page, pixels, width, scale_x, scale_y)
+    # markers begin. A neighbouring grid's label can reach into this band, so
+    # each ink component is kept only when its centre is not over another grid:
+    # a label is centred on its own grid. A barre printed above the nut is
+    # hidden too: it is the ink as wide as the grid, and its outline merges with
+    # the letters.
+    def raster_diagram_label_band(grid, grid_dots, grids, page, pixels, width, scale_x, scale_y)
       height = pixels.length / width
+      neighbours = grids.reject { |other| other.equal?(grid) }
       left = [ ((grid[:left] - DIAGRAM_LABEL_SIDE_PT) / scale_x).floor, 0 ].max
       right = [ ((grid[:right] + DIAGRAM_LABEL_SIDE_PT) / scale_x).ceil, width - 1 ].min
       top = [ ((page.height - (grid[:top] + DIAGRAM_LABEL_PT[1])) / scale_y).floor, 0 ].max
@@ -2204,21 +2210,68 @@ module Tef2
 
       gap = (first..bottom).find { |y| !raster_diagram_band_ink?(pixels, width, y, left, right, grid_dots) }
       last = gap ? gap - 1 : bottom
-      # A barre printed above the nut occupies the same band as the name, and
-      # its outline merges with the letters. It is the ink as wide as the grid;
-      # the letters are narrower.
       grid_width = ((grid[:right] - grid[:left]) / scale_x).floor
-      barres = []
+      hidden = Set.new
       (first..last).each do |y|
-        raster_diagram_barre_runs(pixels.byteslice(y * width, width), left, right, grid_width).each { |x0, x1| barres << [ x0, x1, y ] }
+        raster_diagram_barre_runs(pixels.byteslice(y * width, width), left, right, grid_width).each do |x0, x1|
+          (x0..x1).each { |x| hidden << y * width + x }
+        end
       end
-      columns = (left..right).select do |x|
-        (first..last).any? { |y| raster_diagram_pixel_ink?(pixels, width, x, y, grid_dots) && barres.none? { |x0, x1, by| by == y && x.between?(x0, x1) } }
+      band_width = right - left + 1
+      rows = last - first + 1
+      mask = Array.new(band_width * rows, false)
+      (first..last).each do |y|
+        (left..right).each do |x|
+          mask[(y - first) * band_width + (x - left)] =
+            raster_diagram_pixel_ink?(pixels, width, x, y, grid_dots) && !hidden.include?(y * width + x)
+        end
       end
-      return if columns.empty?
+      components = raster_band_components(mask, band_width, rows)
+      rejected, kept = components.partition do |component|
+        centre = (left + (component[:left] + component[:right]) / 2.0) * scale_x
+        neighbours.any? { |other| centre.between?(other[:left], other[:right]) }
+      end
+      rejected.each do |component|
+        component[:cells].each { |cell| hidden << (first + cell / band_width) * width + left + cell % band_width }
+      end
+      return if kept.empty?
 
-      { top: first, bottom: last, left: columns.min, width: columns.max - columns.min + 1,
-        rows: last - first + 1, columns: columns.max - columns.min + 1, barres: barres }
+      columns = kept.flat_map { |component| (component[:left]..component[:right]).to_a }
+      { top: first, bottom: last, left: left + columns.min, width: columns.max - columns.min + 1,
+        rows: rows, columns: columns.max - columns.min + 1, hidden: hidden }
+    end
+
+    # Ink components of a band mask, each as its band-local cells and the
+    # leftmost and rightmost columns they cover. A band is one label tall, so
+    # a plain flood fill is enough.
+    def raster_band_components(mask, width, height)
+      seen = Array.new(mask.length, false)
+      components = []
+      mask.each_index do |start|
+        next if seen[start] || !mask[start]
+
+        seen[start] = true
+        stack = [ start ]
+        cells = []
+        until stack.empty?
+          cell = stack.pop
+          cells << cell
+          current_y, current_x = cell.divmod(width)
+          [ [ current_x - 1, current_y ], [ current_x + 1, current_y ],
+            [ current_x, current_y - 1 ], [ current_x, current_y + 1 ] ].each do |neighbor_x, neighbor_y|
+            next unless neighbor_x.between?(0, width - 1) && neighbor_y.between?(0, height - 1)
+
+            neighbor = neighbor_y * width + neighbor_x
+            next if seen[neighbor] || !mask[neighbor]
+
+            seen[neighbor] = true
+            stack << neighbor
+          end
+        end
+        xs = cells.map { |cell| cell % width }
+        components << { cells: cells, left: xs.min, right: xs.max }
+      end
+      components
     end
 
     # Ink runs in the band at least as wide as the grid: the barre's outline.
