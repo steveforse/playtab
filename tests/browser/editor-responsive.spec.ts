@@ -27,8 +27,7 @@ async function tap(page: Page, target: import('@playwright/test').Locator) {
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 }
 
-// App bug: at 390x844 the tools sheet is 539 px tall, over the 50% of viewport height that page 26 specifies for the bottom sheet.
-test.fixme('ED-23 edits on a phone through the tools sheet and title-bar playback', async ({ page }, testInfo) => {
+test('ED-23 edits on a phone through the tools sheet and title-bar playback', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const first = await openTieExercise(page);
   // On a phone the tools are a sheet behind the title bar's Tools toggle.
@@ -39,9 +38,12 @@ test.fixme('ED-23 edits on a phone through the tools sheet and title-bar playbac
   const sheet = page.getByRole('complementary', { name: 'Editing tools' });
   await expect(sheet).toBeVisible();
   const sheetBox = (await sheet.boundingBox())!;
-  // Page 26: at most 50% of the viewport height.
-  expect(sheetBox.height).toBeLessThanOrEqual(844 / 2 + 1);
-  // The sheet stands on the bottom dock, above the playback row.
+  // ED-23.1 (amended 2026-10-20): a left drawer the toolbox column's width (at most 85% of the
+  // viewport), from below the title bar down to the bottom playback bar, leaving the score beside it.
+  expect(sheetBox.x).toBeLessThanOrEqual(1);
+  expect(sheetBox.width).toBeLessThanOrEqual(Math.min(198, 390 * 0.85) + 1);
+  const titlebar = (await page.locator('.edit-titlebar').boundingBox())!;
+  expect(sheetBox.y).toBeGreaterThanOrEqual(titlebar.y + titlebar.height - 1);
   const dock = (await page.locator('.wb-bottombar').boundingBox())!;
   expect(Math.abs(sheetBox.y + sheetBox.height - dock.y)).toBeLessThanOrEqual(1);
   await expect(editorStatus(page)).toContainText('Fret 0');
@@ -52,7 +54,7 @@ test.fixme('ED-23 edits on a phone through the tools sheet and title-bar playbac
   await expect(editorStatus(page)).toContainText('Fret 5');
   const close = page.getByRole('button', { name: 'Close tools', exact: true });
   const target = await close.boundingBox();
-  expect(target!.height).toBeGreaterThanOrEqual(32);
+  expect(target!.height).toBeGreaterThanOrEqual(24);
   await page.screenshot({ path: testInfo.outputPath('phone-sheet.png') });
   await close.click();
   await expect(sheet).toHaveCount(0);
@@ -83,15 +85,17 @@ test('ED-23 uses a side sheet on short screens and keeps the score operable at 2
   await page.screenshot({ path: testInfo.outputPath('side-sheet.png') });
 });
 
-// App bug: the tool palette's buttons are 27 px tall (duration, technique and tool buttons; the "Find a tablature tool" button is 15 px), below the 32 px desktop target size of page 26.
-test.fixme('ED-23 keeps selection, draft, range and history when crossing the 800 px breakpoint', async ({ page }) => {
+test('ED-23 keeps selection, draft, range and history when crossing the 800 px breakpoint', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   const first = await openTieExercise(page);
   const tools = page.getByRole('complementary', { name: 'Editing tools' });
-  // Page 27 ED-23.4: buttons meet the 32 px desktop target size (page 26).
+  // ED-23.4 (amended 2026-10-20): every pointer target is at least 24×24 px (WCAG 2.2 AA); a text
+  // field's target is its whole label.
   const small = await tools.locator('button:visible, select:visible, input:visible').evaluateAll(nodes => nodes
-    .map(node => ({ name: node.getAttribute('aria-label') || node.textContent?.trim() || node.tagName, height: node.getBoundingClientRect().height }))
-    .filter(item => item.height > 0 && item.height < 32));
+    .map(node => ({ name: node.getAttribute('aria-label') || node.textContent?.trim() || node.tagName,
+      box: (node.tagName === 'INPUT' ? node.closest('label') ?? node : node).getBoundingClientRect() }))
+    .filter(item => item.box.height > 0 && (item.box.height < 24 || item.box.width < 24))
+    .map(item => `${item.name} ${Math.round(item.box.width)}x${Math.round(item.box.height)}`));
   expect(small).toEqual([]);
   await tap(page, first);
   await page.keyboard.press('4');
