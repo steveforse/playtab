@@ -176,7 +176,8 @@ function HandTools({ techniques, onHand, open, onToggle }: {
 function glyphFor(id: string, command: EditorCommand): Pick<ToolboxEntry, 'glyph' | 'glyphKind' | 'color'> {
   const notationGlyph = NOTATION_GLYPHS.find(item => item.id === id);
   if (notationGlyph) {
-    return { glyph: notationGlyph.glyph, glyphKind: /[\uE000-\uF8FF]/.test(notationGlyph.glyph) || notationGlyph.glyph === '⌒' ? 'music' : 'text', color: notationGlyph.color };
+    const glyph = notationGlyph.caption ? <>{notationGlyph.glyph}<span className="contextual-toolbox-glyph-caption">{notationGlyph.caption}</span></> : notationGlyph.glyph;
+    return { glyph, glyphKind: /[\uE000-\uF8FF]/.test(notationGlyph.glyph) || notationGlyph.glyph === '⌒' ? 'music' : 'text', color: notationGlyph.color };
   }
   if (TUPLET_RATIOS[id]) return { glyph: TUPLET_RATIOS[id], glyphKind: 'tuplet' };
   const icon = commandIcon(id, command);

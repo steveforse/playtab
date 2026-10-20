@@ -338,6 +338,52 @@ Kept and forced in a unit test instead: `save` dropping a response that arrives 
 
 Everything else that was uncovered is being tested, not removed.
 
+## SMuFL glyph audit (2026-10-19)
+
+Every SMuFL code point the palette draws (`app/frontend/editor/notationEntries.ts`), checked against the official SMuFL names (`glyphnames.json` from w3c/smufl) and rendered in Bravura to look at. "Fixed" marks the ones that were wrong and are now corrected in the code, pinned by `tests/unit/palette-glyphs.test.ts`. This covers the palette only; how alphaTab draws the same marks in the score is a separate check.
+
+| Command | Code point | SMuFL name | Result |
+|---|---|---|---|
+| mark-soft-accent | U+E4B4 | articTenutoAccentAbove | WRONG, fixed to U+ED40 articSoftAccentAbove |
+| mark-mordent | U+E56C | ornamentShortTrill | WRONG, fixed to U+E56D ornamentMordent |
+| mark-inverted-mordent | U+E56D | ornamentMordent | WRONG, fixed to U+E56C ornamentShortTrill (the upper mordent, MusicXML `inverted-mordent`; the old mordent and inverted mordent were swapped) |
+| mark-up-bow | U+E610 | stringsDownBow | WRONG, fixed to U+E612 stringsUpBow |
+| mark-down-bow | U+E612 | stringsUpBow | WRONG, fixed to U+E610 stringsDownBow |
+| notehead-inverted-triangle | U+E0C8 | noteheadTriangleUpRightWhite | WRONG, fixed to U+E0C7 noteheadTriangleDownBlack |
+| notehead-slash | U+E104 | noteheadSlashDiamondWhite (a large diamond) | WRONG, fixed to U+E100 noteheadSlashVerticalEnds |
+| glissando | U+EAAE | wiggleArpeggiatoDownArrow | WRONG, fixed to U+EAAF wiggleGlissando |
+| clef-alto, clef-tenor | U+E05C (both) | cClef | Shared glyph; the two now carry captions "alto" and "tenor" |
+| mark-staccatissimo | U+E4A6 | articStaccatissimoAbove | OK |
+| mark-portato | U+E4B2 | articTenutoStaccatoAbove | OK |
+| mark-scoop, mark-plop, mark-doit, mark-falloff | U+E5D0, E5E0, E5D5, E5D8 | brassScoop, brassPlop, brassDoitMedium, brassFallLipMedium | OK |
+| mark-snap-pizzicato, mark-stopped, mark-open | U+E631, E633, E5E7 | pluckedSnapPizzicatoAbove, pluckedLeftHandPizzicato, brassMuteOpen | OK |
+| mark-shake, mark-schleifer | U+E56E, E587 | ornamentTremblement, ornamentSchleifer | OK |
+| mark-breath-mark, mark-caesura | U+E4CE, E4D1 | breathMarkComma, caesura | OK |
+| mark-staccato, -accent, -marcato, -tenuto | U+E4A2, E4A0, E4AC, E4A4 | articStaccatoAbove, articAccentAbove, articMarcatoAbove, articTenutoAbove | OK |
+| mark-trill, -turn, -inverted-turn | U+E566, E567, E568 | ornamentTrill, ornamentTurn, ornamentTurnInverted | OK |
+| mark-tremolo-1..3, tremolo-pair-1..3 | U+E220..E222 | tremolo1..tremolo3 | OK |
+| mark-fermata, -short, -long | U+E4C0, E4C4, E4C6 | fermataAbove, fermataShortAbove, fermataLongAbove | OK |
+| mark-arpeggio-up, -down | U+E634, E635 | arpeggiatoUp, arpeggiatoDown | OK |
+| dynamic p, m, f, r, s, z | U+E520..E525 | dynamicPiano, dynamicMezzo, dynamicForte, dynamicRinforzando, dynamicSforzando, dynamicZ | OK |
+| spell-flat, -natural, -sharp, -double-sharp, -double-flat | U+E260..E264 | accidentalFlat, accidentalNatural, accidentalSharp, accidentalDoubleSharp, accidentalDoubleFlat | OK |
+| quarter-flat, -sharp, three-quarters-flat, -sharp | U+E280..E283 | accidentalQuarterToneFlatStein, accidentalQuarterToneSharpStein, accidentalThreeQuarterTonesFlatZimmermann, accidentalThreeQuarterTonesSharpStein | OK |
+| notehead-normal, -x, -diamond, -square, -circle-x, -cross | U+E0A4, E0A9, E0DB, E0B8, E0B3, E0AF | noteheadBlack, noteheadXBlack, noteheadDiamondBlack, noteheadSquareWhite, noteheadCircleX, noteheadPlusBlack | OK |
+| notehead-triangle | U+E0BE | noteheadTriangleUpBlack | OK |
+| barline-regular, -double, -final, -heavy, -dashed, -dotted | U+E030, E031, E032, E034, E036, E037 | barlineSingle, barlineDouble, barlineFinal, barlineHeavy, barlineDashed, barlineDotted | OK |
+| segno, coda | U+E047, E048 | segno, coda | OK |
+| clef-treble, -treble-8vb, -treble-8va, -bass, -percussion | U+E050, E052, E053, E062, E069 | gClef, gClef8vb, gClef8va, fClef, unpitchedPercussionClef1 | OK |
+| measure-repeat | U+E500 | repeat1Bar | OK |
+| trill-line | U+E566 | ornamentTrill | OK |
+| pedal | U+E650 | keyboardPedalPed | OK |
+| cue-note | U+E0A4 | noteheadBlack | OK |
+| ottava 8va, 8vb, 15ma, 15mb | U+E510, E512, E514, E516 | ottava, ottavaBassa, quindicesima, quindicesimaBassa | OK |
+| hairpin crescendo, diminuendo | U+E53E, E53F | dynamicCrescendoHairpin, dynamicDiminuendoHairpin | OK |
+| harmonic natural, artificial | U+25C7, U+25C6 | not SMuFL (text diamonds) | Deliberate |
+| arrows, check, cross, multiply and other text glyphs | plain Unicode | not SMuFL | Deliberate |
+
+The alphaTab patch (`patches/@coderline+alphatab+1.8.4.patch`, read only) draws E4CE, E4D1, E4A6, E280..E283, E26A and E26B (accidentalParensLeft and Right), and E5D0, E5E0, E5D5 and E5D8. All of them are OK. None needed changing.
+
+
 ## Not done, and where to pick it up
 
 - Courtesy accidentals: the parentheses are drawn with an estimated width (half a staff space each) because alphaTab's loaded font metrics omit those two glyphs. Looked at in a browser (2026-10-11, with the patch applied to the served bundle): "(♯)" reads correctly beside its note; refine the width from Bravura's metadata if it ever looks tight.
@@ -346,6 +392,5 @@ Everything else that was uncovered is being tested, not removed.
 - Mixed-voice ranges for slurs and octave lines (they run along one voice). Marks, stems, noteheads, spelling and pitch moves over a range reach every voice's beats that sound inside it (matched by time, decision 26).
 - Drum notation is built (steps 1–5 of `drum-notation.md`); the percussion staff sits above the tab (decision 36). The percussion clef as a clef change on a *pitched* part still draws pitched notes on its single line.
 - `<print new-system>` line breaks and page breaks (alphaTab's layout ignores them).
-- Palette customisation, and a visual check of the SMuFL code points for the less
-  common glyphs (alto vs tenor clef share one glyph).
+- Palette customisation. The SMuFL code points were checked and corrected (see the SMuFL glyph audit above).
 - Staccatissimo is built (decision 32). Breath marks and caesuras are built too (decision 33). Pedal marks are built (decision 34; this list first said alphaTab could not draw them, which was wrong: it reads `<pedal>`). Harmonics are built too (decision 35); nothing alphaTab can draw is left unoffered. The harmonic case is deliberate, not a missing patch: alphaTab's importer skips `<harmonic>` (TEF imports already write it), and a note it reads as a harmonic takes the sounding pitch as its `realValue`, which the editor's pitch readout, pitch moves and spelling all use, so reading harmonics would change how every harmonic note edits and plays. Doing it properly means giving the editor the written fret instead of `realValue` first. Each would need a new alphaTab rendering patch like the cue-note one; they are rare in the tab music this app is for. The editable set matches every articulation, ornament, bow, fermata, arpeggio and tremolo its importer reads.

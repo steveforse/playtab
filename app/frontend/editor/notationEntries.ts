@@ -33,13 +33,13 @@ const LETTERS: Record<string, string> = { p: '', m: '', f: '', r: ''
 const dynamicGlyph = (dynamic: DynamicId) => [...dynamic].map(letter => LETTERS[letter]).join('');
 
 const MARK_GLYPHS: Record<MarkId, string> = {
-  staccatissimo: '\uE4A6', portato: '\uE4B2', 'soft-accent': '\uE4B4', scoop: '\uE5D0', plop: '\uE5E0', doit: '\uE5D5', falloff: '\uE5D8', 'snap-pizzicato': '\uE631', stopped: '\uE633', open: '\uE5E7', shake: '\uE56E', schleifer: '\uE587', 'harmonic-natural': '\u25C7', 'harmonic-artificial': '\u25C6', 'breath-mark': '\uE4CE', caesura: '\uE4D1',
+  staccatissimo: '\uE4A6', portato: '\uE4B2', 'soft-accent': '\uED40', scoop: '\uE5D0', plop: '\uE5E0', doit: '\uE5D5', falloff: '\uE5D8', 'snap-pizzicato': '\uE631', stopped: '\uE633', open: '\uE5E7', shake: '\uE56E', schleifer: '\uE587', 'harmonic-natural': '\u25C7', 'harmonic-artificial': '\u25C6', 'breath-mark': '\uE4CE', caesura: '\uE4D1',
   staccato: '', accent: '', marcato: '', tenuto: '',
-  trill: '', turn: '', 'inverted-turn': '', mordent: '', 'inverted-mordent': '',
+  trill: '', turn: '', 'inverted-turn': '', mordent: '\uE56D', 'inverted-mordent': '\uE56C',
   'tremolo-1': '', 'tremolo-2': '', 'tremolo-3': '',
   fermata: '', 'fermata-short': '', 'fermata-long': '',
   'arpeggio-up': '', 'arpeggio-down': '',
-  'up-bow': '', 'down-bow': '',
+  'up-bow': '\uE612', 'down-bow': '\uE610',
 };
 
 export const OTTAVA_NAMES: Record<OttavaKind, string> = { '8va': '8va (octave higher)', '8vb': '8vb (octave lower)', '15ma': '15ma (two octaves higher)', '15mb': '15mb (two octaves lower)' };
@@ -69,8 +69,8 @@ export const notehead = (shape: Notehead) => shape.replace(' ', '-');
 export const NOTEHEAD_NAMES: Record<Notehead, string> = { normal: 'Normal notehead', x: 'X notehead', diamond: 'Diamond notehead', triangle: 'Triangle notehead',
   'inverted triangle': 'Inverted triangle notehead', square: 'Square notehead', slash: 'Slash notehead', 'circle-x': 'Circled X notehead', cross: 'Plus notehead' };
 
-const NOTEHEAD_GLYPHS: Record<Notehead, string> = { normal: '', x: '', diamond: '', triangle: '', 'inverted triangle': '',
-  square: '', slash: '', 'circle-x': '', cross: '' };
+const NOTEHEAD_GLYPHS: Record<Notehead, string> = { normal: '', x: '', diamond: '', triangle: '', 'inverted triangle': '\uE0C7',
+  square: '', slash: '\uE100', 'circle-x': '', cross: '' };
 
 export const BARLINE_NAMES: Record<BarlineStyle, string> = { regular: 'Single', double: 'Double', final: 'Final', dashed: 'Dashed', dotted: 'Dotted', heavy: 'Heavy' };
 const BARLINE_GLYPHS: Record<BarlineStyle, string> = { regular: '\uE030', double: '\uE031', final: '\uE032', dashed: '\uE036', dotted: '\uE037', heavy: '\uE034' };
@@ -84,6 +84,7 @@ export const CLEF_NAMES: Record<ClefId | 'auto', string> = { treble: 'Treble cle
   bass: 'Bass clef', alto: 'Alto clef', tenor: 'Tenor clef', percussion: 'Percussion clef', auto: 'Automatic clef (the instrument\'s)' };
 
 const CLEF_GLYPHS: Record<ClefId | 'auto', string> = { treble: '', 'treble-8vb': '', 'treble-8va': '', bass: '', alto: '', tenor: '', percussion: '\uE069', auto: 'auto' };
+const CLEF_CAPTIONS: Partial<Record<ClefId | 'auto', string>> = { alto: 'alto', tenor: 'tenor' };
 
 // A key signature, by its number of sharps (negative: flats), with the major key it names.
 export const KEY_FIFTHS = [-7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7] as const;
@@ -91,7 +92,8 @@ const MAJOR_KEYS = ['C♭', 'G♭', 'D♭', 'A♭', 'E♭', 'B♭', 'F', 'C', 'G
 export const keyName = (fifths: number) => `${MAJOR_KEYS[fifths + 7]} major${fifths ? ` (${Math.abs(fifths)} ${fifths > 0 ? 'sharp' : 'flat'}${Math.abs(fifths) === 1 ? '' : 's'})` : ''}`;
 export const keyCommandId = (fifths: number) => `key-${fifths < 0 ? `flats-${-fifths}` : fifths}`;
 
-export type PaletteGroup = { label: string; commands: { id: string; glyph: string; color?: string }[] };
+// A caption tells apart two commands drawn with one SMuFL glyph (alto and tenor are both cClef).
+export type PaletteGroup = { label: string; commands: { id: string; glyph: string; color?: string; caption?: string }[] };
 
 export const NOTATION_GROUPS: PaletteGroup[] = [
   ...MARK_GROUPS.slice(0, 1).map(([group, label]) => ({ label, commands: marksOf(group).map(mark => ({ id: markCommandId(mark), glyph: MARK_GLYPHS[mark] })) })),
@@ -99,7 +101,7 @@ export const NOTATION_GROUPS: PaletteGroup[] = [
   { label: 'Quarter tone', commands: QUARTER_TONE_IDS.map(quarter => ({ id: `quarter-${quarter}`, glyph: { 'quarter-flat': '\uE280', 'quarter-sharp': '\uE282', 'three-quarters-flat': '\uE281', 'three-quarters-sharp': '\uE283' }[quarter] })) },
   { label: 'Stem length and beam slant', commands: [{ id: 'stem-shift-longer', glyph: '\u2195' }, { id: 'stem-shift-shorter', glyph: '\u2194' }, { id: 'stem-shift-up', glyph: '\u2197' }, { id: 'stem-shift-down', glyph: '\u2198' }, { id: 'stem-shift-reset', glyph: '\u21BA' }] },
   { label: 'Pitch', commands: PITCH_MOVES.map(move => ({ id: move.id, glyph: move.glyph })) },
-  { label: 'Clef', commands: [...CLEFS, 'auto' as const].map(clef => ({ id: `clef-${clef}`, glyph: CLEF_GLYPHS[clef] })) },
+  { label: 'Clef', commands: [...CLEFS, 'auto' as const].map(clef => ({ id: `clef-${clef}`, glyph: CLEF_GLYPHS[clef], caption: CLEF_CAPTIONS[clef] })) },
   { label: 'Key signature', commands: [...KEY_FIFTHS.map(fifths => ({ id: keyCommandId(fifths), glyph: MAJOR_KEYS[fifths + 7] })), { id: 'key-remove', glyph: '✕' }] },
   { label: 'Navigation', commands: NAVIGATION.map(mark => ({ id: `nav-${mark}`, glyph: NAVIGATION_GLYPHS[mark] })) },
   { label: 'Stem', commands: STEMS.map(stem => ({ id: `stem-${stem}`, glyph: STEM_GLYPHS[stem] })) },
@@ -116,7 +118,7 @@ export const NOTATION_GROUPS: PaletteGroup[] = [
   { label: 'Notehead', commands: NOTEHEADS.map(shape => ({ id: `notehead-${notehead(shape)}`, glyph: NOTEHEAD_GLYPHS[shape] })) },
   { label: 'Dynamics', commands: DYNAMICS.map(dynamic => ({ id: dynamicCommandId(dynamic), glyph: dynamicGlyph(dynamic) })) },
   { label: 'Hairpin', commands: [{ id: 'hairpin-crescendo', glyph: '' }, { id: 'hairpin-diminuendo', glyph: '' }] },
-  { label: 'Lines', commands: [{ id: 'slur', glyph: '⌒' }, { id: 'glissando', glyph: '' }] },
+  { label: 'Lines', commands: [{ id: 'slur', glyph: '⌒' }, { id: 'glissando', glyph: '\uEAAF' }] },
   { label: 'Octave line', commands: OTTAVA_KINDS.map(kind => ({ id: `ottava-${kind}`, glyph: OTTAVA_GLYPHS[kind] })) },
   ...MARK_GROUPS.slice(1).map(([group, label]) => ({ label, commands: marksOf(group).map(mark => ({ id: markCommandId(mark), glyph: MARK_GLYPHS[mark] })) })),
 ];
