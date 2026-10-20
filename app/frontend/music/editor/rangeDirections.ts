@@ -25,6 +25,9 @@ export function beatOnset(document: Document, score: model.Score, position: Rhyt
 // What a start or a stop marking means; null leaves a marking out of the spans.
 export type RangeClassifier<K extends string> = (marking: Element) => { role: 'start'; kind: K } | { role: 'stop' } | null;
 
+// Makes the start or the stop marking of a span; `number` tells apart spans that overlap in one staff.
+export type RangeBuilder = (document: Document, role: 'start' | 'stop', number: string) => Element;
+
 export type RangeSpan<K extends string> = { kind: K; staff: number; start: Element; stop: Element | null; startAt: Moment; stopAt: Moment | null };
 
 const spanCache = new WeakMap<Document, Map<string, RangeSpan<string>[]>>();
@@ -97,37 +100,70 @@ export function inspectRange<K extends string>(source: string, score: model.Scor
 // A span from one beat through another of the same voice (in either order).
 // `build` makes the start or the stop marking in the edited document.
 export function addRange<K extends string>(source: string, score: model.Score, from: RhythmPosition, to: RhythmPosition, element: string,
-  classify: RangeClassifier<K>, build: (document: Document, role: 'start' | 'stop') => Element, name: string): string {
-  if (from.voice !== to.voice) throw new Error(`${name} stays in one voice.`);
-  const backwards = to.measure < from.measure || (to.measure === from.measure && to.beat < from.beat);
-  const [first, last] = backwards ? [to, from] : [from, to];
+  classify: RangeClassifier<K>, build: RangeBuilder, name: string): string {
   const document = parseDocument(source);
-  const start = beatOnset(document, score, first);
-  const end = beatOnset(document, score, last);
-  const clash = rangeSpans(document, start.part!, element, classify).find(span => span.staff === start.tabStaff
-    && !before(end.moment, span.startAt) && (!span.stopAt || before(start.moment, span.stopAt)));
-  if (clash) throw new Error(`${name} already covers part of this range. Remove it first.`);
-  for (const lane of start.lanes) {
-    const stopLane = end.lanes.find(item => item.staff === lane.staff);
-    if (!stopLane) throw new Error(`The end of the ${name.toLowerCase()} cannot be placed safely.`);
-    start.measure.insertBefore(makeDirection(document, lane.staff, build(document, 'start')), lane.group[0]);
-    const lastNote = stopLane.group[stopLane.group.length - 1];
-    end.measure.insertBefore(makeDirection(document, lane.staff, build(document, 'stop')), lastNote.nextSibling);
-  }
+  addRangesTo(document, score, [[from, to]], element, classify, build, name);
   return serializeDocument(document);
+}
+
+// One span per voice over the given ranges, in one document. Each range must be in one voice,
+// and is refused if it overlaps a span already in the document. Several ranges are numbered 1, 2, ...
+// so their spans stay apart in MusicXML; a single range keeps number 1.
+export function addRangesTo<K extends string>(document: Document, score: model.Score, ranges: readonly (readonly [RhythmPosition, RhythmPosition])[],
+  element: string, classify: RangeClassifier<K>, build: RangeBuilder, name: string): void {
+  const planned = ranges.map(([from, to]) => {
+    if (from.voice !== to.voice) throw new Error(`${name} stays in one voice.`);
+    const backwards = to.measure < from.measure || (to.measure === from.measure && to.beat < from.beat);
+    const [first, last] = backwards ? [to, from] : [from, to];
+    const start = beatOnset(document, score, first);
+    const end = beatOnset(document, score, last);
+    const clash = rangeSpans(document, start.part!, element, classify).find(span => span.staff === start.tabStaff
+      && !before(end.moment, span.startAt) && (!span.stopAt || before(start.moment, span.stopAt)));
+    if (clash) throw new Error(`${name} already covers part of this range. Remove it first.`);
+    for (const lane of start.lanes) {
+      if (!end.lanes.some(item => item.staff === lane.staff)) throw new Error(`The end of the ${name.toLowerCase()} cannot be placed safely.`);
+    }
+    return { start, end };
+  });
+  planned.forEach(({ start, end }, index) => {
+    const number = planned.length > 1 ? String(index + 1) : '1';
+    for (const lane of start.lanes) {
+      const stopLane = end.lanes.find(item => item.staff === lane.staff)!;
+      start.measure.insertBefore(makeDirection(document, lane.staff, build(document, 'start', number)), lane.group[0]);
+      const lastNote = stopLane.group[stopLane.group.length - 1];
+      end.measure.insertBefore(makeDirection(document, lane.staff, build(document, 'stop', number)), lastNote.nextSibling);
+    }
+  });
 }
 
 // Takes out the span the beat is under, in every staff lane.
 export function removeRange<K extends string>(source: string, score: model.Score, position: RhythmPosition, element: string,
   classify: RangeClassifier<K>, name: string): string {
   const document = parseDocument(source);
-  const here = beatOnset(document, score, position);
-  const spans = rangeSpans(document, here.part!, element, classify);
-  const target = spans.find(span => span.staff === here.tabStaff && covers(span, here.moment));
-  if (!target) throw new Error(`This beat is not under ${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name.toLowerCase()}.`);
-  for (const span of spans.filter(item => item.kind === target.kind && sameMoment(item.startAt, target.startAt))) {
+  removeRangesFrom(document, score, [position], element, classify, name);
+  return serializeDocument(document);
+}
+
+// Takes out, in every staff lane, the span each position is under. A position in no span is skipped;
+// it is an error only when no position is under one.
+export function removeRangesFrom<K extends string>(document: Document, score: model.Score, positions: readonly RhythmPosition[], element: string,
+  classify: RangeClassifier<K>, name: string): void {
+  const targets = new Set<RangeSpan<string>>();
+  let spans: RangeSpan<string>[] = [];
+  for (const position of positions) {
+    const here = beatOnset(document, score, position);
+    spans = rangeSpans(document, here.part!, element, classify);
+    const target = spans.find(span => span.staff === here.tabStaff && covers(span, here.moment));
+    if (target) targets.add(target);
+  }
+  if (!targets.size) throw new Error(`This beat is not under ${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name.toLowerCase()}.`);
+  // A span of the same kind that starts at the same moment goes with its target, in every staff.
+  const removed = new Set<RangeSpan<string>>();
+  for (const target of targets) {
+    spans.filter(item => item.kind === target.kind && sameMoment(item.startAt, target.startAt)).forEach(span => removed.add(span));
+  }
+  for (const span of removed) {
     removeMarking(span.start);
     if (span.stop) removeMarking(span.stop);
   }
-  return serializeDocument(document);
 }

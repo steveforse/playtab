@@ -7,7 +7,7 @@ import { child, children, directMeasures, ensureNotations, parseDocument, readDo
 import { linkedStaffNotes, sourceBeatGroups } from './records';
 import { derived } from '../xml-cache';
 import type { RhythmPosition } from './time';
-import { addRange, inspectRange, removeRange, type RangeClassifier } from './rangeDirections';
+import { addRange, addRangesTo, inspectRange, removeRange, removeRangesFrom, type RangeBuilder, type RangeClassifier } from './rangeDirections';
 import { tabStaffOf } from '../percussionStaff';
 
 export type OttavaKind = '8va' | '8vb' | '15ma' | '15mb';
@@ -183,8 +183,8 @@ export function inspectMusicXmlSpanners(source: string, score: model.Score, posi
   return { slur: under('slur'), glissando: under('glissando'), ottava: inspectRange(source, score, position, 'octave-shift', classifyOttava) };
 }
 
-function addPair(source: string, score: model.Score, name: Pair['name'], from: RhythmPosition, to: RhythmPosition | null): string {
-  const document = parseDocument(source);
+// Adds a slur or glissando from one beat to another (or to the next note) in one document.
+function addPairTo(document: Document, score: model.Score, name: Pair['name'], from: RhythmPosition, to: RhythmPosition | null): void {
   const { beats, at } = context(document, score, from);
   let end: number;
   if (to) {
@@ -207,18 +207,31 @@ function addPair(source: string, score: model.Score, name: Pair['name'], from: R
   if (!number) throw new Error('Too many slurs overlap here.');
   pairedNotes(document, firstPitched(beats[firstNote])).forEach(note => addMarker(note, name, 'start', number));
   pairedNotes(document, firstPitched(beats[lastNote])).forEach(note => addMarker(note, name, 'stop', number));
+}
+
+function addPair(source: string, score: model.Score, name: Pair['name'], from: RhythmPosition, to: RhythmPosition | null): string {
+  const document = parseDocument(source);
+  addPairTo(document, score, name, from, to);
   return serializeDocument(document);
+}
+
+// The innermost pair of one name the beat is in, if any.
+function coveringPair(document: Document, score: model.Score, name: Pair['name'], position: RhythmPosition): Pair | null {
+  const { beats, at } = context(document, score, position);
+  return pairs(beats, name).filter(pair => pair.stop && pair.startAt <= at && at <= pair.stopAt!)
+    .sort((left, right) => (right.startAt - left.startAt) || (left.stopAt! - right.stopAt!))[0] ?? null;
+}
+
+function dropPair(document: Document, name: Pair['name'], pair: Pair) {
+  pairedNotes(document, pair.start).forEach(note => removeMarkers(note, name, pair.number, 'start'));
+  pairedNotes(document, pair.stop!).forEach(note => removeMarkers(note, name, pair.number, 'stop'));
 }
 
 function removePair(source: string, score: model.Score, name: Pair['name'], position: RhythmPosition): string {
   const document = parseDocument(source);
-  const { beats, at } = context(document, score, position);
-  // The innermost pair the beat is in.
-  const target = pairs(beats, name).filter(pair => pair.stop && pair.startAt <= at && at <= pair.stopAt!)
-    .sort((left, right) => (right.startAt - left.startAt) || (left.stopAt! - right.stopAt!))[0];
+  const target = coveringPair(document, score, name, position);
   if (!target) throw new Error(`This beat is not under a ${name}.`);
-  pairedNotes(document, target.start).forEach(note => removeMarkers(note, name, target.number, 'start'));
-  pairedNotes(document, target.stop!).forEach(note => removeMarkers(note, name, target.number, 'stop'));
+  dropPair(document, name, target);
   return serializeDocument(document);
 }
 
@@ -241,19 +254,79 @@ export function removeMusicXmlGlissando(source: string, score: model.Score, posi
   return removePair(source, score, 'glissando', position);
 }
 
+const ottavaBuilder = (kind: OttavaKind): RangeBuilder => (document, role, number) => {
+  const shift = document.createElement('octave-shift');
+  shift.setAttribute('type', role === 'start' ? SHIFTS[kind].type : 'stop');
+  shift.setAttribute('size', SHIFTS[kind].size);
+  shift.setAttribute('number', number);
+  return shift;
+};
+
 export function addMusicXmlOttava(source: string, score: model.Score, from: RhythmPosition, to: RhythmPosition, kind: OttavaKind): string {
   if (!OTTAVA_KINDS.includes(kind)) throw new Error('Choose 8va, 8vb, 15ma or 15mb.');
-  const build = (document: Document, role: 'start' | 'stop') => {
-    const shift = document.createElement('octave-shift');
-    shift.setAttribute('type', role === 'start' ? SHIFTS[kind].type : 'stop');
-    shift.setAttribute('size', SHIFTS[kind].size);
-    shift.setAttribute('number', '1');
-    return shift;
-  };
-  return addRange(source, score, from, to, 'octave-shift', classifyOttava, build, 'Octave line');
+  return addRange(source, score, from, to, 'octave-shift', classifyOttava, ottavaBuilder(kind), 'Octave line');
 }
 
 export function removeMusicXmlOttava(source: string, score: model.Score, position: RhythmPosition): string {
   return removeRange(source, score, position, 'octave-shift', classifyOttava, 'Octave line');
 }
 
+
+// The first and last note of each voice among the positions, with how many notes the voice has
+// there. Positions are beats of the range in any voice; grace notes are not among them.
+type VoiceNotes = { first: RhythmPosition; last: RhythmPosition; count: number };
+
+function voiceNotes(document: Document, score: model.Score, positions: readonly RhythmPosition[]): VoiceNotes[] {
+  const voices = new Map<number, VoiceNotes>();
+  for (const position of [...positions].sort((left, right) => (left.measure - right.measure) || (left.beat - right.beat))) {
+    const { beats, at } = context(document, score, position);
+    if (!pitched(beats[at])) continue;
+    const known = voices.get(position.voice);
+    if (known) { known.last = position; known.count++; }
+    else voices.set(position.voice, { first: position, last: position, count: 1 });
+  }
+  return [...voices.values()];
+}
+
+// The anchor beat, then every beat of the other voices in the range. Removing takes out the span
+// the anchor is under and, in each other voice, the spans its beats in the range are under.
+const removalTargets = (anchor: RhythmPosition, positions: readonly RhythmPosition[]) => [anchor, ...positions.filter(position => position.voice !== anchor.voice)];
+
+// A slur in each voice that has at least two notes in the range, from its first note to its last.
+export function addMusicXmlSlurRange(source: string, score: model.Score, positions: readonly RhythmPosition[]): string {
+  const document = parseDocument(source);
+  const voices = voiceNotes(document, score, positions).filter(voice => voice.count >= 2);
+  if (!voices.length) throw new Error('A slur needs two notes.');
+  for (const voice of voices) addPairTo(document, score, 'slur', voice.first, voice.last);
+  return serializeDocument(document);
+}
+
+// Takes out the slur the anchor is under, and the slurs of the other voices in the range.
+export function removeMusicXmlSlurRange(source: string, score: model.Score, anchor: RhythmPosition, positions: readonly RhythmPosition[]): string {
+  const document = parseDocument(source);
+  const found = new Set<Pair>();
+  for (const position of removalTargets(anchor, positions)) {
+    const pair = coveringPair(document, score, 'slur', position);
+    if (pair) found.add(pair);
+  }
+  if (!found.size) throw new Error('This beat is not under a slur.');
+  for (const pair of found) dropPair(document, 'slur', pair);
+  return serializeDocument(document);
+}
+
+// An octave line in each voice that has a note in the range, from its first note to its last.
+export function addMusicXmlOttavaRange(source: string, score: model.Score, positions: readonly RhythmPosition[], kind: OttavaKind): string {
+  if (!OTTAVA_KINDS.includes(kind)) throw new Error('Choose 8va, 8vb, 15ma or 15mb.');
+  const document = parseDocument(source);
+  const voices = voiceNotes(document, score, positions);
+  if (!voices.length) throw new Error('Select the notes the octave line covers.');
+  addRangesTo(document, score, voices.map(voice => [voice.first, voice.last] as const), 'octave-shift', classifyOttava, ottavaBuilder(kind), 'Octave line');
+  return serializeDocument(document);
+}
+
+// Takes out the octave line the anchor is under, and the lines the other voices' range beats are under.
+export function removeMusicXmlOttavaRange(source: string, score: model.Score, anchor: RhythmPosition, positions: readonly RhythmPosition[]): string {
+  const document = parseDocument(source);
+  removeRangesFrom(document, score, removalTargets(anchor, positions), 'octave-shift', classifyOttava, 'Octave line');
+  return serializeDocument(document);
+}
