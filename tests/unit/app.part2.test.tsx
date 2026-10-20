@@ -63,7 +63,7 @@ const notationMocks = vi.hoisted(() => {
 });
 vi.mock('../../app/frontend/Player', () => ({
   Player: ({ onPreferencesChange, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, onEditingSurfaceChange, onTabNoteHover, editingSurface, showBoth, selection, onSelectionDelete, editing, exportBlockedReason, onRenderResult, onContextMenu, controlsRef,
-    onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, onPitchDrag, onNoteMove, onNotationKey }: any) => <>
+    onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, onPitchDrag, onNoteMove, onNotationKey, onPlayerError, editChrome }: any) => <>
     {captureMockPlayerSelection(onSelectionChange)}
     {onTabNoteHover && selection && <button type="button" data-testid="hover-note" onClick={() => onTabNoteHover({ selection, x: 5, y: 5, source: 'pointer' })}>Hover note</button>}
     <button type="button" data-testid="edit-part" onClick={() => onEditPart?.(1, selection)}>Edit part 2</button>
@@ -97,6 +97,10 @@ vi.mock('../../app/frontend/Player', () => ({
     <button type="button" data-testid="render-ok" onClick={() => onRenderResult?.({ ok: true })}>Rendered</button>
     <button type="button" data-testid="render-fail" onClick={() => onRenderResult?.({ ok: false, message: 'Layout failed.' })}>Render failed</button>
     <button type="button" data-testid="player" onClick={() => onPreferencesChange?.({ speed: 1.1 })}>Player</button>
+    <button type="button" data-testid="player-error" onClick={() => onPlayerError?.('Audio could not start.')}>Player error</button>
+    <button type="button" data-testid="player-error-cleared" onClick={() => onPlayerError?.()}>Clear player error</button>
+    <button type="button" data-testid="close-parts-settings" onClick={() => editChrome?.onClosePartsSettings?.()}>Close parts settings</button>
+    <button type="button" data-testid="choose-tab-click" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 0, kind: 'note', noteId: 1, graceIndex: null, graceGroupId: null, clickedSurface: 'tab' })}>Choose tab note</button>
     <span data-testid="export-blocked">{exportBlockedReason ?? ''}</span>
     {editing && <>
       <div role="group" aria-label="Editing surface">
@@ -323,6 +327,52 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('choose-range'));
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     expect(screen.getByLabelText('Selection inspector').textContent).toBe('Nothing selected');
+  });
+
+  it('shows a player error until it is dismissed, closes the File menu when a ribbon menu opens, and switches surfaces from the score', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByTestId('player-error'));
+    expect(screen.getByText('Audio could not start.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss error' }));
+    expect(screen.queryByText('Audio could not start.')).toBeNull();
+    fireEvent.click(screen.getByTestId('player-error'));
+    fireEvent.click(screen.getByTestId('player-error-cleared'));
+    expect(screen.queryByText('Audio could not start.')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const file = document.querySelector<HTMLDetailsElement>('.wb-file-menu')!;
+    fireEvent.click(screen.getByText('File', { selector: 'summary' }));
+    await waitFor(() => expect(file.open).toBe(true));
+    fireEvent.click(document.querySelector<HTMLButtonElement>('.editor-toolbar-menu')!);
+    expect(file.open).toBe(false);
+    fireEvent.click(screen.getByTestId('close-parts-settings'));
+    // An error outside a dialog also shows as a toast, which its dismiss button clears.
+    runCommand('Piano keyboard');
+    fireEvent.click(screen.getByRole('button', { name: 'Enter C4' }));
+    expect(document.querySelector('.score-error-toast')?.textContent).toContain('Select a beat to enter a note.');
+    fireEvent.click(document.querySelector<HTMLButtonElement>('.score-error-toast-dismiss')!);
+    expect(document.querySelector('.score-error-toast')).toBeNull();
+
+    // Both surfaces at once: picking the surface that is already the editing one leaves only the other.
+    fireEvent.click(screen.getByRole('button', { name: 'Notation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Notation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Notation' }));
+    fireEvent.click(screen.getByTestId('choose-tab-click'));
+    fireEvent.click(screen.getByRole('button', { name: 'Tablature' }));
+  });
+
+  it('keeps the voice when a typed fret is not a number and the inspector is asked to move', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    fireEvent.change(fretInput(), { target: { value: '1a' } });
+    runContextCommand('Voice', 'Voice 2');
+    expect(within(screen.getByRole('dialog', { name: 'Edit fret' })).getByRole('alert').textContent).toContain('Enter a whole-number fret before saving or leaving.');
+    expect(within(screen.getByRole('dialog', { name: 'Edit fret' })).getByLabelText('Fret')).toBeTruthy();
   });
 
   it('loads the library, opens plaintext and saves the native score', async () => {
@@ -628,6 +678,85 @@ describe('workspace application', () => {
     expect(cleared).not.toContain('measure-repeat');
     expect(cleared.match(/<note>/g)).toHaveLength(3);
     expect(screen.getByText('Measure repeat removed.')).toBeTruthy();
+  });
+
+  it('sets a barline on one measure, leaves the last measure alone, and holds a repeat back while a fret is pending', async () => {
+    const source = '<score-partwise><part id="P1"><measure number="1"><note><rest/></note></measure><measure number="2"><note><rest/></note></measure><measure number="3"><note><rest/></note></measure></part></score-partwise>';
+    const beats = [0, 1].map(index => ({ notes: [{ string: 3, fret: index, id: index + 1 }], playbackStart: index * 480, graceType: 0, isRest: false }));
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value,
+      score: { ...preview.score, masterBars: [{}, {}, {}], tracks: [{ staves: [{ bars: Array.from({ length: 3 }, () => ({ voices: [{ beats }] })) }] }] } }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    openImport(); selectFile('import.musicxml', source);
+    await screen.findByRole('heading', { name: 'Imported tune' });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    runCommand('Double barline');
+    expect(buttonNamed('Undo').getAttribute('title')).toContain('Double barline at measure 1 (');
+    const lastMeasureTitle = buttonNamed('Undo').getAttribute('title');
+    selectMockPlayerPosition(mockTabNote({ measure: 3, beat: 1, noteId: 5 }));
+    runCommand('Double barline');
+    expect(buttonNamed('Undo').getAttribute('title')).toBe(lastMeasureTitle);
+
+    selectMockPlayerPosition(mockTabNote({ measure: 2, beat: 1, noteId: 3 }));
+    fireEvent.change(fretInput(), { target: { value: '7' } });
+    runCommand('Measure repeat (%)');
+    expect(screen.getByText('Apply the pending fret before adding a measure repeat.')).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Edit fret' })).getByRole('button', { name: 'Cancel' }));
+
+    // The choice is for a score that has since changed: Undo lands between opening the dialog and applying it.
+    runCommand('Measure repeat (%)');
+    const repeatDialog = screen.getByRole('dialog', { name: 'Add measure repeat' });
+    fireEvent.click(buttonNamed('Undo'));
+    fireEvent.click(within(repeatDialog).getByRole('button', { name: 'Add repeat' }));
+    // The refusal closes the dialog, so the message it was given is not shown and no repeat is written.
+    expect(within(repeatDialog).queryByRole('button', { name: 'Add repeat' })).toBeNull();
+    expect(screen.queryByText('Measure repeat added.')).toBeNull();
+  });
+
+  it('writes a repeat in an imported score with its source identities, and unrepeats a range of measures in one step', async () => {
+    const source = '<score-partwise><part id="P1"><measure number="1"><note><rest/></note></measure><measure number="2"><note><rest/></note></measure><measure number="3"><note><rest/></note></measure></part></score-partwise>';
+    const beats = [0, 1].map(index => ({ notes: [{ string: 3, fret: index, id: index + 1 }], playbackStart: index * 480, graceType: 0, isRest: false }));
+    const identity = { nextId: 2, noteIds: ['n1'], nextMeasureId: 2, measureIds: ['m1', 'm2', 'm3'], nextBeatId: 2, beatIds: ['e1'] };
+    readMusicXml.mockImplementation((value: string) => {
+      const count = [...value.matchAll(/<measure(?=\s)/g)].length;
+      return { ...preview, source: value, sourceIdentity: identity, score: { ...preview.score,
+        masterBars: Array.from({ length: count }, () => ({ timeSignatureNumerator: 4, timeSignatureDenominator: 4 })),
+        tracks: [{ staves: [{ bars: Array.from({ length: count }, () => ({ voices: [{ beats }] })) }] }] } };
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    openImport(); selectFile('import.musicxml', source);
+    await screen.findByRole('heading', { name: 'Imported tune' });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-next-note'));
+    runCommand('Measure repeat (%)');
+    fireEvent.click(screen.getByRole('radio', { name: /Show this measure as a repeat/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add repeat' }));
+    expect(readMusicXml.mock.calls.at(-1)?.[0]).toContain('<measure-repeat type="start"');
+    expect(readMusicXml.mock.calls.at(-1)?.[3]).toEqual({ source: expect.any(String), map: identity, carries: [] });
+    expect(screen.getByText('Measure repeat added.')).toBeTruthy();
+
+    // Measure 2 is now a repeat; a range over measures 2 and 3 turns the repeat off for both.
+    fireEvent.click(screen.getByTestId('choose-repeat-range'));
+    selectMockPlayerPosition(mockTabNote({ measure: 2, beat: 1, noteId: 3 }));
+    runCommand('Measure repeat (%)');
+    expect(buttonNamed('Undo').getAttribute('title')).toContain('Unrepeat measure 2–3');
+    expect(readMusicXml.mock.calls.at(-1)?.[0]).not.toContain('<measure-repeat type="start"');
+  });
+
+  it('reports a measure repeat that the native score cannot be read for', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    readMusicXml.mockImplementationOnce(() => { throw new Error('The score could not be read.'); });
+    runCommand('Measure repeat (%)');
+    expect(screen.getByText('The score could not be read.')).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Add measure repeat' })?.hasAttribute('open')).not.toBe(true);
   });
 
   it('inserts a new repeat after the selected measure when that placement is chosen', async () => {

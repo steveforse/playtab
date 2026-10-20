@@ -78,6 +78,7 @@ vi.mock('../../app/frontend/Player', () => ({
       <button type="button" data-testid="choose-notation-note" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: null, fret: null, kind: 'note', noteId: 1, graceIndex: null, graceGroupId: null })}>Choose notation note</button>
       <button type="button" data-testid="choose-staff-alternatives" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 2, voice: 1, string: 3, fret: null, kind: 'empty', noteId: null, graceIndex: null, graceGroupId: null, staffPitch: 55, staffAlternatives: [62, 59] })}>Choose staff alternatives</button>
       <button type="button" data-testid="choose-staff-pitch" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 2, voice: 1, string: null, fret: null, kind: 'empty', noteId: null, graceIndex: null, graceGroupId: null, staffPitch: 55 })}>Choose staff pitch</button>
+      <button type="button" data-testid="choose-staff-alternative-nowhere" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 2, voice: 1, string: 3, fret: null, kind: 'empty', noteId: null, graceIndex: null, graceGroupId: null, staffPitch: 55, staffAlternatives: [10] })}>Choose staff alternative nowhere</button>
       <button type="button" data-testid="choose-staff-nowhere" onClick={() => onSelectionChange?.({ track: 1, staff: 1, measure: 1, beat: 2, voice: 1, string: null, fret: null, kind: 'empty', noteId: null, graceIndex: null, graceGroupId: null, staffPitch: 10 })}>Choose staff nowhere</button>
       {['KeyS', 'KeyQ'].map(code => <button key={code} type="button" data-testid={`alt-${code}`} onClick={() => onNotationKey?.(code)}>Alt {code}</button>)}
       <button type="button" data-testid="note-move" onClick={() => onNoteMove?.(selection, { ...selection, measure: 2, noteId: 2 })}>Move note</button>
@@ -210,6 +211,41 @@ describe('workspace application', () => {
     expect(screen.queryByText('G3', { selector: '.properties-where' })).toBeNull();
     expect(document.querySelector('.properties-duration')).toBeNull();
     expect(screen.queryByRole('group', { name: 'Connections' })).toBeNull();
+  });
+
+  it('names drum and staff alternatives on a drum part, and makes an imported note a rest from the notation keyboard', async () => {
+    const source = '<score-partwise><part-list><score-part id="P1"><part-name>Drums</part-name></score-part></part-list><part id="P1"><measure number="1"/></part></score-partwise>';
+    readMusicXml.mockImplementation((value: string) => ({ ...preview, source: value,
+      score: { ...preview.score, tracks: [{ playbackInfo: { primaryChannel: 9 }, staves: [{ tuning: [62, 59, 55, 50, 67], capo: 0, bars: [1, 2].map(id => ({
+        voices: [{ beats: [{ notes: [{ id, string: 3, fret: 0 }] }] }],
+      })) }] }] } }));
+    removeMusicXmlNotes.mockReturnValue({ source: '<score-partwise><rested/></score-partwise>', dependencies: [] });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    openImport(); selectFile('import.musicxml', source);
+    await screen.findByRole('heading', { name: 'Imported tune' });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-staff-alternatives'));
+    fireEvent.click(screen.getByTestId('choose-staff-pitch'));
+    fireEvent.click(screen.getByTestId('choose-staff-alternative-nowhere'));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    fireEvent.click(screen.getByRole('button', { name: 'Notation' }));
+    fireEvent.click(screen.getByTestId('key-r'));
+    expect(removeMusicXmlNotes.mock.calls.at(-1)?.[2]).toMatchObject({ measure: 0, beat: 0, voice: 0 });
+    expect(screen.getByRole('button', { name: 'Undo' }).getAttribute('title')).toContain('Make rest');
+  });
+
+  it('keeps the tablature hover card hidden while only the notation surface is shown', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Notation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tablature' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    fireEvent.click(screen.getByTestId('hover-note'));
+    expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
   it('clears, cuts and copies whole measures, and reports a stale confirmation or an engine failure', async () => {
