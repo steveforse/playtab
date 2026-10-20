@@ -33,3 +33,10 @@ describe('duration inspection boundaries', () => {
     expect(() => changeMusicXmlDuration('<score-partwise><part id="P1"/></score-partwise>', score, position, 4)).toThrow('source measure cannot be identified');
   });
 });
+
+describe('imported tuplet values', () => {
+  it('leaves the written value unknown when the tuplet note has a type it cannot name', () => {
+    const tuplet = source(`<note><rest/><type>128th</type><time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification></note>`);
+    expect(inspectMusicXmlDuration(tuplet, position)).toMatchObject({ denominator: null, rest: true, writtenDenominator: null, reason: 'Edit this triplet as a group.' });
+  });
+});

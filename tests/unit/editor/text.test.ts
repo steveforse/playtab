@@ -211,3 +211,24 @@ describe('ED-18 anchored chords, sections and annotations', () => {
       .toEqual([{ text: 'Cm', chord: cMinor }]);
   });
 });
+
+describe('anchor and lyric edge cases on the fixture', () => {
+  const score = (source = rich) => readMusicXml(source, 'rich.musicxml').score;
+  const m1e2 = { measure: 0, beat: 1, voice: 1 };
+  const m2e3 = { measure: 1, beat: 2, voice: 1 };
+
+  it('refuses an annotation whose placement is neither above nor below', () => {
+    expect(() => changeMusicXmlAnchor(rich, score(), m2e3, 'words', null, 'Solo', 'middle' as never)).toThrow('above or below the tab');
+  });
+
+  it('renames an existing section without moving it', () => {
+    const section = changeMusicXmlAnchor(rich, score(), m2e3, 'section', null, 'Chorus');
+    const renamed = changeMusicXmlAnchor(section, score(section), m2e3, 'section', 0, 'Bridge');
+    expect(inspectMusicXmlAnchor(renamed, score(renamed), { measure: 1, beat: 0, voice: 1 }).sections).toEqual([{ text: 'Bridge' }]);
+  });
+
+  it('keeps a lyric whose placement is neither above nor below as written', () => {
+    const odd = rich.replaceAll('<lyric><syllabic>single</syllabic><text>Low</text></lyric>', '<lyric placement="left"><syllabic>single</syllabic><text>Low</text></lyric>');
+    expect(inspectMusicXmlLyrics(odd, score(odd), m1e2)[0].reason).toContain('unsupported lyric placement');
+  });
+});

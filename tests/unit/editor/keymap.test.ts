@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { KEY_BINDINGS, altCommandFor, bindingOf, chordOf, displayShortcut, keyConflicts, normalizeChord, shortcutOfCommand } from '../../../app/frontend/editor/keymap';
 
 describe('keyboard registry', () => {
@@ -67,5 +67,19 @@ describe('keyboard registry', () => {
   it('gives every id to one binding only', () => {
     const ids = KEY_BINDINGS.flatMap(binding => binding.id ? [binding.id] : []);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe('shortcut labels without a browser platform', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('labels Ctrl where there is no navigator', () => {
+    vi.stubGlobal('navigator', undefined);
+    expect(displayShortcut('Ctrl+S')).toBe('Ctrl+S');
+  });
+
+  it('labels Ctrl when the navigator names no platform or user agent', () => {
+    vi.stubGlobal('navigator', {});
+    expect(displayShortcut('Ctrl+S')).toBe('Ctrl+S');
   });
 });

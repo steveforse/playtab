@@ -51,3 +51,12 @@ describe('barline styles', () => {
     expect(() => setMusicXmlBarlines(source, [1], 'wavy' as never)).toThrow('Choose a barline');
   });
 });
+
+describe('regular barlines on measures without one', () => {
+  it('writes nothing when a measure without a closing barline is set back to regular', () => {
+    const plain = promoteNativeScore(demo);
+    const changed = setMusicXmlBarlines(plain, [1], 'regular');
+    expect(inspectMusicXmlBarline(changed, 1)).toBe('regular');
+    expect(changed).not.toContain('bar-style');
+  });
+});

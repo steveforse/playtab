@@ -64,3 +64,10 @@ describe('MusicXML annotation boundaries', () => {
     expect(() => applyTechniques(score, staff, 0, [{ ...marker, kind: 'fingering', number: '1' }])).toThrow('Cannot uniquely locate a MusicXML technique note');
   });
 });
+
+describe('pluck annotations the editor cannot read', () => {
+  it('skips a pluck whose token is not a finger letter', () => {
+    const source = '<score-partwise><part id="P1"><measure number="1"><note><notations><technical><pluck>X</pluck></technical></notations></note></measure></part></score-partwise>';
+    expect(extractTechniques(source).markers).toEqual([]);
+  });
+});

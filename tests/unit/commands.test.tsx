@@ -51,3 +51,10 @@ describe('editor commands', () => {
     expect(container.querySelector('svg')).toBeTruthy();
   });
 });
+
+describe('icon-only commands without an accessible name', () => {
+  it('names the button by its label', () => {
+    render(<CommandButton id="fret-lower" command={{ label: 'Lower fret', icon: 'minus', iconOnly: true, run: () => {} }} />);
+    expect(screen.getByRole('button', { name: 'Lower fret' }).getAttribute('title')).toBe('Lower fret');
+  });
+});
