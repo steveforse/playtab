@@ -717,9 +717,10 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
     hoverKey = key;
     hoverSource = target.source;
     if (delay > 0) {
+      // Every change of the hovered note clears this timer first, so it can fire only for the note it was set for.
       hoverTimer = window.setTimeout(() => {
         hoverTimer = undefined;
-        if (hoverKey === key && hoverSource === target.source) onTabNoteHover?.(target);
+        onTabNoteHover?.(target);
       }, delay);
     } else onTabNoteHover?.(target);
   };
@@ -810,11 +811,11 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
     if (pressStart && Math.hypot(event.clientX - pressStart.x, event.clientY - pressStart.y) > 10) cancelPress();
     if (event.pointerType === 'touch') return;
     if (event.pointerType === 'mouse') return;
-    if ((event.buttons ?? 0) !== 0) { clearHover(); return; }
+    if (event.buttons !== 0) { clearHover(); return; }
     showHover(hoverTargetAt(event, 'pointer'), 350);
   };
   const onHoverMouseMove = (event: MouseEvent) => {
-    if ((event.buttons ?? 0) !== 0) { clearHover(); return; }
+    if (event.buttons !== 0) { clearHover(); return; }
     showHover(hoverTargetAt(event, 'pointer'), 350);
   };
   const onPointerLeave = (event: PointerEvent) => { if (event.pointerType !== 'touch') clearHover(true); };
@@ -828,10 +829,6 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
   const onOutsidePointerDown = (event: PointerEvent) => {
     if (hoverSource === 'touch' && event.target instanceof Node && !root.contains(event.target)) clearHover(true);
   };
-  const onFocusOut = (event: FocusEvent) => {
-    if (event.relatedTarget instanceof Node && root.contains(event.relatedTarget)) return;
-    if (hoverSource === 'keyboard') clearHover(true);
-  };
   root.addEventListener('mousedown', onMouseDown, true);
   root.addEventListener('contextmenu', onContextMenu, true);
   root.addEventListener('pointerdown', onPointerDown, true);
@@ -840,7 +837,6 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
   root.addEventListener('pointerleave', onPointerLeave);
   root.addEventListener('pointerup', onPointerUp, true);
   root.addEventListener('pointercancel', onPointerCancel, true);
-  root.addEventListener('focusout', onFocusOut, true);
   document.addEventListener('pointerdown', onOutsidePointerDown, true);
   window.addEventListener('mousemove', onMouseMove, true);
   window.addEventListener('mouseup', onMouseUp, true);
@@ -855,7 +851,6 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
     root.removeEventListener('pointerleave', onPointerLeave);
     root.removeEventListener('pointerup', onPointerUp, true);
     root.removeEventListener('pointercancel', onPointerCancel, true);
-    root.removeEventListener('focusout', onFocusOut, true);
     document.removeEventListener('pointerdown', onOutsidePointerDown, true);
     window.removeEventListener('mousemove', onMouseMove, true);
     window.removeEventListener('mouseup', onMouseUp, true);
@@ -1831,8 +1826,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     instance.play();
   }
   function togglePlayback() {
-    const instance = api.current;
-    if (!instance) return;
+    // The renderer is created by the effect that also attaches the key handler, and only that effect's cleanup clears it.
+    const instance = api.current!;
     if (updatingScoreRef.current) { instance.pause(); return; }
     if (playerActive.current) { instance.pause(); return; }
     if (editingRef.current && (selectionRef.current || passageRef.current || playbackEndpointsRef.current)) {
