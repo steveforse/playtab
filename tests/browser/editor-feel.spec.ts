@@ -2,6 +2,7 @@ import { openFile } from './support/file';
 import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
+import { selectPosition } from './support/navigate';
 
 test('changes the feel from a measure on and removes the change', async ({ page }) => {
   await page.goto('/');
@@ -12,7 +13,7 @@ test('changes the feel from a measure on and removes the change', async ({ page 
   await enterEditMode(page);
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
+  await selectPosition(page, 2, 1);
 
   await page.getByText('Measure', { exact: true }).last().click();
   await runCommand(page, 'Feel…');
