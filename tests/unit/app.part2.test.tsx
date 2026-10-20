@@ -53,7 +53,7 @@ const notationMocks = vi.hoisted(() => {
     addMusicXmlHairpin: edit('hairpin'), removeMusicXmlHairpin: edit('no-hairpin'),
     inspectMusicXmlSpanners: vi.fn(() => ({ slur: false, glissando: false, ottava: null as string | null })),
     addMusicXmlSlur: edit('slur'), removeMusicXmlSlur: edit('no-slur'), addMusicXmlGraceSlur: edit('grace-slur'), removeMusicXmlGraceSlur: edit('no-grace-slur'), addMusicXmlGlissando: edit('glissando'), removeMusicXmlGlissando: edit('no-glissando'),
-    addMusicXmlOttava: edit('ottava'), removeMusicXmlOttava: edit('no-ottava'),
+    addMusicXmlOttava: edit('ottava'), removeMusicXmlOttava: edit('no-ottava'), addMusicXmlSlurRange: edit('slur-range'), removeMusicXmlSlurRange: edit('no-slur-range'), addMusicXmlOttavaRange: edit('ottava-range'), removeMusicXmlOttavaRange: edit('no-ottava-range'),
     inspectMusicXmlSpelling: vi.fn(() => ({ spelling: 'auto', available: ['auto', 'sharp', 'flat'] })), setMusicXmlSpelling: edit('spelling'), setMusicXmlQuarterTone: edit('quarter-tone'), transposeMusicXmlBeats: edit('moved'),
     inspectMusicXmlNoteStyle: vi.fn(() => ({ stem: 'auto', notehead: 'normal', cue: false, rest: false })), setMusicXmlStems: edit('stems'), setMusicXmlNoteheads: edit('noteheads'), setMusicXmlBeams: edit('beams'), setMusicXmlCues: edit('cues'), setMusicXmlColors: edit('colors'), setMusicXmlCourtesy: edit('courtesy'), inspectSticking: vi.fn(() => null), inspectMusicXmlPedal: vi.fn(() => false), addMusicXmlPedal: edit('pedal'), removeMusicXmlPedal: edit('no-pedal'), toggleSticking: edit('sticking'),
     inspectMusicXmlClef: vi.fn(() => ({ here: null as string | null, effective: null as string | null })), setMusicXmlClef: edit('clef'),
@@ -1272,14 +1272,26 @@ describe('workspace application', () => {
       expect(mocks.addMusicXmlHairpin).toHaveBeenLastCalledWith(source, expect.anything(), both[0], both[1], 'crescendo');
       undo();
       runCommand('Slur');
-      expect(mocks.addMusicXmlSlur).toHaveBeenLastCalledWith(source, expect.anything(), both[0], both[1]);
+      expect(mocks.addMusicXmlSlurRange).toHaveBeenLastCalledWith(source, expect.anything(), expect.arrayContaining([both[0], both[1]]));
       undo();
       runCommand('15ma (two octaves higher)');
-      expect(mocks.addMusicXmlOttava).toHaveBeenLastCalledWith(source, expect.anything(), both[0], both[1], '15ma');
+      expect(mocks.addMusicXmlOttavaRange).toHaveBeenLastCalledWith(source, expect.anything(), expect.arrayContaining([both[0], both[1]]), '15ma');
       undo();
       runCommand('Raise an octave');
       expect(mocks.transposeMusicXmlBeats).toHaveBeenLastCalledWith(source, expect.anything(), both, 12);
       undo();
+
+      // Over the range, a slur and an octave line under the anchor are taken out of every voice in it.
+      mocks.inspectMusicXmlSpanners.mockReturnValue({ slur: true, glissando: false, ottava: '15ma' });
+      fireEvent.click(screen.getByTestId('choose-range'));
+      runCommand('Slur');
+      expect(mocks.removeMusicXmlSlurRange).toHaveBeenLastCalledWith(source, expect.anything(), at, expect.arrayContaining([both[0], both[1]]));
+      undo();
+      runCommand('15ma (two octaves higher)');
+      expect(mocks.removeMusicXmlOttavaRange).toHaveBeenLastCalledWith(source, expect.anything(), at, expect.arrayContaining([both[0], both[1]]));
+      undo();
+      mocks.inspectMusicXmlSpanners.mockReturnValue({ slur: false, glissando: false, ottava: null });
+      fireEvent.click(screen.getByTestId('choose-range'));
 
       // An engine refusal is shown and nothing is recorded.
       mocks.setMusicXmlMarks.mockImplementationOnce(() => { throw new Error('Staccato needs a note; a rest cannot take it.'); });
@@ -1376,7 +1388,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('choose-range'));
     fireEvent.click(screen.getByTestId('choose-grace-in-range'));
     runCommand('Slur');
-    expect(mocks.addMusicXmlSlur).toHaveBeenLastCalledWith(source, expect.anything(), { measure: 0, beat: 0, voice: 0 }, { measure: 0, beat: 1, voice: 0 });
+    expect(mocks.addMusicXmlSlurRange).toHaveBeenLastCalledWith(source, expect.anything(), expect.arrayContaining([{ measure: 0, beat: 0, voice: 0 }, { measure: 0, beat: 1, voice: 0 }]));
     expect(mocks.addMusicXmlGraceSlur).not.toHaveBeenCalled();
   });
 

@@ -14,7 +14,7 @@ import { parseAscii } from './music/ascii';
 import { createBlankMusicXml, promoteNativeScore, readMusicXml, toImportedScoreDocument, type MusicXmlPreview } from './music/musicxml';
 import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, inspectMusicXmlTransitions, removeMusicXmlTransition, inspectMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo, inspectMusicXmlLyrics, setMusicXmlLyric, setMusicXmlStandaloneLyrics, changeMusicXmlAnchor, chordSpellingName, inspectMusicXmlAnchor, setMusicXmlBend, setMusicXmlHand, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, graceBeatPlacement, addMusicXmlNote, applyMusicXmlEdits, removeMusicXmlGrace, changeMusicXmlDuration, createMusicXmlTriplet, createMusicXmlTuplet, insertMusicXmlBeat,
   addMusicXmlVoice, removeMusicXmlVoice, measureTabVoices, confirmMusicXmlFret, inspectMusicXmlFeel, setMusicXmlFeel, deleteMusicXmlMeasure, duplicateMusicXmlMeasure, inspectMusicXmlRepeatEndings, inspectMusicXmlTie, inspectMusicXmlTriplet, insertMusicXmlMeasure, musicXmlEditorState,
-  removeMusicXmlNotes, removeMusicXmlRepeat, removeMusicXmlTie, removeMusicXmlTriplet, sourceTabNoteRecords, setMusicXmlMarks, setMusicXmlDynamic, addMusicXmlHairpin, removeMusicXmlHairpin, addMusicXmlSlur, removeMusicXmlSlur, addMusicXmlGraceSlur, removeMusicXmlGraceSlur, addMusicXmlGlissando, removeMusicXmlGlissando, addMusicXmlOttava, removeMusicXmlOttava, setMusicXmlSpelling, setMusicXmlQuarterTone, transposeMusicXmlBeats, setMusicXmlStems, setMusicXmlStemShift, type StemShiftMove, setMusicXmlNoteheads, setMusicXmlBeams, setMusicXmlCues, setMusicXmlColors, type NoteColor, setMusicXmlCourtesy, inspectSticking, toggleSticking, addMusicXmlPedal, removeMusicXmlPedal, type Sticking, type BeamMode, setMusicXmlClef, setMusicXmlKey, inspectMusicXmlKey, setMusicXmlNavigation, type NavigationMark, type ClefId, type StemDirection, type Notehead, type Spelling, type OttavaKind, type MarkId, type DynamicId, type HairpinKind,
+  removeMusicXmlNotes, removeMusicXmlRepeat, removeMusicXmlTie, removeMusicXmlTriplet, sourceTabNoteRecords, setMusicXmlMarks, setMusicXmlDynamic, addMusicXmlHairpin, removeMusicXmlHairpin, addMusicXmlSlur, removeMusicXmlSlur, addMusicXmlGraceSlur, removeMusicXmlGraceSlur, addMusicXmlGlissando, removeMusicXmlGlissando, addMusicXmlOttava, removeMusicXmlOttava, addMusicXmlOttavaRange, removeMusicXmlOttavaRange, addMusicXmlSlurRange, removeMusicXmlSlurRange, setMusicXmlSpelling, setMusicXmlQuarterTone, transposeMusicXmlBeats, setMusicXmlStems, setMusicXmlStemShift, type StemShiftMove, setMusicXmlNoteheads, setMusicXmlBeams, setMusicXmlCues, setMusicXmlColors, type NoteColor, setMusicXmlCourtesy, inspectSticking, toggleSticking, addMusicXmlPedal, removeMusicXmlPedal, type Sticking, type BeamMode, setMusicXmlClef, setMusicXmlKey, inspectMusicXmlKey, setMusicXmlNavigation, type NavigationMark, type ClefId, type StemDirection, type Notehead, type Spelling, type OttavaKind, type MarkId, type DynamicId, type HairpinKind,
   type Feel, type MeasureClipboard, type MeasureCut, type NoteTransition, type TransitionKind, type LocalTempoInfo, type ScoreSettingsInfo, type BeatLyric, type LyricSyllabic, type TextPlacement, type AnchorItem, type AnchorKind, type ChordSpelling, type FrettingHand, type NoteBend, type PickingHand, type GraceBeatSpec, type GracePlacement, type RepeatEndings, type RepeatRegion, type TiePosition } from './music/musicxml-editor';
 import { documentKey, emptyHistory, record, travel, type Snapshot } from './editor/history';
 import { passagePositions, passagePositionsAllVoices, principalBeat, withinPassage } from './editor/passage';
@@ -1466,11 +1466,15 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       return;
     }
     changeNotation(selection, base => {
-      if (!on) return kind === 'slur' ? removeMusicXmlSlur(base.source, base.score, anchorPosition(selection)) : removeMusicXmlGlissando(base.source, base.score, anchorPosition(selection));
+      const covered = range ? passagePositionsAllVoices(base.score, range, selection.voice - 1) : [];
+      if (!on) {
+        if (kind === 'glissando') return removeMusicXmlGlissando(base.source, base.score, anchorPosition(selection));
+        return range ? removeMusicXmlSlurRange(base.source, base.score, anchorPosition(selection), covered) : removeMusicXmlSlur(base.source, base.score, anchorPosition(selection));
+      }
       if (kind === 'glissando') return addMusicXmlGlissando(base.source, base.score, anchorPosition(selection));
-      const positions = range ? passagePositions(base.score, range, selection.voice - 1) : [anchorPosition(selection)];
-      if (!positions.length) throw new Error('Select the notes the slur covers.');
-      return addMusicXmlSlur(base.source, base.score, positions[0], range ? positions[positions.length - 1] : null);
+      if (!range) return addMusicXmlSlur(base.source, base.score, anchorPosition(selection), null);
+      if (!covered.length) throw new Error('Select the notes the slur covers.');
+      return addMusicXmlSlurRange(base.source, base.score, covered);
     }, `${on ? 'Add' : 'Remove'} ${kind} at measure ${selection.measure}`, `${capitalized(kind)} ${on ? 'added' : 'removed'}.`);
   });
   // An octave line over the selected beat or range, or the one the beat is
@@ -1478,10 +1482,11 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const changeOttava = whenSelected((selection, kind: OttavaKind, on: boolean) => {
     const range = withinPassage(passage, selection) ? passage : null;
     changeNotation(selection, base => {
-      if (!on) return removeMusicXmlOttava(base.source, base.score, principalPosition(base, selection));
-      const positions = range ? passagePositions(base.score, range, selection.voice - 1) : [principalPosition(base, selection)];
-      if (!positions.length) throw new Error('Select the notes the octave line covers.');
-      return addMusicXmlOttava(base.source, base.score, positions[0], positions[positions.length - 1], kind);
+      const covered = range ? passagePositionsAllVoices(base.score, range, selection.voice - 1) : [];
+      if (!on) return range ? removeMusicXmlOttavaRange(base.source, base.score, principalPosition(base, selection), covered) : removeMusicXmlOttava(base.source, base.score, principalPosition(base, selection));
+      if (!range) return addMusicXmlOttava(base.source, base.score, principalPosition(base, selection), principalPosition(base, selection), kind);
+      if (!covered.length) throw new Error('Select the notes the octave line covers.');
+      return addMusicXmlOttavaRange(base.source, base.score, covered, kind);
     }, `${on ? 'Add' : 'Remove'} ${kind} line at measure ${selection.measure}`, `${kind} line ${on ? 'added' : 'removed'}.`);
   });
   // The beats a pitch command applies to: the range the selection is in, or the selected beat.
