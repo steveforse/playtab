@@ -1,9 +1,11 @@
 import { openFile } from './support/file';
 import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
-import { hasCommand, runCommand } from './support/ribbon';
+import { runCommand } from './support/ribbon';
 import { DOMParser } from '@xmldom/xmldom';
-import { applyFret, chooseVoice, properties } from './support/tools';
+import { chooseVoice } from './support/tools';
+import { editFret, editorStatus, selectPosition } from './support/navigate';
+import { focusScore, offersButton, selectString } from './support/measures-rhythm';
 import fs from 'node:fs';
 
 test('ED-16 adds a grace chord before a note and saves it without changing the note', async ({ page }, testInfo) => {
@@ -32,7 +34,7 @@ test('ED-16 adds a grace chord before a note and saves it without changing the n
   await dialog.getByRole('button', { name: 'Apply grace group' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Grace group added' })).toBeVisible();
   await page.getByTestId('notation').screenshot({ path: testInfo.outputPath('grace-score.png') });
-  await expect(properties(page)).toContainText('Fret 2');
+  await expect(editorStatus(page)).toContainText('Fret 2');
   await openFile(page, '＋ Save to library');
   await expect.poll(() => savedSource).not.toBe('');
   const notes = Array.from(new DOMParser().parseFromString(savedSource, 'application/xml')
@@ -42,11 +44,10 @@ test('ED-16 adds a grace chord before a note and saves it without changing the n
   expect(notes[2].getElementsByTagName('grace')).toHaveLength(0);
   expect(notes[2].getElementsByTagName('fret')[0].textContent).toBe('0');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(properties(page)).toContainText('Fret 0');
+  await expect(editorStatus(page)).toContainText('Fret 0');
   await page.getByRole('button', { name: 'Redo', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Selection beat' }).selectOption('2');
-  await page.getByLabel('Fret', { exact: true }).fill('5');
-  await applyFret(page);
+  await selectPosition(page, 1, 2);
+  await editFret(page, 5);
   await openFile(page, 'Save changes');
   await expect.poll(() => new DOMParser().parseFromString(savedSource, 'application/xml')
     .getElementsByTagName('measure')[0].getElementsByTagName('note')[2].getElementsByTagName('fret')[0]?.textContent).toBe('5');
@@ -80,12 +81,16 @@ test('ED-16 edits and removes grace notes without disturbing the destination', a
   await dialog.getByRole('button', { name: 'Add string to grace note 1' }).click();
   await dialog.getByLabel('Grace note 1 string 2', { exact: true }).selectOption('3');
   await dialog.getByRole('button', { name: 'Apply grace group' }).click();
-  await expect(properties(page)).toContainText('Fret 2');
-  expect(await hasCommand(page, 'Replace chord with rest')).toBe(false);
+  await expect(editorStatus(page)).toContainText('Fret 2');
+  expect(await offersButton(page, 'Replace chord with rest')).toBe(false);
 
-  await page.getByLabel('Fret', { exact: true }).fill('3');
-  await applyFret(page);
-  await expect(properties(page)).toContainText('Fret 3');
+  // A grace note has no Edit fret item; its fret is edited in the grace group dialog.
+  await focusScore(page);
+  await runCommand(page, 'Edit grace…');
+  const edit = page.getByRole('dialog', { name: 'Edit grace group' });
+  await edit.getByLabel('Grace note 1 fret 1', { exact: true }).fill('3');
+  await edit.getByRole('button', { name: 'Apply grace group' }).click();
+  await expect(editorStatus(page)).toContainText('Fret 3');
   await openFile(page, '＋ Save to library');
   await expect.poll(() => firstMeasure().filter(note => note.getElementsByTagName('grace').length)
     .map(note => note.getElementsByTagName('fret')[0]?.textContent).sort().join(',')).toBe('0,3');
@@ -97,18 +102,18 @@ test('ED-16 edits and removes grace notes without disturbing the destination', a
   await expect.poll(() => firstMeasure().filter(note => note.getElementsByTagName('grace').length).length).toBe(1);
   expect(firstMeasure()[0].getElementsByTagName('chord')).toHaveLength(0);
 
-  await page.getByLabel('Selection string').selectOption('3');
+  await selectString(page, 3);
   await runCommand(page, 'Remove grace');
   await expect(page.getByRole('status').filter({ hasText: 'Grace note removed.' })).toBeVisible();
-  expect(await hasCommand(page, 'Remove grace')).toBe(false);
-  await page.getByLabel('Selection string').selectOption('4');
-  await expect(properties(page)).toContainText('Fret 0');
+  expect(await offersButton(page, 'Remove grace')).toBe(false);
+  await selectString(page, 4);
+  await expect(editorStatus(page)).toContainText('Fret 0');
   await openFile(page, 'Save changes');
   await expect.poll(() => firstMeasure().filter(note => note.getElementsByTagName('grace').length).length).toBe(0);
   expect(firstMeasure()[0].getElementsByTagName('fret')[0].textContent).toBe('0');
 
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  expect(await hasCommand(page, 'Remove grace')).toBe(true);
+  expect(await offersButton(page, 'Remove grace')).toBe(true);
   await openFile(page, 'Save changes');
   await expect.poll(() => firstMeasure().filter(note => note.getElementsByTagName('grace').length).length).toBe(1);
 });
@@ -189,9 +194,9 @@ test('ED-16 keeps an imported grace group read-only until it is removed whole', 
   const box = (await lowNote.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await chooseVoice(page, 2);
-  await page.getByRole('combobox', { name: 'Selection beat' }).selectOption('1');
-  await page.getByRole('combobox', { name: 'Selection string' }).selectOption('4');
-  await expect(properties(page)).toContainText('Fret 0');
+  await selectPosition(page, 1, 1);
+  await selectString(page, 4);
+  await expect(editorStatus(page)).toContainText('Fret 0');
   await runCommand(page, 'Edit grace…');
   const dialog = page.getByRole('dialog', { name: 'Edit grace group' });
   await expect(dialog.getByRole('note')).toContainText('Grace note 1, string 4 has the marking “TEF grace effect 5”.');

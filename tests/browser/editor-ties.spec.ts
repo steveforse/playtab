@@ -2,7 +2,7 @@ import { openFile } from './support/file';
 import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
 import { commandDisabled, runCommand } from './support/ribbon';
-import { applyFret } from './support/tools';
+import { editFret, selectPosition } from './support/navigate';
 import { DOMParser } from '@xmldom/xmldom';
 
 test('ED-14 connects a cross-bar tie by pointer, blocks pitch edits, removes it, and undoes removal', async ({ page }, testInfo) => {
@@ -22,17 +22,16 @@ test('ED-14 connects a cross-bar tie by pointer, blocks pitch edits, removes it,
   await page.mouse.click(origin.x + origin.width / 2, origin.y + origin.height / 2);
   await runCommand(page, 'Tie');
   await expect(page.getByText(/Origin: measure 1, beat 1, string 4, fret 0/)).toBeVisible();
-  await page.locator('.editor-technique-tools').screenshot({ path: testInfo.outputPath('tie-pending-sidebar.png') });
+  await page.locator('.editor-status-pending-connection').screenshot({ path: testInfo.outputPath('tie-pending-sidebar.png') });
   const destination = (await frets.nth(1).boundingBox())!;
   await page.mouse.click(destination.x + destination.width / 2, destination.y + destination.height / 2);
   await expect(page.getByText('Tie added between the selected notes.')).toBeVisible();
   await openFile(page, '＋ Save to library');
   await expect.poll(() => savedSource).not.toBe('');
   expect(new DOMParser().parseFromString(savedSource, 'application/xml').getElementsByTagName('tie')).toHaveLength(2);
-  await page.getByLabel('Fret', { exact: true }).fill('1');
-  await applyFret(page);
+  const dialog = await editFret(page, 1);
   await expect(page.getByRole('alert')).toContainText('This note is tied');
-  await page.getByLabel('Fret', { exact: true }).fill('0');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
   await runCommand(page, 'Tie');
   await expect(page.getByText('Tie removed.')).toBeVisible();
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
@@ -49,11 +48,11 @@ test('ED-14 connects the same tie through inspector navigation and can cancel pe
   const box = (await fret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await runCommand(page, 'Tie');
-  await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
-  await page.getByRole('button', { name: 'Use selected note' }).click();
+  // Moving the selection onto a note completes the pending tie at once; there is no separate confirm step.
+  await selectPosition(page, 2, 1);
   await expect(page.getByText('Tie added between the selected notes.')).toBeVisible();
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('1');
+  await selectPosition(page, 1, 1);
   await runCommand(page, 'Tie');
   await page.getByRole('button', { name: 'Cancel tie' }).click();
   await expect(page.getByText('Tie cancelled.')).toBeVisible();

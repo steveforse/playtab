@@ -3,7 +3,9 @@ import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
 import { DOMParser } from '@xmldom/xmldom';
-import { applyFret, chooseVoice, properties } from './support/tools';
+import { chooseVoice } from './support/tools';
+import { editFret, editorStatus, selectPosition } from './support/navigate';
+import { measureCount, selectString } from './support/measures-rhythm';
 import fs from 'node:fs';
 
 test('ED-12 inserts an inherited-meter rest measure and undoes it', async ({ page }) => {
@@ -15,14 +17,14 @@ test('ED-12 inserts an inherited-meter rest measure and undoes it', async ({ pag
   await enterEditMode(page);
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
+  await selectPosition(page, 2, 1);
   await page.getByText('Measure', { exact: true }).last().click();
   await runCommand(page, 'Insert measure after');
-  await expect(page.getByRole('combobox', { name: 'Selection measure' }).locator('option')).toHaveCount(3);
-  await expect(properties(page)).toContainText('Measure 3');
+  await expect.poll(() => measureCount(page)).toBe(3);
+  await expect(editorStatus(page)).toContainText('Measure 3');
   await expect(page.getByRole('alert')).toHaveCount(0);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(page.getByRole('combobox', { name: 'Selection measure' }).locator('option')).toHaveCount(2);
+  await expect.poll(() => measureCount(page)).toBe(2);
 });
 
 test('ED-12 previews excluded dependencies and duplicates a musical measure', async ({ page }, testInfo) => {
@@ -34,7 +36,7 @@ test('ED-12 previews excluded dependencies and duplicates a musical measure', as
   await enterEditMode(page);
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
+  await selectPosition(page, 2, 1);
   await page.getByText('Measure', { exact: true }).last().click();
   await runCommand(page, 'Duplicate measure…');
   const dialog = page.getByRole('dialog', { name: 'Duplicate measure' });
@@ -43,11 +45,11 @@ test('ED-12 previews excluded dependencies and duplicates a musical measure', as
   await dialog.screenshot({ path: testInfo.outputPath('duplicate-measure-dialog.png') });
   await dialog.getByRole('button', { name: 'Duplicate measure', exact: true }).click();
   await expect(dialog).not.toBeVisible();
-  await expect(page.getByRole('combobox', { name: 'Selection measure' }).locator('option')).toHaveCount(3);
-  await expect(properties(page)).toContainText('Measure 3');
+  await expect.poll(() => measureCount(page)).toBe(3);
+  await expect(editorStatus(page)).toContainText('Measure 3');
   await expect(page.getByRole('alert')).toHaveCount(0);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(page.getByRole('combobox', { name: 'Selection measure' }).locator('option')).toHaveCount(2);
+  await expect.poll(() => measureCount(page)).toBe(2);
 });
 
 test('ED-12 keeps original and copied note targets distinct after duplication', async ({ page }) => {
@@ -65,22 +67,18 @@ test('ED-12 keeps original and copied note targets distinct after duplication', 
   await enterEditMode(page);
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
+  await selectPosition(page, 2, 1);
   await page.getByText('Measure', { exact: true }).last().click();
   await runCommand(page, 'Duplicate measure…');
   await page.getByRole('dialog', { name: 'Duplicate measure' }).getByRole('button', { name: 'Duplicate measure', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
+  await selectPosition(page, 2, 2);
   await chooseVoice(page, 2);
-  await page.getByRole('combobox', { name: 'Selection string' }).selectOption('4');
-  await page.getByRole('combobox', { name: 'Selection beat' }).selectOption('2');
-  await page.getByLabel('Fret', { exact: true }).fill('7');
-  await applyFret(page);
-  await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('3');
+  await selectString(page, 4);
+  await editFret(page, 7);
+  await selectPosition(page, 3, 2);
   await chooseVoice(page, 2);
-  await page.getByRole('combobox', { name: 'Selection string' }).selectOption('4');
-  await page.getByRole('combobox', { name: 'Selection beat' }).selectOption('2');
-  await page.getByLabel('Fret', { exact: true }).fill('9');
-  await applyFret(page);
+  await selectString(page, 4);
+  await editFret(page, 9);
   await expect(page.getByRole('alert')).toHaveCount(0);
   await openFile(page, '＋ Save to library');
   await expect.poll(() => savedSource).not.toBe('');
@@ -110,14 +108,14 @@ test('ED-12 confirms a safe deletion, clears the target, and restores it with Un
   const dialog = page.getByRole('dialog', { name: 'Delete measure' });
   await expect(dialog).toContainText('local label');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.getByRole('combobox', { name: 'Selection measure' }).locator('option')).toHaveCount(2);
+  await expect.poll(() => measureCount(page)).toBe(2);
   await runCommand(page, 'Delete measure…');
   await dialog.getByRole('button', { name: 'Delete measure', exact: true }).click();
   await expect(page.getByText('Measure deleted. Edit selection cleared.')).toBeVisible();
   await expect(page.getByTestId('notation').locator('svg text').filter({ hasText: /^0$/ }).first()).toBeVisible();
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(properties(page)).toContainText('Measure 1');
-  await expect(page.getByRole('combobox', { name: 'Selection measure' }).locator('option')).toHaveCount(2);
+  await expect(editorStatus(page)).toContainText('Measure 1');
+  await expect.poll(() => measureCount(page)).toBe(2);
 });
 
 test('ED-13 expands a three-quarter measure after previewing the affected range', async ({ page }, testInfo) => {
@@ -129,7 +127,7 @@ test('ED-13 expands a three-quarter measure after previewing the affected range'
   await enterEditMode(page);
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
+  await selectPosition(page, 2, 1);
   await page.getByText('Measure', { exact: true }).last().click();
   await runCommand(page, 'Time signature…');
   const dialog = page.getByRole('dialog', { name: 'Time signature' });
@@ -140,7 +138,7 @@ test('ED-13 expands a three-quarter measure after previewing the affected range'
   await expect(page.getByText('Time signature changed in measures 2–2. Edit and playback selections cleared.')).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(properties(page)).toContainText('Measure 2');
+  await expect(editorStatus(page)).toContainText('Measure 2');
 });
 
 test('ED-13 sets a first-bar eighth-note pickup without adding leading silence', async ({ page }, testInfo) => {
@@ -158,7 +156,7 @@ test('ED-13 sets a first-bar eighth-note pickup without adding leading silence',
   await enterEditMode(page);
   const box = (await fret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('1');
+  await selectPosition(page, 1, 1);
   await page.getByText('Measure', { exact: true }).last().click();
   await runCommand(page, 'Pickup…');
   const dialog = page.getByRole('dialog', { name: 'Pickup' });

@@ -2,6 +2,8 @@ import { openFile } from './support/file';
 import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
+import { selectPosition } from './support/navigate';
+import { measureCount } from './support/measures-rhythm';
 
 // An irregular measure: a measure after the first one is shortened to a half note.
 // The inserted measure is all rests, so it can be shortened without cutting any notes.
@@ -14,12 +16,12 @@ test('shortens a measure after the first one and reports the new length', async 
   await enterEditMode(page);
   const box = (await fret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
+  await selectPosition(page, 2, 1);
   await page.getByText('Measure', { exact: true }).last().click();
   await runCommand(page, 'Insert measure before');
-  await expect(page.getByRole('combobox', { name: 'Selection measure' }).locator('option')).toHaveCount(3);
+  await expect.poll(() => measureCount(page)).toBe(3);
 
-  await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
+  await selectPosition(page, 2, 1);
   await page.getByText('Measure', { exact: true }).last().click();
   await runCommand(page, 'Measure length…');
   const dialog = page.getByRole('dialog', { name: 'Measure length' });
@@ -40,7 +42,7 @@ test('refuses a measure length longer than the measure, and says a full measure 
   await enterEditMode(page);
   const box = (await fret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.getByRole('combobox', { name: 'Selection measure' }).selectOption('2');
+  await selectPosition(page, 2, 1);
   await page.getByText('Measure', { exact: true }).last().click();
   await runCommand(page, 'Measure length…');
   const dialog = page.getByRole('dialog', { name: 'Measure length' });
