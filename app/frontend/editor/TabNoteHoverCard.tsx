@@ -1,21 +1,24 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { MarkId, NoteTechniqueInfo, NoteTransition } from '../music/musicxml-editor';
+import type { FrettingHand, PickingHand } from '../music/editor/techniques';
 import { MARKS } from '../music/editor/notation';
 import type { TabNoteHoverTarget } from '../Player';
 import { BEND_LABELS, capitalized, TRANSITION_NAMES } from './labels';
 
-function pickingFinger(value: string) {
-  const fingers: Record<string, string> = {
-    T: 'thumb', I: 'index', M: 'middle', R: 'ring', P: 'pinky',
-    p: 'thumb', i: 'index', m: 'middle', a: 'ring', c: 'pinky', e: 'pinky',
-  };
-  return fingers[value] ? `${value} (${fingers[value]})` : value;
+// Every hand value the editor can hold, except 'none', which is never shown.
+const PICKING_FINGERS: Record<Exclude<PickingHand, 'none'>, string> = {
+  T: 'thumb', I: 'index', M: 'middle', R: 'ring', P: 'pinky',
+  p: 'thumb', i: 'index', m: 'middle', a: 'ring', c: 'pinky', e: 'pinky',
+};
+const FRETTING_FINGERS: Record<Exclude<FrettingHand, 'none'>, string> = { '1': 'index', '2': 'middle', '3': 'ring', '4': 'little', T: 'thumb' };
+
+function pickingFinger(value: Exclude<PickingHand, 'none'>) {
+  return `${value} (${PICKING_FINGERS[value]})`;
 }
 
-function frettingFinger(value: string) {
-  const fingers: Record<string, string> = { '1': 'index', '2': 'middle', '3': 'ring', '4': 'little', T: 'thumb' };
-  return fingers[value] ? `${value} (${fingers[value]})` : value;
+function frettingFinger(value: Exclude<FrettingHand, 'none'>) {
+  return `${value} (${FRETTING_FINGERS[value]})`;
 }
 
 function transitionLabel(item: NoteTransition) {
@@ -52,8 +55,8 @@ export function TabNoteHoverCard({ target, pitch, duration, techniques, transiti
   const uniqueApplied = [...new Set(applied)];
 
   useLayoutEffect(() => {
-    const bounds = card.current?.getBoundingClientRect();
-    if (!bounds) return;
+    // The portal below is always rendered before this effect runs, so the card is mounted.
+    const bounds = card.current!.getBoundingClientRect();
     const width = bounds.width || 260;
     const height = bounds.height || 100;
     const gap = 12;
@@ -62,7 +65,6 @@ export function TabNoteHoverCard({ target, pitch, duration, techniques, transiti
     setPosition(previous => previous.left === left && previous.top === top ? previous : { left, top });
   }, [target, pitch, techniques, transitions, tied, marks]);
 
-  if (typeof document === 'undefined') return null;
   return createPortal(<div id="tab-note-hover-card" ref={card} className="tab-note-hover-card" role="tooltip" aria-live="polite"
     data-source={target.source} style={{ left: position.left, top: position.top }}>
     <div className="tab-note-hover-heading">

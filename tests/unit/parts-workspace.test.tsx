@@ -105,4 +105,14 @@ describe('PartsWorkspace', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Save' }));
     expect(onPartChange).toHaveBeenCalledWith(0, { name: 'Lead guitar' });
   });
+
+  it('closes on Escape through the settings callback instead of the browser', () => {
+    const onSettingsClose = vi.fn();
+    render(<PartsWorkspace {...base({ onSettingsClose })} />);
+    const dialog = document.querySelector('.parts-workspace-dialog') as HTMLDialogElement;
+    const cancel = new Event('cancel', { cancelable: true });
+    dialog.dispatchEvent(cancel);
+    expect(cancel.defaultPrevented).toBe(true);
+    expect(onSettingsClose).toHaveBeenCalledOnce();
+  });
 });

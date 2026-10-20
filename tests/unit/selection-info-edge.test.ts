@@ -60,3 +60,31 @@ describe('selection info for a source it cannot read', () => {
     expect(staffSuggestion(62, null, { ...demo, tuning: [] })).toBeNull();
   });
 });
+
+describe('selection info that needs a particular source', () => {
+  const techniques = fs.readFileSync('tests/fixtures/techniques.musicxml', 'utf8');
+  const hammers = readMusicXml(techniques, 'techniques.musicxml');
+  const onString = (beat: number, string: number, fret: number | null, kind: 'note' | 'rest' = 'note') =>
+    ({ ...note, measure: 1, beat, string, fret, kind, noteId: kind === 'note' ? 1 : null });
+
+  it('lists the hammer-ons and pull-offs a note starts, without the ties', () => {
+    expect(inspectSelection(onString(1, 4, 0), hammers, demo, null, 'fret').selectedTransitions)
+      .toEqual([expect.objectContaining({ kind: 'hammer-on', direction: 'outgoing' })]);
+    expect(inspectSelection(onString(3, 4, 3), hammers, demo, null, 'fret').selectedTransitions)
+      .toEqual([expect.objectContaining({ kind: 'pull-off', direction: 'outgoing' })]);
+  });
+
+  it('describes an offset in whole quarter notes', () => {
+    // The demo measure is in eighth notes: beat 3 is one quarter in, beat 5 two.
+    expect(inspectSelection({ ...note, beat: 2 }, null, demo, null, 'fret').selectedDetails?.offset).toBe('Offset 1/2 quarter note');
+    expect(inspectSelection({ ...note, beat: 3 }, null, demo, null, 'fret').selectedDetails?.offset).toBe('Offset 1 quarter note');
+    expect(inspectSelection({ ...note, beat: 5 }, null, demo, null, 'fret').selectedDetails?.offset).toBe('Offset 2 quarter notes');
+  });
+
+  it('names an empty lane of a drum part rather than an empty string', () => {
+    const drums = readMusicXml(techniques.replace('<part-name>Banjo</part-name></score-part>',
+      '<part-name>Kit</part-name><score-instrument id="P1-I1"><instrument-name>Kit</instrument-name></score-instrument><midi-instrument id="P1-I1"><midi-channel>10</midi-channel></midi-instrument></score-part>'), 'kit.musicxml');
+    const info = inspectSelection(onString(1, 2, null, 'rest'), drums, demo, null, 'fret');
+    expect(info.selectedDetails).toMatchObject({ pitch: 'Rest / empty lane', drums: true });
+  });
+});

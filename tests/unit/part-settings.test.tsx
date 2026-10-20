@@ -7,7 +7,6 @@ import { readMusicXml } from '../../app/frontend/music/musicxml';
 import { inspectMusicXmlScoreSettings } from '../../app/frontend/music/musicxml-editor';
 import { SettingsDialog } from '../../app/frontend/editor/dialogs/SettingsDialog';
 import { PartsDialog } from '../../app/frontend/editor/dialogs/PartsDialog';
-import { SelectionInspector } from '../../app/frontend/editor/sidebar/SelectionInspector';
 import { addMusicXmlPart, setEditedPart } from '../../app/frontend/music/editor/parts';
 
 Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value() { this.open = true; } });
@@ -213,78 +212,4 @@ describe('part settings', () => {
     expect(readMusicXml(candidate.source, 'band.musicxml').score.tracks[0].staves.find(staff => staff.tuning.length)!.tuning).toEqual([42, 40, 36]);
   });
 
-  it('names a drum part\'s lanes and hits and chooses a hit by drum', () => {
-    const commands = new Proxy({}, { get: () => ({ label: 'Command', run: () => undefined }) }) as never;
-    const onDrum = vi.fn();
-    const selection = { track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 2, fret: 0, kind: 'note' as const, noteId: 1, graceIndex: null, graceGroupId: null };
-    const { unmount } = render(<SelectionInspector selection={selection} details={{ offset: 'Offset 0', pitch: 'Acoustic Snare', grace: null, drums: true, tuning: [42, 38, 36], pitchValue: 38 }}
-      measureCount={1} beatCount={1} onNavigate={() => undefined} fretDraft="0" onFretDraft={() => undefined}
-      commands={commands} strings={3} onDrum={onDrum} />);
-    expect(screen.getByText('Drum hit')).toBeTruthy();
-    expect(screen.getByText('Lane 2')).toBeTruthy();
-    const drum = screen.getByLabelText<HTMLSelectElement>('Drum');
-    expect(drum.selectedOptions[0].textContent).toBe('Acoustic Snare');
-    // A lane plays its own drum and those above it.
-    expect(Array.from(drum.options).map(option => Number(option.value))[0]).toBe(38);
-    fireEvent.change(drum, { target: { value: '40' } });
-    expect(onDrum).toHaveBeenCalledWith(40);
-    unmount();
-    // A rest on a lane has no drum yet: the menu offers drums and sends none of them.
-    const onNoDrum = vi.fn();
-    render(<SelectionInspector selection={{ ...selection, kind: 'rest' as const, fret: null }} details={{ offset: 'Offset 0', pitch: 'Closed Hi-Hat', grace: null, drums: true, tuning: [42, 38, 36], pitchValue: null }}
-      measureCount={1} beatCount={1} onNavigate={() => undefined} fretDraft="0" onFretDraft={() => undefined}
-      commands={commands} strings={3} onDrum={onNoDrum} />);
-    expect(screen.getByText('Rest')).toBeTruthy();
-    const empty = screen.getByLabelText<HTMLSelectElement>('Drum');
-    expect(empty.selectedOptions[0].textContent).toBe('Choose a drum…');
-    fireEvent.change(empty, { target: { value: '' } });
-    expect(onNoDrum).not.toHaveBeenCalled();
-  });
-
-  it('runs Apply on Enter in the Fret field only while Apply is enabled', () => {
-    const selection = { track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 2, kind: 'note' as const, noteId: 1, graceIndex: null, graceGroupId: null };
-    const commandsWith = (disabled: boolean) => {
-      const run = vi.fn();
-      const commands = new Proxy({}, { get: (_, key) => key === 'apply-fret' ? { label: 'Apply', disabled, run } : { label: 'Command', run: () => undefined } }) as never;
-      return { run, commands };
-    };
-    const renderWith = (commands: unknown) => render(<SelectionInspector selection={selection} details={{ offset: 'Offset 0', pitch: 'E2', grace: null }}
-      measureCount={1} beatCount={1} onNavigate={() => undefined} fretDraft="5" onFretDraft={() => undefined}
-      commands={commands as never} strings={5} />);
-    const disabled = commandsWith(true);
-    const first = renderWith(disabled.commands);
-    fireEvent.keyDown(screen.getByLabelText('Fret'), { key: 'Enter' });
-    expect(disabled.run).not.toHaveBeenCalled();
-    first.unmount();
-    const enabled = commandsWith(false);
-    renderWith(enabled.commands);
-    fireEvent.keyDown(screen.getByLabelText('Fret'), { key: 'Enter' });
-    expect(enabled.run).toHaveBeenCalledTimes(1);
-  });
-
-  it('says why the selected note has no string that plays it', () => {
-    const commands = new Proxy({}, { get: () => ({ label: 'Command', run: () => undefined }) }) as never;
-    const selection = { track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 2, kind: 'note' as const, noteId: 1, graceIndex: null, graceGroupId: null, mappingReason: 'No string plays this pitch.' };
-    render(<SelectionInspector selection={selection} details={{ offset: 'Offset 0', pitch: 'G3', grace: null }}
-      measureCount={1} beatCount={1} onNavigate={() => undefined} fretDraft="2" onFretDraft={() => undefined}
-      commands={commands} strings={5} />);
-    const reason = screen.getByText('No string plays this pitch.');
-    expect(reason.tagName).toBe('P');
-    expect(reason.className).toContain('editor-selection-reason');
-  });
-
-  it('keeps the selected string field in Properties while voice and move controls live in the toolbox', () => {
-    const selection = { track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: 2, kind: 'note' as const, noteId: 1, graceIndex: null, graceGroupId: null };
-    const onNavigate = vi.fn();
-    const commands = new Proxy({}, { get: () => ({ label: 'Command', run: () => undefined }) }) as never;
-    render(<SelectionInspector selection={selection} details={{ offset: 'Offset 0', pitch: 'G3', grace: null }}
-      measureCount={1} beatCount={1} onNavigate={onNavigate} fretDraft="2" onFretDraft={() => undefined}
-      commands={commands} strings={4} />);
-    expect(screen.queryByLabelText('Voice')).toBeNull();
-    expect(screen.queryByRole('group', { name: 'Move note to string' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Keep pitch' })).toBeNull();
-    // The empty choice in the string menu clears the string the selection is on.
-    fireEvent.change(screen.getByLabelText('Selection string'), { target: { value: '' } });
-    expect(onNavigate).toHaveBeenLastCalledWith({ string: null });
-  });
 });

@@ -40,4 +40,36 @@ describe('TabNoteHoverCard', () => {
     expect(screen.queryByRole('list', { name: 'Applied techniques' })).toBeNull();
     expect(card.getAttribute('data-source')).toBe('keyboard');
   });
+
+  it('names a release bend, an incoming connection without a destination, and why a hand was not chosen', () => {
+    render(<TabNoteHoverCard target={target} pitch="A3" duration={null}
+      techniques={{ picking: null, pickingReason: 'The picking hand is kept as written.', fretting: null, bend: { amount: 2, shape: 'release' } }}
+      transitions={[{ kind: 'slide', direction: 'incoming', other: null }, { kind: 'pull-off', direction: 'incoming', other: { measure: 4, beat: 1, fret: 2 } }]}
+      tied={false} marks={[]} />);
+    const card = screen.getByRole('tooltip');
+    expect(card.querySelector('.tab-note-hover-duration')).toBeNull();
+    expect(card.textContent).toContain('Picking');
+    expect(card.textContent).toContain('Kept as written');
+    expect(card.textContent).toContain('Bend and release · Whole step');
+    expect(card.textContent).toContain('Slide');
+    expect(card.textContent).toContain('Pull-off from M4 B1');
+  });
+
+  it('keeps the fretting hand text when only the fretting hand has no choice', () => {
+    render(<TabNoteHoverCard target={target} pitch="B3" duration="1/4"
+      techniques={{ picking: 'i', fretting: null, frettingReason: 'Fretting is kept as written.', bend: null }}
+      transitions={[]} tied={false} marks={[]} />);
+    const card = screen.getByRole('tooltip');
+    expect(card.textContent).toContain('i (index)');
+    expect(card.textContent).toContain('Fretting');
+    expect(card.textContent).toContain('Kept as written');
+  });
+
+  it('moves the card to stay inside the window', () => {
+    render(<TabNoteHoverCard target={{ ...target, x: 5000, y: -40 }} pitch="C4" duration={null}
+      techniques={null} transitions={[]} tied={false} marks={[]} />);
+    const card = screen.getByRole('tooltip') as HTMLElement;
+    expect(card.style.left).toBe(`${window.innerWidth - 260 - 8}px`);
+    expect(card.style.top).toBe('8px');
+  });
 });
