@@ -193,7 +193,8 @@ export function changeMusicXmlAnchor(source: string, score: model.Score, positio
     const element = document.createElement(kind === 'chord' ? 'harmony' : 'direction');
     if (kind === 'chord') writeChord(element, value as ChordSpelling);
     else {
-      if (kind === 'words') element.setAttribute('placement', placement);
+      // Only words reach this branch: chords return above and sections return before the loop.
+      element.setAttribute('placement', placement);
       setText(ensure(element, 'direction-type'), 'words', (value as string).trim());
     }
     setText(element, 'staff', String(anchor.staff));

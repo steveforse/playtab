@@ -2,6 +2,9 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { BendDialog } from '../../app/frontend/editor/dialogs/BendDialog';
+import { FretDialog } from '../../app/frontend/editor/dialogs/FretDialog';
+import { MeasureRepeatChoiceDialog } from '../../app/frontend/editor/dialogs/MeasureRepeatChoiceDialog';
+import { RemovalDialog } from '../../app/frontend/editor/dialogs/SessionDialogs';
 import { LyricDialog } from '../../app/frontend/editor/dialogs/LyricDialog';
 import { TempoDialog } from '../../app/frontend/editor/dialogs/TempoDialog';
 import { AnchorDialog } from '../../app/frontend/editor/dialogs/AnchorDialog';
@@ -101,4 +104,72 @@ it('describes plural copied measures and requires a matching range for replaceme
   expect(within(dialog).getByLabelText<HTMLInputElement>('Replace selected measures').disabled).toBe(true);
   fireEvent.click(within(dialog).getByRole('button', { name: 'Paste', exact: true }));
   expect(onApply).toHaveBeenCalledWith(expect.any(String), false);
+});
+
+it('places a lyric above or below the tab from its draft', () => {
+  const onApply = vi.fn(() => null);
+  render(<LyricDialog target={{ selection: position, lyrics: [] }} onApply={onApply} onClose={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText('Lyric placement'), { target: { value: 'below' } });
+  fireEvent.change(screen.getByLabelText('Lyric text'), { target: { value: 'Sing' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Apply lyric' }));
+  expect(onApply).toHaveBeenCalledWith(1, { text: 'Sing', syllabic: 'single', placement: 'below' });
+});
+
+it('offers the repeat placements that the range and first measure allow', () => {
+  const onApply = vi.fn(() => null);
+  const onClose = vi.fn();
+  render(<MeasureRepeatChoiceDialog target={{ measure: 3, range: { start: 2, end: 4 } }} onApply={onApply} onClose={onClose} />);
+  const choice = (name: string) => screen.getByRole<HTMLInputElement>('radio', { name: new RegExp(name) });
+  expect(choice('Insert repeats in the selected range').checked).toBe(true);
+  fireEvent.click(choice('Insert a repeat measure after'));
+  expect(choice('Insert a repeat measure after').checked).toBe(true);
+  fireEvent.click(choice('Show this measure as a repeat'));
+  expect(onApply).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Add repeat' }));
+  expect(onApply).toHaveBeenLastCalledWith('replace');
+  fireEvent.click(choice('Insert repeats in the selected range'));
+  expect(choice('Insert repeats in the selected range').checked).toBe(true);
+  const dialog = document.querySelector('dialog')!;
+  const cancel = new Event('cancel', { cancelable: true });
+  dialog.dispatchEvent(cancel);
+  expect(cancel.defaultPrevented).toBe(true);
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it('shows the reason an apply was refused, and clears it when the choice changes', () => {
+  const onApply = vi.fn(() => 'Measure 3 already has a repeat.');
+  render(<MeasureRepeatChoiceDialog target={{ measure: 3, range: null }} onApply={onApply} onClose={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Add repeat' }));
+  expect(screen.getByRole('alert').textContent).toBe('Measure 3 already has a repeat.');
+  fireEvent.click(screen.getByRole('radio', { name: /Show this measure as a repeat/ }));
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('explains a first-measure repeat and disables it there', () => {
+  render(<MeasureRepeatChoiceDialog target={{ measure: 1, range: null }} onApply={() => null} onClose={vi.fn()} />);
+  expect(screen.getByText('The first measure has nothing before it to repeat.')).toBeTruthy();
+  expect(screen.getByRole<HTMLInputElement>('radio', { name: /Show this measure as a repeat/ }).disabled).toBe(true);
+});
+
+it('closes the fret dialog on Escape and applies on Enter', () => {
+  const onClose = vi.fn();
+  const onApply = vi.fn();
+  const { container } = render(<FretDialog open value="7" error="" onChange={vi.fn()} onApply={onApply} onClose={onClose} />);
+  const cancel = new Event('cancel', { cancelable: true });
+  container.querySelector('dialog')!.dispatchEvent(cancel);
+  expect(cancel.defaultPrevented).toBe(true);
+  expect(onClose).toHaveBeenCalledTimes(1);
+  fireEvent.keyDown(screen.getByLabelText('Fret'), { key: 'Enter' });
+  expect(onApply).toHaveBeenCalledTimes(1);
+});
+
+it('names a removal by its mode when no action label is given', () => {
+  const onConfirm = vi.fn();
+  const { unmount } = render(<RemovalDialog pending={{ mode: 'rest', dependencies: ['Tie to bar 3'] }} onConfirm={onConfirm} onClose={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Make rest' }));
+  expect(onConfirm).toHaveBeenCalledTimes(1);
+  unmount();
+  render(<RemovalDialog pending={{ mode: 'grace', dependencies: [] }} onConfirm={onConfirm} onClose={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Remove grace' }));
+  expect(onConfirm).toHaveBeenCalledTimes(2);
 });

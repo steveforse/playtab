@@ -109,3 +109,14 @@ describe('ribbon coverage', () => {
     expect(commands['pull-off'].pressed).toBe(false);
   });
 });
+
+describe('file menu and command menus', () => {
+  it('closes an open command menu when the file menu opens', () => {
+    const commands: EditorCommands = { tie: { label: 'Tie', run: vi.fn() }, 'select-measure': { label: 'Select measure', run: vi.fn() }, 'hammer-on': { label: 'Hammer-on', run: vi.fn() } };
+    const { rerender } = render(<EditorToolbar commands={commands} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Techniques' }));
+    expect(screen.getByRole('menu', { name: 'Techniques' })).toBeTruthy();
+    rerender(<EditorToolbar commands={commands} fileMenuOpen />);
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+});

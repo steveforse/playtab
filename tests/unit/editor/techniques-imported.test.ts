@@ -64,3 +64,9 @@ describe('techniques on incomplete imported metadata', () => {
     expect(parseDocument(removed).getElementsByTagName('glissando')).toHaveLength(1);
   });
 });
+
+describe('pluck tokens the editor cannot read', () => {
+  it('reads no picking hand from a pluck whose token is not a finger letter', () => {
+    expect(pickingValue(parseDocument('<score-partwise><pluck>X</pluck></score-partwise>').getElementsByTagName('pluck')[0])).toBeNull();
+  });
+});
