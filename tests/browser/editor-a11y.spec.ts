@@ -13,9 +13,7 @@ async function audit(page: Page, label: string) {
   return summary;
 }
 
-// App bug: axe heading-order (moderate) on the toolbox's <h4> (.contextual-toolbox-hand-picker:nth-child(1) > h4),
-// which follows the page's h1 with no h2 or h3 between. Fix the app's heading levels; axe rules are not loosened.
-test.fixme('edit mode has no automatically detectable accessibility violations', async ({ page }) => {
+test('edit mode has no automatically detectable accessibility violations', async ({ page }) => {
   await page.goto('/');
   const notation = page.getByTestId('notation');
   const firstFret = notation.locator('svg text').filter({ hasText: /^0$/ }).first();
@@ -41,8 +39,7 @@ test.fixme('edit mode has no automatically detectable accessibility violations',
   expect(found).toEqual([]);
 });
 
-// Same app bug as above: heading-order on .contextual-toolbox-hand-picker:nth-child(1) > h4 in the phone tools sheet.
-test.fixme('the phone layout and its tools sheet have no automatically detectable violations', async ({ page }) => {
+test('the phone layout and its tools sheet have no automatically detectable violations', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await openFile(page, 'Import a tab…');

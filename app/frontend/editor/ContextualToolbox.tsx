@@ -139,7 +139,9 @@ function HandChoiceGroup({ label, system, hand, value, reason, options, onHand }
   onHand: ToolboxHandChange;
 }) {
   return <div className="contextual-toolbox-hand-picker">
-    <h4>{system ?? label}</h4>
+    {/* A visual label, not a heading: the group below carries the name, and the
+        Hand fingering summary above is not a heading, so an h4 here broke heading order. */}
+    <p className="contextual-toolbox-hand-label" aria-hidden="true">{system ?? label}</p>
     <div role="group" aria-label={system ? `${label} ${system}` : label} className="contextual-toolbox-items">
       {options.map(option => {
         const selected = value === option.value;
