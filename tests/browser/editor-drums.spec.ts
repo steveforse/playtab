@@ -2,9 +2,10 @@ import { openFile } from './support/file';
 import { test, expect } from './fixtures';
 import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
+import { editFret } from './support/navigate';
 
 // BW-09: add a drum part and enter hits by drum name.
-test('adds drums, enters a snare hit from the Drum list, and changes a lane', async ({ page }) => {
+test('adds drums, enters a snare hit on the snare lane, and changes its drum', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto('/');
   await openFile(page, 'Import a tab…');
@@ -18,19 +19,19 @@ test('adds drums, enters a snare hit from the Drum list, and changes a lane', as
   await add.getByLabel('Instrument').selectOption('drums');
   await add.getByRole('button', { name: 'Add part' }).click();
   await partsList.getByRole('button', { name: 'Close' }).click();
-  await expect(page.getByRole('group', { name: 'Edit a part' }).locator('[aria-current="true"]')).toContainText('Drums');
+  await expect(page.getByRole('status', { name: 'Editor status' })).toContainText('Drums added. Editing Drums.');
 
   const notation = page.getByTestId('notation');
   await notation.focus();
   await notation.press('ArrowRight');
   await notation.press('ArrowDown');
-  const inspector = page.getByLabel('Selection inspector');
-  await expect(inspector).toContainText('Lane 2');
-  await inspector.getByLabel('Drum').selectOption({ label: 'Acoustic Snare' });
   const status = page.getByRole('status', { name: 'Editor status' });
-  await expect(status).toContainText('Drums: M1 B1 L2 · fret 0 · Acoustic Snare');
-  await inspector.getByLabel('Drum').selectOption({ label: 'Electric Snare' });
-  await expect(status).toContainText('fret 2 · Electric Snare');
+  await expect(status).toContainText('Lane 2');
+  // The snare is lane 2 at fret 0; the Edit fret dialog from the score menu sets the hit's fret.
+  await editFret(page, 0);
+  await expect(status).toContainText('Lane 2 · Fret 0 · Acoustic Snare');
+  await editFret(page, 2);
+  await expect(status).toContainText('Lane 2 · Fret 2 · Electric Snare');
   await expect(page.getByRole('alert')).toHaveCount(0);
 
   await runCommand(page, 'Parts…');
