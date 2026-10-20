@@ -3,6 +3,7 @@ import { openFile } from './support/file';
 import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
 import { shownScore } from './support/shown';
+import { editorStatus } from './support/navigate';
 
 test('ED-08 guards leaving an edited score and saves the final draft before continuing', async ({ page }, testInfo) => {
   let saved: Record<string, any> | null = null;
@@ -41,7 +42,7 @@ test('ED-08 guards leaving an edited score and saves the final draft before cont
   await tabs.getByRole('button', { name: /^Close / }).first().click();
   await page.getByRole('button', { name: 'Save and continue' }).click();
   await expect(page.getByRole('dialog', { name: 'Unsaved changes' })).toHaveCount(0);
-  await expect(shownScore(page).getByText('Not saved to library')).toBeVisible();
+  await expect(editorStatus(page)).toContainText('is not saved until you choose Save to library');
   expect((saved as Record<string, any> | null)?.measures[0].beats[0].notes[0].fret).toBe(4);
   expect(revision).toBe(1);
 });
@@ -76,7 +77,8 @@ test('ED-08 rejects a stale save and reloads only after discard confirmation', a
   await expect(page.getByRole('dialog', { name: 'Discard unsaved changes' })).toBeVisible();
   await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(shownScore(page).getByTestId('notation').locator('svg text').filter({ hasText: /^4$/ })).toHaveCount(1);
-  await page.getByRole('button', { name: 'Resolve conflict…' }).click();
+  // Cancelling the discard leaves the conflict; Resolve… brings its dialog back.
+  await page.getByRole('button', { name: 'Resolve…', exact: true }).click();
   await page.getByRole('button', { name: 'Reload saved version…' }).click();
   await page.getByRole('dialog', { name: 'Discard unsaved changes' }).getByRole('button', { name: 'Discard changes' }).click();
   await expectSaved(page);

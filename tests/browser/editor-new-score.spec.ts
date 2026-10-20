@@ -1,6 +1,6 @@
 import { openFile } from './support/file';
 import { openLibrary } from './support/library';
-import { properties } from './support/tools';
+import { editFret, editorStatus, positionText, selectPosition } from './support/navigate';
 import { expect, test } from './fixtures';
 import { DOMParser } from '@xmldom/xmldom';
 
@@ -26,15 +26,23 @@ test('ED-21 creates a blank score, edits it, saves it, and reopens it from the l
   await dialog.getByRole('button', { name: 'Create score' }).click();
   await expect(page.getByRole('heading', { name: 'Blank waltz', level: 1 })).toBeVisible({ timeout: 45000 });
   await expect(page.getByRole('button', { name: 'Practice', exact: true })).toBeVisible();
-  const inspector = properties(page);
-  await expect(inspector).toContainText('Measure 1');
-  await expect(inspector).toContainText('String 1');
-  await expect(page.getByRole('combobox', { name: 'Selection measure' }).locator('option')).toHaveCount(4);
-
-  await page.getByRole('combobox', { name: 'Selection string' }).selectOption('4');
-  await page.getByLabel('Fret', { exact: true }).fill('2');
-  await properties(page).getByRole('button', { name: 'Add note', exact: true }).click();
-  await expect(inspector).toContainText('Fret 2');
+  const status = editorStatus(page);
+  await expect(status).toContainText(positionText(1, 1, 1));
+  // Down to string 4.
+  await page.getByTestId('notation').focus();
+  for (let press = 0; press < 3; press++) await page.keyboard.press('ArrowDown');
+  await expect(status).toContainText(positionText(1, 1, 4));
+  // Four measures: measure 4 is reached, and moving right from there never reaches measure 5.
+  await selectPosition(page, 4, 1);
+  for (let press = 0; press < 8; press++) {
+    await page.keyboard.press('ArrowRight');
+    await expect(status).not.toContainText('Measure 5');
+  }
+  await expect(status).toContainText('Measure 4');
+  await selectPosition(page, 1, 1);
+  await expect(status).toContainText(positionText(1, 1, 4));
+  await editFret(page, 2);
+  await expect(status).toContainText('Fret 2');
   await page.getByRole('button', { name: '1/4 duration' }).click();
   await expect(page.getByTestId('notation').locator('svg text').filter({ hasText: /^2$/ })).toHaveCount(1);
   await page.getByTestId('notation').screenshot({ path: testInfo.outputPath('new-score.png') });

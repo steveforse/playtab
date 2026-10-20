@@ -1,7 +1,7 @@
 import { openFile } from './support/file';
 import { test, expect } from './fixtures';
-import { applyFret, properties } from './support/tools';
 import { enterEditMode } from './support/edit';
+import { editFret, editorStatus, positionText } from './support/navigate';
 
 // BW-02: a score with no banjo edits its guitar part on six strings.
 test('edits a guitar part on its six strings', async ({ page }) => {
@@ -15,17 +15,20 @@ test('edits a guitar part on its six strings', async ({ page }) => {
 
   // The guitar's low G (string 6, fret 3).
   await notation.locator('svg text').filter({ hasText: /^3$/ }).first().click();
-  const inspector = properties(page);
-  await expect(inspector).toContainText('String 6');
-  await expect(inspector.getByLabel('Selection string').locator('option')).toHaveText(['—', '1', '2', '3', '4', '5', '6']);
+  const status = editorStatus(page);
+  await expect(status).toContainText(`Guitar: ${positionText(1, 1, 6)} · Fret 3`);
+  // Six strings: up to string 1 and back down to string 6, which then stops.
   await notation.focus();
+  for (let press = 0; press < 5; press++) await notation.press('ArrowUp');
+  await expect(status).toContainText(positionText(1, 1, 1));
+  for (let press = 0; press < 5; press++) await notation.press('ArrowDown');
+  await expect(status).toContainText(positionText(1, 1, 6));
   await notation.press('ArrowDown');
-  await expect(inspector).toContainText('String 6');
+  await expect(status).toContainText(positionText(1, 1, 6));
   await notation.press('ArrowUp');
-  await expect(inspector).toContainText('String 5');
-  await page.getByLabel('Fret', { exact: true }).fill('2');
-  await applyFret(page);
-  await expect(inspector).toContainText('Fret 2');
+  await expect(status).toContainText(positionText(1, 1, 5));
+  await editFret(page, 2);
+  await expect(status).toContainText('Fret 2');
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(notation.locator('svg text').filter({ hasText: /^2$/ })).toHaveCount(2);
 });

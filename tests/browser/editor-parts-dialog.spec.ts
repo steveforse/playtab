@@ -1,6 +1,7 @@
 import { expect, test } from './fixtures';
 import { openFile } from './support/file';
 import { runCommand } from './support/ribbon';
+import { editedPartRow, openPartsMixer } from './support/parts-session';
 
 // The parts are managed in one dialog: Add part at the top, a dropdown to
 // choose the part, and that part's own settings below it.
@@ -13,7 +14,9 @@ test('the Parts dialog adds a part, chooses between parts and configures each on
   await create.getByLabel('New score instrument').selectOption('guitar');
   await create.getByRole('group', { name: 'Other parts' }).getByLabel('Upright bass').check();
   await create.getByRole('button', { name: 'Create score' }).click();
-  await expect(page.getByRole('group', { name: 'Edit a part' }).locator('[aria-current="true"]')).toContainText('Guitar');
+  // The edited part is the one the Parts & mixer sheet marks.
+  await expect(editedPartRow(await openPartsMixer(page))).toContainText('Guitar');
+  await page.getByRole('button', { name: 'Close parts and mixer' }).click();
 
   // Not in Score settings, which keeps to the score's own settings.
   await runCommand(page, 'Score settings…');
