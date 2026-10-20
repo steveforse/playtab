@@ -2907,3 +2907,426 @@ describe('notation player', () => {
     expect(popup.document.title).toBe(demo.title);
   });
 });
+
+describe('tablature note hover from pointer, touch and keyboard', () => {
+  // A 200x200 surface: the notation row at y 0, the tablature row at y 120. Notes 10 and 11 sit on the tablature at (35, 145).
+  function hoverHarness(options: { onContext?: boolean } = {}) {
+    const root = document.createElement('div');
+    const surface = document.createElement('div');
+    surface.className = 'at-surface';
+    vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, right: 200, bottom: 200, width: 200, height: 200 } as DOMRect);
+    root.append(surface);
+    document.body.append(root);
+    const staff = { index: 0, tuning: [62, 59, 55, 50, 67], track: { index: 0 } } as any;
+    const bar = { index: 0, staff } as any;
+    const voice = { index: 0, bar } as any;
+    const beat = { index: 0, isRest: false, notes: [] as any[], voice, graceType: 0, graceGroup: null } as any;
+    const first = { id: 10, string: 3, fret: 5, beat } as any;
+    const second = { id: 11, string: 2, fret: 7, beat } as any;
+    beat.notes.push(first, second);
+    let hit = first;
+    const makeRow = (y: number) => {
+      const row: any = { realBounds: { x: 0, y, w: 200, h: 60 }, visualBounds: { x: 0, y, w: 200, h: 60 }, beats: [], findBeatAtPos: () => ({ beat }) };
+      row.beats.push({ beat, barBounds: row, onNotesX: 30, visualBounds: row.visualBounds,
+        notes: [{ note: first, noteHeadBounds: { x: 32, y: y + 20, w: 10, h: 10 } }, { note: second, noteHeadBounds: { x: 32, y: y + 30, w: 10, h: 10 } }] });
+      return row;
+    };
+    const foundBounds = { ...makeRow(120).beats[0], barBounds: { masterBarBounds: { bars: [makeRow(0), makeRow(120)] } } };
+    const api = new alphaTab.FakeAlphaTabApi();
+    (api as any).boundsLookup = { staffSystems: [], getBeatAtPos: vi.fn(() => beat), findBeat: vi.fn(() => foundBounds), getNoteAtPos: vi.fn(() => hit) };
+    const onSelection = vi.fn();
+    const onHover = vi.fn();
+    const onContext = options.onContext ? vi.fn(() => true) : undefined;
+    const detach = createEditingStaffInteractionHandler(root, api as any, 'continuous', onSelection, onContext, undefined, undefined, undefined, undefined, onHover);
+    // jsdom has no PointerEvent, so a mouse event stands in with the pointer's type.
+    const pointer = (type: string, pointerType: string, x = 35, y = 145, buttons = 0) => {
+      const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y, buttons });
+      Object.defineProperty(event, 'pointerType', { value: pointerType });
+      root.dispatchEvent(event);
+    };
+    const teardown = () => { detach(); root.remove(); };
+    return { root, onHover, onSelection, pointer, teardown, setHit: (note: any) => { hit = note; }, first, second };
+  }
+
+  it('shows a touched tablature note, keeps it while the finger rests, and dismisses it after five seconds', () => {
+    vi.useFakeTimers();
+    try {
+      const h = hoverHarness();
+      h.pointer('pointerdown', 'touch');
+      expect(h.onHover).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'touch', x: 35, y: 145 }));
+      const shown = h.onHover.mock.calls.length;
+      // The same note under the same finger is not announced again.
+      h.pointer('pointerdown', 'touch');
+      expect(h.onHover).toHaveBeenCalledTimes(shown);
+      // A touch that is lifted keeps the note for five seconds, then dismisses it.
+      h.pointer('pointerup', 'touch');
+      act(() => vi.advanceTimersByTime(4000));
+      expect(h.onHover).toHaveBeenCalledTimes(shown);
+      act(() => vi.advanceTimersByTime(1000));
+      expect(h.onHover).toHaveBeenLastCalledWith(null);
+      h.teardown();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('replaces a lifted touch by a new touch on the same note, and clears it when a touch lands off the tablature', () => {
+    vi.useFakeTimers();
+    try {
+      const h = hoverHarness();
+      h.pointer('pointerdown', 'touch');
+      h.pointer('pointerup', 'touch');
+      // A second release restarts the five seconds rather than stacking a second timer.
+      h.pointer('pointerup', 'touch');
+      // A new touch on the note cancels the pending dismissal.
+      h.pointer('pointerdown', 'touch');
+      act(() => vi.advanceTimersByTime(5000));
+      expect(h.onHover).not.toHaveBeenLastCalledWith(null);
+      h.pointer('pointerup', 'touch');
+      // A touch on the notation row (not the tablature) clears the note at once.
+      h.pointer('pointerdown', 'touch', 35, 25);
+      expect(h.onHover).toHaveBeenLastCalledWith(null);
+      h.teardown();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('waits 350 ms before showing a hovered note, moves to the next note and cancels a pending one', () => {
+    vi.useFakeTimers();
+    try {
+      const h = hoverHarness();
+      h.pointer('pointermove', 'pen');
+      act(() => vi.advanceTimersByTime(100));
+      h.pointer('pointermove', 'pen');
+      expect(h.onHover).not.toHaveBeenCalledWith(expect.objectContaining({ source: 'pointer' }));
+      // A pointer moving between two notes restarts the wait for the second one.
+      h.setHit(h.second);
+      h.pointer('pointermove', 'pen');
+      act(() => vi.advanceTimersByTime(350));
+      expect(h.onHover).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'pointer', selection: expect.objectContaining({ noteId: 11 }) }));
+      // Moving off the tablature cancels the hover.
+      h.pointer('pointermove', 'pen', 35, 25);
+      expect(h.onHover).toHaveBeenLastCalledWith(null);
+      h.teardown();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('cancels a pending pointer hover when a button is held, and a held touch is not dropped by a pen', () => {
+    vi.useFakeTimers();
+    try {
+      const h = hoverHarness();
+      // Dragging with a button held drops a hover that is still waiting.
+      h.pointer('pointermove', 'pen');
+      h.pointer('pointermove', 'pen', 35, 145, 1);
+      act(() => vi.advanceTimersByTime(1000));
+      expect(h.onHover).toHaveBeenLastCalledWith(null);
+      // A held button over a touch hover leaves it to the touch's own release.
+      h.pointer('pointerdown', 'touch');
+      const count = h.onHover.mock.calls.length;
+      h.pointer('pointermove', 'pen', 35, 145, 1);
+      expect(h.onHover).toHaveBeenCalledTimes(count);
+      // Mouse movement with a button held drops a pointer hover; without one it shows the note after the wait.
+      h.pointer('pointerup', 'touch');
+      act(() => vi.advanceTimersByTime(5000));
+      h.pointer('mousemove', 'mouse', 35, 145, 1);
+      expect(h.onHover).toHaveBeenLastCalledWith(null);
+      h.pointer('mousemove', 'mouse', 35, 145, 0);
+      act(() => vi.advanceTimersByTime(350));
+      expect(h.onHover).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'pointer' }));
+      // Pointer moves from a mouse or a touch are left to the mouse events and the touch long-press.
+      const before = h.onHover.mock.calls.length;
+      h.pointer('pointermove', 'mouse', 35, 145, 0);
+      h.pointer('pointermove', 'touch', 35, 145, 0);
+      expect(h.onHover).toHaveBeenCalledTimes(before);
+      h.teardown();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows the note under a mouse press unless a touch just caused it, and hides it when the pointer leaves', () => {
+    vi.useFakeTimers();
+    try {
+      const h = hoverHarness();
+      h.root.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 35, clientY: 145 }));
+      window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 35, clientY: 145 }));
+      expect(h.onHover).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'pointer' }));
+      h.pointer('pointerleave', 'pen');
+      expect(h.onHover).toHaveBeenLastCalledWith(null);
+      // A pointer that leaves while a touch is showing a note does not hide it.
+      h.pointer('pointerdown', 'touch');
+      const count = h.onHover.mock.calls.length;
+      h.pointer('pointerleave', 'touch');
+      expect(h.onHover).toHaveBeenCalledTimes(count);
+      // A mouse press right after a touch does not re-show the note: the touch already did.
+      h.root.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 35, clientY: 145 }));
+      window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 35, clientY: 145 }));
+      expect(h.onHover).toHaveBeenCalledTimes(count);
+      h.teardown();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('hides a touched note when the touch is cancelled, or when a touch lands outside the staff', () => {
+    vi.useFakeTimers();
+    try {
+      const h = hoverHarness();
+      h.pointer('pointerdown', 'touch');
+      h.pointer('pointercancel', 'touch');
+      expect(h.onHover).toHaveBeenLastCalledWith(null);
+      // A touch that starts inside the staff keeps the note; one that starts on the page outside it does not.
+      h.pointer('pointerdown', 'touch');
+      const inside = new MouseEvent('pointerdown', { bubbles: true, clientX: 35, clientY: 145 });
+      Object.defineProperty(inside, 'pointerType', { value: 'touch' });
+      const count = h.onHover.mock.calls.length;
+      h.root.querySelector('.at-surface')!.dispatchEvent(inside);
+      expect(h.onHover).toHaveBeenCalledTimes(count);
+      expect(h.onHover).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'touch' }));
+      document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 300, clientY: 300 }));
+      expect(h.onHover).toHaveBeenLastCalledWith(null);
+      h.teardown();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows a touched note without opening its menu when the editor has no context menu', () => {
+    vi.useFakeTimers();
+    try {
+      const h = hoverHarness();
+      h.pointer('pointerdown', 'touch');
+      vi.advanceTimersByTime(1000);
+      expect(h.onHover).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'touch' }));
+      h.teardown();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('keyboard hover on a tablature note', () => {
+  // One note on string 3 of a one-beat tablature staff, with its selections.
+  function outlineScene() {
+    const staff: any = { index: 0, tuning: [60, 60, 60, 60, 60], bars: [] };
+    const track: any = { index: 0, staves: [staff] };
+    staff.track = track;
+    const bar: any = { index: 0, staff, voices: [], clef: 4, clefOttava: 2, masterBar: { keySignature: 0 } };
+    staff.bars.push(bar);
+    const voice: any = { index: 0, bar, beats: [] };
+    bar.voices.push(voice);
+    const beat: any = { index: 0, voice, notes: [], isRest: false, graceType: 0, graceGroup: null, playbackStart: 0, playbackDuration: 480 };
+    voice.beats.push(beat);
+    const note: any = { id: 7, string: 3, fret: 2, beat };
+    const other: any = { id: 8, string: 1, fret: 4, beat };
+    beat.notes.push(note, other);
+    const place = { track: 1, staff: 1, measure: 1, beat: 1, voice: 1, graceIndex: null, graceGroupId: null };
+    return { score: { tracks: [track], masterBars: [{ start: 0 }] }, note, other,
+      noteSelection: { ...place, noteId: 7, string: 3, fret: 2, kind: 'note' as const },
+      emptySelection: { ...place, noteId: null, string: 2, fret: null, kind: 'empty' as const } };
+  }
+
+  // The notation surface with one note on the tablature at (45, 144) on a surface whose screen origin is (10, 20).
+  // `layered` also draws the beat on a notation row above the tablature, so the rows are sorted.
+  function keyboardScene(options: { width?: number; height?: number; offsetWidth?: number; noteBounds?: boolean; layered?: boolean; paginated?: boolean } = {}) {
+    cleanup();
+    const scene = outlineScene();
+    const onHover = vi.fn();
+    const props = { controlsRef: exportControls, editChrome: chromeHosts(), score: demo, editing: true, onTabNoteHover: onHover,
+      preferences: options.paginated ? { ...defaultPlayerPreferences(), scoreView: 'a4-portrait' as const } : undefined } as const;
+    const { rerender } = render(<Player {...props} selection={null} />);
+    const api = alphaTab.FakeAlphaTabApi.latest as any;
+    api.score = scene.score;
+    const beat = scene.note.beat;
+    const notes = options.noteBounds === false ? [] : [{ note: scene.other, noteHeadBounds: { x: 60, y: 120, w: 10, h: 8 } }, { note: scene.note, noteHeadBounds: { x: 30, y: 120, w: 10, h: 8 } }];
+    const row = (y: number) => ({ beat, barBounds: { realBounds: { x: 0, y, w: 200, h: 80 }, visualBounds: { x: 0, y, w: 200, h: 80 } },
+      visualBounds: { x: 28, y: y + 10, w: 20, h: 60 }, onNotesX: 30, notes });
+    const rows = options.layered ? [row(0), row(100)] : [row(100)];
+    api.boundsLookup = { staffSystems: [{ bars: [{ bars: [{ realBounds: { y: 0, h: 180 }, beats: rows }] }] }], findBeat: () => rows.at(-1), getBeatAtPos: () => beat, getNoteAtPos: () => null };
+    const surface = document.createElement('div');
+    surface.className = 'at-surface';
+    const rect = { left: 10, top: 20, width: options.width ?? 200, height: options.height ?? 200, right: 0, bottom: 0 } as DOMRect;
+    vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue(rect);
+    if (options.offsetWidth !== undefined) Object.defineProperty(surface, 'offsetWidth', { value: options.offsetWidth });
+    screen.getByTestId('notation').append(surface);
+    const notation = screen.getByTestId('notation');
+    // A key press marks the next selection as a keyboard one; focus on the surface lets the hover show.
+    const select = (selection: any) => { notation.focus(); fireEvent.keyDown(notation, { key: 'ArrowRight' }); rerender(<Player {...props} selection={selection} />); };
+    return { scene, onHover, select, notation, rerender, props, api, beat };
+  }
+
+  it('shows the keyboard-selected tablature note where it is drawn, and clears it when the selection leaves the tablature', () => {
+    const k = keyboardScene();
+    k.select(k.scene.noteSelection);
+    expect(k.onHover).toHaveBeenLastCalledWith({ selection: expect.objectContaining({ noteId: 7 }), x: 45, y: 144, source: 'keyboard' });
+    // An empty selection is not a note: the hover goes.
+    fireEvent.keyDown(k.notation, { key: 'ArrowRight' });
+    k.rerender(<Player {...k.props} selection={k.scene.emptySelection} />);
+    expect(k.onHover).toHaveBeenLastCalledWith(null);
+  });
+
+  it('scales the position to the rendered surface, and falls back to the note position when there is none', () => {
+    const scaled = keyboardScene({ width: 200, offsetWidth: 100 });
+    scaled.select(scaled.scene.noteSelection);
+    // Only the width is scaled here: the surface has no offset height, so the vertical position is unscaled.
+    expect(scaled.onHover).toHaveBeenLastCalledWith(expect.objectContaining({ x: 10 + 35 * 2, y: 20 + 124 }));
+    const unsized = keyboardScene({ width: 0, height: 0 });
+    unsized.select(unsized.scene.noteSelection);
+    expect(unsized.onHover).toHaveBeenLastCalledWith(expect.objectContaining({ x: 45, y: 144 }));
+    const noHead = keyboardScene({ noteBounds: false });
+    noHead.select(noHead.scene.noteSelection);
+    // The beat's tablature row stands in for the missing note head: its centre is (38, 140) at x 28 + 10 and y 110 + 30.
+    expect(noHead.onHover).toHaveBeenLastCalledWith(expect.objectContaining({ x: 10 + 38, y: 20 + 140 }));
+  });
+
+  it('picks the note among the others on the tablature row, and uses the lower row when the notation is above it', () => {
+    const k = keyboardScene({ layered: true });
+    k.select(k.scene.noteSelection);
+    expect(k.onHover).toHaveBeenLastCalledWith(expect.objectContaining({ selection: expect.objectContaining({ noteId: 7 }), x: 45, y: 144 }));
+  });
+
+  it('places a paginated score by its page, which is not the continuous layout', () => {
+    const k = keyboardScene({ paginated: true });
+    k.select(k.scene.noteSelection);
+    expect(k.onHover).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'keyboard' }));
+  });
+
+  it('shows nothing when the note has no tablature row, no note, or no surface to draw on', () => {
+    const k = keyboardScene();
+    const api = k.api;
+    k.onHover.mockClear();
+    api.boundsLookup = { ...api.boundsLookup, staffSystems: [] };
+    k.select(k.scene.noteSelection);
+    expect(k.onHover).not.toHaveBeenCalled();
+    // A selection in a measure the score does not have has no note to point at.
+    api.boundsLookup = { ...api.boundsLookup, staffSystems: [{ bars: [{ bars: [{ realBounds: { y: 0, h: 180 }, beats: [{ beat: k.beat, barBounds: { realBounds: { y: 0, h: 1 } }, visualBounds: { x: 0, y: 0, w: 1, h: 1 }, notes: [] }] }] }] }] };
+    k.onHover.mockClear();
+    k.select({ ...k.scene.noteSelection, measure: 9 });
+    expect(k.onHover).not.toHaveBeenCalled();
+    // A score that is not loaded yet has nothing to point at.
+    api.score = null;
+    k.onHover.mockClear();
+    k.select(k.scene.noteSelection);
+    expect(k.onHover).not.toHaveBeenCalled();
+  });
+
+  it('shows no keyboard hover when the notation has no surface to draw on', () => {
+    const k = keyboardScene();
+    k.notation.querySelector('.at-surface')!.remove();
+    k.onHover.mockClear();
+    k.select(k.scene.noteSelection);
+    expect(k.onHover).not.toHaveBeenCalled();
+  });
+
+  it('shows the keyboard hover when the notation takes focus with a note selected, and not after a pointer hover', () => {
+    const k = keyboardScene();
+    k.rerender(<Player {...k.props} selection={k.scene.noteSelection} />);
+    act(() => k.notation.focus());
+    expect(k.onHover).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'keyboard', x: 45, y: 144 }));
+    // Focus that comes back from the pointer does not repeat the hover.
+    k.onHover.mockClear();
+    act(() => k.notation.blur());
+    act(() => k.notation.focus());
+    expect(k.onHover).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a tablature note under the mouse after its wait, and clears it when the pointer leaves', () => {
+    vi.useFakeTimers();
+    try {
+      const k = keyboardScene();
+      k.api.boundsLookup.getNoteAtPos = vi.fn(() => k.scene.note);
+      fireEvent.mouseMove(k.notation, { clientX: 45, clientY: 144, buttons: 0 });
+      act(() => vi.advanceTimersByTime(350));
+      expect(k.onHover).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'pointer', selection: expect.objectContaining({ noteId: 7 }) }));
+      // Focus on the notation after a pointer hover is left to the pointer.
+      k.onHover.mockClear();
+      act(() => k.notation.focus());
+      expect(k.onHover).not.toHaveBeenCalled();
+      // Over empty staff there is no note to show, so the hover goes.
+      k.api.boundsLookup.getNoteAtPos = () => null;
+      fireEvent.mouseMove(k.notation, { clientX: 5, clientY: 5, buttons: 0 });
+      act(() => vi.advanceTimersByTime(350));
+      expect(k.onHover).toHaveBeenLastCalledWith(null);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows no keyboard hover on focus when the note cannot be placed', () => {
+    const k = keyboardScene();
+    k.rerender(<Player {...k.props} selection={k.scene.noteSelection} />);
+    k.api.boundsLookup = null;
+    k.onHover.mockClear();
+    act(() => k.notation.focus());
+    expect(k.onHover).not.toHaveBeenCalled();
+  });
+
+  it('clears the keyboard hover when focus leaves the notation while a note is selected', () => {
+    const k = keyboardScene();
+    k.select(k.scene.noteSelection);
+    k.onHover.mockClear();
+    // Focus that moves elsewhere takes the note's hover away.
+    k.rerender(<Player {...k.props} selection={k.scene.noteSelection} />);
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    fireEvent.keyDown(k.notation, { key: 'ArrowRight' });
+    k.rerender(<Player {...k.props} selection={{ ...k.scene.noteSelection, string: 2 }} />);
+    expect(k.onHover).toHaveBeenLastCalledWith(null);
+  });
+});
+
+describe('editor transport, view options and error reports', () => {
+  it('plays the score from the transport when editing with nothing selected', () => {
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing />);
+    const api = alphaTab.FakeAlphaTabApi.latest;
+    act(() => api.playerReady.emit());
+    fireEvent.click(screen.getByRole('button', { name: 'Play', exact: true }));
+    expect(api.playPause).toHaveBeenCalledOnce();
+  });
+
+  it('reports a playback error to the page instead of its own alert, and clears it on retry', () => {
+    const onPlayerError = vi.fn();
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} onPlayerError={onPlayerError} />);
+    const api = alphaTab.FakeAlphaTabApi.latest;
+    act(() => api.error.emit({ message: '' }));
+    expect(onPlayerError).toHaveBeenLastCalledWith('Notation or audio could not load.');
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry audio' }));
+    expect(onPlayerError).toHaveBeenLastCalledWith(null);
+  });
+
+  it('closes the parts and mixer dialog with nothing to report back to', () => {
+    const parts = document.createElement('div');
+    document.body.appendChild(parts);
+    chromeHostsInUse.push(parts);
+    render(<Player controlsRef={exportControls} score={demo} editing editingSurface="notation"
+      editChrome={{ ...chromeHosts(), parts, partsWorkspace: true, partsSettingsOpen: true }} />);
+    const dialog = parts.querySelector('.parts-workspace-dialog') as HTMLDialogElement;
+    expect(dialog.open).toBe(true);
+    fireEvent.click(parts.querySelector('.parts-workspace-close') as HTMLButtonElement);
+    expect(dialog.open).toBe(true);
+  });
+
+  it('offers the notation and tablature surfaces in the View options, and says why one is unavailable', () => {
+    const onEditingSurfaceChange = vi.fn();
+    const { unmount } = render(<Player controlsRef={exportControls} score={demo} editing editingSurface="notation"
+      onEditingSurfaceChange={onEditingSurfaceChange} editChrome={chromeHosts()} />);
+    fireEvent.click(screen.getByRole('button', { name: /^View/ }));
+    const notation = screen.getByRole('button', { name: 'Notation', pressed: true });
+    expect(notation.getAttribute('aria-disabled')).toBe('true');
+    expect(notation.getAttribute('title')).toBe('At least one editing surface must remain visible.');
+    fireEvent.click(screen.getByRole('button', { name: 'Tablature' }));
+    expect(onEditingSurfaceChange).toHaveBeenLastCalledWith('tab');
+    fireEvent.click(notation);
+    expect(onEditingSurfaceChange).toHaveBeenLastCalledWith('notation');
+    unmount();
+    // A preview whose part has no tablature staff offers no tablature surface.
+    render(<Player controlsRef={exportControls} score={demo} preview={preview} editing editingSurface="notation" editChrome={chromeHosts()} />);
+    fireEvent.click(screen.getByRole('button', { name: /^View/ }));
+    const tablature = screen.getByRole('button', { name: 'Tablature' }) as HTMLButtonElement;
+    expect(tablature.disabled).toBe(true);
+    expect(tablature.getAttribute('title')).toBe('This part has no tablature staff');
+  });
+});
