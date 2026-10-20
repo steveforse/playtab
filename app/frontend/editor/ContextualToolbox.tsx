@@ -106,8 +106,8 @@ function ToolboxButton({ entry }: { entry: ToolboxEntry }) {
   const showTooltip = () => {
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     timerRef.current = window.setTimeout(() => {
-      const rect = buttonRef.current?.getBoundingClientRect();
-      if (!rect) return;
+      // The unmount cleanup clears a pending timer, so the button is mounted when this runs.
+      const rect = buttonRef.current!.getBoundingClientRect();
       setTooltipPosition({ left: rect.right + 8, top: rect.top + rect.height / 2 });
     }, TOOLBOX_TOOLTIP_DELAY_MS);
   };
@@ -236,7 +236,8 @@ export function ContextualToolbox({ surface, commands, instrument, techniques = 
       : [...sharedGroups.slice(0, 3), sharedGroups[3], ...notationWithArticulation];
 
     return selected.flatMap(group => {
-      const sourceSections = group.sections ?? [{ ids: group.ids ?? [] }];
+      // Every group lists its commands either as sections or as ids.
+      const sourceSections = group.sections ?? [{ ids: group.ids! }];
       const sections: RenderableSection[] = sourceSections.map(section => {
         const built = makeGroup(group.label, section.label, section.ids, commands, query);
         return { label: section.label, entries: built?.sections.flatMap(item => item.entries) ?? [] };

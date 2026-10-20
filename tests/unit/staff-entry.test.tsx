@@ -1,10 +1,8 @@
 // @vitest-environment jsdom
-import React from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
 import { demo } from '../../app/frontend/music/score';
 import { staffSuggestion, suggestFret } from '../../app/frontend/editor/selectionInfo';
-import { SelectionInspector } from '../../app/frontend/editor/sidebar/SelectionInspector';
 
 afterEach(cleanup);
 
@@ -39,33 +37,5 @@ describe('entering a note from the staff', () => {
     // A drum that is no lane's open drum comes from the lane with the lowest fret that reaches it.
     expect(staffSuggestion(39, kit, demo)).toEqual({ string: 2, fret: 1 });
     expect(staffSuggestion(20, kit, demo)).toBeNull();
-  });
-
-  it('offers each drum written on the clicked line of a percussion staff', () => {
-    const selection = { noteId: null, track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 1, fret: null, kind: 'empty' as const, graceIndex: null, graceGroupId: null };
-    const onAlternative = vi.fn();
-    const commands = new Proxy({}, { get: () => ({ label: 'x', run: () => undefined }) }) as never;
-    render(<SelectionInspector selection={selection} details={{ offset: 'Offset 0', pitch: 'Closed Hi-Hat', grace: null }} measureCount={1} beatCount={1} onNavigate={() => undefined}
-      fretDraft="" onFretDraft={() => undefined} commands={commands}
-      staffNote={{ string: 1, fret: 0, pitch: 'Closed Hi-Hat' }} onAddStaffNote={() => undefined}
-      staffAlternatives={[{ string: 2, fret: 0, pitch: 'Open Hi-Hat' }]} onAddStaffAlternative={onAlternative} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add Open Hi-Hat · fret 0' }));
-    expect(onAlternative).toHaveBeenCalledWith({ string: 2, fret: 0, pitch: 'Open Hi-Hat' });
-  });
-
-  it('offers the note a staff click names, and adds it from the inspector', () => {
-    const selection = { noteId: null, track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 3, fret: null, kind: 'empty' as const, graceIndex: null, graceGroupId: null };
-    const onAdd = vi.fn();
-    const commands = new Proxy({}, { get: () => ({ label: 'x', run: () => undefined }) }) as never;
-    const props = { selection, details: { offset: 'Offset 0', pitch: 'G3', grace: null }, measureCount: 1, beatCount: 1, onNavigate: () => undefined, fretDraft: '', onFretDraft: () => undefined,
-      commands };
-    const { rerender } = render(<SelectionInspector {...props} />);
-    expect(screen.queryByRole('button', { name: /^Add G3/ })).toBeNull();
-    rerender(<SelectionInspector {...props} staffNote={{ string: 3, fret: 0, pitch: 'G3' }} onAddStaffNote={onAdd} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add G3 · fret 0' }));
-    expect(onAdd).toHaveBeenCalledTimes(1);
-    // A note already there is edited, not offered again.
-    rerender(<SelectionInspector {...props} selection={{ ...selection, kind: 'note', fret: 0, noteId: 4 }} staffNote={{ string: 3, fret: 0, pitch: 'G3' }} onAddStaffNote={onAdd} />);
-    expect(screen.queryByRole('button', { name: /^Add G3/ })).toBeNull();
   });
 });

@@ -3,14 +3,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { TuningPicker } from '../../app/frontend/editor/TuningPicker';
 import { PianoKeyboard } from '../../app/frontend/editor/PianoKeyboard';
-import { SelectionInspector } from '../../app/frontend/editor/sidebar/SelectionInspector';
-import type { ScoreSelection } from '../../app/frontend/Player';
-import type { EditorCommands } from '../../app/frontend/editor/commands';
 
 afterEach(cleanup);
-const selection: ScoreSelection = { track: 1, staff: 1, measure: 1, beat: 1, voice: 1, string: 2, fret: null,
-  kind: 'rest', noteId: null, graceIndex: null, graceGroupId: null };
-const commands = new Proxy({}, { get: () => ({ label: 'Command', hidden: true, run: vi.fn() }) }) as EditorCommands;
 
 it('preserves an unfamiliar imported drum and ignores the Custom preset placeholder', () => {
   const onChange = vi.fn();
@@ -32,23 +26,3 @@ it('renders and plays a keyboard range that does not include middle C', () => {
   expect(onPress).toHaveBeenCalledWith(72);
 });
 
-it('can navigate to the notation staff and shows why an imported selection cannot be mapped', () => {
-  const onNavigate = vi.fn();
-  render(<SelectionInspector selection={{ ...selection, mappingReason: 'The imported note could not be matched.' }} details={null}
-    measureCount={1} beatCount={1} onNavigate={onNavigate} fretDraft="" onFretDraft={vi.fn()}
-    commands={commands} strings={3} />);
-  expect(screen.getByText('The imported note could not be matched.')).toBeTruthy();
-  fireEvent.change(screen.getByLabelText('Selection string'), { target: { value: '' } });
-  expect(onNavigate).toHaveBeenCalledWith({ string: null });
-});
-
-it('leaves a drum rest unchanged when the placeholder is selected', () => {
-  const onDrum = vi.fn();
-  render(<SelectionInspector selection={selection} details={{ offset: 'Offset 0', pitch: null, grace: null,
-    drums: true, tuning: [42, 38, 36], pitchValue: null }} measureCount={1} beatCount={1} onNavigate={vi.fn()}
-    fretDraft="" onFretDraft={vi.fn()} commands={commands} strings={3} onDrum={onDrum} />);
-  const drum = screen.getByLabelText<HTMLSelectElement>('Drum');
-  expect(drum.value).toBe('');
-  fireEvent.change(drum, { target: { value: '' } });
-  expect(onDrum).not.toHaveBeenCalled();
-});

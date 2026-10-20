@@ -222,4 +222,58 @@ describe('ContextualToolbox', () => {
     fireEvent.change(screen.getByRole('searchbox', { name: 'Find a notation tool' }), { target: { value: '' } });
     expect(noteEntry.open).toBe(false);
   });
+
+  it('shows a tooltip after the delay, replaces a pending one, and hides it on leave', () => {
+    vi.useFakeTimers();
+    render(<ContextualToolbox surface="notation" commands={commands()} instrument={cap()} />);
+    const slot = document.querySelector('.contextual-toolbox-button-slot') as HTMLElement;
+    fireEvent.mouseEnter(slot);
+    fireEvent.mouseEnter(slot);
+    act(() => { vi.advanceTimersByTime(TOOLBOX_TOOLTIP_DELAY_MS); });
+    expect(screen.getByRole('tooltip').className).toContain('contextual-toolbox-tooltip');
+    fireEvent.mouseLeave(slot);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    // Leaving a button that was never entered has nothing pending to clear.
+    fireEvent.mouseLeave(document.querySelectorAll<HTMLElement>('.contextual-toolbox-button-slot')[1]);
+  });
+
+  it('drops a pending tooltip when its toolbox unmounts', () => {
+    vi.useFakeTimers();
+    const { unmount } = render(<ContextualToolbox surface="notation" commands={commands()} instrument={cap()} />);
+    fireEvent.mouseEnter(document.querySelector('.contextual-toolbox-button-slot') as HTMLElement);
+    unmount();
+    expect(() => act(() => { vi.advanceTimersByTime(TOOLBOX_TOOLTIP_DELAY_MS); })).not.toThrow();
+  });
+
+  it('says why no hand is chosen, and lets an open hand group change the hand', () => {
+    const onHand = vi.fn();
+    const { container, rerender } = render(<ContextualToolbox surface="notation" commands={commands()} instrument={cap()} techniques={null} onHand={onHand} />);
+    expect(screen.getAllByText('Select a note first.').length).toBeGreaterThan(0);
+    const details = container.querySelector('details.contextual-toolbox-hand-tools') as HTMLDetailsElement;
+    fireEvent(details, new Event('toggle'));
+    rerender(<ContextualToolbox surface="notation" commands={commands()} instrument={cap()} techniques={{ picking: null, pickingReason: 'Picking is kept as written.', fretting: '2', bend: null }} onHand={onHand} />);
+    // Each picking system shows the reason.
+    expect(screen.getAllByText('Picking is kept as written.').length).toBe(2);
+    expect(screen.queryByText('Select a note first.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Fretting hand: 2' }).getAttribute('aria-pressed')).toBe('true');
+    rerender(<ContextualToolbox surface="notation" commands={commands()} instrument={cap()} techniques={{ picking: 'i', fretting: null, frettingReason: 'Fretting is kept as written.', bend: null }} onHand={onHand} />);
+    expect(screen.getAllByText('Fretting is kept as written.').length).toBe(1);
+  });
+
+  it('keeps the hand group open while a search is running and finds it by hand terms', () => {
+    const onHand = vi.fn();
+    const { container } = render(<ContextualToolbox surface="notation" commands={commands()} instrument={cap()} techniques={{ picking: 'M', fretting: '2', bend: null }} onHand={onHand} />);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Find a notation tool' }), { target: { value: 'fingering' } });
+    expect(screen.getByText('Hand fingering')).toBeTruthy();
+    const details = container.querySelector('details.contextual-toolbox-hand-tools') as HTMLDetailsElement;
+    expect(details.open).toBe(true);
+    fireEvent(details, new Event('toggle'));
+    expect(details.open).toBe(true);
+  });
+
+  it('leaves out a palette command that the editor does not provide', () => {
+    const withoutTie = { ...commands(), tie: undefined } as unknown as EditorCommands;
+    render(<ContextualToolbox surface="notation" commands={withoutTie} instrument={cap()} />);
+    expect(screen.queryByText('Connections')).toBeNull();
+  });
 });
