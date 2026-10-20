@@ -156,10 +156,10 @@ describe('articulation signs (portato, snap pizzicato, stopped, open)', () => {
 
 describe('soft accent and jazz articulations', () => {
   const tabNotes = (source: string) => score(source).tracks[0].staves[0].bars.flatMap(bar => bar.voices.flatMap(voice => voice.beats.flatMap(beat => beat.notes))) as (model.Note & { playtabArtic?: number; playtabJazz?: string })[];
-  it('reads a soft accent as the tenuto-accent sign', () => {
+  it('reads a soft accent as the soft-accent sign', () => {
     const marked = setMusicXmlMark(rich, score(), note, 'soft-accent', true);
     expect(marked.match(/<soft-accent\/>/g)).toHaveLength(2);
-    expect(tabNotes(marked).filter(item => item.playtabArtic === 0xE4B4)).toHaveLength(1);
+    expect(tabNotes(marked).filter(item => item.playtabArtic === 0xED40)).toHaveLength(1);
   });
   it.each(['scoop', 'plop', 'doit', 'falloff'] as const)('%s is written in both staves, one jazz mark at a time, and alphaTab reads it', mark => {
     const first = setMusicXmlMark(rich, score(), note, 'scoop', true);

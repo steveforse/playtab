@@ -234,9 +234,9 @@ index b6203da..d5abe30 100644
 +			case "detached-legato":
 +				note.playtabArtic = 58546;
 +				break;
-+			// Playtab: a soft accent (SMuFL's tenuto-accent sign).
++			// Playtab: a soft accent (SMuFL's articSoftAccentAbove).
 +			case "soft-accent":
-+				note.playtabArtic = 58548;
++				note.playtabArtic = 60736;
 +				break;
 +			// Playtab: jazz articulations, drawn beside the note (before it: scoop, plop; after it: doit, falloff).
 +			case "scoop":
