@@ -1,11 +1,9 @@
 import { asciiBars, importAscii } from './support/file';
 import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
+import { runCommand } from './support/ribbon';
 
-// App race, not yet fixed: playback started just after a note is clicked and its fret typed stops by
-// itself about a second later (Pause shows, then Play), in 2 of 3 runs alone; the end of the note's
-// audition appears to stop the playback. The scroll checks pass whenever playback keeps going.
-test.fixme('editing leaves the page where it is, and playback keeps the playing line below the edit toolbar', async ({ page }) => {
+test('editing leaves the page where it is, and playback keeps the playing line below the edit toolbar', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   await importAscii(page, 'My banjo tab', asciiBars(24));
@@ -29,7 +27,8 @@ test.fixme('editing leaves the page where it is, and playback keeps the playing 
 
   const play = page.getByRole('button', { name: 'Play', exact: true });
   await expect(play).toBeEnabled({ timeout: 45000 });
-  await play.click();
+  // With a note selected, Play auditions just that beat (ED-06); Play from here plays on to the end.
+  await runCommand(page, 'Play from here');
   await expect.poll(() => page.evaluate(() => window.scrollY), { timeout: 20000 }).not.toBe(before);
   await page.waitForTimeout(800);
   const layout = await page.evaluate(() => ({

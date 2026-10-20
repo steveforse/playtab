@@ -413,22 +413,23 @@ test('draws the "N.H." label over a natural harmonic', async ({ page }) => {
   await expect(notation.locator('svg text').filter({ hasText: /^N\.H\.$/ })).toHaveCount(1);
 });
 
-// App bug, not yet found: the % sign draws and the model clears the measure (measure-repeat.test.ts
-// checks readMusicXml), but in the browser the repeated measure's noteheads still draw (32 before and
-// after, with Notation alone or with the tab). Fixme until the render path drops them.
-test.fixme('writes a measure as a % repeat of the one before it, and brings its notes back', async ({ page }) => {
+test('writes a measure as a % repeat of the one before it, and brings its notes back', async ({ page }) => {
   await showNotation(page);
   const notation = page.getByTestId('notation');
   // SMuFL's one-bar repeat sign (E500).
   const sign = notation.locator('svg text').filter({ hasText: new RegExp(String.fromCodePoint(0xE500)) });
   const heads = notation.locator('svg text').filter({ hasText: /^[\uE0A2-\uE0A4]$/ });
   await expect(sign).toHaveCount(0);
+  await expect(heads.nth(8)).toBeVisible();
   const before = await heads.count();
   // The first note of the second measure (the demo has four notes... find one past measure 1).
   await clickNotehead(page, 8);
   await expect(page.getByRole('status', { name: 'Editor status' })).toContainText('Measure 2');
   await pressPaletteTool(page, 'Measure repeat (%)');
-  await page.getByRole('dialog', { name: 'Add measure repeat' }).getByRole('button', { name: 'Add repeat' }).click();
+  // The dialog's default inserts a new repeat measure after this one; this test shows the measure itself as the repeat.
+  const dialog = page.getByRole('dialog', { name: 'Add measure repeat' });
+  await dialog.getByRole('radio', { name: /Show this measure as a repeat/ }).check();
+  await dialog.getByRole('button', { name: 'Add repeat' }).click();
   await expect(page.getByText('Measure repeat added.')).toBeVisible();
   await expect(sign.first()).toBeVisible({ timeout: 10000 });
   await expect.poll(() => heads.count()).toBeLessThan(before);
