@@ -44,17 +44,17 @@ class Tef2PdfRasterLabelTest < ActiveSupport::TestCase
 
   test "the label band discards blank crops and barre-only ink" do
     blank = "\xff".b * 40_000
-    assert_nil @recognizer.send(:raster_diagram_label_band, grid, [], Page.new(100), blank, 200, 1, 1)
-    assert_nil @recognizer.send(:raster_diagram_label_band, grid(300), [], Page.new(100), blank, 200, 1, 1)
+    assert_nil @recognizer.send(:raster_diagram_label_band, grid, [], [ grid ], Page.new(100), blank, 200, 1, 1)
+    assert_nil @recognizer.send(:raster_diagram_label_band, grid(300), [], [ grid(300) ], Page.new(100), blank, 200, 1, 1)
     paint(blank, 6..40, [ 8 ])
-    assert_nil @recognizer.send(:raster_diagram_label_band, grid, [], Page.new(100), blank, 200, 1, 1)
+    assert_nil @recognizer.send(:raster_diagram_label_band, grid, [], [ grid ], Page.new(100), blank, 200, 1, 1)
     assert_empty @recognizer.send(:raster_diagram_barre_runs, "\xff".b * 150 + "\x00".b * 20, 0, 50, 20)
   end
 
   test "a label reaching the band bottom keeps its whole height while marker boxes mask their ink" do
     pixels = "\xff".b * 40_000
     paint(pixels, 42..44, 4..18)
-    band = @recognizer.send(:raster_diagram_label_band, grid, [], Page.new(100), pixels, 200, 1, 1)
+    band = @recognizer.send(:raster_diagram_label_band, grid, [], [ grid ], Page.new(100), pixels, 200, 1, 1)
     assert_equal [ 4, 18, 15, 3 ], band.values_at(:top, :bottom, :rows, :columns)
     marker = { box: [ 42, 4, 3, 15 ] }
     assert_not @recognizer.send(:raster_diagram_pixel_ink?, pixels, 200, 42, 4, [ marker ])
