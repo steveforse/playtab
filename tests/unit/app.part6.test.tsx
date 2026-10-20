@@ -516,6 +516,30 @@ describe('workspace application', () => {
     expect(readMusicXml.mock.calls.some(call => (call[3] as { map?: unknown } | undefined)?.map === sessionIdentity)).toBe(true);
   });
 
+  it('finishes or cancels a pending connection from its status line', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    promoteNativeScore.mockReturnValue('<score-partwise/>');
+    connectMusicXmlTransition.mockReturnValue('<score-partwise><hammer/></score-partwise>');
+    readMusicXml.mockImplementation((source: string, filename: string) => ({ ...preview, source, filename,
+      score: { title: score.title, masterBars: [{}, {}], tracks: [{ staves: [{ tuning: [62, 59, 55, 50, 67], bars: [1, 2].map(id => ({
+        voices: [{ beats: [{ notes: [{ id, string: 3, fret: 0 }] }] }],
+      })) }] }] } }));
+    retainPreviewIdentities(readMusicXml);
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    runCommand('Pull-off');
+    // The origin itself is the selected note, so the status line can complete the connection on it.
+    fireEvent.click(screen.getByRole('button', { name: 'Use selected note' }));
+    expect(screen.getByText('Pull-off added between the selected notes.')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('choose-note'));
+    runCommand('Pull-off');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel pull-off' }));
+    expect(screen.getByText('Pull-off cancelled.')).toBeTruthy();
+  });
+
   it('does not continue when a second edit lands during the guarded save', async () => {
     let finish!: (value: ReturnType<typeof response>) => void;
     const pendingSave = new Promise<ReturnType<typeof response>>(resolve => { finish = resolve; });
@@ -600,6 +624,30 @@ describe('workspace application', () => {
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Could not sign out.'));
     root.remove();
     if (narrow) vi.unstubAllGlobals();
+  });
+
+  it('hides the profile picture when its image fails to load, and closes the profile menu from its own buttons', async () => {
+    const root = document.createElement('div');
+    root.id = 'playtab-root';
+    root.dataset.userEmail = 'user@example.com';
+    root.dataset.userAvatar = '/avatars/broken.png';
+    document.body.append(root);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+
+    const profile = await screen.findByLabelText('Profile menu');
+    const picture = document.querySelector<HTMLImageElement>('.wb-profile-avatar img')!;
+    fireEvent.error(picture);
+    expect(picture.hidden).toBe(true);
+    fireEvent.click(profile);
+    fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
+    expect(profile.closest('details')?.open).toBe(false);
+    fireEvent.click(profile);
+    fireEvent.pointerDown(screen.getByText('user@example.com'));
+    expect(profile.closest('details')?.open).toBe(true);
+    fireEvent.pointerDown(document.body);
+    expect(profile.closest('details')?.open).toBe(false);
+    root.remove();
   });
 
   it('leaves an imported note alone when the engine finds nothing to remove', async () => {

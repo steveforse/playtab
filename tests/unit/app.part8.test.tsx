@@ -125,6 +125,12 @@ vi.mock('../../app/frontend/music/musicxml-editor', () => ({ musicXmlEditorState
   chordSpellingName: (chord: { step: string; alter: number; quality: string; bass: { step: string } | null }) => `${chord.step}${chord.alter === -1 ? '♭' : chord.alter === 1 ? '♯' : ''}${chord.quality === 'minor' ? 'm' : chord.quality === 'major' ? '' : chord.quality}${chord.bass ? `/${chord.bass.step}` : ''}`,
   inspectMusicXmlNoteTechniques, setMusicXmlBend, setMusicXmlHand, applyMusicXmlGraceGroup, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, removeMusicXmlGrace, addMusicXmlRepeat, addMusicXmlEndings, inspectMusicXmlRepeats, inspectMusicXmlRepeatEndings, removeMusicXmlRepeat, removeMusicXmlNotes, changeMusicXmlDuration, changeMusicXmlMeter, changeMusicXmlMeasureLength, restoreMusicXmlMeasureLength, connectMusicXmlTie, inspectMusicXmlTie, removeMusicXmlTie, inspectMusicXmlDuration, inspectMusicXmlMeterRange, insertMusicXmlBeat, createMusicXmlTriplet, removeMusicXmlTriplet, inspectMusicXmlTriplet, insertMusicXmlMeasure, duplicateMusicXmlMeasure, deleteMusicXmlMeasure, sourceTabNoteRecords, ...notationMocks }));
 
+// A test can make the score engine refuse an edit by setting refuse; otherwise validation is the real one.
+const scoreChecks = vi.hoisted(() => ({ refuse: null as Error | null }));
+vi.mock('../../app/frontend/music/score', async importOriginal => {
+  const actual = await importOriginal<typeof import('../../app/frontend/music/score')>();
+  return { ...actual, validateScore: (value: unknown) => { if (scoreChecks.refuse) throw scoreChecks.refuse; return actual.validateScore(value); } };
+});
 const response = (body: unknown, ok = true, status = 200) => ({ ok, status, json: async () => body });
 const score = structuredClone(demo);
 const preview = {
@@ -187,6 +193,55 @@ describe('workspace application', () => {
     expect(screen.getByLabelText('Selection inspector').textContent).toContain('Fret 7');
     expect(screen.queryByRole('complementary', { name: 'Properties' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Properties panel' })).toBeNull();
+  });
+
+  it('checks the fret dialog before applying it: an empty or large fret is refused, and Cancel closes it unchanged', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    fireEvent.change(fretInput(), { target: { value: '' } });
+    fireEvent.click(fretApply());
+    const dialog = screen.getByRole('dialog', { name: 'Edit fret' }) as HTMLDialogElement;
+    expect(within(dialog).getByRole('alert').textContent).toContain('Enter a whole-number fret from 0 to 36.');
+    fireEvent.change(within(dialog).getByLabelText('Fret'), { target: { value: '40' } });
+    fireEvent.click(fretApply());
+    expect(within(dialog).getByRole('alert').textContent).toContain('Frets must be whole numbers from 0 to 36.');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(dialog.open).toBe(false);
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('types the fret a note already has without changing the score', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    fireEvent.click(screen.getByTestId('key-0'));
+    expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('refuses a fret edit or a string move that the score engine rejects, and leaves the score unchanged', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    scoreChecks.refuse = new Error('The edited score is not valid.');
+    try {
+      fireEvent.change(fretInput(), { target: { value: '7' } });
+      fireEvent.click(fretApply());
+      const dialog = screen.getByRole('dialog', { name: 'Edit fret' });
+      expect(within(dialog).getByRole('alert').textContent).toContain('The edited score is not valid.');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+      runContextCommand('Move note', 'Keep fret', 'String 4');
+      expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+    } finally {
+      scoreChecks.refuse = null;
+    }
   });
 
   it('cancels a save copy without sending a save request or changing the document', async () => {

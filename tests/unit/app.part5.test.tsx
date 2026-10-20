@@ -404,6 +404,25 @@ describe('workspace application', () => {
     expect(screen.queryByRole('note', { name: 'Import warnings' })).toBeNull();
   });
 
+  it('dismisses a failed save from its toast without retrying it', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response([{ id: 7, title: score.title }]))
+      .mockResolvedValueOnce(response({ id: 7, title: score.title, score, source_text: null, revision: 1 }))
+      .mockResolvedValueOnce(response({ error: 'Temporary failure.' }, false, 500));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<App />);
+    await screen.findByRole('button', { name: score.title });
+    fireEvent.click(screen.getByRole('button', { name: score.title }));
+    await waitFor(() => expect(document.querySelector('.wb-file-primary')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Save a copy…' }));
+    fireEvent.change(screen.getByLabelText('Copy title'), { target: { value: 'Copy after retry' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save copy' }));
+    await waitFor(() => expect(screen.getByText('Temporary failure.')).toBeTruthy());
+    fireEvent.click(document.querySelector<HTMLButtonElement>('.score-error-toast-stack .score-error-toast-dismiss')!);
+    expect(screen.queryByText('Temporary failure.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retry save' })).toBeNull();
+  });
+
   it('retries a failed copy as a new record without updating the original', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(response([{ id: 7, title: score.title }]))

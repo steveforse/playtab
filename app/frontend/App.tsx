@@ -127,10 +127,9 @@ function ProfileMenu({ onSignOut, onOpenAppearance }: { onSignOut: () => void; o
   const email = userEmail();
   const avatarUrl = userAvatarUrl();
   useEffect(() => {
+    // A pointer event on the document always targets a node, and the menu is mounted for as long as this listener is.
     const closeOutside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !menuRef.current?.contains(event.target)) {
-        if (menuRef.current) menuRef.current.open = false;
-      }
+      if (!menuRef.current!.contains(event.target as Node)) menuRef.current!.open = false;
     };
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || !menuRef.current?.open) return;
@@ -154,14 +153,12 @@ function ProfileMenu({ onSignOut, onOpenAppearance }: { onSignOut: () => void; o
     </summary>
     <div className="wb-profile-popover">
       {email && <span className="wb-profile-email">{email}</span>}
-      <button type="button" className="wb-profile-appearance" onClick={event => {
-        const menu = event.currentTarget.closest('details');
-        if (menu) menu.open = false;
+      <button type="button" className="wb-profile-appearance" onClick={() => {
+        menuRef.current!.open = false;
         onOpenAppearance();
       }}><Icon name="settings" size={16} />Appearance</button>
-      <button type="button" className="wb-profile-signout" onClick={event => {
-        const menu = event.currentTarget.closest('details');
-        if (menu) menu.open = false;
+      <button type="button" className="wb-profile-signout" onClick={() => {
+        menuRef.current!.open = false;
         onSignOut();
       }}><Icon name="sign-out" size={16} />Sign out</button>
     </div>
@@ -1349,9 +1346,9 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     const first = withinPassage(passage, selection) && passage ? passage.start.measure : selection.measure;
     const last = withinPassage(passage, selection) && passage ? passage.end.measure : selection.measure;
     // The renderer supplies the final barline at the end of the score, so a
-    // selected range stops before that non-editable measure.
+    // selected range stops before that non-editable measure (the command is
+    // disabled on the final measure, barlineUnavailable, so one is always left).
     const lastEditable = Math.min(last, measureCount - 1);
-    if (lastEditable < first) return;
     const measures = Array.from({ length: lastEditable - first + 1 }, (_, index) => first - 1 + index);
     changeNotation(selection, base => setMusicXmlBarlines(base.source, measures, style),
       `${BARLINE_NAMES[style]} barline at measure ${first}${lastEditable > first ? `–${lastEditable}` : ''}`, `${BARLINE_NAMES[style]} barline set.`);
@@ -1395,10 +1392,10 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
         carries = shiftedMeasureCarries(base, selectedIndex + 1);
         nextMeasure = selectedIndex + 2;
       } else {
-        const { start, end } = target.range ?? { start: target.measure, end: target.measure };
+        // The dialog offers this choice only for a range of at least two measures.
+        const { start, end } = target.range!;
         const first = start - 1;
         const last = end - 1;
-        if (last <= first) throw new Error('Select at least two measures to insert repeats through a range.');
         let workingScore = base.score;
         for (let originalIndex = first + 1; originalIndex <= last; originalIndex++) {
           const insertAt = originalIndex + (originalIndex - first - 1);
@@ -2114,9 +2111,9 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       setMessage(`${capitalized(name)} added between the selected notes.`); setError('');
     } catch (failure) { setError((failure as Error).message); }
   }
+  // Only rendered while a transition is pending, and its Cancel button is the only caller.
   function cancelPendingTransition() {
-    if (!pendingTie) return;
-    const name = TRANSITION_NAMES[pendingTie.kind];
+    const name = TRANSITION_NAMES[pendingTie!.kind];
     setPendingTie(null);
     setError('');
     setMessage(`${capitalized(name)} cancelled.`);
@@ -2149,9 +2146,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   // A right-click move chooses both its destination and whether to preserve
   // the written fret or sounding pitch.
   const moveSelectedString = whenSelected((selection, destination: number, mode: 'fret' | 'pitch') => {
-    const outcome = inspectSelection(selection, preview, score, String(destination), mode).moveOutcome;
-    if (!outcome || outcome.reason) { if (outcome?.reason) setError(outcome.reason); return; }
-    const fret = outcome.fret;
+    // The String commands are disabled unless the move has a fret and no reason against it, so this is never refused.
+    const fret = inspectSelection(selection, preview, score, String(destination), mode).moveOutcome!.fret;
     const after = { ...selection, string: destination, fret };
     if (!updateSelectedScore(selection, notes => {
       // A move is only offered for a note on the selected string (moveOutcome is null otherwise).
@@ -2206,7 +2202,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     if (selectionToDelete.kind !== 'note' || selectionToDelete.string === null) return;
     const beatNoteCount = preview
       ? tabStaffOf(preview.score.tracks?.[0])?.bars?.[selectionToDelete.measure - 1]?.voices?.[selectionToDelete.voice - 1]?.beats?.[selectionToDelete.beat - 1]?.notes.length ?? 0
-      : score.measures[selectionToDelete.measure - 1]?.beats[selectionToDelete.beat - 1]?.notes.length ?? 0;
+      // A note selection is on a beat of the native score, so that beat exists.
+      : score.measures[selectionToDelete.measure - 1]!.beats[selectionToDelete.beat - 1]!.notes.length;
     const actionLabel = removalActionLabel(selectionToDelete, mode, beatNoteCount);
     if (preview && selectionToDelete.graceIndex !== null) {
       try {
@@ -2427,14 +2424,14 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     const id = 'add-staff-note';
     const pitchName = preview?.score.tracks?.[0]?.playbackInfo?.primaryChannel === 9 ? drumName(selection.staffPitch!) : midiName(selection.staffPitch!);
     commands[id] = { label: `Add ${pitchName} · fret ${staffNote.fret}`, hidden: false,
-      run: () => { if (selection) updateSelectionFret(selection, staffNote.fret); } };
+      run: () => updateSelectionFret(selection!, staffNote.fret) };
     writtenPitchCommands.push(id);
   }
   if (selection && selection.kind !== 'note') {
     staffAlternatives.forEach((alternative, index) => {
       const id = `add-staff-alternative-${index}`;
       commands[id] = { label: `Add ${alternative.pitch} · fret ${alternative.fret}`, hidden: false,
-        run: () => { if (selection) updateSelectionFret({ ...selection, string: alternative.string }, alternative.fret); } };
+        run: () => updateSelectionFret({ ...selection!, string: alternative.string }, alternative.fret) };
       writtenPitchCommands.push(id);
     });
   }
@@ -2457,12 +2454,9 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     if (pendingFretRef.current && !commitPendingFret()) return;
     setTabNoteHover(null);
     if (!tabSurfaceAvailable) {
+      // Without a tablature staff the editing surface is always notation (the effect that picks it runs on this change).
       if (surface !== 'notation') return;
-      if (showBoth) setShowBoth(false);
-      if (editingSurface !== 'notation') {
-        partSurfaces.current[editedPartId] = 'notation';
-        setEditingSurface('notation');
-      }
+      setShowBoth(false);
       return;
     }
     if (showBoth) {
@@ -2604,10 +2598,10 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
         />
         {tabNoteHover && tabNoteHoverInfo?.selectedDetails && <TabNoteHoverCard target={tabNoteHover}
           pitch={tabNoteHoverInfo.selectedDetails.pitch}
-          duration={tabNoteHoverInfo.selectedRhythm ? formatRhythmDuration(tabNoteHoverInfo.selectedRhythm, tabNoteHoverInfo.selectedTriplet) : null}
+          duration={formatRhythmDuration(tabNoteHoverInfo.selectedRhythm!, tabNoteHoverInfo.selectedTriplet)}
           techniques={tabNoteHoverInfo.selectedTechniques}
           transitions={tabNoteHoverInfo.selectedTransitions} tied={tabNoteHoverInfo.selectedTie}
-          marks={tabNoteHoverInfo.selectedMarks?.marks ?? []} />}
+          marks={tabNoteHoverInfo.selectedMarks!.marks} />}
         <div className="wb-bottombar">
           {editMode && entryPanel === 'piano' && <div className="entry-dock">
             <PianoKeyboard pitches={keyboardPitches()}
@@ -2626,7 +2620,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
             {clipboardStatus && <span className="editor-status-clipboard">{clipboardStatus}</span>}
             {pendingTie && <div className="editor-status-pending-connection" role="status">
               <span>{pendingTie.kind === 'tie' ? 'Origin' : `${capitalized(TRANSITION_NAMES[pendingTie.kind])} origin`}: measure {pendingTie.origin.measure}, beat {pendingTie.origin.beat}, string {pendingTie.origin.string}, fret {pendingTie.origin.fret}. Select the destination note.</span>
-              <button type="button" disabled={selection?.kind !== 'note'} onClick={() => { if (selection) completeTransition(selection); }}>Use selected note</button>
+              <button type="button" disabled={selection?.kind !== 'note'} onClick={() => completeTransition(selection!)}>Use selected note</button>
               <button type="button" onClick={cancelPendingTransition}>Cancel {TRANSITION_NAMES[pendingTie.kind]}</button>
             </div>}
           </div>}
