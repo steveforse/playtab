@@ -2,6 +2,7 @@ import { editingSurfaceGroup } from './support/tools';
 import { openFile } from './support/file';
 import { enterEditMode } from './support/edit';
 import { expect, test, type Page } from './fixtures';
+import { editorStatus, positionText } from './support/navigate';
 
 async function openBandEditor(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -120,7 +121,7 @@ test('editing surfaces toggle independently and keep at least one staff visible'
     return { x: matrix.a * x + matrix.c * y + matrix.e, y: matrix.b * x + matrix.d * y + matrix.f };
   });
   await page.mouse.click(point.x, point.y);
-  await expect(page.getByRole('status', { name: 'Editor status' })).toContainText('M1 B1');
+  await expect(editorStatus(page)).toContainText(positionText(1, 1));
   await expect(page.locator('.editor-note-selection')).toHaveCount(1);
   await page.getByRole('button', { name: /^View/ }).click();
   await surface.getByRole('button', { name: 'Tablature', exact: true }).click();
@@ -142,7 +143,8 @@ test('fits four toolbox buttons and fills the left gutter below the toolbox', as
     return { toolboxWidth: toolbox.width, toolboxRight: toolbox.right, toolboxBottom: toolbox.bottom, lastButtonRight: lastButton.right,
       barLeft: bar.left, barTop: bar.top, barBottom: bar.bottom, viewportBottom: window.innerHeight };
   });
-  expect(layout.toolboxWidth).toBe(165);
+  // The toolbox column is --contextual-toolbox-width (198px) in contextual-layout.css.
+  expect(layout.toolboxWidth).toBe(198);
   expect(layout.lastButtonRight).toBeLessThanOrEqual(layout.toolboxRight);
   expect(Math.abs(layout.toolboxBottom - layout.viewportBottom)).toBeLessThanOrEqual(1);
   expect(layout.barLeft).toBeGreaterThanOrEqual(layout.toolboxRight - 1);

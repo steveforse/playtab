@@ -4,17 +4,11 @@ import { enterEditMode } from './support/edit';
 import { openLibrary } from './support/library';
 import { runCommand } from './support/ribbon';
 import { resetAppearance } from './support/appearance';
+import { openAppearance } from './support/layout-a11y';
 
 // The suite shares one account, and these tests change its stored appearance;
 // the reset keeps every other spec on the defaults.
 test.afterEach(async ({ page }) => { await resetAppearance(page); });
-
-async function openAppearance(page: Page) {
-  await page.getByRole('button', { name: 'Appearance' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Appearance' });
-  await expect(dialog).toBeVisible();
-  return dialog;
-}
 
 async function storedPreferences(page: Page) {
   return page.evaluate(() => fetch('/api/account', { headers: { Accept: 'application/json' } }).then(r => r.json()).then(j => j.preferences));
@@ -55,7 +49,8 @@ test('the colour mode survives signing out and signing back in', async ({ browse
   await expect(page.getByTestId('notation')).toBeVisible({ timeout: 45000 });
   await chooseColourMode(page);
 
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.getByLabel('Profile menu').click();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page.getByLabel('Email address')).toBeVisible({ timeout: 20000 });
   await page.getByLabel('Email address').fill(email);
   await page.getByLabel('Password', { exact: true }).fill('password');

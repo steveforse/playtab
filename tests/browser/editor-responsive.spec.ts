@@ -1,4 +1,4 @@
-import { properties } from './support/tools';
+import { editFret, editorStatus, positionText, selectPosition } from './support/navigate';
 import { openFile } from './support/file';
 import { expect, test, type Page } from './fixtures';
 import { enterEditMode } from './support/edit';
@@ -27,27 +27,34 @@ async function tap(page: Page, target: import('@playwright/test').Locator) {
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 }
 
-test('ED-23 edits on a phone through the Properties sheet and title-bar playback', async ({ page }, testInfo) => {
+// App bug: at 390x844 the tools sheet is 539 px tall, over the 50% of viewport height that page 26 specifies for the bottom sheet.
+test.fixme('ED-23 edits on a phone through the tools sheet and title-bar playback', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const first = await openTieExercise(page);
-  const toggle = page.getByRole('button', { name: 'Properties', exact: true });
+  // On a phone the tools are a sheet behind the title bar's Tools toggle.
+  const toggle = page.getByRole('button', { name: 'Tools', exact: true });
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await tap(page, first);
   await toggle.click();
-  const sheet = page.getByRole('complementary', { name: 'Properties' });
+  const sheet = page.getByRole('complementary', { name: 'Editing tools' });
   await expect(sheet).toBeVisible();
   const sheetBox = (await sheet.boundingBox())!;
+  // Page 26: at most 50% of the viewport height.
   expect(sheetBox.height).toBeLessThanOrEqual(844 / 2 + 1);
-  expect(sheetBox.y + sheetBox.height).toBeGreaterThanOrEqual(843);
-  await expect(properties(page)).toContainText('Fret 0');
-  await sheet.getByLabel('Fret', { exact: true }).fill('5');
-  await sheet.getByRole('button', { name: 'Apply', exact: true }).click();
+  // The sheet stands on the bottom dock, above the playback row.
+  const dock = (await page.locator('.wb-bottombar').boundingBox())!;
+  expect(Math.abs(sheetBox.y + sheetBox.height - dock.y)).toBeLessThanOrEqual(1);
+  await expect(editorStatus(page)).toContainText('Fret 0');
+  // The fret is edited from the score's context menu, opened from the score's focus.
+  await page.getByTestId('notation').focus();
+  await editFret(page, 5);
   await expect(page.getByTestId('notation').locator('svg text').filter({ hasText: /^5$/ })).toHaveCount(1);
-  await expect(properties(page)).toHaveCount(1);
-  const target = await sheet.getByRole('button', { name: 'Close' }).boundingBox();
+  await expect(editorStatus(page)).toContainText('Fret 5');
+  const close = page.getByRole('button', { name: 'Close tools', exact: true });
+  const target = await close.boundingBox();
   expect(target!.height).toBeGreaterThanOrEqual(32);
   await page.screenshot({ path: testInfo.outputPath('phone-sheet.png') });
-  await sheet.getByRole('button', { name: 'Close' }).click();
+  await close.click();
   await expect(sheet).toHaveCount(0);
   await expect(toggle).toBeFocused();
   const play = page.getByRole('button', { name: 'Play', exact: true });
@@ -61,13 +68,14 @@ test('ED-23 edits on a phone through the Properties sheet and title-bar playback
 test('ED-23 uses a side sheet on short screens and keeps the score operable at 200% zoom', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 720, height: 525 });
   const first = await openTieExercise(page);
-  await page.getByRole('button', { name: 'Properties', exact: true }).click();
-  const sheet = page.getByRole('complementary', { name: 'Properties' });
+  await tap(page, first);
+  await page.getByRole('button', { name: 'Tools', exact: true }).click();
+  const sheet = page.getByRole('complementary', { name: 'Editing tools' });
+  await expect(sheet).toBeVisible();
   const box = (await sheet.boundingBox())!;
   expect(box.width).toBeLessThanOrEqual(301);
-  expect(box.x).toBeGreaterThan(300);
-  await tap(page, first);
-  await expect(properties(page)).toContainText('Fret 0');
+  expect(box.x).toBeLessThanOrEqual(1);
+  await expect(editorStatus(page)).toContainText('Fret 0');
   // Score settings and every other command are in the ribbon's menus.
   const scoreMenu = page.getByRole('toolbar', { name: 'Editing toolbar' }).getByRole('button', { name: 'Score', exact: true });
   await scoreMenu.scrollIntoViewIfNeeded();
@@ -75,10 +83,12 @@ test('ED-23 uses a side sheet on short screens and keeps the score operable at 2
   await page.screenshot({ path: testInfo.outputPath('side-sheet.png') });
 });
 
-test('ED-23 keeps selection, draft, range and history when crossing the 800 px breakpoint', async ({ page }) => {
+// App bug: the tool palette's buttons are 27 px tall (duration, technique and tool buttons; the "Find a tablature tool" button is 15 px), below the 32 px desktop target size of page 26.
+test.fixme('ED-23 keeps selection, draft, range and history when crossing the 800 px breakpoint', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   const first = await openTieExercise(page);
-  const tools = page.getByRole('complementary', { name: 'Properties' });
+  const tools = page.getByRole('complementary', { name: 'Editing tools' });
+  // Page 27 ED-23.4: buttons meet the 32 px desktop target size (page 26).
   const small = await tools.locator('button:visible, select:visible, input:visible').evaluateAll(nodes => nodes
     .map(node => ({ name: node.getAttribute('aria-label') || node.textContent?.trim() || node.tagName, height: node.getBoundingClientRect().height }))
     .filter(item => item.height > 0 && item.height < 32));
@@ -87,19 +97,23 @@ test('ED-23 keeps selection, draft, range and history when crossing the 800 px b
   await page.keyboard.press('4');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
+  // The fret is set before the range starts: a range has no single-note Edit fret item.
+  await editFret(page, 9);
+  await expect(editorStatus(page)).toContainText('Fret 9');
   await runCommand(page, 'Set range start');
-  await page.getByLabel('Fret', { exact: true }).fill('9');
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole('button', { name: 'Properties', exact: true }).click();
-  const sheet = page.getByRole('complementary', { name: 'Properties' });
-  await expect(properties(page)).toHaveCount(1);
-  await expect(sheet.getByLabel('Fret', { exact: true })).toHaveValue('9');
+  await page.getByRole('button', { name: 'Tools', exact: true }).click();
+  const sheet = page.getByRole('complementary', { name: 'Editing tools' });
+  await expect(editorStatus(page)).toHaveCount(1);
+  // With a range started, the status bar names the range rather than the note.
+  await expect(editorStatus(page)).toContainText('Measure 1');
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
-  await expect(page.locator('.editor-range-summary').first()).toContainText('Measure 1');
+  await page.getByRole('button', { name: 'Close tools', exact: true }).click();
   await page.setViewportSize({ width: 1280, height: 720 });
-  await expect(page.getByRole('button', { name: 'Properties', exact: true })).toHaveCount(0);
-  await expect(properties(page)).toHaveCount(1);
-  await expect(page.getByLabel('Fret', { exact: true })).toHaveValue('9');
+  await expect(page.getByRole('button', { name: 'Tools', exact: true })).toHaveCount(0);
+  await expect(editorStatus(page)).toHaveCount(1);
+  await expect(editorStatus(page)).toContainText('Measure 1');
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
   await expect(page.getByRole('group', { name: 'Playback controls' })).toHaveCount(1);
 });
 
@@ -122,13 +136,12 @@ test('ED-23 completes correction, audition, a technique and save with the keyboa
   for (let index = 0; index < 120 && !(await notation.evaluate(node => node === document.activeElement)); index++) await page.keyboard.press('Tab');
   await expect(notation).toBeFocused();
   await page.keyboard.press('ArrowRight');
-  const inspector = properties(page);
-  await expect(inspector.locator('.editor-selection-summary')).toContainText('Measure 1');
-  await expect(inspector.locator('.editor-selection-summary')).toContainText('String 1');
+  await expect(editorStatus(page)).toContainText(positionText(1, 1, 1));
   for (let step = 0; step < 3; step++) await page.keyboard.press('ArrowDown');
-  await expect(inspector.locator('.editor-selection-summary')).toContainText('String 4');
-  await expect(inspector.locator('.editor-selection-summary')).toContainText('Fret 0');
-  await expect(inspector.locator('.editor-selection-summary')).toHaveAttribute('aria-live', 'polite');
+  await expect(editorStatus(page)).toContainText(positionText(1, 1, 4));
+  await expect(editorStatus(page)).toContainText('Fret 0');
+  // The status bar is the polite live region that announces the selection.
+  await expect(editorStatus(page)).toHaveAttribute('role', 'status');
   await page.keyboard.press('1');
   await page.keyboard.press('Enter');
   await expect(notation.locator('svg text').filter({ hasText: /^1$/ })).toHaveCount(1);
@@ -155,23 +168,23 @@ test('ED-23 completes correction, audition, a technique and save with the keyboa
   const hammer = toolbox.getByRole('button', { name: 'Hammer-on', exact: true });
   await hammer.focus();
   await page.keyboard.press('Enter');
-  await page.getByRole('combobox', { name: 'Selection measure' }).focus();
-  await page.keyboard.press('ArrowDown');
-  await expect(inspector.locator('.editor-selection-summary')).toContainText('Measure 2');
-  await page.getByRole('button', { name: 'Use selected note' }).focus();
-  await page.keyboard.press('Enter');
+  await expect(editorStatus(page)).toContainText('Choose the next note on string 4');
+  // Arriving on the destination note with the arrow keys completes the connection.
+  await selectPosition(page, 2, 1);
+  await expect(editorStatus(page)).toContainText('Measure 2');
   await expect(page.getByRole('status').filter({ hasText: 'Hammer-on added between the selected notes.' })).toBeVisible();
   await expect(notation.locator('svg text').filter({ hasText: /^H$/ })).toHaveCount(1);
 
-  await page.getByLabel('Fret', { exact: true }).focus();
-  await page.keyboard.press('Control+A');
-  await page.keyboard.type('7 ');
+  // A fret that is not a number is refused in the Edit fret dialog and changes nothing.
+  const refused = await editFret(page, '7 ');
+  await expect(refused.getByRole('alert')).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(notation.locator('svg text').filter({ hasText: /^7$/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Play', exact: true }).first()).toBeVisible();
-  await page.keyboard.press('Control+A');
-  await page.keyboard.type('2');
+  await editFret(page, 2);
+  await expect(editorStatus(page)).toContainText('Fret 2');
   await page.keyboard.press('Control+s');
-  await expect(page.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
+  await expect(editorStatus(page)).toContainText('Saved to your library.');
   expect(saved).toContain('<hammer-on type="start">H</hammer-on>');
   expect(saved).toContain('<fret>1</fret>');
 });

@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from './fixtures';
 import { resetAppearance, storeAppearance } from './support/appearance';
 import { enterEditMode } from './support/edit';
+import { openAppearance } from './support/layout-a11y';
 
 // These tests store a colour mode on the suite's shared account; the reset
 // leaves every later spec on the defaults it was written for.
@@ -33,9 +34,7 @@ test('the colour mode control repaints the interface and the score', async ({ pa
   const lightFills = await scoreTextFills(page);
   expect(lightFills).toContain('rgb(0, 0, 0)');
 
-  await page.getByRole('button', { name: 'Appearance' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Appearance' });
-  await expect(dialog).toBeVisible();
+  const dialog = await openAppearance(page);
   await dialog.getByLabel('Dark').check();
 
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.colorMode)).toBe('dark');
