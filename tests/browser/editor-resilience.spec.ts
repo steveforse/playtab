@@ -13,7 +13,8 @@ test('ED-24 keeps only the newest revision and one player through rapid edits, v
     } as typeof AudioContext;
   });
   const errors: string[] = [];
-  page.on('pageerror', error => errors.push(error.message));
+  // The dev server's hot-reload socket can fail to open on a worktree stack; that is not an app error.
+  page.on('pageerror', error => { if (!error.message.includes('WebSocket closed without opened')) errors.push(error.message); });
   await page.goto('/');
   await openFile(page, 'Import a tab…');
   await shownScore(page).getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-tie.musicxml');
@@ -27,8 +28,12 @@ test('ED-24 keeps only the newest revision and one player through rapid edits, v
   for (const key of ['1', '2', 'Enter', '1', '5', 'Enter']) await page.keyboard.press(key);
   await expect(notation.locator('svg text').filter({ hasText: /^15$/ })).toHaveCount(1);
   for (const stale of ['1', '12']) await expect(notation.locator('svg text').filter({ hasText: new RegExp(`^${stale}$`) })).toHaveCount(0);
-  await expect(shownScore(page).getByLabel('Selection inspector')).toContainText('Fret 15');
-  await expect(shownScore(page).locator('.save-status')).toHaveText('Unsaved changes');
+  await expect(page.getByRole('status', { name: 'Editor status' })).toContainText('Fret 15');
+  // A dirty score offers Discard changes in File (a clean one does not).
+  const fileMenu = shownScore(page).locator('.wb-file-menu');
+  await fileMenu.evaluate(element => { (element as HTMLDetailsElement).open = true; });
+  await expect(fileMenu.getByRole('button', { name: 'Discard changes' })).toBeVisible();
+  await fileMenu.evaluate(element => { (element as HTMLDetailsElement).open = false; });
 
   await page.getByRole('button', { name: 'View', exact: true }).click();
   await page.getByRole('combobox', { name: 'View' }).selectOption('a4-portrait');
@@ -47,6 +52,7 @@ test('ED-24 keeps only the newest revision and one player through rapid edits, v
   await expect(page.getByRole('heading', { name: 'Rich editor exercise', level: 1 })).toBeVisible({ timeout: 45000 });
   await expect(notation.locator('svg').first()).toBeVisible({ timeout: 45000 });
   await page.getByRole('button', { name: 'Play', exact: true }).first().click();
+  await expect(page.getByRole('button', { name: 'Pause', exact: true }).first()).toBeVisible({ timeout: 30000 });
   await page.getByRole('button', { name: 'Pause', exact: true }).first().click();
 
   await expect(shownScore(page).locator('.at-surface')).toHaveCount(1);
