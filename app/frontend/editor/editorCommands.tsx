@@ -346,7 +346,8 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
         run: () => changeNotehead(shape) } satisfies EditorCommand];
     })),
     ...Object.fromEntries([...CLEFS, 'auto' as const].map(clef => {
-      const unavailable = !selection ? 'Select a beat or measure first' : !selectedClef ? 'This measure cannot take a clef here' : undefined;
+      const unavailable = !selection ? 'Select a beat or measure first' : !selectedClef ? 'This measure cannot take a clef here'
+        : clef === 'percussion' && !drumPart ? 'The percussion clef is for drum parts' : undefined;
       return [`clef-${clef}`, { label: CLEF_NAMES[clef], pressed: selectedClef ? (clef === 'auto' ? selectedClef.effective === null : selectedClef.effective === clef) : undefined,
         disabled: Boolean(unavailable), reason: unavailable, title: `${CLEF_NAMES[clef]} from the selected measure on`, run: () => changeClef(clef) } satisfies EditorCommand];
     })),
