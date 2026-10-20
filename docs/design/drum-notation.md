@@ -37,3 +37,14 @@ Give the render model a second, cloned staff for a drum track:
 - Show the drum staff by default, or only when the player turns it on (as with standard notation)? Recommendation: on by default for drum parts.
 - Keep the tab under the drum staff? Recommendation: yes, it is what the editor edits.
 - Put the percussion staff above the tab (the usual convention)? Done. It was first judged a broad, risky refactor because 45 places in `app/frontend` read the tab as `track.staves[0]`; trying it showed it was mechanical: a `tabStaffOf(track)` helper (the first staff that is not the derived percussion staff) now replaces every one of them, and the percussion staff is put first, so the tab keeps its bars and the editor still edits it. Selection numbering needed no change. Only eight tests that read `staves[0]` and expected the tab had to be updated, and the drum, parts, audition, range and notation browser specs pass.
+
+## TEF drum patterns: survey (2026-10-19)
+
+TablEdit's drum-pattern records were surveyed before any parser work, over the Banjo Hangout corpus (4,103 `.tef` files, 806 TEF3 and 3,297 TEF2 that parse as headers):
+
+- **TEF2:** the header's percussion count (byte 234) is non-zero in 4 files. `full_parser.rb` skips the pattern records (76 or 108 bytes each, plus one byte per measure) and always returns `percussions: []`. Of the 4, 3 parse and have no drum track; 1 (`phb/Salty Dog Blues`) has a header that does not parse (measures read as 26,708). Drum parts in TEF2 come from track records with the percussion marker and ordinary content notes, not from patterns.
+- **TEF3:** no pattern or percussion section was found. The TEF3 parser reads header pointers 0x3C, 0x40-0x50, 0x54, 0x58, 0x5C, 0x60, 0x80, 0x84 and 0x8C. Slot 0x64 is non-zero in all 806 files, but it points to a 480-byte table of ASCII `0`/`1` digits and symbols, present in drum and non-drum files alike, so it is not a pattern section. No other unread slot is set in more than 3 files (the others are data fields such as 0x0C, 0x1C and 0x20). The TablEdit exporter writes no percussion pointer either.
+- **Drum kits in TEF3** are already read: 23 of 806 files have a drum-kit instrument with 6,242 hits, stored as ordinary content records on that instrument's strings (`parse_contents`, `other_parts`). Unknown record kinds (bytes 0xBE and 0x7E, 73 and 10 records in 13 files) are kept as score marks and none occur in drum files.
+- No TEF2/TEF3 pairs with drum hits were checked, because no TEF3 pattern data exists to compare against. The Brainjo TEF set was not found under the paths searched (`tmp/`, Downloads, and `/mnt/c/Projects` to depth 4).
+
+Conclusion: there is no verified TEF3 drum-pattern layout to decode, so no pattern parser was added. TEF3 drum hits already reach drum parts through the content records.
