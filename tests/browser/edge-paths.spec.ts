@@ -1,7 +1,8 @@
 import { asciiBars, importAscii, openFile } from './support/file';
 import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
-import { applyFret, clickTool, moveSelectedNote, showSurface } from './support/tools';
+import { clickTool, moveSelectedNote, showSurface } from './support/tools';
+import { editFret, editorStatus, positionText } from './support/navigate';
 
 
 // Paths the other specs do not take: a hairpin on a grace note with nothing after it,
@@ -53,7 +54,7 @@ test('the editor opens when the browser refuses access to site storage', async (
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'An open-G kind of morning' })).toBeVisible();
   await enterEditMode(page);
-  await expect(page.getByRole('complementary', { name: 'Properties' })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Editing tools' })).toBeVisible();
 });
 
 // The demo is a native score: its first beat is a 0 on string 3.
@@ -64,40 +65,40 @@ async function selectFirstNote(page: import('./fixtures').Page) {
   await enterEditMode(page);
   const box = (await zero.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  const panel = page.getByRole('complementary', { name: 'Properties' });
-  await expect(panel.locator('.properties-kind').first()).toHaveText('Note');
-  return panel;
+  await expect(editorStatus(page)).toContainText(positionText(1, 1, 3));
+  await expect(editorStatus(page)).toContainText('Fret 0');
 }
 
 test('a native note moved to a string where keeping its pitch needs a fret above 22 says why', async ({ page }) => {
-  const panel = await selectFirstNote(page);
-  await panel.getByLabel('Fret', { exact: true }).fill('20');
-  await applyFret(page);
-  await expect(panel.getByLabel('Fret', { exact: true })).toHaveValue('20');
+  await selectFirstNote(page);
+  await editFret(page, 20);
+  await expect(editorStatus(page)).toContainText('Fret 20');
   await moveSelectedNote(page, 4, 'pitch');
   await expect(page.getByRole('alert')).toContainText('Notes');
 });
 
 test('a note of a native chord moves to another string and the chord stays in string order', async ({ page }) => {
-  const panel = await selectFirstNote(page);
+  await selectFirstNote(page);
   const notation = page.getByTestId('notation');
   await notation.focus();
   // String 2 of the same beat is empty: a fret typed there makes the beat a chord.
   await page.keyboard.press('ArrowUp');
-  await expect(panel.locator('.properties-kind').first()).not.toHaveText('Note');
+  await expect(editorStatus(page)).toContainText('String 2');
+  await expect(editorStatus(page)).not.toContainText('Fret');
   await page.keyboard.press('1');
   await page.keyboard.press('Escape');
   await page.keyboard.press('ArrowDown');
-  await expect(panel.getByLabel('Fret', { exact: true })).toHaveValue('0');
+  await expect(editorStatus(page)).toContainText('String 3 · Fret 0');
   await moveSelectedNote(page, 4);
   await expect(page.getByRole('button', { name: 'Undo' })).toHaveAttribute('title', /Move note to string 4/);
 });
 
 test('Delete on an empty string of a native beat leaves the beat alone', async ({ page }) => {
-  const panel = await selectFirstNote(page);
+  await selectFirstNote(page);
   await page.getByTestId('notation').focus();
   await page.keyboard.press('ArrowUp');
-  await expect(panel.locator('.properties-kind').first()).not.toHaveText('Note');
+  await expect(editorStatus(page)).toContainText('String 2');
+  await expect(editorStatus(page)).not.toContainText('Fret');
   await page.keyboard.press('Delete');
   await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
 });
