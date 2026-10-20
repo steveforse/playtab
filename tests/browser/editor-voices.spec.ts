@@ -1,7 +1,9 @@
 import { openFile } from './support/file';
 import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
-import { applyFret, chooseVoice, properties, selectedVoice } from './support/tools';
+import { chooseVoice, properties, selectedVoice } from './support/tools';
+import { editFret, selectPosition } from './support/navigate';
+import { clearRange, selectString } from './support/notes-edit';
 import { runCommand } from './support/ribbon';
 
 test('adds a second voice to a measure, enters a note in it, and removes it again', async ({ page }) => {
@@ -22,19 +24,21 @@ test('adds a second voice to a measure, enters a note in it, and removes it agai
   expect(await selectedVoice(page)).not.toBe(before);
   await expect(properties(page)).toContainText(/rest/i);
 
-  await page.getByRole('combobox', { name: 'Selection string' }).selectOption('3');
+  await selectString(page, 3);
   const frets = await notation.locator('svg text').filter({ hasText: /^7$/ }).count();
-  await page.getByLabel('Fret', { exact: true }).fill('7');
-  await applyFret(page);
+  await editFret(page, 7);
   await expect(notation.locator('svg text').filter({ hasText: /^7$/ })).toHaveCount(frets + 1);
   await expect(page.getByRole('alert')).toHaveCount(0);
   await runCommand(page, 'Select measure');
-  await expect(page.locator('.editor-range-summary')).toHaveText('Measure 1 selected, all voices');
+  await expect(page.getByRole('status', { name: 'Editor status' })).toContainText('Measure 1 selected, all voices');
 
   await runCommand(page, 'Remove second voice');
   await expect(page.getByRole('alert')).toContainText('Clear the second voice to rests');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  // The undos leave a range; move back to a note so the context menu offers voices.
+  await clearRange(page);
+  await selectPosition(page, 1, 1);
   await chooseVoice(page, before);
   expect(await selectedVoice(page)).toBe(before);
 });

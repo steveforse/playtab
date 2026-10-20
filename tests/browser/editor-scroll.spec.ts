@@ -18,7 +18,7 @@ test('editing leaves the page where it is, and playback keeps the playing line b
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   const before = await page.evaluate(() => window.scrollY);
   await page.keyboard.press('3');
-  await expect(page.getByRole('status', { name: 'Editor status' })).toContainText('fret 3');
+  await expect(page.getByRole('status', { name: 'Editor status' })).toContainText('Fret 3');
   await page.waitForTimeout(800);
   expect(await page.evaluate(() => window.scrollY)).toBe(before);
 

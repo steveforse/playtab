@@ -27,7 +27,7 @@ test('a new long-neck score starts its 5th string at fret 8, in settings and on 
   // Fret 10 is 2 semitones above the open 5th string (E4): F♯4.
   await board.getByRole('button', { name: 'String 5, fret 10', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(page.getByRole('status', { name: 'Editor status' })).toContainText('S5 · fret 10 · F♯4');
+  await expect(page.getByRole('status', { name: 'Editor status' })).toContainText('String 5 · Fret 10 · F♯4');
 
   await runCommand(page, 'Parts…');
   const settings = page.getByRole('dialog', { name: 'Parts' });

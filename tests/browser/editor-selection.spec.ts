@@ -2,6 +2,7 @@ import { asciiBars, importAscii, openFile } from './support/file';
 import { openLibrary } from './support/library';
 import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
+import { selectPosition } from './support/navigate';
 import fs from 'node:fs';
 
 test('ED-02 selects a rendered note and keeps its identity through layout changes', async ({ page }) => {
@@ -24,9 +25,8 @@ test('ED-02 selects a rendered note and keeps its identity through layout change
   await page.getByTestId('notation').press('ArrowRight');
   await expect(inspector).toContainText('Beat 2');
 
-  await page.getByLabel('Selection measure').selectOption('2');
+  await selectPosition(page, 2, 1);
   await expect(inspector).toContainText('Measure 2');
-  await page.getByLabel('Selection beat').selectOption('1');
   await expect(inspector).toContainText('Beat 1');
 
   await page.getByRole('button', { name: 'View', exact: true }).click();
@@ -172,7 +172,7 @@ test('edits a private multi-row import through direct pointer and keyboard input
   await expect(page.getByRole('alert')).toHaveCount(0);
   await page.keyboard.press('Delete');
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(page.locator('.editor-selection-summary')).not.toContainText('Fret 7');
+  await expect(page.getByLabel('Selection inspector')).not.toContainText('Fret 7');
 });
 
 test('edits paired notation in a saved TEF library document and reopens the correction', async ({ page }) => {

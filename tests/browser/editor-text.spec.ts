@@ -3,6 +3,7 @@ import { expect, test, type Page } from './fixtures';
 import { enterEditMode } from './support/edit';
 import { runCommand } from './support/ribbon';
 import { chooseVoice } from './support/tools';
+import { selectPosition } from './support/navigate';
 import { DOMParser } from '@xmldom/xmldom';
 import fs from 'node:fs';
 
@@ -12,9 +13,9 @@ async function selectBeat(page: Page, measure: string, voice: string, event: str
   if (!(await page.locator('.shell.edit-mode').count())) await enterEditMode(page);
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.getByRole('combobox', { name: 'Selection measure' }).selectOption(measure);
+  await selectPosition(page, Number(measure), 1);
   await chooseVoice(page, Number(voice));
-  await page.getByRole('combobox', { name: 'Selection beat' }).selectOption(event);
+  await selectPosition(page, Number(measure), Number(event));
 }
 
 test('ED-18 anchors a chord, section and annotation at the selected beat and keeps them after reopening', async ({ page }, testInfo) => {
