@@ -111,8 +111,10 @@ describe('ContextualToolbox', () => {
     expect(handDetails?.open).toBe(true);
     const timrp = within(group).getByRole('group', { name: 'Picking hand TIMRP' });
     const pimace = within(group).getByRole('group', { name: 'Picking hand PIMACE' });
-    expect(within(group).getByRole('heading', { name: 'TIMRP' })).toBeTruthy();
-    expect(within(group).getByRole('heading', { name: 'PIMACE' })).toBeTruthy();
+    // The system names are visual labels, not headings (they sit under a summary, and an h4 broke heading order).
+    expect(within(group).getByText('TIMRP').className).toBe('contextual-toolbox-hand-label');
+    expect(within(group).getByText('PIMACE').className).toBe('contextual-toolbox-hand-label');
+    expect(within(group).queryByRole('heading', { name: 'TIMRP' })).toBeNull();
     expect(within(timrp).getByRole('button', { name: 'Picking hand: M — middle finger' }).getAttribute('aria-pressed')).toBe('true');
     expect(within(group).getByRole('button', { name: 'Fretting hand: 2' }).getAttribute('aria-pressed')).toBe('true');
     expect(within(group).queryByRole('button', { name: 'Fretting hand: None' })).toBeNull();

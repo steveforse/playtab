@@ -65,7 +65,7 @@
   gap: 2px;
   min-width: 0;
 }
-.contextual-toolbox-hand-picker h4 {
+.contextual-toolbox-hand-label {
   margin: 0;
   color: var(--wb-muted);
   font-size: .65rem;

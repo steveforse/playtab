@@ -41,9 +41,7 @@ test('adds an imported chord tone and rest note on paired staves with an aligned
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-// App bug: with documentElement zoom at 200%, the notation's layout grows on every re-render (scrollHeight doubles, the
-// first fret reaches y > 3,000,000px), so the empty string cannot be clicked. Investigate before re-enabling.
-test.fixme('clicking an empty string and entering a two-digit fret stays aligned at 200% zoom', async ({ page }, testInfo) => {
+test('clicking an empty string and entering a two-digit fret stays aligned at 200% zoom', async ({ page }, testInfo) => {
   await page.goto('/');
   await openFile(page, 'Import a tab…');
   await page.getByLabel('Choose tablature file').setInputFiles('tests/fixtures/paired-staff.musicxml');

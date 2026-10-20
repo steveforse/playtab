@@ -422,7 +422,10 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   const [titlebarHeight, setTitlebarHeight] = useState(48);
   useLayoutEffect(() => {
     const titlebar = titlebarRef.current!;
-    const measure = () => setTitlebarHeight(Math.ceil(titlebar.getBoundingClientRect().height) || 48);
+    // offsetHeight is in layout pixels. getBoundingClientRect is scaled by CSS zoom
+    // and transforms, so feeding it back into --edit-titlebar (which sizes this bar)
+    // grew the bar on every measure under a 200% zoom, to the browser's height limit.
+    const measure = () => setTitlebarHeight(titlebar.offsetHeight || 48);
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
@@ -433,7 +436,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     if (!editMode) return;
     // Edit mode always renders the bottom bar in this document.
     const bar = queryShown<HTMLElement>('.wb-bottombar')!;
-    const measure = () => setBottombarHeight(Math.ceil(bar.getBoundingClientRect().height));
+    const measure = () => setBottombarHeight(bar.offsetHeight);
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);

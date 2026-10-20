@@ -9,12 +9,17 @@ const closedAt = new WeakMap<Page, Map<string, number>>();
 
 const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+// Opens a ribbon menu, or returns false when the toolbar does not show it:
+// the compact edit-mode title bar leaves Techniques and Notation to the toolbox.
 async function openMenu(page: Page, menu: string) {
-  if (await page.getByRole('menu', { name: menu, exact: true }).count()) return;
+  if (await page.getByRole('menu', { name: menu, exact: true }).count()) return true;
+  const button = page.getByRole('toolbar', { name: 'Editing toolbar' }).getByRole('button', { name: menu, exact: true });
+  if (!await button.count()) return false;
   const closed = closedAt.get(page)?.get(menu) ?? 0;
   const wait = 350 - (Date.now() - closed);
   if (wait > 0) await page.waitForTimeout(wait);
-  await page.getByRole('toolbar', { name: 'Editing toolbar' }).getByRole('button', { name: menu, exact: true }).click();
+  await button.click();
+  return true;
 }
 
 async function closeMenu(page: Page, menu: string) {
@@ -45,8 +50,9 @@ export async function withRibbonCommand<T>(page: Page, name: string, use: (item:
   if (await contextualButton.count()) return leaveSheet(await use(contextualButton.first()));
   const ribbonButton = toolbar.getByRole('button', { name, exact: true });
   if (await ribbonButton.count()) return leaveSheet(await use(ribbonButton.first()));
-  for (const menu of knownMenu ? [knownMenu] : RIBBON_MENUS) {
-    await openMenu(page, menu);
+  // A command's usual menu first, then the others, since the compact title bar hides some menus.
+  for (const menu of knownMenu ? [knownMenu, ...RIBBON_MENUS.filter(other => other !== knownMenu)] : RIBBON_MENUS) {
+    if (!await openMenu(page, menu)) continue;
     const item = page.getByRole('menu').getByRole('menuitem', { name: new RegExp(`^${escape(name)}`) });
     if (await item.count()) {
       const result = await use(item.first());
