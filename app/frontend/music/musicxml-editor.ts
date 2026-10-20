@@ -32,7 +32,7 @@ export type { ClefId, ClefInfo, KeyInfo, ClefChange } from './editor/clefs';
 export { addMusicXmlPedal, removeMusicXmlPedal, inspectMusicXmlPedal } from './editor/pedal';
 export { STICKINGS, inspectSticking, toggleSticking } from './editor/sticking';
 export type { Sticking } from './editor/sticking';
-export { STEMS, NOTEHEADS, BEAMS, inspectMusicXmlNoteStyle, setMusicXmlStems, setMusicXmlStemShift, type StemShiftMove, setMusicXmlNoteheads, setMusicXmlBeams, setMusicXmlCues, setMusicXmlColors } from './editor/noteStyle';
+export { STEMS, NOTEHEADS, BEAMS, inspectMusicXmlNoteStyle, setMusicXmlStems, setMusicXmlStemShift, type StemShiftMove, setMusicXmlNoteheads, setMusicXmlBeams, setMusicXmlCues, setMusicXmlColors, setMusicXmlGhost } from './editor/noteStyle';
 export type { StemDirection, Notehead, BeamMode, NoteStyleInfo, NoteColor } from './editor/noteStyle';
 export { SPELLINGS, spellPitch, inspectMusicXmlSpelling, setMusicXmlSpelling, transposeMusicXmlBeats, setMusicXmlCourtesy, setMusicXmlQuarterTone } from './editor/pitchSpelling';
 export type { Spelling, SpellingInfo } from './editor/pitchSpelling';

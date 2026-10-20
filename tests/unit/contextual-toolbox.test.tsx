@@ -47,12 +47,14 @@ describe('ContextualToolbox', () => {
     expect(screen.getByText('Pedal')).toBeTruthy();
     expect(screen.queryByText('Bowing')).toBeNull();
     expect(screen.queryByText('Sticking')).toBeNull();
+    expect(screen.queryByText('Drum')).toBeNull();
     rerender(<ContextualToolbox surface="notation" commands={commands()} instrument={cap('bowed-string')} />);
     expect(screen.getByText('Bowing')).toBeTruthy();
     expect(screen.queryByText('Pedal')).toBeNull();
     rerender(<ContextualToolbox surface="notation" commands={commands()} instrument={cap('percussion')} />);
     expect(screen.getByText('Sticking')).toBeTruthy();
     expect(screen.queryByText('Bowing')).toBeNull();
+    expect(screen.getByText('Drum')).toBeTruthy();
 
     const search = screen.getByRole('searchbox', { name: 'Find a notation tool' });
     fireEvent.change(search, { target: { value: 'impossible query' } });

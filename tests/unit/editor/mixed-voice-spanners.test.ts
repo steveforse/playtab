@@ -122,3 +122,17 @@ describe('an octave line over a range in two voices', () => {
     expect(inspectMusicXmlSpanners(single, load(single), first).ottava).toBe('8va');
   });
 });
+
+describe('a range with rests in it', () => {
+  // Voice 2's second half note made a rest: the rest is passed over, and the voice keeps one note, too few to slur.
+  const withRest = source.replace(/<note><pitch><step>D<\/step><octave>3<\/octave><\/pitch><duration>2<\/duration>.*?<\/note>/,
+    '<note><rest/><duration>2</duration><voice>2</voice><type>half</type><staff>1</staff></note>');
+  it('slurs only the voice with two notes in the range', () => {
+    expect(withRest).not.toBe(source);
+    const restScore = load(withRest);
+    const out = addMusicXmlSlurRange(withRest, restScore, passagePositionsAllVoices(restScore, whole, 0));
+    expect(count(out, 'slur', 'start')).toBe(1);
+    expect(slurred(out, first)).toBe(true);
+    expect(slurred(out, other)).toBe(false);
+  });
+});

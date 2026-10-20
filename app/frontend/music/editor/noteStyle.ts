@@ -51,6 +51,8 @@ export type NoteStyleInfo = {
   // How far the stem end is moved from where the staff puts it, in tenths of a staff space (up is
   // positive), the same for every note of the beat; null when they differ. 0 is the staff's own length.
   stemShift: number | null;
+  // Whether every note's head is drawn in parentheses (a ghost note); null when they differ.
+  ghost: boolean | null;
   // A rest has neither.
   rest: boolean;
 };
@@ -62,6 +64,8 @@ const stemOf = (note: Element): StemDirection => {
   return value === 'up' || value === 'down' ? value : 'auto';
 };
 
+const ghostOf = (note: Element) => child(note, 'notehead')?.getAttribute('parentheses') === 'yes';
+
 const headOf = (note: Element): Notehead => {
   const value = text(child(note, 'notehead')) as Notehead;
   return NOTEHEADS.includes(value) ? value : 'normal';
@@ -70,9 +74,9 @@ const headOf = (note: Element): Notehead => {
 export function inspectMusicXmlNoteStyle(source: string, score: model.Score, position: RhythmPosition): NoteStyleInfo {
   const { lanes } = beatLaneGroups(readDocument(source), score, position, true);
   const notes = lanes[0].group.filter(note => !child(note, 'rest'));
-  if (!notes.length) return { stem: null, notehead: null, beam: null, cue: null, color: null, stemShift: null, rest: true };
+  if (!notes.length) return { stem: null, notehead: null, beam: null, cue: null, color: null, stemShift: null, ghost: null, rest: true };
   const same = <T,>(values: T[]) => values.every(value => value === values[0]) ? values[0] : null;
-  return { stem: same(notes.map(stemOf)), notehead: same(notes.map(headOf)), beam: same(notes.map(beamOf)), cue: same(notes.map(note => Boolean(child(note, 'cue')))), color: same(notes.map(note => note.getAttribute('color') ?? 'auto')), stemShift: same(notes.map(shiftOf)), rest: false };
+  return { stem: same(notes.map(stemOf)), notehead: same(notes.map(headOf)), beam: same(notes.map(beamOf)), cue: same(notes.map(note => Boolean(child(note, 'cue')))), color: same(notes.map(note => note.getAttribute('color') ?? 'auto')), stemShift: same(notes.map(shiftOf)), ghost: same(notes.map(ghostOf)), rest: false };
 }
 
 function pitchedNotes(document: Document, score: model.Score, positions: RhythmPosition[]) {
@@ -124,6 +128,23 @@ export function setMusicXmlNoteheads(source: string, score: model.Score, positio
   if (!NOTEHEADS.includes(notehead)) throw new Error('Choose a notehead from the list.');
   const document = parseDocument(source);
   for (const note of pitchedNotes(document, score, positions)) setNoteChild(note, 'notehead', notehead === 'normal' ? null : notehead);
+  return serializeDocument(document);
+}
+
+// Draws each beat's noteheads in parentheses (a ghost note, played softly), or takes the parentheses away.
+// The head keeps its shape; a plain head with nothing else left is removed.
+export function setMusicXmlGhost(source: string, score: model.Score, positions: RhythmPosition[], ghost: boolean): string {
+  const document = parseDocument(source);
+  for (const note of pitchedNotes(document, score, positions)) {
+    const head = child(note, 'notehead');
+    if (ghost) {
+      if (head) head.setAttribute('parentheses', 'yes');
+      else setNoteChild(note, 'notehead', 'normal', { parentheses: 'yes' });
+    } else if (head) {
+      head.removeAttribute('parentheses');
+      if (!head.attributes.length && ['', 'normal'].includes(text(head))) note.removeChild(head);
+    }
+  }
   return serializeDocument(document);
 }
 

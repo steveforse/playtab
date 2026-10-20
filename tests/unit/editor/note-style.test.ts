@@ -18,7 +18,7 @@ const noteChildren = (source: string, name: string) => Array.from(new DOMParser(
 
 describe('stem direction', () => {
   it('sets a stem on the beat in both staves, and alphaTab draws it that way', () => {
-    expect(inspectMusicXmlNoteStyle(rich, score(), d3)).toEqual({ stem: 'auto', notehead: 'normal', beam: 'auto', cue: false, color: 'auto', stemShift: 0, rest: false });
+    expect(inspectMusicXmlNoteStyle(rich, score(), d3)).toEqual({ stem: 'auto', notehead: 'normal', beam: 'auto', cue: false, color: 'auto', stemShift: 0, ghost: false, rest: false });
     const down = setMusicXmlStems(rich, score(), [d3], 'down');
     expect(noteChildren(down, 'stem')).toEqual(['1:down', '2:down']);
     expect(inspectMusicXmlNoteStyle(down, score(down), d3).stem).toBe('down');
@@ -41,7 +41,7 @@ describe('stem direction', () => {
     expect(noteChildren(marked, 'stem')).toHaveLength(4);
     expect(() => setMusicXmlStems(rich, score(), [lastRest], 'up')).toThrow('Select a note');
     expect(() => setMusicXmlStems(rich, score(), [d3], 'sideways' as 'up')).toThrow('Choose automatic');
-    expect(inspectMusicXmlNoteStyle(rich, score(), lastRest)).toEqual({ stem: null, notehead: null, beam: null, cue: null, color: null, stemShift: null, rest: true });
+    expect(inspectMusicXmlNoteStyle(rich, score(), lastRest)).toEqual({ stem: null, notehead: null, beam: null, cue: null, color: null, stemShift: null, ghost: null, rest: true });
   });
 });
 
