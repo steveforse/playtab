@@ -2310,11 +2310,10 @@ module Tef2
       collected = []
       lyrics_started = false
       pages.each do |page|
-        lines = raster_lyric_lines(page)
-        heading = lines.find { |line| lyric_heading?(line[:text]) }
-        if heading
+        heading_y, lines = split_lyric_heading(raster_lyric_lines(page))
+        if heading_y
           lyrics_started = true
-          collected.concat(ordered_lyric_lines(raster_lyric_items(page, lines, maximum_y: heading[:y])))
+          collected.concat(ordered_lyric_lines(raster_lyric_items(page, lines, maximum_y: heading_y)))
         elsif lyrics_started && page[:systems].to_a.empty?
           collected.concat(ordered_lyric_lines(raster_lyric_items(page, lines)))
         end
@@ -2338,13 +2337,38 @@ module Tef2
       page[:texts].to_a.select { |item| item[:visual] }
     end
 
+    # A printed heading may share its line with the first lyric line, so the
+    # heading's y is returned with the lines and the heading line keeps only
+    # the words after "LYRICS" (none for a heading alone).
+    def split_lyric_heading(lines)
+      heading_y = nil
+      kept = lines.filter_map do |line|
+        remainder = lyric_heading_remainder(line[:text])
+        next line unless remainder
+
+        heading_y = [ heading_y, line[:y] ].compact.max
+        line.merge(text: remainder) unless remainder.empty?
+      end
+      [ heading_y, kept ]
+    end
+
+    # The words after a printed "LYRICS" or "LYRICS & CHORDS" heading, or nil
+    # when the line has none. Uppercase only, so lyric text in mixed case is
+    # never taken for the heading.
+    def lyric_heading_remainder(text)
+      return "" if lyric_heading?(text)
+
+      text.to_s.match(/(?:\A|\s)LYRICS(?=\s|\z)(?:\s*&?\s*(?:AND\s+)?CHORDS\b)?/)&.post_match&.strip
+    end
+
     def raster_lyric_items(page, lines, maximum_y: 735)
       bands = page[:systems].to_a.map do |system|
         margin = (system[:bottom] - system[:top]) / 4.0
         [ system[:top] - 2 * margin, system[:bottom] + margin ]
       end
       lines.select do |item|
-        item[:y] < maximum_y && item[:y] > 55 && item[:x] < 120 &&
+        item[:y] <= maximum_y && item[:y] > 55 && item[:x] < 120 &&
+          !item[:text].strip.empty? &&
           item[:confidence].to_f >= CONFIDENT_TEXT &&
           bands.none? { |low, high| item[:y].between?(low, high) } &&
           !lyric_heading?(item[:text]) && !fingering_letters?(item[:text]) &&
