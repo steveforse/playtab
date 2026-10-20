@@ -258,8 +258,8 @@ export function inspectSelection(selection: ScoreSelection | null, preview: Musi
     catch { return null; }
   };
   const selectedGracePlacement = selection && selection.graceIndex !== null ? placementAt(selection.beat - 1) ?? 'before' : null;
-  const selectedHasGrace = Boolean(selection && (selection.graceIndex !== null || (selectedBeats?.[selection.beat - 2]?.graceType
-    && placementAt(selection.beat - 2) === 'before')));
+  // placementAt is null for a beat that is not a grace beat, so it alone tells a grace group before the selection.
+  const selectedHasGrace = Boolean(selection && (selection.graceIndex !== null || placementAt(selection.beat - 2) === 'before'));
   const selectedHasAfterGrace = Boolean(selection && selection.graceIndex === null && placementAt(selection.beat) === 'after');
   return { selectedBeats, selectedDetails, moveOutcome, selectedBeatCount, selectedNoteCount, selectedRhythm, selectedTriplet, selectedTupletLocked, selectedTransitions, selectedTie, selectedTechniques,
     staffNote, staffAlternatives, selectedPedal, selectedTrillLine, selectedTwoNoteTremolo, selectedMeasureRepeat, selectedBarline, selectedSystemBreak, selectedMarks, selectedDynamics, selectedSpanners, selectedNavigation, selectedClef, selectedKey, selectedNoteStyle, selectedSpelling, selectedHasGrace, selectedHasAfterGrace, selectedGracePlacement };

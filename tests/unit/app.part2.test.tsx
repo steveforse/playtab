@@ -710,8 +710,9 @@ describe('workspace application', () => {
     const repeatDialog = screen.getByRole('dialog', { name: 'Add measure repeat' });
     fireEvent.click(buttonNamed('Undo'));
     fireEvent.click(within(repeatDialog).getByRole('button', { name: 'Add repeat' }));
-    // The refusal closes the dialog, so the message it was given is not shown and no repeat is written.
+    // The refusal closes the dialog and says why in the error toast; no repeat is written.
     expect(within(repeatDialog).queryByRole('button', { name: 'Add repeat' })).toBeNull();
+    expect(screen.getByRole('alert').textContent).toContain('The score changed since this repeat choice was opened. Open it again.');
     expect(screen.queryByText('Measure repeat added.')).toBeNull();
   });
 

@@ -13,8 +13,7 @@ test('ED-24 keeps only the newest revision and one player through rapid edits, v
     } as typeof AudioContext;
   });
   const errors: string[] = [];
-  // The dev server's hot-reload socket can fail to open on a worktree stack; that is not an app error.
-  page.on('pageerror', error => { if (!error.message.includes('WebSocket closed without opened')) errors.push(error.message); });
+  page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
   await openFile(page, 'Import a tab…');
   await shownScore(page).getByLabel('Choose tablature file').setInputFiles('tests/fixtures/editor-tie.musicxml');

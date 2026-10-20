@@ -60,5 +60,7 @@ function copyPlaytabSoundfont() {
 
 export default defineConfig({
   plugins: [RubyPlugin(), react(), alphaTab({ assetOutputDir: false }), playtabSoundfonts(), copyPlaytabSoundfont()],
-  server: { host: '0.0.0.0', hmr: { host: 'localhost' }, allowedHosts: ['vite', 'localhost'], watch: { usePolling: true, interval: 500 } },
+  // PLAYTAB_HMR=off (tmp/wt-stack.sh's extra stacks) turns hot reload off: those stacks publish no
+  // Vite port, so the hot-reload socket would fail and report a page error to the browser specs.
+  server: { host: '0.0.0.0', hmr: process.env.PLAYTAB_HMR === 'off' ? false : { host: 'localhost' }, allowedHosts: ['vite', 'localhost'], watch: { usePolling: true, interval: 500 } },
 });

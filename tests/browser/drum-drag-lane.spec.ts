@@ -8,10 +8,7 @@ import { editFret, editorStatus } from './support/navigate';
 // (key 41: the snare lane at fret 3, staff position 3) is dragged one staff space up onto the
 // snare (key 38: that lane open, position 5). The floor tom hit is added at fret 3 on lane 2,
 // since the Drum picker is gone.
-// Known app bug: a drag from a percussion hit to another drum's line does nothing. The drag
-// finds its drum from the same percussion-line mapping as the click (Player.tsx), which names
-// no drum here, so the status bar stays on the hit's drum and no "Hit moved." appears.
-test.fixme('dragging a hit to another drum on its lane changes the fret, and undo restores it', async ({ page }) => {
+test('dragging a hit to another drum on its lane changes the fret, and undo restores it', async ({ page }) => {
   const { notation } = await drumPartWithSnare(page);
   const status = editorStatus(page);
   await notation.focus();
