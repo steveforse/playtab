@@ -2,6 +2,8 @@ import { openFile } from './support/file';
 import { expect, test } from './fixtures';
 import { enterEditMode } from './support/edit';
 import { commandDisabled, runCommand } from './support/ribbon';
+import { selectPosition } from './support/navigate';
+import { beatCount } from './support/measures-rhythm';
 
 test('ED-10 changes a paired imported duration and undoes it', async ({ page }) => {
   await page.goto('/');
@@ -29,10 +31,10 @@ test('ED-10 splits a paired rest while keeping earlier onsets', async ({ page })
   await enterEditMode(page);
   const box = (await firstFret.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.getByRole('combobox', { name: 'Selection beat' }).selectOption('3');
+  await selectPosition(page, 1, 3);
   expect(await commandDisabled(page, 'Split rest')).toBe(false);
   await runCommand(page, 'Split rest');
-  await expect(page.getByRole('combobox', { name: 'Selection beat' }).locator('option')).toHaveCount(4);
+  await expect.poll(() => beatCount(page, 1)).toBe(4);
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
