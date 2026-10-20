@@ -6,7 +6,7 @@
 // importer hands to the staff. It is also written as an ordinary <clef> on the
 // notation staff, for other MusicXML programs. A clef holds from its measure
 // until the next one; a measure with none follows the instrument.
-import { child, children, descendants, directMeasures, parseDocument, readDocument, scorePart, setText, sourceTabStaff, text, serializeDocument } from './xml';
+import { child, children, descendants, directMeasures, drumPart, parseDocument, readDocument, scorePart, setText, sourceTabStaff, text, serializeDocument } from './xml';
 import { ensureHeader } from './settings';
 import { CLEFS, CLEF_FIELD, readClefChanges, type ClefChange, type ClefId } from '../clefChanges';
 
@@ -98,6 +98,8 @@ export function setMusicXmlClef(source: string, measureIndex: number, clef: Clef
   const document = parseDocument(source);
   const { part, id } = partId(document);
   if (!directMeasures(part)[measureIndex]) throw new Error('This measure cannot be found.');
+  // A pitched part's notes have no drum to draw, so the percussion clef would only show them on one line.
+  if (clef === 'percussion' && !drumPart(document, part)) throw new Error('The percussion clef is for drum parts: a pitched part has no drum to draw.');
   const all = readClefChanges(source);
   const others = all.filter(change => !(change.part === id && change.measure === measureIndex + 1));
   if (clef === 'auto' && others.length === all.length) return source;

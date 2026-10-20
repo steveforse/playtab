@@ -4,6 +4,7 @@ import { model } from '@coderline/alphatab';
 import { readMusicXml } from '../../../app/frontend/music/musicxml';
 import { showNotation } from '../../../app/frontend/Player';
 import { inspectMusicXmlClef, inspectMusicXmlKey, readClefChanges, setMusicXmlClef, setMusicXmlKey } from '../../../app/frontend/music/musicxml-editor';
+import { addMusicXmlPart, setEditedPart } from '../../../app/frontend/music/editor/parts';
 import './support';
 import { rich } from './support';
 
@@ -83,11 +84,21 @@ describe('key changes', () => {
     expect(() => setMusicXmlKey(rich, 9, 1)).toThrow('cannot be found');
   });
 
-  it('offers a percussion clef, drawn as the neutral clef', () => {
-    const source = setMusicXmlClef(rich, 1, 'percussion');
-    expect(clefsOf(source, '1')).toEqual(['G2', 'percussion2']);
+  it('refuses a percussion clef on a pitched part, and says why', () => {
+    expect(() => setMusicXmlClef(rich, 1, 'percussion')).toThrow('The percussion clef is for drum parts');
+    // Taking a change out still works, so a clef that is already there can go.
+    const bass = setMusicXmlClef(rich, 1, 'bass');
+    expect(setMusicXmlClef(bass, 1, 'auto')).not.toContain('playtab-clefs');
+  });
+
+  it('draws a percussion clef on a drum part as the neutral clef, and keeps the other clefs', () => {
+    const added = addMusicXmlPart(rich, preview(rich).score, { name: 'Drums', tuning: [49, 46, 42, 38, 36], program: 0, drums: true });
+    const source = setMusicXmlClef(setEditedPart(added.source, added.partId), 1, 'percussion');
+    expect(readClefChanges(source)).toEqual([{ part: added.partId, measure: 2, clef: 'percussion' }]);
     const loaded = preview(source).score;
     showNotation(loaded, true);
-    expect(loaded.tracks[0].staves[0].bars.map(bar => bar.clef)).toEqual([model.Clef.G2, model.Clef.Neutral]);
+    // A drum part's notation is its derived percussion staff, which is always drawn on the percussion clef.
+    expect(loaded.tracks[0].staves[0].bars.map(bar => bar.clef)).toEqual([model.Clef.Neutral, model.Clef.Neutral]);
+    expect(readClefChanges(setMusicXmlClef(source, 1, 'bass'))).toEqual([{ part: added.partId, measure: 2, clef: 'bass' }]);
   });
 });
