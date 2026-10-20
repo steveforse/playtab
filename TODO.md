@@ -1,6 +1,6 @@
 # Playtab feature roadmap
 
-This is the ordered feature backlog for Playtab. Each item has a planned branch name; create that branch when implementation begins and land the work through a pull request into `main` after the required CI checks pass.
+This is the ordered feature backlog for Playtab. Each item has a planned branch name; create that branch when implementation begins and land the work through a pull request into `main`. GitHub Actions has been unavailable since 2026-10-12 (decision 55 in `docs/design/notation-editing.md`), so each PR is checked locally (`tmp/gates.sh`: Rails tests, RuboCop, typecheck, vitest coverage, build) before it is squash-merged.
 
 ## Ordered feature work
 
@@ -171,7 +171,7 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
 
 - [x] **34. Notation edit mode** — `notation/*` (design and decision log in `docs/design/notation-editing.md`)
   - Done (2026-10-11, overnight, PRs #226–#234): the Notation toggle works while editing and a notehead click selects its note. The tablature note stays the source of truth and every notation edit is written on the beat's notes in both staves. Built: articulations, ornaments, tremolo, fermata, arpeggio and bowing marks; dynamics and hairpins; slurs, glissandi and octave lines; accidental spelling and moving notes by semitone or octave; stem direction and nine notehead shapes; clef and key signature changes; segno, coda, To Coda, Fine, D.C. and D.S. (refusing jumps that would never end); and entering a note by clicking a pitch on the staff. Commands are in the ribbon's Notation menu, the right-click menu and a folding palette in the Properties panel.
-  - Still open: keyboard shortcuts and a note-input mode for the staff, dragging notes, entering rests from the staff, beam grouping, cue notes, courtesy accidentals, marks on grace notes, percussion clef. See "Not done" in the design note.
+  - The follow-ups first listed here are built: keyboard shortcuts and staff note entry (decisions 15, 20, 27), dragging notes (21, 23), rests from the staff (20), beam grouping, cue notes (30), courtesy accidentals (31) and marks on grace notes (22, 24). What is still open is tracked in item 39.
 
 - [ ] **35. Support changing the music font** — `feature/music-font-choice`
   - Deferred (2026-10-09): for now, notation glyphs come from alphaTab's default music font (Bravura). Score text can be changed on the Appearance page; music glyphs cannot.
@@ -318,7 +318,7 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
   - Done (2026-10-07): **AP-03 colour mode.** Light, dark and match-system for the whole app. `applyColorMode` is the only writer of `document.documentElement.dataset.colorMode` and returns the resolved mode, which `Player.tsx` feeds to `applyScoreColours` — the interface and the score cannot disagree. The dark palette is 155 tokens derived from the light ones (hue kept, lightness remapped by role) inside `@media screen`, so print stays on paper; five tokens were split where one light value served both text and background (`--accent-ink`, `--ink-on-accent`, `--green-ink`, `--danger-surface`, `--pressed-surface`). The score's ink goes through alphaTab's `Color.raw` (an ARGB int) plus `updateRgba()` — `r`/`g`/`b`/`a` are getter-only views, so assigning them throws. `App.tsx` listens to `(prefers-color-scheme: dark)` and bumps `colorModeRevision` so a system-theme flip re-renders the score. Contrast: 0 of the 73 token background+colour rule pairs below 4.5:1 in dark, light unchanged; axe reports 0 colour-contrast violations on the library and in the editor in dark; `tests/browser/appearance-colour.spec.ts` (4 tests) covers apply-before-paint, the control repainting interface and score ink, editor axe in dark, and print staying light. `config/environments/development.rb` now authorizes the `web` and `vite` compose hosts so the browser suite can drive the app container-to-container.
   - Done (2026-10-07): **AP-06 the account store.** `users.preferences` (jsonb, `null: false, default: {}`) and `GET`/`PATCH /api/account`, which writes `current_user` and takes no id — a request cannot name another account. `User` validates the stored shape (known keys, a face and colour mode Playtab offers, a scale within 70%…150%), so a bad write is refused with 422 and nothing is stored. The workspace page carries the account's settings in `#playtab-root`'s `data-preferences`; `readAppearance` prefers them over `localStorage`, which is the copy used before sign-in, and Rails pins `data-color-mode` from the account so a dark page never paints light. `writeAppearance` writes `localStorage` at once and `PATCH`es once the movement settles (400 ms), so a slider drag is one request. Browser: the choice survives a reload, follows the account into a second browser context whose `localStorage` is empty, and the score renders with the stored face, size and ink. 5 Rails integration tests, 4 new frontend tests, 3 browser tests.
 
-- [ ] **34. Finish notation editing (follow-ups from the overnight run)** — `docs/design/notation-editing.md`
+- [ ] **39. Finish notation editing (follow-ups from the overnight run)** — `docs/design/notation-editing.md`
   - Harmonics are built (decision 35). The private TEF corpus check (`PLAYTAB_TEF_PREVIEW_DIR`) was run after it: 378 of 378 files open in the preview.
   - **Drum staff notation**: its own project. Steps 1 (the percussion map), 2 (the derived percussion staff, `music/percussionStaff.ts`) 3 (select and mark through it), 4 (enter and move hits from the staff) and 5 (noteheads, sticking marks) are done; the percussion staff now sits above the tab (decision 36). Plan in `docs/design/drum-notation.md` (percussion map, cloned percussion staff, select/mark/enter/move, palette).
   - [x] **Cue notes**: alphaTab patched to keep them, draw the head and accidental small, and play nothing; a `Cue note` toggle in the Notation menu and palette (decision 30). Looked at in a browser with the patch applied to the served bundle (small head confirmed). Stems and flags now follow the cue scale (checked in beamed pairs). The dev container now carries the patch (restart it to reapply `patches/`); a browser spec covers it.
@@ -327,6 +327,15 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
   - [x] **Dynamics, hairpins and octave lines on grace notes**: settled (decision 24). They are placed in time, so on a selected grace note they apply to the ordinary note it leads to; they are no longer refused.
   - [x] **Keyboard shortcut registry**: `app/frontend/editor/keymap.ts` is the one table of bindings and every key handler dispatches from it (`bindingOf`); a unit test refuses a repeated chord (decision 27).
   - [x] Beams on grace notes: allowed (alphaTab reads the beam onto the grace beat; tested at the model level).
+  - [ ] Percussion clef on a pitched part (it still draws pitched notes on its one line).
+  - [ ] Slurs and octave lines over a range that spans several voices (they run along one voice, decision 26).
+  - [ ] Visual check of the SMuFL code points for the less common glyphs (alto and tenor clef share one glyph).
+  - [ ] A larger drum-specific palette (`drum-notation.md` step 5).
+  - [ ] Stem length: collision avoidance and a dragged handle (decision 49); needs an alphaTab layout patch.
+  - [ ] Palette customisation.
+
+- [ ] **40. Own the alphaTab dependency** — deferred, low priority (user decision 2026-10-01)
+  - Fork alphaTab 1.8.4, turn each patch hunk into a source commit with a test, and drop patch-package; then replace MIDI generation from our own model. First deliverable is a fork plan for review. Assessment on BookStack page 24 ("Deferred backlog: own the alphaTab dependency").
 
 ## Project rules
 
