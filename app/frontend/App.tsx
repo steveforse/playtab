@@ -1378,8 +1378,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
   function applyMeasureRepeatChoice(choice: MeasureRepeatChoice): string | null {
     const target = measureRepeatChoiceTarget!;
     if (target.originalKey !== documentKey(currentDocument)) {
-      setMeasureRepeatChoiceTarget(null);
-      return 'The score changed since this repeat choice was opened. Open it again.';
+      // The dialog closes with its target, so the refusal goes to the error toast as the other stale previews do.
+      setMeasureRepeatChoiceTarget(null); setError('The score changed since this repeat choice was opened. Open it again.'); return null;
     }
     try {
       const { base, selection: originalSelection } = target;

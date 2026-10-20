@@ -508,10 +508,13 @@ function forcedSpelling(mode: model.NoteAccidentalMode): 'sharp' | 'flat' | 'nat
 // there is no notehead to measure from.
 function notationPitchAt(lookup: NonNullable<AlphaTabApi['boundsLookup']>, beat: model.Beat, y: number): { pitch: number; space: number; distance: number } | null {
   const entries = allBeatBounds(lookup, beat).sort((a, b) => a.barBounds.realBounds.y - b.barBounds.realBounds.y);
-  if (entries.length < 2) return null;
-  const [row, below] = [entries[0].barBounds, entries[1].barBounds];
-  if (y >= below.realBounds.y - 2) return null;
   const bar = beat.voice.bar;
+  // The notation row is the top one. With both surfaces drawn the tab row is below it and a
+  // point that low is on the tab; the Music Notation surface alone draws only the notation row.
+  const notationOnly = entries.length === 1 && bar.staff.showStandardNotation && !bar.staff.showTablature;
+  if (entries.length < 2 && !notationOnly) return null;
+  const [row, below] = [entries[0].barBounds, entries[1]?.barBounds];
+  if (below && y >= below.realBounds.y - 2) return null;
   const samples: StaffSample[] = [];
   let space = 0;
   for (const system of lookup.staffSystems) {
@@ -649,7 +652,8 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
       const tabNote = hit ? tabNoteOf(hit) : null;
       // The drum written at a height on the staff, among the part's lanes. The bar's five lines
       // run from its top edge to its bottom.
-      const lines = bar?.realBounds;
+      // With the percussion staff drawn alone (no tab row), its bar is the master bar's only one.
+      const lines = (bar ?? bars[0])?.realBounds;
       const lanes = origin.voice.bar.staff.tuning.map(value => value + origin.voice.bar.staff.capo);
       const drumsAt = (y: number) => lines ? keysAt(Math.round((lines.y + lines.h - y) / (lines.h / 8)), lanes) : [];
       const drumAt = (y: number) => drumsAt(y)[0] ?? null;

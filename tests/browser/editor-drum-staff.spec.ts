@@ -53,12 +53,9 @@ test('draws a drum part on a percussion staff above its tab while Notation is on
   await expect.poll(async () => notation.locator('svg').first().evaluate(svg => svg.getBoundingClientRect().height)).toBeLessThan(before * 1.2);
 });
 
-// Known app bug: a click on an empty spot of a percussion line should name the drum written there,
-// and the score menu then offers "Add <drum>" under "Add written pitch" (drum-notation.md step 4).
-// On main the click on the snare's line (measure 2, beat 1) leaves the status bar on the lane with
-// no drum named ("Drums: Measure 2 · Beat 1 · Lane 1 · whole rest"), and the menu has no such group.
-// Fixme until a percussion-line click sets the drum.
-test.fixme('an empty spot on a percussion line offers Add <drum> for the drum written there', async ({ page }) => {
+// A click on an empty spot of a percussion line names the drum written there, and the score menu
+// then offers "Add <drum>" under "Add written pitch" (drum-notation.md step 4).
+test('an empty spot on a percussion line offers Add <drum> for the drum written there', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
   const { notation, status } = await drumPartWithSnare(page);
   await showSurface(page, 'Notation');
@@ -73,10 +70,7 @@ test.fixme('an empty spot on a percussion line offers Add <drum> for the drum wr
   await expect(status).toContainText('Measure 2 · Beat 1 · Lane 2 · Fret 0 · Acoustic Snare');
 });
 
-// Known app bug: a drag from a percussion hit to another drum's line does nothing. The drag
-// finds its drum from the same percussion-line mapping as the click (Player.tsx), which names
-// no drum here, so the status bar stays on the hit's drum and no "Hit moved." appears.
-test.fixme('drags a hit on the percussion staff up to another drum’s line', async ({ page }) => {
+test('drags a hit on the percussion staff up to another drum’s line', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
   const { notation, status } = await drumPartWithSnare(page);
   await showSurface(page, 'Notation');

@@ -162,14 +162,12 @@ test('moves a note by semitones and spells it with a flat', async ({ page }) => 
   await expect(status).toContainText('Fret 2');
 });
 
-// Known app bug: a click on an empty spot of a pitched staff should name its pitch and offer "Add
-// <note>" under the score menu's "Add written pitch". On main the status bar reads only the tab string
-// ("Measure 1 · Beat 3 · String 5 · 1/8") and the menu has no such group.
-test.fixme('adds a note by clicking a pitch on the staff', async ({ page }) => {
+test('adds a note by clicking a pitch on the staff', async ({ page }) => {
   await showNotation(page);
   const notation = page.getByTestId('notation');
   const heads = notation.locator('svg text').filter({ hasText: NOTEHEAD });
   const status = page.getByRole('status', { name: 'Editor status' });
+  await expect(heads.nth(2)).toBeVisible();
   const before = await heads.count();
   // A click on the staff well below the third beat's notehead names a lower pitch: an empty position.
   const point = await heads.nth(2).evaluate(element => {
@@ -192,9 +190,7 @@ test.fixme('adds a note by clicking a pitch on the staff', async ({ page }) => {
   await expect(async () => expect(await heads.count()).toBe(before)).toPass();
 });
 
-// Known app bug: dragging a notehead up the staff does not move the note. On main the status bar
-// shows a range ("M1 B2 – M1 B2 selected") and no "done" message appears.
-test.fixme('drags a notehead up the staff to raise its pitch, as one undo step', async ({ page }) => {
+test('drags a notehead up the staff to raise its pitch, as one undo step', async ({ page }) => {
   await showNotation(page);
   const heads = page.getByTestId('notation').locator('svg text').filter({ hasText: NOTEHEAD });
   const status = page.getByRole('status', { name: 'Editor status' });
@@ -405,18 +401,21 @@ test('draws the marks the alphaTab patch adds: cue note, courtesy accidental, st
 
 });
 
-// Known app bug: a natural harmonic is recorded ("Natural harmonic added.", the palette button is
-// pressed) but no "N.H." label is drawn over the staff. Fixme until the label is drawn.
-test.fixme('draws the "N.H." label over a natural harmonic', async ({ page }) => {
+// "N.H." is a tablature marking, drawn in the tab staff's effect band, so the tab is shown too
+// (Music Notation alone marks the harmonic with its diamond notehead).
+test('draws the "N.H." label over a natural harmonic', async ({ page }) => {
   await showNotation(page);
+  await (await editingSurfaceGroup(page)).getByRole('button', { name: 'Tablature', exact: true }).click();
+  await page.keyboard.press('Escape');
   const notation = page.getByTestId('notation');
   await clickNotehead(page, 12);
   await pressPaletteTool(page, 'Natural harmonic');
   await expect(notation.locator('svg text').filter({ hasText: /^N\.H\.$/ })).toHaveCount(1);
 });
 
-// Known app bug: after a % repeat is written, the measure's noteheads still draw (the count stays
-// at 32), so the notes-hidden check fails. Fixme until the repeated measure hides its notes.
+// App bug, not yet found: the % sign draws and the model clears the measure (measure-repeat.test.ts
+// checks readMusicXml), but in the browser the repeated measure's noteheads still draw (32 before and
+// after, with Notation alone or with the tab). Fixme until the render path drops them.
 test.fixme('writes a measure as a % repeat of the one before it, and brings its notes back', async ({ page }) => {
   await showNotation(page);
   const notation = page.getByTestId('notation');

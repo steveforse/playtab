@@ -1839,6 +1839,19 @@ describe('notation player', () => {
     fireEvent.mouseDown(root, { button: 0, clientX: 35, clientY: 150 });
     expect(onSelection).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'empty', clickedSurface: 'tab' }), false, 'beat');
     fireEvent.mouseUp(window);
+    // The Music Notation surface alone draws no tab row: the notation row still names the pitch.
+    staff.showStandardNotation = true;
+    staff.showTablature = false;
+    api.boundsLookup.staffSystems = [{ bars: [{ bars: [notationBar] }] }];
+    api.boundsLookup.findBeat = vi.fn((beat: any) => ({ ...found(beat), barBounds: { masterBarBounds: { bars: [notationBar] } } }));
+    fireEvent.mouseDown(root, { button: 0, clientX: 35, clientY: 5 });
+    expect(onSelection).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'empty', staffPitch: expect.any(Number) }), false, 'beat');
+    fireEvent.mouseUp(window);
+    // A lone row of a staff that also shows its tab is not known to be the notation row, so it names no pitch.
+    staff.showTablature = true;
+    fireEvent.mouseDown(root, { button: 0, clientX: 35, clientY: 5 });
+    expect(onSelection.mock.lastCall![0]).not.toHaveProperty('staffPitch');
+    fireEvent.mouseUp(window);
     detach();
   });
 
