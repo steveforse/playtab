@@ -9,6 +9,10 @@ class Tef2PdfRecognizerTest < ActiveSupport::TestCase
     def walk(receiver)
       receiver.configure(self)
     end
+
+    def rectangles
+      { CropBox: PDF::Reader::Rectangle.new(0, 0, width, height) }
+    end
   end
   FakeReader = Struct.new(:pages) do
     def page_count
@@ -27,6 +31,24 @@ class Tef2PdfRecognizerTest < ActiveSupport::TestCase
 
     def runs(**)
       @runs
+    end
+  end
+
+  test "staff geometry is kept inside the page's crop box, so a larger print keeps its right and lower staves" do
+    recognizer = Tef2::PdfRecognizer.new
+    runs = [ FakeRun.new(20, 100, "3", 10) ]
+    large = FakePage.new(runs, [ [ 700, 900, 800, 900 ], [ 700, 1200, 800, 1200 ] ], 901.18, 1274.53, [], [])
+    letter = FakePage.new(runs, [ [ 700, 300, 800, 300 ] ], 612, 792, [], [])
+    assert_equal [ 896.18, 1264.53 ], recognizer.send(:segment_frame, large)
+    assert_equal [ 607, 782 ], recognizer.send(:segment_frame, letter)
+    receiver = FakeReceiver.new
+    receiver.define_singleton_method(:time_signature_markers) { [] }
+    receiver.define_singleton_method(:time_signature) { nil }
+    Tef2::PdfRecognizer::PageReceiver.stub(:new, receiver) do
+      kept = recognizer.send(:read_page, large)[:segments]
+      assert_equal 2, kept.length
+      dropped = recognizer.send(:read_page, letter)[:segments]
+      assert_empty dropped
     end
   end
 

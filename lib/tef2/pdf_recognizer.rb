@@ -498,8 +498,9 @@ module Tef2
 
         { x: x, y: y, text: value }
       end
+      frame_right, frame_top = segment_frame(page)
       segments = receiver.segments.select do |x1, y1, x2, y2|
-        [ x1, x2 ].min >= 5 && [ x1, x2 ].max <= 607 && [ y1, y2 ].min >= 10 && [ y1, y2 ].max <= 782
+        [ x1, x2 ].min >= 5 && [ x1, x2 ].max <= frame_right && [ y1, y2 ].min >= 10 && [ y1, y2 ].max <= frame_top
       end
       curve_boxes = receiver.curve_boxes
       page_systems = systems(note_texts, segments, curve_boxes)
@@ -512,6 +513,14 @@ module Tef2
       raise
     rescue StandardError => e
       raise Error, "A PDF page could not be read safely.", cause: e
+    end
+
+    # Staff geometry is kept inside the page's own crop box (or media box).
+    # The old fixed 607 x 782 frame cut the lower and right staves of a macOS
+    # Quartz print (901 x 1275), so its lines never lined up into systems.
+    def segment_frame(page)
+      box = page.rectangles[:CropBox]
+      [ box.width - 5, box.height - 10 ]
     end
 
     def merge_multi_digit_frets(texts)
