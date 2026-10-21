@@ -123,6 +123,19 @@ export function setMusicXmlStemShift(source: string, score: model.Score, positio
   return serializeDocument(document);
 }
 
+// Sets each beat's stem length to a shift in tenths of a staff space (up positive; 0 is the staff's own
+// length), as one edit: the stem handle's drag. A stem with no direction takes the one the staff drew it in
+// (`up`), as the drag fixes it before it lengthens.
+export function setMusicXmlStemLength(source: string, score: model.Score, positions: RhythmPosition[], shift: number, up: boolean): string {
+  if (Math.abs(shift) > STEM_SHIFT_LIMIT || shift % STEM_SHIFT_STEP !== 0) throw new Error('Choose a stem length in half staff spaces, up to four spaces either way.');
+  const document = parseDocument(source);
+  for (const note of pitchedNotes(document, score, positions)) {
+    const direction = stemOf(note) === 'auto' ? (up ? 'up' : 'down') : stemOf(note);
+    setNoteChild(note, 'stem', direction, shift ? { 'relative-y': String(shift) } : {});
+  }
+  return serializeDocument(document);
+}
+
 // Sets the notehead shape of each beat's notes (normal is the usual head).
 export function setMusicXmlNoteheads(source: string, score: model.Score, positions: RhythmPosition[], notehead: Notehead): string {
   if (!NOTEHEADS.includes(notehead)) throw new Error('Choose a notehead from the list.');

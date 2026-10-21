@@ -662,7 +662,7 @@ describe('workspace application', () => {
     expect(screen.queryByText('Fret 0')).toBeNull();
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    expect(screen.getByText('Fret 0')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Redo', exact: true }).hasAttribute('disabled')).toBe(false);
   });
 
   it('removes an imported note that has nothing attached at once, and reports a result that cannot be drawn', async () => {

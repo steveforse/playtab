@@ -36,7 +36,7 @@ const notationMocks = vi.hoisted(() => {
     addMusicXmlSlur: edit('slur'), removeMusicXmlSlur: edit('no-slur'), addMusicXmlGraceSlur: edit('grace-slur'), removeMusicXmlGraceSlur: edit('no-grace-slur'), addMusicXmlGlissando: edit('glissando'), removeMusicXmlGlissando: edit('no-glissando'),
     addMusicXmlOttava: edit('ottava'), removeMusicXmlOttava: edit('no-ottava'), addMusicXmlSlurRange: edit('slur-range'), removeMusicXmlSlurRange: edit('no-slur-range'), addMusicXmlOttavaRange: edit('ottava-range'), removeMusicXmlOttavaRange: edit('no-ottava-range'),
     inspectMusicXmlSpelling: vi.fn(() => ({ spelling: 'auto', available: ['auto', 'sharp', 'flat'] })), setMusicXmlSpelling: edit('spelling'), transposeMusicXmlBeats: edit('moved'),
-    inspectMusicXmlNoteStyle: vi.fn(() => ({ stem: 'auto', notehead: 'normal', cue: false, rest: false })), setMusicXmlStems: edit('stems'), setMusicXmlNoteheads: edit('noteheads'), setMusicXmlBeams: edit('beams'), setMusicXmlCues: edit('cues'), setMusicXmlColors: edit('colors'), setMusicXmlCourtesy: edit('courtesy'), inspectSticking: vi.fn(() => null), inspectMusicXmlPedal: vi.fn(() => false), addMusicXmlPedal: edit('pedal'), removeMusicXmlPedal: edit('no-pedal'), toggleSticking: edit('sticking'),
+    inspectMusicXmlNoteStyle: vi.fn(() => ({ stem: 'auto', notehead: 'normal', cue: false, rest: false })), setMusicXmlStems: edit('stems'), setMusicXmlStemLength: edit('stem length'), setMusicXmlNoteheads: edit('noteheads'), setMusicXmlBeams: edit('beams'), setMusicXmlCues: edit('cues'), setMusicXmlColors: edit('colors'), setMusicXmlCourtesy: edit('courtesy'), inspectSticking: vi.fn(() => null), inspectMusicXmlPedal: vi.fn(() => false), addMusicXmlPedal: edit('pedal'), removeMusicXmlPedal: edit('no-pedal'), toggleSticking: edit('sticking'),
     inspectMusicXmlClef: vi.fn(() => ({ here: null as string | null, effective: null as string | null })), setMusicXmlClef: edit('clef'),
     inspectMusicXmlKey: vi.fn(() => ({ here: null as number | null, effective: 0 })), setMusicXmlKey: edit('key'),
     inspectMusicXmlNavigation: vi.fn(() => [] as string[]), setMusicXmlNavigation: edit('navigation'),
@@ -44,7 +44,9 @@ const notationMocks = vi.hoisted(() => {
 });
 vi.mock('../../app/frontend/Player', () => ({
   Player: ({ onPreferencesChange, onSelectionChange, onPassageChange, onFretKey, onBeforeNavigate, onEditingSurfaceChange, onTabNoteHover, editingSurface, showBoth, selection, onSelectionDelete, editing, exportBlockedReason, onRenderResult, onContextMenu, controlsRef,
-    onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, onPitchDrag, onNoteMove, onNotationKey }: any) => <>
+    onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, onPitchDrag, onNoteMove, onNotationKey, onStemLength }: any) => <>
+    <button type="button" data-testid="stem-length" onClick={() => onStemLength?.(selection, 15, true)}>Stem length</button>
+    <button type="button" data-testid="stem-length-reset" onClick={() => onStemLength?.(selection, 0, false)}>Stem length reset</button>
     {captureMockPlayerSelection(onSelectionChange)}
     {onTabNoteHover && selection && <button type="button" data-testid="hover-note" onClick={() => onTabNoteHover({ selection, x: 5, y: 5, source: 'pointer' })}>Hover note</button>}
     <button type="button" data-testid="edit-part" onClick={() => onEditPart?.(1, selection)}>Edit part 2</button>
@@ -217,13 +219,70 @@ describe('workspace application', () => {
     expect(promoteNativeScore).toHaveBeenCalledOnce();
     expect(screen.getByText('Fret 28')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo', exact: true }));
-    expect(screen.getByText('Fret 0')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Redo', exact: true }).hasAttribute('disabled')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Redo', exact: true }));
     expect(screen.getByText('Fret 28')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '＋ Save to library' }));
     await waitFor(() => expect(document.querySelector('.wb-file-primary')).toBeNull());
     const sent = JSON.parse(fetchMock.mock.calls[1][1].body);
     expect(sent.score).toMatchObject({ version: 2, kind: 'musicxml', source: '<score-partwise><edited/></score-partwise>' });
+  });
+
+  it('sets a dragged stem length as one undoable edit, and resets it to the staff’s own length', async () => {
+    readMusicXml.mockImplementation((source: string, filename: string) => ({ ...preview, source, filename, score: { title: score.title, masterBars: [{}] } }));
+    const sessionIdentity = retainPreviewIdentities(readMusicXml);
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    fireEvent.click(screen.getByTestId('stem-length'));
+    expect(screen.getByText('Stem length set.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Undo', exact: true }).getAttribute('title')).toContain('Stem length set at measure 1');
+    fireEvent.click(screen.getByTestId('stem-length-reset'));
+    expect(screen.getByText('Stem length reset.')).toBeTruthy();
+    expect(sessionIdentity).toBeDefined();
+  });
+
+  it('undo changes the score, not the view: the surface stays after an edit on it', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    promoteNativeScore.mockReturnValue('<score-partwise/>');
+    readMusicXml.mockImplementation((source: string, filename: string) => ({ ...preview, source, filename, score: { title: score.title, masterBars: [{}] } }));
+    const sessionIdentity = retainPreviewIdentities(readMusicXml);
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    // Notation alone: Notation on, then Tablature on and Notation off.
+    fireEvent.click(screen.getByRole('button', { name: 'Notation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tablature' }));
+    expect(screen.getByRole('button', { name: 'Notation' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Tablature' }).getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(screen.getByTestId('choose-note'));
+    runCommand('Stem up');
+    expect(screen.getByRole('button', { name: 'Undo', exact: true }).hasAttribute('disabled')).toBe(false);
+    // Then tablature alone; undo must not bring the notation back.
+    fireEvent.click(screen.getByRole('button', { name: 'Tablature' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Notation' }));
+    const surfaces = () => [screen.getByRole('button', { name: 'Notation' }), screen.getByRole('button', { name: 'Tablature' })].map(button => button.getAttribute('aria-pressed'));
+    const before = surfaces();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo', exact: true }));
+    expect(surfaces()).toEqual(before);
+    expect(sessionIdentity).toBeDefined();
+  });
+
+  it('undo keeps the notation surface when the score goes back to its native source', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
+    promoteNativeScore.mockReturnValue('<score-partwise/>');
+    readMusicXml.mockImplementation((source: string, filename: string) => ({ ...preview, source, filename, score: { title: score.title, masterBars: [{}] } }));
+    const sessionIdentity = retainPreviewIdentities(readMusicXml);
+    render(<App />);
+    await screen.findByRole('button', { name: /Practice demo/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Notation' }));
+    fireEvent.click(screen.getByTestId('choose-note'));
+    runCommand('Stem up');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo', exact: true }));
+    expect(screen.getByRole('button', { name: 'Notation' }).getAttribute('aria-pressed')).toBe('true');
+    expect(sessionIdentity).toBeDefined();
   });
 
   it('previews and adds a repeat as one undoable MusicXML change', async () => {
@@ -515,14 +574,16 @@ describe('workspace application', () => {
     expect(screen.getByText('Grace note removed.')).toBeTruthy();
     expect(screen.getByText('Fret 0')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    expect(screen.getByText('Fret 2')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Redo', exact: true }).hasAttribute('disabled')).toBe(false);
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
     removeMusicXmlGrace.mockReturnValue({ source: '<score-partwise removed="true"/>', dependencies: [], groupRemoved: false });
+    fireEvent.click(screen.getByTestId('choose-grace'));
     runCommand('Remove note');
     expect(removeMusicXmlGrace).toHaveBeenLastCalledWith(source, expect.anything(), { measure: 0, beat: 0, voice: 0, string: 3 });
     expect(screen.getByText('Grace note removed.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     removeMusicXmlGrace.mockImplementation(() => { throw new Error('This grace note has a protected notehead attachment.'); });
+    fireEvent.click(screen.getByTestId('choose-grace'));
     runCommand('Remove grace');
     expect(screen.getByRole('alert').textContent).toContain('protected notehead');
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
@@ -673,11 +734,10 @@ describe('workspace application', () => {
     expect(screen.getByText('Fret 5')).toBeTruthy();
     fireEvent.click(screen.getByTestId('render-fail'));
     expect(screen.getByRole('alert').textContent).toContain('“Change fret to 5” could not be displayed, so it was undone: Layout failed.');
-    expect(screen.getByText('Fret 0')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
     fireEvent.click(screen.getByTestId('render-ok'));
     fireEvent.click(screen.getByTestId('render-fail'));
-    expect(screen.getByText('Fret 0')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('Layout failed.');
   });
 
   it('shows compact selection details, moves notes keeping fret or pitch, and lists keyboard shortcuts', async () => {

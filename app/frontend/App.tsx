@@ -14,7 +14,7 @@ import { parseAscii } from './music/ascii';
 import { createBlankMusicXml, promoteNativeScore, readMusicXml, toImportedScoreDocument, type MusicXmlPreview } from './music/musicxml';
 import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, inspectMusicXmlTransitions, removeMusicXmlTransition, inspectMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo, inspectMusicXmlLyrics, setMusicXmlLyric, setMusicXmlStandaloneLyrics, changeMusicXmlAnchor, chordSpellingName, inspectMusicXmlAnchor, setMusicXmlBend, setMusicXmlHand, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, graceBeatPlacement, addMusicXmlNote, applyMusicXmlEdits, removeMusicXmlGrace, changeMusicXmlDuration, createMusicXmlTriplet, createMusicXmlTuplet, insertMusicXmlBeat,
   addMusicXmlVoice, removeMusicXmlVoice, measureTabVoices, confirmMusicXmlFret, inspectMusicXmlFeel, setMusicXmlFeel, deleteMusicXmlMeasure, duplicateMusicXmlMeasure, inspectMusicXmlRepeatEndings, inspectMusicXmlTie, inspectMusicXmlTriplet, insertMusicXmlMeasure, musicXmlEditorState,
-  removeMusicXmlNotes, removeMusicXmlRepeat, removeMusicXmlTie, removeMusicXmlTriplet, sourceTabNoteRecords, setMusicXmlMarks, setMusicXmlDynamic, addMusicXmlHairpin, removeMusicXmlHairpin, addMusicXmlSlur, removeMusicXmlSlur, addMusicXmlGraceSlur, removeMusicXmlGraceSlur, addMusicXmlGlissando, removeMusicXmlGlissando, addMusicXmlOttava, removeMusicXmlOttava, addMusicXmlOttavaRange, removeMusicXmlOttavaRange, addMusicXmlSlurRange, removeMusicXmlSlurRange, setMusicXmlSpelling, setMusicXmlQuarterTone, transposeMusicXmlBeats, setMusicXmlStems, setMusicXmlStemShift, type StemShiftMove, setMusicXmlNoteheads, setMusicXmlBeams, setMusicXmlCues, setMusicXmlColors, type NoteColor, setMusicXmlCourtesy, inspectSticking, toggleSticking, addMusicXmlPedal, removeMusicXmlPedal, type Sticking, type BeamMode, setMusicXmlClef, setMusicXmlKey, inspectMusicXmlKey, setMusicXmlNavigation, type NavigationMark, type ClefId, type StemDirection, type Notehead, type Spelling, type OttavaKind, type MarkId, type DynamicId, type HairpinKind, setMusicXmlGhost,
+  removeMusicXmlNotes, removeMusicXmlRepeat, removeMusicXmlTie, removeMusicXmlTriplet, sourceTabNoteRecords, setMusicXmlMarks, setMusicXmlDynamic, addMusicXmlHairpin, removeMusicXmlHairpin, addMusicXmlSlur, removeMusicXmlSlur, addMusicXmlGraceSlur, removeMusicXmlGraceSlur, addMusicXmlGlissando, removeMusicXmlGlissando, addMusicXmlOttava, removeMusicXmlOttava, addMusicXmlOttavaRange, removeMusicXmlOttavaRange, addMusicXmlSlurRange, removeMusicXmlSlurRange, setMusicXmlSpelling, setMusicXmlQuarterTone, transposeMusicXmlBeats, setMusicXmlStems, setMusicXmlStemShift, setMusicXmlStemLength, type StemShiftMove, setMusicXmlNoteheads, setMusicXmlBeams, setMusicXmlCues, setMusicXmlColors, type NoteColor, setMusicXmlCourtesy, inspectSticking, toggleSticking, addMusicXmlPedal, removeMusicXmlPedal, type Sticking, type BeamMode, setMusicXmlClef, setMusicXmlKey, inspectMusicXmlKey, setMusicXmlNavigation, type NavigationMark, type ClefId, type StemDirection, type Notehead, type Spelling, type OttavaKind, type MarkId, type DynamicId, type HairpinKind, setMusicXmlGhost,
   type Feel, type MeasureClipboard, type MeasureCut, type NoteTransition, type TransitionKind, type LocalTempoInfo, type ScoreSettingsInfo, type BeatLyric, type LyricSyllabic, type TextPlacement, type AnchorItem, type AnchorKind, type ChordSpelling, type FrettingHand, type NoteBend, type PickingHand, type GraceBeatSpec, type GracePlacement, type RepeatEndings, type RepeatRegion, type TiePosition } from './music/musicxml-editor';
 import { documentKey, emptyHistory, record, travel, type Snapshot } from './editor/history';
 import { passagePositions, passagePositionsAllVoices, principalBeat, withinPassage } from './editor/passage';
@@ -536,8 +536,15 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     inputDuration.current = null;
     pendingShift.current = 0;
   }, [editingSurface]);
+  // Undo and redo change the score, never the view: the surface the user had is kept when
+  // moveHistory restores a score (it can change the edited part, e.g. back to a native source).
+  const restoredSurface = useRef<EditingSurface | null>(null);
   useEffect(() => {
     if (!editMode) return;
+    if (restoredSurface.current !== null) {
+      setEditingSurface(tabSurfaceAvailable ? restoredSurface.current : 'notation');
+      return;
+    }
     // The first edit materializes a native score as MusicXML and gives its
     // selected part a stable id. Keep the surface the user chose before that.
     if (editedPartId !== 'native' && partSurfaces.current.native !== undefined) {
@@ -548,6 +555,8 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       ? partSurfaces.current[editedPartId] ?? (playerPreferences.showNotation ? 'notation' : 'tab')
       : 'notation');
   }, [editedPartId, editMode, tabSurfaceAvailable]);
+  // Runs after every commit, so a restored surface applies to the one commit that restored it.
+  useEffect(() => { restoredSurface.current = null; });
   const [colorModeRevision, setColorModeRevision] = useState(0);
   // The dark palette hangs on one attribute on the root element. The layout's
   // inline script sets it before the first paint; this keeps it current, and a
@@ -735,10 +744,12 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       const document = result.snapshot.document;
       // Parse before publishing; a failed restoration keeps the current draft.
       const restored = isImportedScoreDocument(document) ? readImportedDocument(document, result.snapshot.sourceIdentity) : null;
+      // The view stays: the surface, and the selection (which the editor moves to the nearest
+      // position if the restored score no longer has it). The history's own selection is not restored.
+      restoredSurface.current = editingSurface;
       setPreview(restored);
       if (!isImportedScoreDocument(document)) setScore(document);
       else setWarnings(document.warnings);
-      setSelection(result.snapshot.selection);
       setPendingRemoval(null);
       setPendingTie(null);
       setHistory(result.history);
@@ -1519,6 +1530,11 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     changeNotation(selection, base => setMusicXmlStemShift(base.source, base.score, pitchPositions(base), move),
       `${names[move]} at measure ${selection.measure}`, `${names[move]}.`);
   });
+  // The stem length handle's drag: the stem is set to the shift it ends at, as one edit.
+  function changeStemLength(selection: ScoreSelection, shift: number, up: boolean) {
+    changeNotation(selection, base => setMusicXmlStemLength(base.source, base.score, pitchPositions(base), shift, up),
+      `Stem length set at measure ${selection.measure}`, shift ? 'Stem length set.' : 'Stem length reset.');
+  }
   const changeBeam = whenSelected((selection, beam: BeamMode) => {
     changeNotation(selection, base => setMusicXmlBeams(base.source, base.score, pitchPositions(base), beam),
       `${BEAM_NAMES[beam]} at measure ${selection.measure}`, `${BEAM_NAMES[beam]}: done.`);
@@ -2588,6 +2604,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
           onFretKey={handleFretKey}
           onPitchDrag={dragNoteToPitch}
           onNoteMove={moveNoteToBeat}
+          onStemLength={changeStemLength}
           onNotationKey={code => { const id = altCommandFor(code); const command = id ? commands[id] : undefined; if (!command || command.disabled || command.hidden) return false; command.run(document.body); return true; }}
           onBeforeNavigate={commitPendingFret}
           onContextMenu={request => setContextMenu(request)} controlsRef={playerControls}

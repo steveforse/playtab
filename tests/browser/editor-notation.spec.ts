@@ -239,6 +239,9 @@ test('moves a note onto another beat with Alt+drag, as one undo step', async ({ 
   await expect(page.getByText('Note moved.')).toBeVisible();
   await expect(status).toContainText('Measure 1 · Beat 4');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  // Undo keeps the selection where the user has it (decision 69); the note is back on beat 1.
+  await expect(status).toContainText('Measure 1 · Beat 4');
+  await clickNotehead(page, 1);
   await expect(status).toContainText('B3');
 });
 

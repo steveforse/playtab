@@ -941,6 +941,130 @@ describe('notation player', () => {
     expect(box!.dataset.noteId).toBe('7');
   });
 
+  // The stem length handle (decision 68): a square at the selected beat's stem end, dragged to a shift.
+  async function stemHandled(options: { end?: unknown; shift?: number; selection?: any; ranged?: boolean; surface?: 'notation' | 'tab'; paper?: boolean; bare?: boolean; onStemLength?: (...args: unknown[]) => void; onSelectionChange?: (...args: unknown[]) => void } = {}) {
+    const scene = outlineScene();
+    cleanup();
+    const beatBounds = scene.lookup.findBeat(null as never) as any;
+    beatBounds.playtabStemEnd = options.end;
+    scene.note.beat.playtabStemShift = options.shift ?? 0;
+    const selection = options.selection ?? scene.noteSelection;
+    const passage = options.ranged ? { start: selection, end: { ...selection, beat: 2 } } : undefined;
+    render(<Player controlsRef={exportControls} editChrome={chromeHosts()} score={demo} editing editingSurface={options.surface ?? 'notation'} selection={selection} passage={passage}
+      preferences={options.paper ? { ...defaultPlayerPreferences(), scoreView: 'a4-portrait' } : undefined}
+      onStemLength={options.onStemLength ?? vi.fn()} onSelectionChange={options.onSelectionChange} />);
+    const api = alphaTab.FakeAlphaTabApi.latest as any;
+    api.score = scene.score;
+    api.boundsLookup = scene.lookup;
+    if (!options.bare) {
+      const surface = document.createElement('div');
+      surface.className = 'at-surface';
+      screen.getByTestId('notation').append(surface);
+    }
+    const original = Object.getOwnPropertyDescriptor(window, 'requestAnimationFrame');
+    Object.defineProperty(window, 'requestAnimationFrame', { configurable: true, value: (callback: FrameRequestCallback) => { callback(0); return 0; } });
+    try {
+      act(() => api.renderFinished.emit());
+    } finally {
+      if (original) Object.defineProperty(window, 'requestAnimationFrame', original);
+    }
+    return { handle: document.querySelector<HTMLElement>('.editor-stem-handle'), selection };
+  }
+  const stemEnd = { x: 40, y: 20, space: 10, up: true, moves: true };
+  // jsdom has no PointerEvent, so the pointer's fields are put on a plain event.
+  const pointer = (target: EventTarget, type: string, init: Record<string, unknown>) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.assign(event, init);
+    target.dispatchEvent(event);
+  };
+  const drag = (handle: HTMLElement, clientY: number, pointerId = 1) => pointer(handle, 'pointerdown', { button: 0, clientY, pointerId });
+
+  it('offers the stem length handle only on a stemmed beat, one beat at a time, with the notation shown', async () => {
+    expect((await stemHandled()).handle).toBeNull();
+    expect((await stemHandled({ end: stemEnd, surface: 'tab' })).handle).toBeNull();
+    expect((await stemHandled({ end: stemEnd, ranged: true })).handle).toBeNull();
+    const { handle } = await stemHandled({ end: stemEnd });
+    expect(handle?.getAttribute('aria-label')).toBe('Stem length handle');
+  });
+
+  it('sets the stem to the shift the drag ends at, once on release, and keeps the direction the staff drew', async () => {
+    const onStemLength = vi.fn();
+    const { handle, selection } = await stemHandled({ end: stemEnd, shift: 5, onStemLength });
+    drag(handle!, 100);
+    pointer(window, 'pointermove', { clientY: 80, pointerId: 1 });
+    expect(handle!.style.transform).toBe(`translateY(${-(25 - 5) / 10 * 10}px)`);
+    pointer(window, 'pointerup', { clientY: 80, pointerId: 1 });
+    expect(onStemLength).toHaveBeenCalledWith(selection, 25, true);
+    expect(handle!.style.transform).toBe('');
+  });
+
+  it('does nothing when the drag ends where it began, or when another pointer moves it', async () => {
+    const onStemLength = vi.fn();
+    const { handle } = await stemHandled({ end: stemEnd, onStemLength });
+    drag(handle!, 100);
+    pointer(window, 'pointermove', { clientY: 100, pointerId: 2 });
+    pointer(window, 'pointerup', { clientY: 100, pointerId: 1 });
+    expect(onStemLength).not.toHaveBeenCalled();
+    // A press with another button, and a second press during a drag, do not start one.
+    pointer(handle!, 'pointerdown', { button: 2, clientY: 100, pointerId: 1 });
+    drag(handle!, 100);
+    drag(handle!, 50, 3);
+    pointer(window, 'pointerup', { clientY: 100, pointerId: 1 });
+    expect(onStemLength).not.toHaveBeenCalled();
+    drag(handle!, 100);
+    pointer(handle!, 'pointerup', { clientY: 100, pointerId: 1 });
+    expect(onStemLength).not.toHaveBeenCalled();
+  });
+
+  it('cancels a drag on Escape or a cancelled pointer, and ignores Escape when nothing is dragged', async () => {
+    const onStemLength = vi.fn();
+    const { handle } = await stemHandled({ end: stemEnd, onStemLength });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    drag(handle!, 100);
+    pointer(window, 'pointermove', { clientY: 40, pointerId: 1 });
+    fireEvent.keyDown(window, { key: 'Enter' });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    drag(handle!, 100);
+    pointer(window, 'pointerup', { clientY: 40, pointerId: 2 });
+    pointer(window, 'pointercancel', { pointerId: 2 });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    pointer(window, 'pointerup', { clientY: 40, pointerId: 1 });
+    expect(onStemLength).not.toHaveBeenCalled();
+    drag(handle!, 100);
+    pointer(window, 'pointermove', { clientY: 40, pointerId: 1 });
+    pointer(window, 'pointercancel', { pointerId: 1 });
+    pointer(window, 'pointerup', { clientY: 40, pointerId: 1 });
+    expect(onStemLength).not.toHaveBeenCalled();
+    expect(handle!.style.transform).toBe('');
+  });
+
+  it('keeps the handle from selecting the staff under it', async () => {
+    const onSelectionChange = vi.fn();
+    const { handle } = await stemHandled({ end: stemEnd, onSelectionChange });
+    const before = onSelectionChange.mock.calls.length;
+    fireEvent.mouseDown(handle!);
+    fireEvent.click(handle!);
+    expect(onSelectionChange.mock.calls.length).toBe(before);
+  });
+
+  it('moves the selection to the nearest place the score has, and takes the score’s values for the place it is on', async () => {
+    const onSelectionChange = vi.fn();
+    const scene = outlineScene();
+    const gone = { ...scene.noteSelection, measure: 9 };
+    await stemHandled({ selection: gone, onSelectionChange });
+    expect(onSelectionChange).toHaveBeenLastCalledWith(expect.objectContaining({ measure: 1 }));
+    onSelectionChange.mockClear();
+    await stemHandled({ selection: { ...scene.noteSelection, fret: 5 }, onSelectionChange });
+    expect(onSelectionChange).toHaveBeenLastCalledWith(expect.objectContaining({ fret: 2, noteId: 7 }));
+  });
+
+  it('places the handle in a paper view, and over the notation when no surface element wraps it', async () => {
+    const paper = await stemHandled({ end: stemEnd, paper: true });
+    expect(paper.handle).not.toBeNull();
+    const bare = await stemHandled({ end: stemEnd, bare: true });
+    expect(bare.handle).not.toBeNull();
+  });
+
   it('outlines an empty beat on the string row that was selected', async () => {
     const overlay = await outlined(outlineScene().emptySelection, false);
     expect(overlay.querySelector('.editor-note-selection-empty')).toBeTruthy();

@@ -200,4 +200,21 @@ describe('stem length and beam slant', () => {
     expect(shifts(longer).filter(value => value === 5)).toHaveLength(1);
     expect(shifts(base).every(value => value === 0)).toBe(true);
   });
+
+  it('sets the stem length in one edit, and fixes an automatic direction as the staff drew it', async () => {
+    const { setMusicXmlStemLength, inspectMusicXmlNoteStyle } = await import('../../../app/frontend/music/musicxml-editor');
+    // An automatic stem takes the direction the staff drew it in (here: up) and keeps the length.
+    const drawnUp = setMusicXmlStemLength(rich, score(), [positionOf], 15, true);
+    expect(inspectMusicXmlNoteStyle(drawnUp, score(drawnUp), positionOf)).toMatchObject({ stem: 'up', stemShift: 15 });
+    const drawnDown = setMusicXmlStemLength(rich, score(), [positionOf], -10, false);
+    expect(inspectMusicXmlNoteStyle(drawnDown, score(drawnDown), positionOf)).toMatchObject({ stem: 'down', stemShift: -10 });
+    // An explicit direction stays, and a length of 0 is the staff's own.
+    const down = setMusicXmlStems(rich, score(), [positionOf], 'down');
+    expect(setMusicXmlStemLength(down, score(down), [positionOf], 20, true)).toContain('relative-y="20"');
+    expect(inspectMusicXmlNoteStyle(setMusicXmlStemLength(drawnUp, score(drawnUp), [positionOf], 0, false), score(drawnUp), positionOf)).toMatchObject({ stem: 'up', stemShift: 0 });
+    // Only the limit and whole half spaces are accepted.
+    expect(() => setMusicXmlStemLength(rich, score(), [positionOf], 45, true)).toThrow('half staff spaces');
+    expect(() => setMusicXmlStemLength(rich, score(), [positionOf], 7, true)).toThrow('half staff spaces');
+    expect(() => setMusicXmlStemLength(rich, score(), [lastRest], 5, true)).toThrow('Select a note');
+  });
 });

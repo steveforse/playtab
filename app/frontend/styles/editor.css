@@ -69,6 +69,30 @@
 .editor-note-selection-html-note {
   background: transparent;
 }
+/* The stem length handle: a 24 px pointer target around a small square at a stem's end. */
+.editor-stem-handle {
+  position: absolute;
+  z-index: 9;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: ns-resize;
+  touch-action: none;
+  display: grid;
+  place-items: center;
+}
+.editor-stem-handle::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  box-sizing: border-box;
+  border: 1.4px solid var(--accent-3);
+  border-radius: 2px;
+  background: var(--wb-surface);
+}
 .editor-history {
   display: flex;
   gap: 8px;

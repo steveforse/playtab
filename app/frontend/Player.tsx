@@ -15,6 +15,7 @@ import { formatSeconds, PlaybackTransport } from './PlaybackTransport';
 import { Icon } from './ui/icons';
 import { dimOtherParts } from './music/dimParts';
 import { playerString, staffStrings } from './music/editor/strings';
+import { stemEndOfBounds, stemShiftForDrag, stemShiftOf } from './music/editor/stemHandle';
 import { PartsPanel, type PartChange, type PartMix } from './PartsPanel';
 import { PartsWorkspace } from './editor/PartsWorkspace';
 import { linearAuditionMidi, pitchNoteMidi, scoreHasRepeats, writtenPlaybackRange, type PlaybackEndpoints } from './editor/audition';
@@ -226,6 +227,13 @@ export function resolveSelectionTarget(score: model.Score, selection: ScoreSelec
   if (!locationTarget) return null;
   if (selection.kind === 'empty') return { selection: { ...selection, noteId: null, fret: null }, beat: locationTarget.beat, note: null };
   return locationTarget;
+}
+
+// The place a selection moves to when the score no longer has it (an undo removed its note or beat): the last
+// place before it in the score, else the first place in the part.
+export function nearestSelectionTarget(score: model.Score, selection: ScoreSelection): SelectionTarget | null {
+  const targets = buildSelectionTargets(score).sort((a, b) => compareSelections(a.selection, b.selection));
+  return targets.filter(target => compareSelections(target.selection, selection) <= 0).at(-1) ?? targets[0] ?? null;
 }
 
 function selectionSortKey(selection: ScoreSelection) {
@@ -610,6 +618,11 @@ export function editableTrack(track: Partial<model.Track> | undefined) {
   return Boolean(track && track.staves?.some(staff => (staff.tuning?.length ?? 0) > 0));
 }
 
+// Whether an event is on the stem length handle.
+function isStemHandlePress(event: Event) {
+  return event.target instanceof Element && event.target.closest('.editor-stem-handle') !== null;
+}
+
 export function createEditingStaffInteractionHandler(root: HTMLElement, api: AlphaTabApi, view: ScoreView, onSelection: (selection: ScoreSelection, extend: boolean, scope?: SelectionScope) => void,
   onContext?: (selection: ScoreSelection, scope: SelectionScope, x: number, y: number) => boolean, suppressKeyboardMenu: () => boolean = () => false,
   onOtherPart?: (trackIndex: number, selection: ScoreSelection) => void, onPitchDrag?: (selection: ScoreSelection, pitch: number) => void, onNoteMove?: (from: ScoreSelection, to: ScoreSelection) => void,
@@ -730,6 +743,8 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
   };
   const onMouseDown = (event: MouseEvent) => {
     if (event.button !== 0) return;
+    // The stem length handle takes its own presses (capture runs here before the handle hears them).
+    if (isStemHandlePress(event)) return;
     const hit = hitAt(event);
     if (!hit) return;
     if (lastPointerType !== 'touch') showHover(hoverTargetAt(event, 'pointer'));
@@ -798,6 +813,8 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
   };
   const cancelPress = () => { window.clearTimeout(pressTimer); pressTimer = undefined; pressStart = null; };
   const onPointerDown = (event: PointerEvent) => {
+    // The stem length handle takes its own presses (capture runs here before the handle hears them).
+    if (isStemHandlePress(event)) return;
     lastPointerType = event.pointerType;
     if (event.pointerType === 'touch') {
       showHover(hoverTargetAt(event, 'touch'));
@@ -824,6 +841,8 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
   };
   const onPointerLeave = (event: PointerEvent) => { if (event.pointerType !== 'touch') clearHover(true); };
   const onPointerUp = (event: PointerEvent) => {
+    // The stem length handle takes its own presses (capture runs here before the handle hears them).
+    if (isStemHandlePress(event)) return;
     cancelPress();
     if (event.pointerType !== 'touch' || hoverSource !== 'touch') return;
     if (touchDismissTimer !== undefined) window.clearTimeout(touchDismissTimer);
@@ -1050,7 +1069,7 @@ function applyMix(instance: AlphaTabApi, mix: PartMix[]) {
   });
 }
 
-export function Player({ score, preview, preferences, appearance = defaultAppearance, colorModeRevision = 0, onPreferencesChange, onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, editing = false, editingSurface = 'tab', showBoth = false, onEditingSurfaceChange, active = true, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onNotationKey, onPitchDrag, onNoteMove, onBeforeNavigate, onSelectionDelete, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onPlayerError, onContextMenu, onTabNoteHover, tabNoteHoverDescriptionId, controlsRef }: {
+export function Player({ score, preview, preferences, appearance = defaultAppearance, colorModeRevision = 0, onPreferencesChange, onEditPart, onAddPart, onMovePart, onRemovePart, onPartChange, onStemLength, editing = false, editingSurface = 'tab', showBoth = false, onEditingSurfaceChange, active = true, selection = null, passage = null, onSelectionChange, onPassageChange, onFretKey, onNotationKey, onPitchDrag, onNoteMove, onBeforeNavigate, onSelectionDelete, sessionKey = 0, exportBlockedReason = null, editChrome, onRenderResult, onPlayerError, onContextMenu, onTabNoteHover, tabNoteHoverDescriptionId, controlsRef }: {
   score: Score;
   preview?: MusicXmlPreview | null;
   preferences?: PlayerPreferences;
@@ -1082,6 +1101,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   onPitchDrag?: (selection: ScoreSelection, pitch: number) => void;
   // A note dragged with Alt held onto another beat.
   onNoteMove?: (from: ScoreSelection, to: ScoreSelection) => void;
+  // The stem length handle dragged to a shift (tenths of a staff space) on the selected beat.
+  onStemLength?: (selection: ScoreSelection, shift: number, up: boolean) => void;
   // Details for a tablature note under the pointer, touched, or keyboard-selected.
   onTabNoteHover?: (target: TabNoteHoverTarget | null) => void;
   tabNoteHoverDescriptionId?: string;
@@ -1117,6 +1138,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   noteMoveRef.current = onNoteMove;
   const pitchDragRef = useRef(onPitchDrag);
   pitchDragRef.current = onPitchDrag;
+  const stemLengthRef = useRef(onStemLength);
+  stemLengthRef.current = onStemLength;
   const editPartRef = useRef(onEditPart);
   editPartRef.current = onEditPart;
   const selectionRef = useRef<ScoreSelection | null>(selection);
@@ -1199,6 +1222,8 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
   const [notationPreference, setNotationPreference] = useState(defaults.showNotation);
   const tabSurfaceAvailable = !preview || Boolean(tabStaffOf(preview.score.tracks?.[0])?.tuning?.length);
   const notationShown = editing ? editingSurface === 'notation' || showBoth : notationPreference;
+  const notationShownRef = useRef(notationShown);
+  notationShownRef.current = notationShown;
   const tabVisible = tabSurfaceAvailable && (!editing || editingSurface === 'tab' || showBoth);
   const [soundFontId, setSoundFontId] = useState(defaults.soundFontId);
   const soundFont = availableSoundFonts.find(option => option.id === soundFontId) ?? availableSoundFonts[0];
@@ -1506,11 +1531,21 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
       if (start && end && start !== end) currentApi.highlightPlaybackRange(start, end);
       else currentApi.clearPlaybackRangeHighlight();
     }
-    root.querySelectorAll('.editor-note-selection').forEach(node => node.remove());
+    root.querySelectorAll('.editor-note-selection, .editor-stem-handle').forEach(node => node.remove());
     if (!editingRef.current || !currentApi || !currentSelection) return;
     const renderedScore = currentApi.score;
     const target = renderedScore ? resolveSelectionTarget(renderedScore, currentSelection) : null;
-    if (!target) return;
+    if (!target) {
+      // The score no longer has the selected place (an undo removed it): the selection moves to the nearest one.
+      const nearest = renderedScore ? nearestSelectionTarget(renderedScore, currentSelection) : null;
+      if (nearest) selectionCallbackRef.current?.(nearest.selection);
+      return;
+    }
+    // The place is still there, but what it holds may have changed (an undo restored a fret): the selection takes the score's values.
+    if (target.selection.fret !== currentSelection.fret || target.selection.noteId !== currentSelection.noteId) {
+      selectionCallbackRef.current?.(target.selection);
+      return;
+    }
     const lookup = currentApi.boundsLookup;
     const firstBounds = lookup?.findBeat(target.beat);
     if (!lookup || !firstBounds) return;
@@ -1574,6 +1609,66 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     surface.append(overlay);
     };
     for (const { beatBounds, noteBounds } of matches.length ? [...matches, ...twinMatches] : [{ beatBounds: firstBounds, noteBounds: undefined }]) outlineSelection(beatBounds, noteBounds);
+    const passage = passageRef.current;
+    renderStemHandle(root, firstBounds, Boolean(passage && compareSelections(passage.start, passage.end) !== 0));
+  }
+
+  // The stem length handle: a square at the end of a selected beat's stem, dragged up or down to lengthen or
+  // shorten it in half staff spaces (decision 68). One beat only, and only where the notation is shown.
+  function renderStemHandle(root: HTMLElement, bounds: { beat: model.Beat }, ranged: boolean) {
+    const end = stemEndOfBounds(bounds);
+    if (!end || !end.moves || ranged || !editingRef.current || !notationShownRef.current || !stemLengthRef.current) return;
+    const surface = root.querySelector<HTMLElement>('.at-surface') ?? root;
+    const surfaceRect = surface.getBoundingClientRect();
+    const scale = surfaceRect.height / (surface.offsetHeight || surfaceRect.height) || 1;
+    const position = scoreView === 'continuous' ? { x: 0, y: end.y } : paginatedCursorPosition(root, end.y);
+    const start = stemShiftOf(bounds.beat);
+    const pixelsPerSpace = end.space * scale;
+    const handle = document.createElement('button');
+    handle.type = 'button';
+    handle.className = 'editor-stem-handle';
+    handle.setAttribute('aria-label', 'Stem length handle');
+    handle.title = 'Drag up or down to change the stem length. The Stem length and beam slant commands in the palette do the same from the keyboard.';
+    handle.tabIndex = -1;
+    handle.style.left = `${end.x + position.x - 12}px`;
+    handle.style.top = `${position.y - 12}px`;
+    surface.append(handle);
+    // The drag: the handle follows the pointer in half-space steps, and the stem is set on release (one edit).
+    let drag: { id: number; startY: number; shift: number } | null = null;
+    const show = (shift: number) => {
+      handle.style.transform = `translateY(${-(shift - start) / 10 * pixelsPerSpace}px)`;
+    };
+    const finish = (commit: boolean) => {
+      const shift = drag!.shift;
+      drag = null;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('keydown', escape, true);
+      handle.style.transform = '';
+      const selected = selectionRef.current;
+      if (commit && selected && shift !== start) stemLengthRef.current?.(selected, shift, end.up);
+    };
+    const move = (event: PointerEvent) => {
+      if (!drag || event.pointerId !== drag.id) return;
+      drag.shift = stemShiftForDrag(start, drag.startY - event.clientY, pixelsPerSpace);
+      show(drag.shift);
+    };
+    const release = (event: PointerEvent) => { if (drag && event.pointerId === drag.id) finish(true); };
+    const cancel = (event: PointerEvent) => { if (drag && event.pointerId === drag.id) finish(false); };
+    // Escape takes the drag back before the editor sees the key.
+    const escape = (event: KeyboardEvent) => { if (event.key !== 'Escape' || !drag) return; event.preventDefault(); event.stopImmediatePropagation(); finish(false); };
+    // The handle keeps its presses to itself, so the staff under it is not selected too.
+    for (const type of ['mousedown', 'pointerdown', 'click'] as const) handle.addEventListener(type, event => event.stopPropagation());
+    handle.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || drag) return;
+      event.preventDefault();
+      drag = { id: event.pointerId, startY: event.clientY, shift: start };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', release);
+      window.addEventListener('pointercancel', cancel);
+      window.addEventListener('keydown', escape, true);
+    });
   }
 
   // The fixed end of a range while it is extended by Shift-click, dragging

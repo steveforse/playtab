@@ -800,7 +800,7 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByTestId('key-2'));
     expect(screen.getByText('Fret 12')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    expect(screen.getByText('Fret 0')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Redo', exact: true }).hasAttribute('disabled')).toBe(false);
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
     // 3 then 7 would be fret 37, so the 7 starts a new fret.
     fireEvent.click(screen.getByTestId('key-3'));
