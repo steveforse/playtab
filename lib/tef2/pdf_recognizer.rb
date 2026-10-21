@@ -29,6 +29,16 @@ module Tef2
     BARLINE_MAX_WIDTH = 3.0
     BARLINE_MIN_HEIGHT = 20.0
     CLOSING_BAR_STROKE_GAP = 6.0
+    # A fret on the bottom line sits about 2 pt above it. A measure number
+    # printed under the staff sits about 2 pt below it, so it is not a fret
+    # that can hide a barline.
+    FRET_BOTTOM_PAD = 1.0
+    # Barline strokes closer than this are one boundary (see staff_systems).
+    BARLINE_CLUSTER_GAP = 10.0
+    # Staff height (top line to bottom line): tablature is about 27 pt, a
+    # notation staff about 18 pt.
+    NOTATION_MAX_STAFF_HEIGHT = 22.0
+    TABLATURE_MIN_STAFF_HEIGHT = 24.0
     # A one-measure closing system can be under 60pt wide, and a digit
     # breaks its staff line into shorter pieces; pieces on one line are
     # joined before the system width is checked. Chord-diagram grids are
@@ -443,6 +453,10 @@ module Tef2
         ]
       end
       warnings << "The PDF tuning label was not recognized; review the imported tuning." if header_data[:tuning].empty?
+      skipped_staves = pages.sum { |page| page[:six_line_staves].to_i }
+      if skipped_staves.positive?
+        warnings << "#{skipped_staves} six-string staff#{skipped_staves == 1 ? " was" : "s were"} printed beside the five-string tablature and not imported."
+      end
       unclear = notes.select { |note| note[:uncertain] }
       unless unclear.empty?
         measures = unclear.map { |note| note[:measure] + 1 }.uniq.sort
@@ -578,6 +592,7 @@ module Tef2
       detected_time_signature = derive_time_signature_from_durations(detected_time_signature, page_systems)
       assign_time_signature_markers(page_systems, markers, time_signature: detected_time_signature)
       { texts: texts, systems: page_systems, staff_groups: staff_group_count(segments, texts),
+        six_line_staves: six_line_staff_count(pieced_staff_lines(segments, texts)),
         time_signature: detected_time_signature, segments: segments, curve_boxes: curve_boxes }
     rescue Error
       raise
@@ -634,7 +649,17 @@ module Tef2
       # the first pass cannot see. It only adds systems.
       extra = staff_systems(texts, segments, curve_boxes, pieced_staff_lines(segments, run_texts), MIN_SYSTEM_LINE_LENGTH, run_texts)
       extra.reject! { |system| primary.any? { |other| system[:top] <= other[:bottom] + 2 && system[:bottom] >= other[:top] - 2 } }
-      (primary + extra).sort_by { |system| system[:top] }
+      combined = (primary + extra).sort_by { |system| system[:top] }
+      page_heights = combined.map { |system| system[:bottom] - system[:top] }
+      combined.reject { |system| notation_staff?(system[:bottom] - system[:top], page_heights) }
+    end
+
+    # A printed notation staff sits over or under the tablature with tighter
+    # line spacing (about 4.5 pt against 6.75 pt). Its bars would be counted as
+    # measures a second time, so on a page that has a tablature staff it is
+    # dropped. A page with only short staves keeps them all.
+    def notation_staff?(height, page_heights)
+      height < NOTATION_MAX_STAFF_HEIGHT && page_heights.any? { |other| other >= TABLATURE_MIN_STAFF_HEIGHT }
     end
 
     # Horizontal segments at least STAFF_LINE_LENGTH long, joined per height.
@@ -702,9 +727,21 @@ module Tef2
     # is partly read, so its systems are not trusted.
     def staff_group_count(segments, texts)
       lines = pieced_staff_lines(segments, texts)
-      groups = 0
+      heights = five_line_staff_heights(lines, six_line_skipping?(lines))
+      heights.count { |height| !notation_staff?(height, heights) }
+    end
+
+    # Heights of the five-line staves in a line list. Six-line staves are passed
+    # over only when skip_six is set (see six_line_skipping?).
+    def five_line_staff_heights(lines, skip_six)
+      heights = []
       cursor = 0
       while cursor + 4 < lines.length
+        if skip_six && six_line_staff?(lines, cursor)
+          cursor += 6
+          next
+        end
+
         candidate = lines[cursor, 5]
         spacing = candidate.each_cons(2).map { |first, second| second[0] - first[0] }
         starts = candidate.map { |line| line[1] }
@@ -712,19 +749,62 @@ module Tef2
         even = spacing.max - spacing.min <= 1.5
         aligned = starts.max - starts.min <= MAX_SYSTEM_EDGE_VARIANCE && finishes.max - finishes.min <= MAX_SYSTEM_EDGE_VARIANCE
         if even && aligned && finishes.min - starts.max >= MIN_SYSTEM_LINE_LENGTH
-          groups += 1
+          heights << candidate.last[0] - candidate.first[0]
           cursor += 5
         else
           cursor += 1
         end
       end
-      groups
+      heights
+    end
+
+    # A six-string staff (a guitar or steel tab printed beside the banjo) has six
+    # evenly spaced lines. Its first five would read as a banjo staff, so the
+    # whole staff is passed over and the five-line staff is the one imported.
+    # A page with no five-line staff keeps its six-line staves as before.
+    def six_line_skipping?(lines)
+      five_line_staff_heights(lines, true).any?
+    end
+
+    # A six-string staff: six evenly spaced, aligned lines.
+    def six_line_staff?(lines, cursor)
+      candidate = lines[cursor, 6]
+      return false unless candidate&.length == 6
+
+      spacing = candidate.each_cons(2).map { |first, second| second[0] - first[0] }
+      starts = candidate.map { |line| line[1] }
+      finishes = candidate.map { |line| line[2] }
+      spacing.max - spacing.min <= 1.5 && starts.max - starts.min <= MAX_SYSTEM_EDGE_VARIANCE &&
+        finishes.max - finishes.min <= MAX_SYSTEM_EDGE_VARIANCE
+    end
+
+    # Six-line staves skipped on a page, for the import warning.
+    def six_line_staff_count(lines)
+      return 0 unless six_line_skipping?(lines)
+
+      count = 0
+      cursor = 0
+      while cursor + 5 < lines.length
+        if six_line_staff?(lines, cursor)
+          count += 1
+          cursor += 6
+        else
+          cursor += 1
+        end
+      end
+      count
     end
 
     def staff_systems(texts, segments, curve_boxes, lines, minimum_length, run_texts = texts)
       result = []
+      skip_six = six_line_skipping?(lines)
       cursor = 0
       while cursor + 4 < lines.length
+        if skip_six && six_line_staff?(lines, cursor)
+          cursor += 6
+          next
+        end
+
         candidate = lines[cursor, 5]
         spacing = candidate.each_cons(2).map { |first, second| second[0] - first[0] }
         if spacing.max - spacing.min > 1.5
@@ -755,7 +835,7 @@ module Tef2
           x = (x1 + x2) / 2.0
           next if !x.between?(start - 2, start + 6) && run_texts.any? do |item|
             item[:text].match?(/\A(?:\(?\d{1,2}\)?\.?|X)\z/i) &&
-              item[:x].between?(x - 3.5, x + 3.5) && item[:y].between?(top - 5, bottom + 5)
+              item[:x].between?(x - 3.5, x + 3.5) && item[:y].between?(top - 5, bottom + FRET_BOTTOM_PAD)
           end
           x if x.between?(start - 2, finish + 2)
         end
@@ -764,8 +844,10 @@ module Tef2
         # double) very close vertical strokes. Treat the whole cluster as one
         # boundary or it becomes a phantom measure and shifts every following
         # note. Chain the merge against the previous raw stroke, not the kept
-        # representative, so a 3-stroke cluster fully collapses.
-        bars = chained_unique_sorted(raw_bars, 4.0)
+        # representative, so a 3-stroke cluster fully collapses. A repeat's
+        # double bar (Guitar Pro prints) sits 6-9 pt apart, and the 8 pt
+        # stub between its strokes is no measure: no measure is that narrow.
+        bars = chained_unique_sorted(raw_bars, BARLINE_CLUSTER_GAP)
         bars = without_closing_double_bar_strokes(bars)
         if bars.length < 2
           cursor += 5
