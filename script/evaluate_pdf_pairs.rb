@@ -230,6 +230,16 @@ def compare(truth, pdf)
   }
 end
 
+# A PDF whose measure count is far off is probably another arrangement of the
+# tune, so the pair says nothing about recognition and is left out of totals.
+# Only when the PDF read a comparable amount of music, though: one that read
+# few notes is a recognition failure (its measure count is off for that very
+# reason) and stays in the totals.
+def arrangement_mismatch?(truth, pdf)
+  larger = [ truth.measures, pdf.measures ].max
+  (truth.measures - pdf.measures).abs > 0.5 * larger && pdf.notes.size >= 0.5 * truth.notes.size
+end
+
 def evaluate(entry, dir)
   row = { "id" => entry.fetch("id"), "title" => entry["title"], "truth_format" => entry["truth_format"] }
   bytes = dir.join(entry.fetch("pdf")).binread
@@ -255,12 +265,7 @@ def evaluate(entry, dir)
     return row.merge("status" => "truth_error", "error" => "#{e.class}: #{e.message}")
   end
   result = row.merge(compare(truth, pdf), "status" => "ok")
-  # A PDF whose measure count is far off is probably another arrangement of
-  # the tune, so the pair says nothing about recognition. Left out of totals.
-  larger = [ truth.measures, pdf.measures ].max
-  if (truth.measures - pdf.measures).abs > 0.5 * larger
-    result["status"] = "arrangement_mismatch"
-  end
+  result["status"] = "arrangement_mismatch" if arrangement_mismatch?(truth, pdf)
   result
 end
 
