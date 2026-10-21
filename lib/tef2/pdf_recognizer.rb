@@ -1644,7 +1644,7 @@ module Tef2
       value = value.tr("!♭♯", "b♭#")
       value = value.gsub(/\s+/, " ").strip
       value = value.gsub(/\A([A-Ga-g])\s+([#b])/, '\1\2')
-      suffix_pattern = "(?:Maj|Min|maj|min|major|minor|m|M|dim|aug|sus\d*|7|maj7|min7|m7|dim7|aug7)"
+      suffix_pattern = "(?:Maj|Min|maj|min|major|minor|m|M|dim|aug|sus\\d*|7|maj7|min7|m7|dim7|aug7)"
       match = value.match(/\A([A-Ga-g](?:[#b])?)\s*(#{suffix_pattern})?\z/)
       return "" unless match
 

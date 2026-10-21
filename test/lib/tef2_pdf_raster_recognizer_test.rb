@@ -541,16 +541,89 @@ end
     assert_equal "", recognizer.send(:raster_diagram_label_name, "ANal")
   end
 
-  test "reads the flat sign misread as a stray symbol and a capitalised suffix as the chord" do
+  test "a capitalised suffix is the chord, and a sign is added after the root from its ink" do
     recognizer = Tef2::PdfRasterRecognizer.new
 
-    assert_equal "Eb Maj", recognizer.send(:raster_diagram_label_name, "E | Maj,")
-    assert_equal "Fb min", recognizer.send(:raster_diagram_label_name, "F\u00e9 min")
-    assert_equal "Fb Maj", recognizer.send(:raster_diagram_label_name, "Ft Maj")
-    assert_equal "Ab Maj", recognizer.send(:raster_diagram_label_name, "AL Maj")
-    assert_equal "Bb", recognizer.send(:raster_diagram_label_name, "Bb")
     assert_equal "G sus", recognizer.send(:raster_diagram_label_name, "GSUS")
-    assert_equal "E", recognizer.send(:raster_diagram_label_name, "E |")
+    assert_equal "F min", recognizer.send(:raster_diagram_label_name, "F min")
+    assert_equal "F# min", recognizer.send(:raster_diagram_add_sign, "F min", "#")
+    assert_equal "Eb Maj", recognizer.send(:raster_diagram_add_sign, "E Maj", "b")
+    assert_equal "Bb", recognizer.send(:raster_diagram_add_sign, "B", "b")
+    assert_equal "C Maj", recognizer.send(:raster_diagram_add_sign, "C Maj", :none)
+    assert_equal "C Maj", recognizer.send(:raster_diagram_add_sign, "C Maj", :unclear)
+  end
+
+  # Ink for a sign drawn in a small mask: "#" is the sharp, "." the background.
+  def sign_cells(art, width = 12)
+    art.each_with_index.flat_map do |line, y|
+      line.chars.each_with_index.filter_map { |char, x| (y * width + x + 3) if char == "#" }
+    end
+  end
+
+  SHARP = [
+    "...........",
+    "..#...#....",
+    "..#...#....",
+    "#########..",
+    "..#...#....",
+    "#########..",
+    "..#...#....",
+    "..#...#....",
+    "..#...#....",
+    "..#...#....",
+    "#########..",
+    "..#...#....",
+    "..#...#....",
+    "..#...#...."
+  ].freeze
+  FLAT = [
+    "#...........",
+    "#...........",
+    "#...........",
+    "#...........",
+    "#...........",
+    "#...........",
+    "#...........",
+    "#...........",
+    "#.###.......",
+    "#.#.#.......",
+    "#.#.#.......",
+    "#.###.......",
+    "#..........."
+  ].freeze
+
+  test "a stem and a closed bowl read as a flat, two bars across two strokes as a sharp" do
+    recognizer = Tef2::PdfRasterRecognizer.new
+    width = 12
+
+    assert_equal "b", recognizer.send(:raster_diagram_accidental, sign_cells(FLAT, width), width)
+    assert_equal "#", recognizer.send(:raster_diagram_accidental, sign_cells(SHARP, width), width)
+    solid = [ "####", "####", "####", "####" ].map { |line| line + "........" }
+    assert_nil recognizer.send(:raster_diagram_accidental, sign_cells(solid, width), width)
+  end
+
+  test "a sign between the root and the suffix is read from its ink, and an unclear one is not guessed" do
+    recognizer = Tef2::PdfRasterRecognizer.new
+    width = 40
+    cells = ->(art) { sign_cells(art, 12).map { |cell| cell / 12 * width + cell % 12 + 20 } }
+    band = {
+      mask_width: width, mask_offset: 0,
+      components: [
+        { left: 2, right: 5, cells: [ 2 ] },
+        { left: 19, right: 24, cells: cells.(FLAT) },
+        { left: 42, right: 46, cells: [ 4 ] }
+      ]
+    }
+    # The OCR read the sign as a glyph between the root and "Maj,".
+    words = [ [ 0, "F" ], [ 40, "|" ], [ 80, "Maj," ] ]
+
+    assert_equal "b", recognizer.send(:raster_diagram_sign, band, words)
+    band[:components][1][:cells] = cells.([ "##", "##" ] + [ "...." ] * 2)
+    assert_equal :unclear, recognizer.send(:raster_diagram_sign, band, words)
+    band[:components].delete_at(1)
+    assert_equal :unclear, recognizer.send(:raster_diagram_sign, band, words)
+    # Without any glyph read, ink beside the root is not a sign.
+    assert_equal :none, recognizer.send(:raster_diagram_sign, band, [ [ 0, "D" ], [ 80, "Maj" ] ])
   end
 
   test "a page-wide read of a label the crop already read is dropped before the nearest-label pick" do

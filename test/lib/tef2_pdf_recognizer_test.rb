@@ -57,6 +57,9 @@ class Tef2PdfRecognizerTest < ActiveSupport::TestCase
     end
     assert_equal "F# Maj", Tef2::PdfRecognizer.new.send(:normalize_chord, "F# Maj")
     assert_equal "Bb min", Tef2::PdfRecognizer.new.send(:normalize_chord, "B! min")
+    assert_equal "G sus", Tef2::PdfRecognizer.new.send(:normalize_chord, "Gsus")
+    assert_equal "G sus2", Tef2::PdfRecognizer.new.send(:normalize_chord, "G sus2")
+    assert_equal "D sus4", Tef2::PdfRecognizer.new.send(:normalize_chord, "D sus4")
 
     receiver = Tef2::PdfRecognizer::PageReceiver.new
     sign = lambda do |basefont, width|
