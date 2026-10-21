@@ -110,4 +110,19 @@ class Tef2PdfRasterGeometryTest < ActiveSupport::TestCase
       end
     end
   end
+
+  test "an unread glyph is a zero only when its ink fills a zero-sized ring, not a small mark" do
+    width = 40
+    height = 40
+    binary = "\xff".b * (width * height)
+    [ [ 2, 2, 10, 25 ], [ 15, 2, 10, 15 ] ].each do |x, y, w, h|
+      (y...(y + h)).each { |row| (x...(x + w)).each { |column| binary.setbyte(row * width + column, 0) } }
+    end
+    large, small = call(:connected_components, binary, width, height).sort_by { |component| -component[:area] }
+    assert_equal 250, large[:area]
+    assert_equal 150, small[:area]
+    assert call(:unread_small_zero?, small, nil)
+    refute call(:unread_small_zero?, large, nil)
+    refute call(:unread_small_zero?, small, "0")
+  end
 end

@@ -43,6 +43,9 @@ module Tef2
     # Digits read with less confidence than this are flagged for review.
     CONFIDENT_OCR = 85
     MAX_FRET = 24
+    # Smallest ink area (pixels) of a glyph that OCR left unread and that is
+    # still taken as a fret 0 (see unread_small_zero?).
+    UNREAD_ZERO_MIN_AREA = 200
     # Chord-diagram grids, in PDF points: fret bars 8-24 pt wide, string bars
     # 18-30 pt tall, bars 3-8 pt apart, dots 1.5-6 pt across. The chord name is
     # read from the band 2-16 pt above the grid.
@@ -557,6 +560,12 @@ module Tef2
           ring_zero_shape?(component, binary, crop_width, line_pixels.map { |line| line - crop_y })
         fallback_zero = (raw_value.nil? || raw_value == "8" || gray_zero) && zero_candidate?(component, crop_y, line_pixels)
         value = gray_zero ? "0" : raster_component_value(raw_value, component, crop_y, line_pixels)
+        # Small marks beside the staff (slurs, stems, scraps) read as 0 when
+        # OCR leaves them unread, and each false 0 shifts its measure's grid.
+        if fallback_zero && unread_small_zero?(component, raw_value)
+          value = nil
+          fallback_zero = false
+        end
         # An unread letter (the H or P of a technique label) is not a 0.
         if fallback_zero && !gray_zero && raw_value.nil? &&
            technique_letter_shape?(component, binary, crop_width, line_pixels.map { |line| line - crop_y })
@@ -993,6 +1002,12 @@ module Tef2
       center = holes.first.sum(&:first).fdiv(holes.first.length)
       foot = grid.last([ (height * 0.3).round, 1 ].max)
       center < height * 0.4 && foot.all? { |row| row.rindex(true).nil? || row.rindex(true) < grid.first.length * 0.45 }
+    end
+
+    # A glyph OCR left unread is taken as a 0 only when it has the ink of a
+    # full zero: about 260 pixels at 300 DPI, where small marks have far less.
+    def unread_small_zero?(component, raw_value)
+      raw_value.nil? && component[:area] < UNREAD_ZERO_MIN_AREA
     end
 
     def zero_candidate?(component, crop_y, line_pixels)
