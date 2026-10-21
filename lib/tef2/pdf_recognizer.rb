@@ -164,15 +164,15 @@ module Tef2
       end
 
       def close_subpath(*); @pending = nil; end
-      def close_and_stroke_path(*); @pending = nil; end
-      def stroke_path(*); @pending = nil; end
+      def close_and_stroke_path(*); @pending = nil; @subpath = nil; end
+      def stroke_path(*); @pending = nil; @subpath = nil; end
       def fill_path_with_nonzero(*); record_filled_barline; end
       def fill_path_with_even_odd(*); record_filled_barline; end
       def close_fill_stroke(*); record_filled_barline; end
       def close_fill_stroke_with_even_odd(*); record_filled_barline; end
       def fill_stroke(*); record_filled_barline; end
       def fill_stroke_with_even_odd(*); record_filled_barline; end
-      def end_path(*); @pending = nil; end
+      def end_path(*); @pending = nil; @subpath = nil; end
 
       def append_curved_segment(*args); record_curve_box(args); end
       def append_curved_segment_initial_point_replicated(*args); record_curve_box(args); end
@@ -194,13 +194,18 @@ module Tef2
         @subpath = nil
       end
 
+      # Only a closed four-corner path (a rectangle, with or without its
+      # closing point repeated) counts: glyph outlines have curves or more corners.
       def filled_rectangle_barline?(points)
+        return false unless points.length.between?(4, 5)
+
         xs = points.map(&:first)
         ys = points.map(&:last)
         (xs.max - xs.min) <= BARLINE_MAX_WIDTH && (ys.max - ys.min) >= BARLINE_MIN_HEIGHT
       end
 
       def record_curve_box(args)
+        @subpath = nil
         points = args.each_slice(2).filter_map do |x, y|
           next unless x.is_a?(Numeric) && y.is_a?(Numeric)
 
