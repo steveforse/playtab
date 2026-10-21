@@ -908,10 +908,13 @@ module Tef2
       # so leave the measure to the spacing pass.
       return if events.all? { |event| event[:beam_count].nil? }
 
+      # Count the assignments before building them: 21 events with three
+      # beam counts each is 3**21 lists to build only to reject them.
+      return if candidates.reduce(1) { |size, candidate| size * candidate.length } > 512
+
       assignments = candidates.reduce([ [] ]) do |acc, candidate|
         acc.flat_map { |partial| candidate.map { |count| partial + [ count ] } }
       end
-      return if assignments.length > 512
 
       leading_offset = events.first[:x] - left > (right - left) * 0.35
       solutions = assignments.filter_map do |counts|
