@@ -587,7 +587,8 @@ module Tef2
         # Small marks beside the staff (slurs, stems, scraps) read as 0 when
         # OCR leaves them unread, and each false 0 shifts its measure's grid.
         if fallback_zero && unread_small_zero?(component, raw_value)
-          value = nil
+          # A thin, hole-free mark of a 1 is too light to be a 0; a 1 is read as one.
+          value = unread_one_shape?(component, binary, crop_width) ? "1" : nil
           fallback_zero = false
         end
         # An unread letter (the H or P of a technique label) is not a 0.
@@ -1032,6 +1033,16 @@ module Tef2
     # full zero: about 260 pixels at 300 DPI, where small marks have far less.
     def unread_small_zero?(component, raw_value)
       raw_value.nil? && component[:area] < UNREAD_ZERO_MIN_AREA
+    end
+
+    # The 1 of a fret that OCR leaves unread: narrow, with no hole in its ink.
+    def unread_one_shape?(component, binary, width)
+      return false unless component[:width].between?(8, 14)
+
+      grid = component[:height].times.map do |row|
+        component[:width].times.map { |column| binary.getbyte((component[:y] + row) * width + component[:x] + column).zero? }
+      end
+      enclosed_regions(grid).empty?
     end
 
     def zero_candidate?(component, crop_y, line_pixels)
