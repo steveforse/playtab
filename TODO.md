@@ -347,7 +347,7 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
   - [x] SMuFL code points audited: eight wrong ones fixed, alto and tenor captioned (#361; table in `notation-editing.md`).
   - [x] Drum palette: ghost notes, buzz roll, accents, open/closed, tremolo strokes (#367). Not built: flam (the grace writer always slashes) and choke (no drawable MusicXML mark).
   - [ ] Stem length: collision avoidance and a dragged handle (decision 49); needs an alphaTab layout patch.
-  - [ ] Palette customisation.
+  - [x] Palette customisation (decision 67, #385): a Customise toolbox dialog per surface (show, hide and reorder groups, Reset to default), and favourite tools added from a tool's right-click menu into a Favourites group at the top. Hidden groups stay searchable. Stored in the account preference `toolbox`; `PATCH /api/account` now merges keys instead of replacing them.
 
 - [ ] **40. Own the alphaTab dependency** — deferred, low priority (user decision 2026-10-01)
   - Fork alphaTab 1.8.4, turn each patch hunk into a source commit with a test, and drop patch-package; then replace MIDI generation from our own model. First deliverable is a fork plan for review. Assessment on BookStack page 24 ("Deferred backlog: own the alphaTab dependency").
