@@ -42,7 +42,9 @@ WIDE_OFFSETS = (-4..4).to_a.freeze
 CONTENT_KEY = ->(note) { [ note.string, note.fret ] }
 TIMED_KEY = ->(note) { [ note.string, note.fret, note.position ] }
 
-# Guitar Pro truth from script/gp_notes.mjs. Its starts are "ticks/960".
+# Guitar Pro truth from script/gp_notes.mjs. Its starts are "ticks/960". Its
+# tuning is top line first, but MusicXML staff-tuning lines (which both builders
+# write, and MusicXmlReader reads in line order) run from the lowest string up.
 def guitar_pro_truth(path)
   data = JSON.parse(path.read)
   Score.new(
@@ -52,7 +54,7 @@ def guitar_pro_truth(path)
                   position: Rational(note["start"]))
     end,
     time_signatures: data.fetch("measures").map { |measure| measure["timeSignature"] },
-    tuning: data.fetch("tuning")
+    tuning: data.fetch("tuning").reverse
   )
 end
 
