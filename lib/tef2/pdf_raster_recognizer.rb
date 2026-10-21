@@ -288,31 +288,44 @@ module Tef2
     end
 
     def horizontal_line_candidates(pixels, width, height, threshold = DARK_PIXEL, run_ratio = MIN_LINE_RUN_RATIO)
+      ink = INK_PATTERNS[threshold]
       candidates = []
       (0...height).each do |y|
-        base = y * width
-        count = 0
-        longest = 0
-        run = 0
-        last_ink = nil
-        x = 0
-        while x < width
-          if pixels.getbyte(base + x) < threshold
-            count += 1
-            # Specks and fret digits break a printed line into short pieces;
-            # the run keeps going across gaps no wider than LINE_BRIDGE_PX.
-            run = last_ink && x - last_ink <= LINE_BRIDGE_PX ? run + (x - last_ink) : 1
-            last_ink = x
-            longest = run if run > longest
-          end
-          x += 1
-        end
+        count, longest = line_ink(pixels.byteslice(y * width, width), ink)
         next unless count >= width * MIN_STAFF_COVERAGE
         next unless longest >= width * run_ratio
 
         candidates << { y: y, x0: 0, x1: width - 1 }
       end
       group_rows(candidates)
+    end
+
+    # Runs of pixels darker than a threshold, as a regexp: one match per run
+    # of ink, so a row is scanned in C rather than pixel by pixel.
+    INK_PATTERNS = Hash.new do |patterns, threshold|
+      patterns[threshold] = Regexp.new(format("[\\x00-\\x%02X]+", threshold - 1), Regexp::NOENCODING)
+    end
+
+    # The dark pixel count and the longest run of a row. A run keeps going
+    # across gaps of up to LINE_BRIDGE_PX, and the gap counts toward its length,
+    # so the same pixels give the same numbers as a pixel-by-pixel scan.
+    def line_ink(row, ink)
+      count = 0
+      longest = 0
+      run = 0
+      last_ink = nil
+      position = 0
+      while (match = ink.match(row, position))
+        first, after = match.offset(0)
+        count += after - first
+        run = last_ink && first - last_ink <= LINE_BRIDGE_PX ? run + (first - last_ink) : 1
+        # Each further pixel of the same run adds one to the run's length.
+        run += after - 1 - first
+        longest = run if run > longest
+        last_ink = after - 1
+        position = after
+      end
+      [ count, longest ]
     end
 
     def group_rows(candidates)
