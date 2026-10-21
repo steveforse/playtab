@@ -9,6 +9,10 @@ class Tef2PdfRecognizerTest < ActiveSupport::TestCase
     def walk(receiver)
       receiver.configure(self)
     end
+
+    def rectangles
+      { CropBox: PDF::Reader::Rectangle.new(0, 0, width, height) }
+    end
   end
   FakeReader = Struct.new(:pages) do
     def page_count
@@ -28,6 +32,60 @@ class Tef2PdfRecognizerTest < ActiveSupport::TestCase
     def runs(**)
       @runs
     end
+  end
+
+  test "staff geometry is kept inside the page's crop box, so a larger print keeps its right and lower staves" do
+    recognizer = Tef2::PdfRecognizer.new
+    runs = [ FakeRun.new(20, 100, "3", 10) ]
+    large = FakePage.new(runs, [ [ 700, 900, 800, 900 ], [ 700, 1200, 800, 1200 ] ], 901.18, 1274.53, [], [])
+    letter = FakePage.new(runs, [ [ 700, 300, 800, 300 ] ], 612, 792, [], [])
+    assert_equal [ 896.18, 1264.53 ], recognizer.send(:segment_frame, large)
+    assert_equal [ 607, 782 ], recognizer.send(:segment_frame, letter)
+    receiver = FakeReceiver.new
+    receiver.define_singleton_method(:time_signature_markers) { [] }
+    receiver.define_singleton_method(:time_signature) { nil }
+    Tef2::PdfRecognizer::PageReceiver.stub(:new, receiver) do
+      kept = recognizer.send(:read_page, large)[:segments]
+      assert_equal 2, kept.length
+      dropped = recognizer.send(:read_page, letter)[:segments]
+      assert_empty dropped
+    end
+  end
+
+  test "a filled thin tall rectangle is read as one vertical barline at its centre" do
+    receiver = Tef2::PdfRecognizer::PageReceiver.new
+    receiver.instance_variable_set(:@subpath, [ [ 100.0, 20.0 ], [ 101.2, 20.0 ], [ 101.2, 70.0 ], [ 100.0, 70.0 ] ])
+    receiver.fill_path_with_nonzero
+    assert_equal [ [ 100.6, 20.0, 100.6, 70.0 ] ], receiver.segments
+  end
+
+  test "a filled rectangle that is wide or short is not a barline" do
+    receiver = Tef2::PdfRecognizer::PageReceiver.new
+    receiver.instance_variable_set(:@subpath, [ [ 100.0, 20.0 ], [ 140.0, 20.0 ], [ 140.0, 30.0 ], [ 100.0, 30.0 ] ])
+    receiver.fill_path_with_nonzero
+    receiver.instance_variable_set(:@subpath, [ [ 100.0, 20.0 ], [ 101.0, 20.0 ], [ 101.0, 30.0 ], [ 100.0, 30.0 ] ])
+    receiver.fill_path_with_nonzero
+    assert_empty receiver.segments
+  end
+
+  test "a closing double barline's thin stroke folds into the closing bar" do
+    recognizer = Tef2::PdfRecognizer.new
+    assert_equal [ 42.0, 857.7 ], recognizer.send(:without_closing_double_bar_strokes, [ 42.0, 852.9, 857.7 ])
+    assert_equal [ 42.0, 300.0, 857.7 ], recognizer.send(:without_closing_double_bar_strokes, [ 42.0, 300.0, 857.7 ])
+  end
+
+  test "a wider gap in a staff line is printed text when a text glyph spans it" do
+    recognizer = Tef2::PdfRecognizer.new
+    texts = [ { x: 769.7, y: 1147.4, text: "<12>" } ]
+    assert recognizer.send(:text_covers_gap?, texts, 1151.5, 768, 795)
+    refute recognizer.send(:text_covers_gap?, texts, 1151.5, 500, 540)
+  end
+
+  test "five-line staves are counted from their evenly spaced, aligned lines" do
+    recognizer = Tef2::PdfRecognizer.new
+    five = (0...5).map { |index| [ 42.0, 100.0 + index * 12, 300.0, 100.0 + index * 12 ] }
+    assert_equal 1, recognizer.send(:staff_group_count, five, [])
+    assert_equal 0, recognizer.send(:staff_group_count, five.first(4), [])
   end
 
   test "page text recovery rejects blank and out-of-page runs before applying flat symbols" do

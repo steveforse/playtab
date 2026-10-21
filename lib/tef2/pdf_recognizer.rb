@@ -22,6 +22,10 @@ module Tef2
     POSITION_LEFT_MARGIN_RATIO = 0.08
     POSITION_RIGHT_MARGIN_RATIO = 0.02
     STAFF_LINE_LENGTH = 60
+    # A filled rectangle this narrow and this tall is read as a barline.
+    BARLINE_MAX_WIDTH = 3.0
+    BARLINE_MIN_HEIGHT = 20.0
+    CLOSING_BAR_STROKE_GAP = 6.0
     # A one-measure closing system can be under 60pt wide, and a digit
     # breaks its staff line into shorter pieces; pieces on one line are
     # joined before the system width is checked. Chord-diagram grids are
@@ -80,6 +84,7 @@ module Tef2
         @time_signature_symbols = []
         @curve_boxes = []
         @pending = nil
+        @subpath = nil
       end
 
       attr_reader :flat_symbols
@@ -146,6 +151,7 @@ module Tef2
       def begin_new_subpath(x, y)
         point = state.ctm_transform_point(x, y)
         @pending = [ point.x, point.y ]
+        @subpath = [ @pending ]
       end
 
       def append_line(x, y)
@@ -155,18 +161,19 @@ module Tef2
           @segments << [ x1, y1, point.x, point.y ]
         end
         @pending = nil
+        @subpath << [ point.x, point.y ] if @subpath
       end
 
       def close_subpath(*); @pending = nil; end
-      def close_and_stroke_path(*); @pending = nil; end
-      def stroke_path(*); @pending = nil; end
-      def fill_path_with_nonzero(*); @pending = nil; end
-      def fill_path_with_even_odd(*); @pending = nil; end
-      def close_fill_stroke(*); @pending = nil; end
-      def close_fill_stroke_with_even_odd(*); @pending = nil; end
-      def fill_stroke(*); @pending = nil; end
-      def fill_stroke_with_even_odd(*); @pending = nil; end
-      def end_path(*); @pending = nil; end
+      def close_and_stroke_path(*); @pending = nil; @subpath = nil; end
+      def stroke_path(*); @pending = nil; @subpath = nil; end
+      def fill_path_with_nonzero(*); record_filled_barline; end
+      def fill_path_with_even_odd(*); record_filled_barline; end
+      def close_fill_stroke(*); record_filled_barline; end
+      def close_fill_stroke_with_even_odd(*); record_filled_barline; end
+      def fill_stroke(*); record_filled_barline; end
+      def fill_stroke_with_even_odd(*); record_filled_barline; end
+      def end_path(*); @pending = nil; @subpath = nil; end
 
       def append_curved_segment(*args); record_curve_box(args); end
       def append_curved_segment_initial_point_replicated(*args); record_curve_box(args); end
@@ -174,7 +181,32 @@ module Tef2
 
       private
 
+      # A printed barline can be a filled rectangle rather than a stroke (Mac
+      # Quartz prints draw them so). A filled path that is narrower than
+      # BARLINE_MAX_WIDTH and at least BARLINE_MIN_HEIGHT tall is recorded as
+      # one vertical segment at its centre, the same shape a stroked barline has.
+      def record_filled_barline
+        if @subpath && filled_rectangle_barline?(@subpath)
+          xs = @subpath.map(&:first)
+          ys = @subpath.map(&:last)
+          @segments << [ (xs.min + xs.max) / 2.0, ys.min, (xs.min + xs.max) / 2.0, ys.max ]
+        end
+        @pending = nil
+        @subpath = nil
+      end
+
+      # Only a closed four-corner path (a rectangle, with or without its
+      # closing point repeated) counts: glyph outlines have curves or more corners.
+      def filled_rectangle_barline?(points)
+        return false unless points.length.between?(4, 5)
+
+        xs = points.map(&:first)
+        ys = points.map(&:last)
+        (xs.max - xs.min) <= BARLINE_MAX_WIDTH && (ys.max - ys.min) >= BARLINE_MIN_HEIGHT
+      end
+
       def record_curve_box(args)
+        @subpath = nil
         points = args.each_slice(2).filter_map do |x, y|
           next unless x.is_a?(Numeric) && y.is_a?(Numeric)
 
@@ -223,7 +255,8 @@ module Tef2
       # larger y values are visually higher on the page. Musical order is
       # therefore top-to-bottom within each page.
       systems.sort_by! { |system| [ system[:page], -system[:top] ] }
-      if systems.empty?
+      partial = pages.any? { |page| page[:systems].length < page[:staff_groups].to_i }
+      if systems.empty? || partial
         vector_page = pages.any? { |page| page[:segments].any? }
         if vector_page
           # A page can contain a selectable title or footer while the staff
@@ -475,7 +508,7 @@ module Tef2
       # A page with no selectable text carries no tablature. Vector-drawing-only
       # PDFs can contain tens of thousands of paths that make staff detection
       # prohibitively slow, so skip it for such pages entirely.
-      return { texts: texts, systems: [], time_signature: nil, segments: receiver.segments, curve_boxes: receiver.curve_boxes } if texts.empty?
+      return { texts: texts, systems: [], staff_groups: 0, time_signature: nil, segments: receiver.segments, curve_boxes: receiver.curve_boxes } if texts.empty?
 
       receiver.flat_symbols.each do |symbol|
         texts.each do |item|
@@ -498,20 +531,30 @@ module Tef2
 
         { x: x, y: y, text: value }
       end
+      frame_right, frame_top = segment_frame(page)
       segments = receiver.segments.select do |x1, y1, x2, y2|
-        [ x1, x2 ].min >= 5 && [ x1, x2 ].max <= 607 && [ y1, y2 ].min >= 10 && [ y1, y2 ].max <= 782
+        [ x1, x2 ].min >= 5 && [ x1, x2 ].max <= frame_right && [ y1, y2 ].min >= 10 && [ y1, y2 ].max <= frame_top
       end
       curve_boxes = receiver.curve_boxes
-      page_systems = systems(note_texts, segments, curve_boxes)
+      page_systems = systems(note_texts, segments, curve_boxes, texts)
       markers = receiver.respond_to?(:time_signature_markers) ? receiver.time_signature_markers : []
       detected_time_signature = receiver.respond_to?(:time_signature) ? receiver.time_signature : nil
       detected_time_signature = derive_time_signature_from_durations(detected_time_signature, page_systems)
       assign_time_signature_markers(page_systems, markers, time_signature: detected_time_signature)
-      { texts: texts, systems: page_systems, time_signature: detected_time_signature, segments: segments, curve_boxes: curve_boxes }
+      { texts: texts, systems: page_systems, staff_groups: staff_group_count(segments, texts),
+        time_signature: detected_time_signature, segments: segments, curve_boxes: curve_boxes }
     rescue Error
       raise
     rescue StandardError => e
       raise Error, "A PDF page could not be read safely.", cause: e
+    end
+
+    # Staff geometry is kept inside the page's own crop box (or media box).
+    # The old fixed 607 x 782 frame cut the lower and right staves of a macOS
+    # Quartz print (901 x 1275), so its lines never lined up into systems.
+    def segment_frame(page)
+      box = page.rectangles[:CropBox]
+      [ box.width - 5, box.height - 10 ]
     end
 
     def merge_multi_digit_frets(texts)
@@ -548,12 +591,12 @@ module Tef2
       item[:text].match?(/\A\d\z/)
     end
 
-    def systems(texts, segments, curve_boxes = [])
+    def systems(texts, segments, curve_boxes = [], run_texts = texts)
       primary = staff_systems(texts, segments, curve_boxes, whole_staff_lines(segments), STAFF_LINE_LENGTH)
       # A second pass joins staff-line pieces across short gaps, finding a
       # narrow closing system (one measure, its line broken by a digit) that
       # the first pass cannot see. It only adds systems.
-      extra = staff_systems(texts, segments, curve_boxes, pieced_staff_lines(segments), MIN_SYSTEM_LINE_LENGTH)
+      extra = staff_systems(texts, segments, curve_boxes, pieced_staff_lines(segments, run_texts), MIN_SYSTEM_LINE_LENGTH, run_texts)
       extra.reject! { |system| primary.any? { |other| system[:top] <= other[:bottom] + 2 && system[:bottom] >= other[:top] - 2 } }
       (primary + extra).sort_by { |system| system[:top] }
     end
@@ -579,7 +622,7 @@ module Tef2
     # Pieces of one staff line (split by the digits on it) are joined across
     # short gaps only, so neighbouring chord-diagram grids at the same height
     # do not join into a staff. Each height keeps its longest run.
-    def pieced_staff_lines(segments)
+    def pieced_staff_lines(segments, texts = [])
       horizontal = segments.filter_map do |x1, y1, x2, y2|
         next unless (y1 - y2).abs < 0.8 && (x2 - x1).abs >= MIN_STAFF_SEGMENT_LENGTH
 
@@ -597,7 +640,7 @@ module Tef2
       rows.map do |row|
         runs = []
         row.sort_by { |_y, start, _finish| start }.each do |y, start, finish|
-          if runs.any? && start - runs.last[2] <= MAX_STAFF_LINE_GAP
+          if runs.any? && (start - runs.last[2] <= MAX_STAFF_LINE_GAP || text_covers_gap?(texts, y, runs.last[2], start))
             runs.last[2] = [ runs.last[2], finish ].max
           else
             runs << [ y, start, finish ]
@@ -607,7 +650,42 @@ module Tef2
       end.select { |_y, start, finish| finish - start >= MIN_SYSTEM_LINE_LENGTH }
     end
 
-    def staff_systems(texts, segments, curve_boxes, lines, minimum_length)
+    # A wider gap in a staff line is printed text (a bracketed fret such as
+    # <12>, or a chord label), not a missing line, when a text glyph sits on
+    # that line and spans the gap. Text is judged by its width estimated
+    # from its length, as the technique labels are elsewhere.
+    def text_covers_gap?(texts, y, from, to)
+      texts.any? do |item|
+        (item[:y] - y).between?(-10, 1) && item[:x] - 3 <= from &&
+          item[:x] + item[:text].length * 6.0 + 3 >= to
+      end
+    end
+
+    # Five-line staves on a page, counted the way staff_systems groups them
+    # (before any barline check). A page whose staves outnumber its systems
+    # is partly read, so its systems are not trusted.
+    def staff_group_count(segments, texts)
+      lines = pieced_staff_lines(segments, texts)
+      groups = 0
+      cursor = 0
+      while cursor + 4 < lines.length
+        candidate = lines[cursor, 5]
+        spacing = candidate.each_cons(2).map { |first, second| second[0] - first[0] }
+        starts = candidate.map { |line| line[1] }
+        finishes = candidate.map { |line| line[2] }
+        even = spacing.max - spacing.min <= 1.5
+        aligned = starts.max - starts.min <= MAX_SYSTEM_EDGE_VARIANCE && finishes.max - finishes.min <= MAX_SYSTEM_EDGE_VARIANCE
+        if even && aligned && finishes.min - starts.max >= MIN_SYSTEM_LINE_LENGTH
+          groups += 1
+          cursor += 5
+        else
+          cursor += 1
+        end
+      end
+      groups
+    end
+
+    def staff_systems(texts, segments, curve_boxes, lines, minimum_length, run_texts = texts)
       result = []
       cursor = 0
       while cursor + 4 < lines.length
@@ -639,7 +717,7 @@ module Tef2
           next unless (x1 - x2).abs < 0.8 && [ y1, y2 ].min <= top + 1 && [ y1, y2 ].max >= bottom - 1
 
           x = (x1 + x2) / 2.0
-          next if !x.between?(start - 2, start + 6) && texts.any? do |item|
+          next if !x.between?(start - 2, start + 6) && run_texts.any? do |item|
             item[:text].match?(/\A(?:\(?\d{1,2}\)?\.?|X)\z/i) &&
               item[:x].between?(x - 3.5, x + 3.5) && item[:y].between?(top - 5, bottom + 5)
           end
@@ -652,6 +730,7 @@ module Tef2
         # note. Chain the merge against the previous raw stroke, not the kept
         # representative, so a 3-stroke cluster fully collapses.
         bars = chained_unique_sorted(raw_bars, 4.0)
+        bars = without_closing_double_bar_strokes(bars)
         if bars.length < 2
           cursor += 5
           next
@@ -693,6 +772,18 @@ module Tef2
         cursor += 5
       end
       result
+    end
+
+    # A closing double barline is a thin stroke and a thick one a few points
+    # apart; the thin stroke is not a measure boundary. A filled Quartz
+    # barline leaves a 5 pt gap that the stroke tolerance does not merge, and
+    # the 5 pt measure it made could not be built. Boundaries within
+    # CLOSING_BAR_STROKE_GAP of the last barline are folded into it.
+    def without_closing_double_bar_strokes(bars)
+      return bars if bars.length < 3
+
+      last = bars.last
+      bars[0..-2].reject { |x| last - x <= CLOSING_BAR_STROKE_GAP } + [ last ]
     end
 
     def silent_stem_positions(segments, top, start, finish, events)
@@ -873,10 +964,13 @@ module Tef2
       # so leave the measure to the spacing pass.
       return if events.all? { |event| event[:beam_count].nil? }
 
+      # Count the assignments before building them: 21 events with three
+      # beam counts each is 3**21 lists to build only to reject them.
+      return if candidates.reduce(1) { |size, candidate| size * candidate.length } > 512
+
       assignments = candidates.reduce([ [] ]) do |acc, candidate|
         acc.flat_map { |partial| candidate.map { |count| partial + [ count ] } }
       end
-      return if assignments.length > 512
 
       leading_offset = events.first[:x] - left > (right - left) * 0.35
       solutions = assignments.filter_map do |counts|
