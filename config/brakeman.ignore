@@ -1,0 +1,16 @@
+{
+  "ignored_warnings": [
+    {
+      "warning_type": "Remote Code Execution",
+      "warning_code": 25,
+      "fingerprint": "9871f7d270d62f6db66cf0351a6ffb1d8a5caf72e0993dd22c158262c9ded97d",
+      "check_name": "Deserialize",
+      "message": "Use of `Marshal.load` may be dangerous",
+      "file": "lib/tef2/pdf_command.rb",
+      "line": 137,
+      "confidence": "Weak",
+      "note": "The bytes come from a child process this code forked, over its own pipe; the child dumps recognizer values it built (never bytes read from the uploaded PDF). Marshal is needed to carry Rationals, Symbols and nested Hashes back from page workers."
+    }
+  ],
+  "brakeman_version": "7"
+}
