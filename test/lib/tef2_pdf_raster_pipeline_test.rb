@@ -14,19 +14,19 @@ class Tef2PdfRasterPipelineTest < ActiveSupport::TestCase
     { x: 4, y: 4, width: 12, height: 20, area: 100 }.merge(overrides)
   end
 
-  test "raster rendering requires every page and reports the converter error" do
+  test "raster rendering requires the page and reports the converter error" do
     Dir.mktmpdir do |directory|
       File.binwrite(File.join(directory, "page-1.png"), "image")
       calls = []
       @recognizer.stub(:deskew_page, ->(path) { calls << File.basename(path) }) do
         Tef2::PdfCommand.stub(:capture3, [ "", "", Status.new(true) ]) do
-          @recognizer.send(:render_pages, "input.pdf", directory, 1)
+          assert_equal "page-1.png", File.basename(@recognizer.send(:render_page, "input.pdf", directory, 1))
           assert_equal [ "page-1.png" ], calls
-          error = assert_raises(Tef2::PdfRasterRecognizer::Error) { @recognizer.send(:render_pages, "input.pdf", directory, 2) }
+          error = assert_raises(Tef2::PdfRasterRecognizer::Error) { @recognizer.send(:render_page, "input.pdf", directory, 2) }
           assert_equal "The PDF pages could not be rasterized.", error.message
         end
         Tef2::PdfCommand.stub(:capture3, [ "", " broken PDF \n", Status.new(false) ]) do
-          error = assert_raises(Tef2::PdfRasterRecognizer::Error) { @recognizer.send(:render_pages, "input.pdf", directory, 1) }
+          error = assert_raises(Tef2::PdfRasterRecognizer::Error) { @recognizer.send(:render_page, "input.pdf", directory, 1) }
           assert_equal "The PDF pages could not be rasterized: broken PDF.", error.message
         end
       end
@@ -37,27 +37,59 @@ class Tef2PdfRasterPipelineTest < ActiveSupport::TestCase
     @recognizer.stub(:system, false) do
       assert_equal 0.0, @recognizer.send(:deskew_page, "page.png")
     end
-    @recognizer.stub(:system, true) do
-      Tef2::PdfCommand.stub(:capture3, [ "", "error", Status.new(false) ]) do
-        assert_equal 0.0, @recognizer.send(:deskew_page, "page.png")
+    @recognizer.stub(:estimated_skew, 1.0) do
+      @recognizer.stub(:system, true) do
+        Tef2::PdfCommand.stub(:capture3, [ "", "error", Status.new(false) ]) do
+          assert_equal 0.0, @recognizer.send(:deskew_page, "page.png")
+        end
+        [ 0.1, 9.0, -9.0 ].each do |angle|
+          Tef2::PdfCommand.stub(:capture3, [ "100 200 #{angle}", "", Status.new(true) ]) do
+            assert_equal 0.0, @recognizer.send(:deskew_page, "page.png")
+          end
+        end
       end
-      [ 0.1, 9.0, -9.0 ].each do |angle|
-        Tef2::PdfCommand.stub(:capture3, [ "100 200 #{angle}", "", Status.new(true) ]) do
+    end
+  end
+
+  test "deskew does not run ImageMagick for a lean within the gate" do
+    @recognizer.stub(:system, true) do
+      Tef2::PdfCommand.stub(:capture3, ->(*) { raise "ImageMagick should not run" }) do
+        @recognizer.stub(:estimated_skew, 0.05) do
           assert_equal 0.0, @recognizer.send(:deskew_page, "page.png")
         end
       end
     end
   end
 
+  test "the lean estimate is within the gate for level staff lines and past it for a tilted page" do
+    Dir.mktmpdir do |directory|
+      staff = (Vips::Image.black(800, 800) + 255).cast(:uchar)
+      5.times { |index| staff = staff.draw_rect([ 0 ], 100, 300 + index * 40, 600, 12) }
+      level_path = File.join(directory, "level.png")
+      staff.write_to_file(level_path)
+      radians = 2.5 * Math::PI / 180
+      tilted_path = File.join(directory, "tilted.png")
+      center = [ 400.0, 400.0 ]
+      staff.affine([ Math.cos(radians), -Math.sin(radians), Math.sin(radians), Math.cos(radians) ],
+        idx: -center[0], idy: -center[1], odx: center[0], ody: center[1], oarea: [ 0, 0, 800, 800 ],
+        background: [ 255.0 ]).write_to_file(tilted_path)
+
+      assert_operator @recognizer.send(:estimated_skew, level_path).abs, :<=, Tef2::PdfRasterRecognizer::DESKEW_GATE
+      assert_operator @recognizer.send(:estimated_skew, tilted_path).abs, :>, Tef2::PdfRasterRecognizer::DESKEW_GATE
+    end
+  end
+
   test "deskew preserves the original extent and reports only a successful correction" do
     [ true, false ].each do |success|
       calls = []
-      @recognizer.stub(:system, true) do
-        Tef2::PdfCommand.stub(:capture3, ->(*args) {
-          calls << args
-          calls.length == 1 ? [ "100 200 -2.5", "", Status.new(true) ] : [ "", "", Status.new(success) ]
-        }) do
-          assert_equal(success ? -2.5 : 0.0, @recognizer.send(:deskew_page, "page.png"))
+      @recognizer.stub(:estimated_skew, 1.0) do
+        @recognizer.stub(:system, true) do
+          Tef2::PdfCommand.stub(:capture3, ->(*args) {
+            calls << args
+            calls.length == 1 ? [ "100 200 -2.5", "", Status.new(true) ] : [ "", "", Status.new(success) ]
+          }) do
+            assert_equal(success ? -2.5 : 0.0, @recognizer.send(:deskew_page, "page.png"))
+          end
         end
       end
       assert_equal "100x200", calls.last[calls.last.index("-extent") + 1]

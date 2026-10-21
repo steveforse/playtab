@@ -847,7 +847,7 @@ module Tef2
 
     def repeat_barlines(raw_bars, curve_boxes, top, bottom, start, finish)
       bars = raw_bars.sort.uniq
-      circles = circle_centers(curve_boxes).select do |x, y|
+      circles = circle_centers_for(curve_boxes).select do |x, y|
         x.between?(start - 20, finish + 20) && y.between?(top - 2, bottom + 2)
       end
       bars.each_cons(2).filter_map do |left, right|
@@ -863,6 +863,13 @@ module Tef2
 
         { boundary: pair.sum / 2.0, direction: direction }
       end.uniq
+    end
+
+    # Every system of a page asks for the same page's circles, so the centers
+    # are found once per list of curve boxes (kept by identity).
+    def circle_centers_for(curve_boxes)
+      @circle_centers ||= {}.compare_by_identity
+      @circle_centers.fetch(curve_boxes) { @circle_centers[curve_boxes] = circle_centers(curve_boxes) }
     end
 
     def circle_centers(curve_boxes)
@@ -1228,7 +1235,14 @@ module Tef2
       positions
     end
 
+    # Each measure of a page asks for the same page's dots, so they are found
+    # once per list of curve boxes (kept by identity).
     def curve_dot_centers(boxes)
+      @curve_dot_centers ||= {}.compare_by_identity
+      @curve_dot_centers.fetch(boxes) { @curve_dot_centers[boxes] = find_curve_dot_centers(boxes) }
+    end
+
+    def find_curve_dot_centers(boxes)
       points = boxes.to_a.filter_map do |box|
         next unless box[:width].to_f <= 1.5 && box[:height].to_f <= 1.5
 

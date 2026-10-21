@@ -89,6 +89,34 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
   - **2026-10-21, scanned chord grids (round 3):** a grid with fewer than four strings is dropped when a longer grid on the same top and bottom contains it, so a three-string sub-read no longer replaces a four-string diagram. A label root with one misread glyph keeps its root when a suffix follows, and the sign is then read from its ink ("Fi Maj" → F# Maj). Tuning set: diagrams 54 → 55 of 65; extra and differ unchanged. Held-out set: unchanged on every column. Still open: Maj read as "ij" (252, 270), barre bounds (36, 90), spurious five-line grids that a label can attach to.
   - **2026-10-21, PDF pair evaluation (#395):** `script/stage_pdf_pairs.rb`, `gp_notes.mjs` and `evaluate_pdf_pairs.rb` score imports against Banjo Hangout TEF and Guitar Pro originals (staged in ignored `tmp/pdf-pairs/`). Baseline: TEF sample 88.5% content recall (held-out 82.2%), Guitar Pro 48.3% on 34 of 129 usable pairs, PlayBetterBanjo 160 of 192 import. The 32 that fail report no five-line staff; 26 are Mac Quartz prints with hairline staff lines. The MusicXML reader now reads `tuning-alter`, and the TEF truth keeps the first pass of each measure number (TablEdit's conversion writes repeats out in playing order).
   - **2026-10-21, import speed (#397):** raster pages and deskew run in parallel (`PLAYTAB_PDF_THREADS`); Tesseract is single-threaded per process; vector glyph clustering computes each bounding box once. Output is identical on a 100-PDF snapshot (`script/pdf_snapshot.rb`). Brainjo scans: total 416 → 291 s. One deadline (`PLAYTAB_PDF_DEADLINE`, 100 s) kills external commands and fails with a clear message. Still open: pure-Ruby pixel loops hold Ruby's global lock (GVL), so pages barely overlap; batched OCR; deskew without ImageMagick's measuring pass.
+  - **2026-10-21, Guitar Pro pairs (#399):** Guitar Pro tunings now compare in MusicXML line order (0/34 → 14/34 match), and starts compare on a 1/96 grid. The 48% is recognition, not truth: track, measures, string order and the 5th string were checked by eye on 8 pages. Causes:
+    - tab digits in a symbol-encoded font (llPDFLib);
+    - no five-line detection on Qt 5.9 and macOS prints;
+    - banjo and guitar staves merged;
+    - measures over-split.
+
+    53 of the 61 "arrangement mismatches" are recognition failures (the PDF read ≤ 20 notes).
+  - **2026-10-21, Mac Quartz prints (#400):** the vector segment frame is now the page CropBox, replacing a fixed 607×782 clip that cut 901×1275 pages. Filled thin rectangles count as barlines, staff runs join under printed text, and a page keeps vector systems only when every staff group became one. The 100-PDF snapshot has 94 files identical and 6 improved (4 errors now import). PBB Quartz files: 27 → 29 of 57 import, notes 975 → 1342. Still open:
+    - t/i/m fingerings drawn as paths;
+    - partly read pages (Red Hills, Act Naturally).
+  - **2026-10-21, import speed round 2:** pages run in forked workers, so the pure-Ruby loops overlap. libvips never runs in a process that forks: children of a process that has used libvips hang. The other changes:
+    - staff lines are found from per-row ink runs;
+    - text-PDF circle and dot centres are computed once per page;
+    - vector glyph containment goes through a grid;
+    - Tesseract word OCR overlaps staff finding;
+    - a libvips lean estimate gates ImageMagick's deskew.
+
+    The output is identical on the 100-PDF snapshot. Timings:
+
+    | Set | Before | After |
+    |---|---|---|
+    | Brainjo scans, total | 217 s | 114 s |
+    | PBB files, total | 210 s | 78 s |
+    | Nobody's Fault But Mine | 41.6 s | 2.6 s |
+    | Through Puma: Buffalo Gals | 32.7 s | 3.8 s |
+    | Through Puma: 4-page scan | 14.9 s | 7.3 s |
+
+    Still open: batching Tesseract (psm-6 per page, vector shape atlas).
   - 2026-10-08, on the user's banjo collection (378 `.tef`, 637 PDFs, 1,579 pages): all 378 TEF files parse (96,365 notes, 6,365 chords, 475 texts, all 5-string); 25 of 25 sampled PDFs convert to MusicXML with only the known inference warnings; `Tef265` is the tab font in 636 of 637 PDFs and its subset font program is embedded in them. 360 files exist as matched `.tef` + `.pdf` pairs, which is a ground-truth harness. The recognized time signature matched the TEF file on all **360 of 360** pairs. It was 355/360 until the numerator stopped being inferred from glyph width (numerator 2, 3 and 4 all sit in the 362–376 band the 280/370 thresholds cannot separate) and started being measured from the durations the page prints. Details in `docs/design/tef-symbol-font.md` §H and §I.
   - 2026-09-26: the branch's work is all on main already; its PDF library files match main. Repeats, endings, fingerings, technique labels, grace notes and time signatures are recognized from scans.
   - **Deskew done.** Each rendered page is straightened with ImageMagick when its lean exceeds 0.2° (up to 8°), keeping the page size. On a copy of the Foggy Mountain scan tilted 1.2° or 1.8°, recognition went from 0 notes to 84–85 of 85, 56–61 of them identical to the straight scan. Most differences are digits blurred by the test's double resampling. The Ballad and Foggy private regressions are unchanged.

@@ -182,4 +182,42 @@ class Tef2PdfRasterGeometryTest < ActiveSupport::TestCase
     refute call(:unread_one_shape?, ring, binary, width)
     refute call(:unread_one_shape?, wide, binary, width)
   end
+
+  test "line ink counts and runs match a pixel-by-pixel scan, gaps and all" do
+    random = Random.new(7)
+    ink = Tef2::PdfRasterRecognizer::INK_PATTERNS[180]
+    200.times do
+      row = Array.new(900) { random.rand < 0.5 ? random.rand(0..179) : random.rand(180..255) }.pack("C*")
+      expected = reference_line_ink(row, 180)
+
+      assert_equal expected, call(:line_ink, row, ink)
+    end
+  end
+
+  test "line ink uses the threshold it is given" do
+    row = [ 10, 200, 200, 10, 10 ].pack("C*")
+
+    assert_equal [ 3, 5 ], call(:line_ink, row, Tef2::PdfRasterRecognizer::INK_PATTERNS[180])
+    assert_equal [ 5, 5 ], call(:line_ink, row, Tef2::PdfRasterRecognizer::INK_PATTERNS[220])
+    assert_equal [ 5, 5 ], reference_line_ink(row, 220)
+  end
+
+  private
+
+  # The original per-pixel scan that line_ink replaces.
+  def reference_line_ink(row, threshold)
+    count = 0
+    longest = 0
+    run = 0
+    last_ink = nil
+    row.bytes.each_with_index do |value, x|
+      next unless value < threshold
+
+      count += 1
+      run = last_ink && x - last_ink <= Tef2::PdfRasterRecognizer::LINE_BRIDGE_PX ? run + (x - last_ink) : 1
+      last_ink = x
+      longest = run if run > longest
+    end
+    [ count, longest ]
+  end
 end

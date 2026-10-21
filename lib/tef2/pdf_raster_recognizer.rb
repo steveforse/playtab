@@ -19,6 +19,10 @@ module Tef2
     # (degrees); a larger lean than MAX_SKEW is not a skewed scan.
     SKEW_TOLERANCE = 0.2
     MAX_SKEW = 8
+    # A lean up to this (degrees) is taken as none without ImageMagick's measure.
+    DESKEW_GATE = 0.1
+    # The page is shrunk by this factor before its lean is measured.
+    DESKEW_SHRINK = 8
     DARK_PIXEL = 180
     STAFF_PIXEL = 220
     OCR_PIXEL = 150
@@ -109,6 +113,10 @@ module Tef2
     # Runs of pixels darker than DARK_PIXEL, for scanning a row in one pass.
     RASTER_INK = /[\x00-\xB3]+/n
 
+    # The page size a scan needs from a PDF page (the page object itself does
+    # not cross a process boundary).
+    PageSize = Struct.new(:width, :height)
+
     def self.recognize(data, filename: "")
       new.recognize(data, filename: filename)
     end
@@ -123,22 +131,8 @@ module Tef2
         Dir.mktmpdir("playtab-pdf-raster") do |directory|
           pdf_path = File.join(directory, "source.pdf")
           File.binwrite(pdf_path, data)
-          render_pages(pdf_path, directory, reader.page_count)
 
-          # Pages are independent until the score is assembled, so each page's
-          # image work and OCR run side by side. Results keep page order. A page
-          # reads into its own recognizer copy (per-page state lives on the
-          # instance) and its own scratch directory (OCR files have shared names).
-          pages = PdfCommand.parallel_map(reader.pages.to_a) do |page, page_index|
-            PdfCommand.check_deadline!
-            image_path = File.join(directory, "page-#{page_index + 1}.png")
-            work = File.join(directory, "page-#{page_index + 1}-work")
-            FileUtils.mkdir_p(work)
-            image = Vips::Image.new_from_file(image_path, access: :random)
-            scale_x = page.width.to_f / image.width
-            scale_y = page.height.to_f / image.height
-            clone.send(:page_data, image, page, page_index, scale_x, scale_y, work, image_path: image_path)
-          end
+          pages = read_pages(reader, pdf_path, directory)
           systems = pages.flat_map { |page| page[:systems] }
           raise Error, "No five-line tablature systems were found in the raster PDF." if systems.empty?
 
@@ -161,17 +155,51 @@ module Tef2
         system("which tesseract > /dev/null 2>&1", exception: false)
     end
 
-    def render_pages(pdf_path, directory, page_count)
+    # Renders one page to a PNG, straightened, and returns its path. Each page
+    # is rendered by its own worker, so the renders overlap as well.
+    def render_page(pdf_path, directory, page_number)
       prefix = File.join(directory, "page")
       _output, error, status = PdfCommand.capture3(
-        "pdftoppm", "-png", "-r", DPI.to_s, "-f", "1", "-l", page_count.to_s, pdf_path, prefix
+        "pdftoppm", "-png", "-r", DPI.to_s, "-f", page_number.to_s, "-l", page_number.to_s, pdf_path, prefix
       )
-      if status.success? && (1..page_count).all? { |index| File.file?("#{prefix}-#{index}.png") }
-        PdfCommand.parallel_map((1..page_count).to_a) { |index| deskew_page("#{prefix}-#{index}.png") }
-        return
+      path = "#{prefix}-#{page_number}.png"
+      unless status.success? && File.file?(path)
+        raise Error, "The PDF pages could not be rasterized#{": #{error.strip}" unless error.to_s.strip.empty?}."
       end
 
-      raise Error, "The PDF pages could not be rasterized#{": #{error.strip}" unless error.to_s.strip.empty?}."
+      deskew_page(path)
+      path
+    end
+
+    # The lean of a page's staff lines, in degrees, from the row profile of a
+    # small copy of the page: the angle whose rotated profile has the most
+    # spread has its lines level. A coarse search over the whole correction
+    # range is refined around its best angle. Ties go to the smallest lean.
+    def estimated_skew(path)
+      # Ink is marked before the page is shrunk, so a thin line keeps its share
+      # of the average instead of vanishing into the light around it.
+      gray = Vips::Image.new_from_file(path, access: :sequential).colourspace(:b_w)
+      ink = (gray < DARK_PIXEL).ifthenelse(1.0, 0.0).cast(:float).shrink(DESKEW_SHRINK, DESKEW_SHRINK).copy_memory
+      center = [ ink.width / 2.0, ink.height / 2.0 ]
+      coarse = (-MAX_SKEW.to_f).step(MAX_SKEW.to_f, 0.5).to_a.sort_by(&:abs)
+                               .max_by { |angle| profile_spread(ink, center, angle) }
+      (coarse - 0.5).step(coarse + 0.5, 0.05).to_a.sort_by(&:abs)
+                    .max_by { |angle| profile_spread(ink, center, angle) }
+    end
+
+    # The variance of the row sums of ink after rotating it by an angle about
+    # the centre (degrees).
+    def profile_spread(ink, center, angle)
+      radians = angle * Math::PI / 180.0
+      cos = Math.cos(radians)
+      sin = Math.sin(radians)
+      rotated = ink.affine(
+        [ cos, -sin, sin, cos ], idx: -center[0], idy: -center[1], odx: center[0], ody: center[1],
+        oarea: [ 0, 0, ink.width, ink.height ], background: [ 0.0 ]
+      )
+      rows = rotated.project.last.cast(:double).write_to_memory.unpack("E*")
+      mean = rows.sum / rows.length
+      rows.sum { |value| (value - mean)**2 } / rows.length
     end
 
     # Straightens a scanned page whose staff lines lean, keeping its size so
@@ -179,6 +207,10 @@ module Tef2
     # Returns the correction applied, in degrees.
     def deskew_page(path)
       return 0.0 unless system("which magick > /dev/null 2>&1", exception: false)
+      # Most pages lean by less than a tenth of a degree. Measuring that here is
+      # much cheaper than ImageMagick's measure, which is only run for a lean
+      # that could matter.
+      return 0.0 if estimated_skew(path).abs <= DESKEW_GATE
 
       output, _error, status = PdfCommand.capture3("magick", path, "-format", "%w %h ", "-write", "info:", "-deskew", "40%", "-format", "%[deskew:angle]", "info:")
       return 0.0 unless status.success?
@@ -191,26 +223,81 @@ module Tef2
       status.success? ? angle : 0.0
     end
 
-    def page_data(image, page, page_index, scale_x, scale_y, directory, image_path:)
+    # Reads every page in three rounds, each round a set of forked workers.
+    # libvips' thread pool does not survive fork, so a process that has used it
+    # must not fork again. The parent never runs libvips, the first round's
+    # workers only read their page, and the other two rounds' workers are leaves.
+    def read_pages(reader, pdf_path, directory)
+      scans = PdfCommand.parallel_map(reader.pages.to_a) do |page, page_index|
+        PdfCommand.check_deadline!
+        image_path = render_page(pdf_path, directory, page_index + 1)
+        size = PageSize.new(page.width, page.height)
+        work = File.join(directory, "page-#{page_index + 1}-work")
+        FileUtils.mkdir_p(work)
+        clone.send(:scan_page, image_path, size, page_index, work)
+      end
+      pairs = scan_groups(scans)
+      systems = PdfCommand.parallel_map(pairs) do |(page_index, group_index)|
+        PdfCommand.check_deadline!
+        scan = scans[page_index]
+        system_directory = File.join(scan[:directory], "system-#{group_index + 1}")
+        FileUtils.mkdir_p(system_directory)
+        clone.send(:build_scanned_system, scan, page_index, group_index, system_directory)
+      end
+      built = scans.each_index.map do |page_index|
+        pairs.each_index.filter_map { |index| systems[index] if pairs[index].first == page_index }
+      end
+      PdfCommand.parallel_map(scans.each_index.to_a) do |page_index|
+        clone.send(:finish_page, scans[page_index], built[page_index])
+      end
+    end
+
+    # A page's pixels, staff lines and words: everything read before its systems.
+    def scan_page(image_path, size, page_index, directory)
+      image = Vips::Image.new_from_file(image_path, access: :random)
+      scale_x = size.width.to_f / image.width
+      scale_y = size.height.to_f / image.height
       gray = image.colourspace(:b_w)
       pixels = gray.write_to_memory
+      # The words are read by Tesseract in another process while the staff lines
+      # are found in Ruby.
+      words = PdfCommand.background { page_texts(image_path, size, scale_x, scale_y) }
       staff_threshold, groups = staff_groups_for_page(pixels, gray.width, gray.height)
-      texts = page_texts(image_path, page, scale_x, scale_y)
-      systems = groups.filter_map do |line_group|
-        build_system(
-          pixels, gray.width, gray.height, page, page_index, line_group, scale_x, scale_y, texts, directory,
-          staff_threshold: staff_threshold,
-          ocr_threshold: staff_threshold == STAFF_PIXEL ? GRAY_OCR_PIXEL : OCR_PIXEL
-        )
+      texts = words.value
+      { page: size, page_index: page_index, directory: directory, pixels: pixels, width: gray.width,
+        height: gray.height, scale_x: scale_x, scale_y: scale_y, staff_threshold: staff_threshold,
+        groups: groups, texts: texts }
+    end
+
+    # The (page, staff) pairs that make up the scan's systems, in page order.
+    def scan_groups(scans)
+      scans.each_with_index.flat_map do |scan, page_index|
+        scan[:groups].each_index.map { |group_index| [ page_index, group_index ] }
       end
-      chord_diagrams = raster_chord_diagrams(
-        pixels, gray.width, gray.height, page, scale_x, scale_y, texts, directory: directory
+    end
+
+    def build_scanned_system(scan, page_index, group_index, directory)
+      build_system(
+        scan[:pixels], scan[:width], scan[:height], scan[:page], page_index, scan[:groups][group_index],
+        scan[:scale_x], scan[:scale_y], scan[:texts], directory,
+        staff_threshold: scan[:staff_threshold],
+        ocr_threshold: scan[:staff_threshold] == STAFF_PIXEL ? GRAY_OCR_PIXEL : OCR_PIXEL
       )
-      raster_time_signature = detect_raster_time_signature(pixels, gray.width, systems.first, directory)
+    end
+
+    # The page's result once its systems are read: chord diagrams and the time
+    # signature, which need the systems and the page's pixels.
+    def finish_page(scan, systems)
+      pixels = scan[:pixels]
+      chord_diagrams = raster_chord_diagrams(
+        pixels, scan[:width], scan[:height], scan[:page], scan[:scale_x], scan[:scale_y], scan[:texts],
+        directory: scan[:directory]
+      )
+      raster_time_signature = detect_raster_time_signature(pixels, scan[:width], systems.first, scan[:directory])
       align_first_raster_measure(systems.first) if raster_time_signature
 
       {
-        texts: texts,
+        texts: scan[:texts],
         systems: systems,
         time_signature: detect_time_signature(systems) || raster_time_signature,
         raster_chord_diagrams: chord_diagrams,
@@ -243,31 +330,44 @@ module Tef2
     end
 
     def horizontal_line_candidates(pixels, width, height, threshold = DARK_PIXEL, run_ratio = MIN_LINE_RUN_RATIO)
+      ink = INK_PATTERNS[threshold]
       candidates = []
       (0...height).each do |y|
-        base = y * width
-        count = 0
-        longest = 0
-        run = 0
-        last_ink = nil
-        x = 0
-        while x < width
-          if pixels.getbyte(base + x) < threshold
-            count += 1
-            # Specks and fret digits break a printed line into short pieces;
-            # the run keeps going across gaps no wider than LINE_BRIDGE_PX.
-            run = last_ink && x - last_ink <= LINE_BRIDGE_PX ? run + (x - last_ink) : 1
-            last_ink = x
-            longest = run if run > longest
-          end
-          x += 1
-        end
+        count, longest = line_ink(pixels.byteslice(y * width, width), ink)
         next unless count >= width * MIN_STAFF_COVERAGE
         next unless longest >= width * run_ratio
 
         candidates << { y: y, x0: 0, x1: width - 1 }
       end
       group_rows(candidates)
+    end
+
+    # Runs of pixels darker than a threshold, as a regexp: one match per run
+    # of ink, so a row is scanned in C rather than pixel by pixel.
+    INK_PATTERNS = Hash.new do |patterns, threshold|
+      patterns[threshold] = Regexp.new(format("[\\x00-\\x%02X]+", threshold - 1), Regexp::NOENCODING)
+    end
+
+    # The dark pixel count and the longest run of a row. A run keeps going
+    # across gaps of up to LINE_BRIDGE_PX, and the gap counts toward its length,
+    # so the same pixels give the same numbers as a pixel-by-pixel scan.
+    def line_ink(row, ink)
+      count = 0
+      longest = 0
+      run = 0
+      last_ink = nil
+      position = 0
+      while (match = ink.match(row, position))
+        first, after = match.offset(0)
+        count += after - first
+        run = last_ink && first - last_ink <= LINE_BRIDGE_PX ? run + (first - last_ink) : 1
+        # Each further pixel of the same run adds one to the run's length.
+        run += after - 1 - first
+        longest = run if run > longest
+        last_ink = after - 1
+        position = after
+      end
+      [ count, longest ]
     end
 
     def group_rows(candidates)

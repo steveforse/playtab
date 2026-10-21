@@ -256,6 +256,13 @@ module Tef2
       points
     end
 
+    # Every system of a page clusters the same subpaths, so each subpath is
+    # flattened once (kept by identity).
+    def flattened_subpath(subpath)
+      @flattened_subpaths ||= {}.compare_by_identity
+      @flattened_subpaths.fetch(subpath) { @flattened_subpaths[subpath] = flatten_subpath(subpath) }
+    end
+
     # Centroid-normalized signature of a polyline, so identical glyph paths
     # at different positions cluster together.
     def glyph_signature(points)
@@ -271,7 +278,7 @@ module Tef2
     # { shape:, x:, y: } with the instance centroid.
     def cluster_glyphs(receiver, in_band)
       contours = receiver.subpaths.filter_map do |subpath|
-        points = flatten_subpath(subpath)
+        points = flattened_subpath(subpath)
         next if points.length < 4
 
         xs = points.map { |p| p[0] }
@@ -287,9 +294,17 @@ module Tef2
       # Group contained contours under the outer contour of their glyph.
       # Boxes are computed once: contains and size tests read them directly.
       boxes = contours.map { |contour| bounding_box(contour[:points]) }
+      # A container's box must cover the inner box within half a point, so only
+      # contours that share a grid cell with it can be containers. Candidates
+      # are tried in contour order, as before, so the first match is the same.
+      grid = Hash.new { |cells, cell| cells[cell] = [] }
+      boxes.each_with_index do |box, index|
+        box_cells(box).each { |cell| grid[cell] << index }
+      end
       groups = contours.map { |contour| [ contour ] }
       contours.each_with_index do |contour, index|
-        container_index = (0...contours.length).find do |other_index|
+        candidates = box_cells(boxes[index]).flat_map { |cell| grid[cell] }.uniq.sort
+        container_index = candidates.find do |other_index|
           next false if other_index == index
           next false unless box_contains?(boxes[other_index], boxes[index])
 
@@ -324,6 +339,18 @@ module Tef2
         glyph[:shape] = index
       end
       [ shapes, glyphs ]
+    end
+
+    # The grid cells (16 points square) a box touches, widened by the half
+    # point that box_contains? allows.
+    BOX_CELL = 16.0
+
+    def box_cells(box)
+      x0 = ((box[0] - 0.5) / BOX_CELL).floor
+      x1 = ((box[1] + 0.5) / BOX_CELL).floor
+      y0 = ((box[2] - 0.5) / BOX_CELL).floor
+      y1 = ((box[3] + 0.5) / BOX_CELL).floor
+      (x0..x1).flat_map { |x| (y0..y1).map { |y| [ x, y ] } }
     end
 
     # [min x, max x, min y, max y] of a polyline.
@@ -611,16 +638,41 @@ module Tef2
       cache_key = [ glyph_signature(glyph.flatten(1)), whitelist ]
       return @ocr_cache[cache_key] if @ocr_cache.key?(cache_key)
 
+      read = read_shape(glyph, whitelist)
+      return nil if read.nil?
+
+      @ocr_cache[cache_key] = read[:value]
+    end
+
+    # Reads the glyphs label_digit will ask about (those geometry leaves at 3 or
+    # 5) into the cache. Each Tesseract read is its own process, so the reads
+    # run on a few threads and overlap while they wait. A read that fails is
+    # not cached, so ocr_shape still tries it again later, as before.
+    def prefetch_digit_reads(shapes)
+      return unless tesseract_available?
+
+      @ocr_cache ||= {}
+      pending = shapes.select { |shape| [ 3, 5 ].include?(digit_from_geometry(shape)) }
+      jobs = pending.map { |shape| [ [ glyph_signature(shape.flatten(1)), DIGIT_WHITELIST ], shape ] }
+      jobs = jobs.uniq(&:first).reject { |key, _| @ocr_cache.key?(key) }
+      PdfCommand.thread_map(jobs, workers: 4) { |(_key, shape)| read_shape(shape, DIGIT_WHITELIST) }.each_with_index do |read, index|
+        @ocr_cache[jobs[index].first] = read[:value] if read
+      end
+    end
+
+    # One Tesseract read of a glyph: { value: } when Tesseract ran (the value
+    # is nil when its text is not a single character), nil when it failed.
+    def read_shape(glyph, whitelist)
       Tempfile.create([ "playtab-glyph", ".png" ]) do |file|
         rows = glyph_png(glyph).map { |row| row.map { |value| value.positive? ? 0 : 255 } }
         File.binwrite(file.path, to_png(rows.length, rows.first.length, rows))
         file.flush
         output, _error, status = PdfCommand.capture3("tesseract", file.path, "stdout", "--psm", "10",
           "-c", "tessedit_char_whitelist=#{whitelist}")
-        next unless status.success?
+        next nil unless status.success?
 
         match = output.strip.match(/\A([A-Z0-9])\z/i)
-        @ocr_cache[cache_key] = match&.[](1)&.upcase
+        { value: match&.[](1)&.upcase }
       end
     rescue StandardError
       nil
@@ -758,6 +810,7 @@ module Tef2
         end
         shapes, instances = cluster_glyphs(receiver, in_staff)
         instances.reject! { |instance| arrowhead_direction(shapes[instance[:shape]]) }
+        prefetch_digit_reads(shapes)
         digit_labels = shapes.each_with_index.map { |shape, _| label_digit(shape) }
         instances = merge_close_digit_instances(instances, digit_labels, shapes)
 
