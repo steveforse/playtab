@@ -123,15 +123,14 @@ module Tef2
         Dir.mktmpdir("playtab-pdf-raster") do |directory|
           pdf_path = File.join(directory, "source.pdf")
           File.binwrite(pdf_path, data)
-          render_pages(pdf_path, directory, reader.page_count)
 
-          # Pages are independent until the score is assembled, so each page's
-          # image work and OCR run side by side. Results keep page order. A page
+          # Pages are independent until the score is assembled, so each page is
+          # rendered and read in its own worker. Results keep page order. A page
           # reads into its own recognizer copy (per-page state lives on the
           # instance) and its own scratch directory (OCR files have shared names).
           pages = PdfCommand.parallel_map(reader.pages.to_a) do |page, page_index|
             PdfCommand.check_deadline!
-            image_path = File.join(directory, "page-#{page_index + 1}.png")
+            image_path = render_page(pdf_path, directory, page_index + 1)
             work = File.join(directory, "page-#{page_index + 1}-work")
             FileUtils.mkdir_p(work)
             image = Vips::Image.new_from_file(image_path, access: :random)
@@ -161,17 +160,20 @@ module Tef2
         system("which tesseract > /dev/null 2>&1", exception: false)
     end
 
-    def render_pages(pdf_path, directory, page_count)
+    # Renders one page to a PNG, straightened, and returns its path. Each page
+    # is rendered by its own worker, so the renders overlap as well.
+    def render_page(pdf_path, directory, page_number)
       prefix = File.join(directory, "page")
       _output, error, status = PdfCommand.capture3(
-        "pdftoppm", "-png", "-r", DPI.to_s, "-f", "1", "-l", page_count.to_s, pdf_path, prefix
+        "pdftoppm", "-png", "-r", DPI.to_s, "-f", page_number.to_s, "-l", page_number.to_s, pdf_path, prefix
       )
-      if status.success? && (1..page_count).all? { |index| File.file?("#{prefix}-#{index}.png") }
-        PdfCommand.parallel_map((1..page_count).to_a) { |index| deskew_page("#{prefix}-#{index}.png") }
-        return
+      path = "#{prefix}-#{page_number}.png"
+      unless status.success? && File.file?(path)
+        raise Error, "The PDF pages could not be rasterized#{": #{error.strip}" unless error.to_s.strip.empty?}."
       end
 
-      raise Error, "The PDF pages could not be rasterized#{": #{error.strip}" unless error.to_s.strip.empty?}."
+      deskew_page(path)
+      path
     end
 
     # Straightens a scanned page whose staff lines lean, keeping its size so

@@ -90,7 +90,7 @@ class Tef2PdfRasterEntryTest < ActiveSupport::TestCase
         assert_equal "Raster PDF recognition requires pdftoppm and Tesseract.", error.message
       end
       @recognizer.stub(:commands_available?, true) do
-        @recognizer.stub(:render_pages, ->(*) { raise IOError, "renderer crashed" }) do
+        @recognizer.stub(:render_page, ->(*) { raise IOError, "renderer crashed" }) do
           error = assert_raises(Tef2::PdfRasterRecognizer::Error) { @recognizer.recognize("%PDF-1.7 synthetic") }
           assert_equal "Raster PDF recognition failed: renderer crashed", error.message
           assert_instance_of IOError, error.cause

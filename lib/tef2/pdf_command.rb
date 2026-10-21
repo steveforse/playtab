@@ -26,20 +26,7 @@ module Tef2
       with_deadline_at(Process.clock_gettime(Process::CLOCK_MONOTONIC) + seconds, seconds) { yield }
     end
 
-    # The deadline in force on this thread, for handing to worker threads.
     def self.current_deadline = Thread.current[THREAD_KEY]
-
-    # Runs the block on this thread under a deadline taken from another thread.
-    def self.inherit_deadline(deadline)
-      return yield if deadline.nil? || Thread.current[THREAD_KEY]
-
-      Thread.current[THREAD_KEY] = deadline
-      begin
-        yield
-      ensure
-        Thread.current[THREAD_KEY] = nil
-      end
-    end
 
     # Raises when the deadline has passed. Called between pages and systems, so
     # a slow recognition stops at the next step rather than at the next tool.
@@ -71,38 +58,141 @@ module Tef2
       end
     end
 
-    # Maps the items on a few threads and returns the results in item order.
-    # The block runs with this thread's deadline. The first error is raised
-    # after the workers finish, and no new item starts once one has failed.
-    def self.parallel_map(items, threads: thread_count)
-      deadline = current_deadline
-      results = Array.new(items.length)
-      queue = Queue.new
-      items.each_index { |index| queue << index }
-      queue.close
-      failure = nil
-      workers = Array.new([ threads, items.length ].min) do
-        Thread.new do
-          inherit_deadline(deadline) do
-            while (index = queue.pop)
-              next if failure
+    # Maps the items in forked child processes, a few at a time, and returns
+    # the results in item order. Ruby threads cannot overlap the pure-Ruby
+    # pixel loops (they share the GVL), so pages run in separate processes.
+    # Each child sends back a Marshal dump of [:ok, value] or [:error, [class,
+    # message]] over a pipe. The first error is raised after the running
+    # children are stopped, and no new item starts once one has failed.
+    def self.parallel_map(items, workers: thread_count, &block)
+      return items.each_with_index.map { |item, index| block.call(item, index) } if workers <= 1 || items.length <= 1
 
-              begin
-                results[index] = yield(items[index], index)
-              rescue StandardError => e
-                failure ||= e
-              end
-            end
+      results = Array.new(items.length)
+      pending = items.each_index.to_a
+      running = []
+      failure = nil
+      begin
+        until pending.empty? && running.empty?
+          while failure.nil? && running.length < workers && (index = pending.shift)
+            running << start_child(items, index, &block)
+          end
+          break if running.empty?
+
+          child = running.shift
+          status, payload = read_child(child)
+          if status == :ok
+            results[child[:index]] = payload
+          else
+            failure ||= build_error(payload)
           end
         end
+      ensure
+        running.each { |child| stop_child(child) }
       end
-      workers.each(&:join)
       raise failure if failure
 
       results
     end
 
-    # PLAYTAB_PDF_THREADS, or up to four threads on a machine with that many cores.
+    def self.start_child(items, index, &block)
+      reader, writer = IO.pipe
+      pid = Process.fork do
+        reader.close
+        # libvips' thread pool does not survive fork; run its work in this process.
+        Vips.concurrency_set(1)
+        message = begin
+          [ :ok, block.call(items[index], index) ]
+        rescue Exception => e # rubocop:disable Lint/RescueException
+          [ :error, [ e.class.name, e.message ] ]
+        end
+        writer.binmode
+        writer.write(Marshal.dump(message))
+        writer.close
+        exit!(0)
+      end
+      writer.close
+      { index: index, pid: pid, reader: reader }
+    end
+    private_class_method :start_child
+
+    # Reads one child's whole message and reaps the child. Waits no longer than
+    # the deadline; a child still running then is killed.
+    def self.read_child(child)
+      data = +"".b
+      loop do
+        unless child[:reader].wait_readable(remaining_seconds)
+          stop_child(child)
+          raise PdfRecognizer::Error, expired_message(Thread.current[THREAD_KEY]&.fetch(:seconds))
+        end
+
+        chunk = child[:reader].read_nonblock(65_536, exception: false)
+        break if chunk.nil?
+
+        data << chunk unless chunk == :wait_readable
+      end
+      child[:reader].close
+      Process.waitpid(child[:pid])
+      raise PdfRecognizer::Error, "A PDF page could not be read (its worker stopped)." if data.empty?
+
+      Marshal.load(data) # rubocop:disable Security/MarshalLoad -- written by our own child process
+    end
+    private_class_method :read_child
+
+    # Kills a child that is still running and reaps it.
+    def self.stop_child(child)
+      Process.kill("KILL", child[:pid])
+      Process.waitpid(child[:pid])
+    rescue Errno::ESRCH, Errno::ECHILD
+      nil # already finished and reaped
+    ensure
+      child[:reader].close unless child[:reader].closed?
+    end
+    private_class_method :stop_child
+
+    def self.remaining_seconds
+      deadline = Thread.current[THREAD_KEY]
+      deadline && [ deadline[:at] - Process.clock_gettime(Process::CLOCK_MONOTONIC), 0 ].max
+    end
+    private_class_method :remaining_seconds
+
+    # Rebuilds a child's error as the same class when it is a StandardError we
+    # know, so PdfRecognizer::Error keeps its user-facing message.
+    def self.build_error((class_name, message))
+      klass = begin
+        Object.const_get(class_name)
+      rescue NameError
+        RuntimeError
+      end
+      klass = RuntimeError unless klass.is_a?(Class) && klass <= StandardError
+      klass.new(message)
+    end
+    private_class_method :build_error
+
+    # Maps the items on a few threads, for work that mostly waits on a
+    # Tesseract process rather than running Ruby. Results keep item order, and
+    # each thread keeps this thread's deadline. Errors are raised on join.
+    def self.thread_map(items, workers:)
+      deadline = Thread.current[THREAD_KEY]
+      queue = Queue.new
+      items.each_index { |index| queue << index }
+      queue.close
+      threads = Array.new([ workers, items.length ].min) do
+        Thread.new do
+          Thread.current.report_on_exception = false
+          Thread.current[THREAD_KEY] = deadline
+          collected = []
+          while (index = queue.pop)
+            collected << [ index, yield(items[index], index) ]
+          end
+          collected
+        end
+      end
+      results = Array.new(items.length)
+      threads.flat_map(&:value).each { |index, value| results[index] = value }
+      results
+    end
+
+    # PLAYTAB_PDF_THREADS, or up to four worker processes on a machine with that many cores.
     def self.thread_count
       configured = Integer(ENV.fetch("PLAYTAB_PDF_THREADS", ""), exception: false)
       return configured if configured&.positive?

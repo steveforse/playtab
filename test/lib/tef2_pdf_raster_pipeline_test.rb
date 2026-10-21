@@ -14,19 +14,19 @@ class Tef2PdfRasterPipelineTest < ActiveSupport::TestCase
     { x: 4, y: 4, width: 12, height: 20, area: 100 }.merge(overrides)
   end
 
-  test "raster rendering requires every page and reports the converter error" do
+  test "raster rendering requires the page and reports the converter error" do
     Dir.mktmpdir do |directory|
       File.binwrite(File.join(directory, "page-1.png"), "image")
       calls = []
       @recognizer.stub(:deskew_page, ->(path) { calls << File.basename(path) }) do
         Tef2::PdfCommand.stub(:capture3, [ "", "", Status.new(true) ]) do
-          @recognizer.send(:render_pages, "input.pdf", directory, 1)
+          assert_equal "page-1.png", File.basename(@recognizer.send(:render_page, "input.pdf", directory, 1))
           assert_equal [ "page-1.png" ], calls
-          error = assert_raises(Tef2::PdfRasterRecognizer::Error) { @recognizer.send(:render_pages, "input.pdf", directory, 2) }
+          error = assert_raises(Tef2::PdfRasterRecognizer::Error) { @recognizer.send(:render_page, "input.pdf", directory, 2) }
           assert_equal "The PDF pages could not be rasterized.", error.message
         end
         Tef2::PdfCommand.stub(:capture3, [ "", " broken PDF \n", Status.new(false) ]) do
-          error = assert_raises(Tef2::PdfRasterRecognizer::Error) { @recognizer.send(:render_pages, "input.pdf", directory, 1) }
+          error = assert_raises(Tef2::PdfRasterRecognizer::Error) { @recognizer.send(:render_page, "input.pdf", directory, 1) }
           assert_equal "The PDF pages could not be rasterized: broken PDF.", error.message
         end
       end
