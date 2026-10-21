@@ -61,9 +61,17 @@ ids.each do |id|
   vector_diagrams = vector[:chord_diagrams].index_by(&diagram_key)
   raster_diagrams = raster[:chord_diagrams].index_by(&diagram_key)
   diagrams_ok = vector_diagrams.keys.count { |key| raster_diagrams[key] }
+  # Raster diagrams with no vector match are false positives. Of the vector
+  # diagrams that are missed, one whose name is read but whose strings differ
+  # is counted apart from one with no same-name raster diagram at all.
+  diagrams_extra = raster_diagrams.keys.count { |key| !vector_diagrams[key] }
+  missed = vector_diagrams.keys.reject { |key| raster_diagrams[key] }
+  unmatched_raster_names = raster_diagrams.keys.reject { |key| vector_diagrams[key] }.map(&:first)
+  diagrams_differ = missed.count { |key| unmatched_raster_names.include?(key.first) }
   totals[:diagrams] += vector_diagrams.size; totals[:diagrams_ok] += diagrams_ok
+  totals[:diagrams_extra] += diagrams_extra; totals[:diagrams_differ] += diagrams_differ
   totals[:files] += 1
-  puts format("%3d ts %s/%s m %d/%d notes v%4d r%4d content %4d timing %4d measures %3d/%3d diagrams %d/%d %s", id, ts.(vector), ts.(raster), vector[:measures], raster[:measures], vector[:notes].length, raster[:notes].length, content, timing, measures_ok, vm, diagrams_ok, vector_diagrams.size, entry["key"].last)
+  puts format("%3d ts %s/%s m %d/%d notes v%4d r%4d content %4d timing %4d measures %3d/%3d diagrams %d/%d %s extra %d differ %d", id, ts.(vector), ts.(raster), vector[:measures], raster[:measures], vector[:notes].length, raster[:notes].length, content, timing, measures_ok, vm, diagrams_ok, vector_diagrams.size, entry["key"].last, diagrams_extra, diagrams_differ)
 end
 puts totals.inspect
-puts format("content %.1f%% timing-of-content %.1f%% exact measures %.1f%%", 100.0 * totals[:content] / totals[:vector], 100.0 * totals[:timing] / [ totals[:content], 1 ].max, 100.0 * totals[:measures_ok] / [ totals[:measures], 1 ].max)
+puts format("content %.1f%% timing-of-content %.1f%% exact measures %.1f%% diagrams %d/%d extra %d differ %d", 100.0 * totals[:content] / totals[:vector], 100.0 * totals[:timing] / [ totals[:content], 1 ].max, 100.0 * totals[:measures_ok] / [ totals[:measures], 1 ].max, totals[:diagrams_ok], totals[:diagrams], totals[:diagrams_extra], totals[:diagrams_differ])
