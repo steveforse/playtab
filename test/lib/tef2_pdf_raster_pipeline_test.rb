@@ -19,13 +19,13 @@ class Tef2PdfRasterPipelineTest < ActiveSupport::TestCase
       File.binwrite(File.join(directory, "page-1.png"), "image")
       calls = []
       @recognizer.stub(:deskew_page, ->(path) { calls << File.basename(path) }) do
-        Open3.stub(:capture3, [ "", "", Status.new(true) ]) do
+        Tef2::PdfCommand.stub(:capture3, [ "", "", Status.new(true) ]) do
           @recognizer.send(:render_pages, "input.pdf", directory, 1)
           assert_equal [ "page-1.png" ], calls
           error = assert_raises(Tef2::PdfRasterRecognizer::Error) { @recognizer.send(:render_pages, "input.pdf", directory, 2) }
           assert_equal "The PDF pages could not be rasterized.", error.message
         end
-        Open3.stub(:capture3, [ "", " broken PDF \n", Status.new(false) ]) do
+        Tef2::PdfCommand.stub(:capture3, [ "", " broken PDF \n", Status.new(false) ]) do
           error = assert_raises(Tef2::PdfRasterRecognizer::Error) { @recognizer.send(:render_pages, "input.pdf", directory, 1) }
           assert_equal "The PDF pages could not be rasterized: broken PDF.", error.message
         end
@@ -38,11 +38,11 @@ class Tef2PdfRasterPipelineTest < ActiveSupport::TestCase
       assert_equal 0.0, @recognizer.send(:deskew_page, "page.png")
     end
     @recognizer.stub(:system, true) do
-      Open3.stub(:capture3, [ "", "error", Status.new(false) ]) do
+      Tef2::PdfCommand.stub(:capture3, [ "", "error", Status.new(false) ]) do
         assert_equal 0.0, @recognizer.send(:deskew_page, "page.png")
       end
       [ 0.1, 9.0, -9.0 ].each do |angle|
-        Open3.stub(:capture3, [ "100 200 #{angle}", "", Status.new(true) ]) do
+        Tef2::PdfCommand.stub(:capture3, [ "100 200 #{angle}", "", Status.new(true) ]) do
           assert_equal 0.0, @recognizer.send(:deskew_page, "page.png")
         end
       end
@@ -53,7 +53,7 @@ class Tef2PdfRasterPipelineTest < ActiveSupport::TestCase
     [ true, false ].each do |success|
       calls = []
       @recognizer.stub(:system, true) do
-        Open3.stub(:capture3, ->(*args) {
+        Tef2::PdfCommand.stub(:capture3, ->(*args) {
           calls << args
           calls.length == 1 ? [ "100 200 -2.5", "", Status.new(true) ] : [ "", "", Status.new(success) ]
         }) do
@@ -100,13 +100,13 @@ class Tef2PdfRasterPipelineTest < ActiveSupport::TestCase
     pixels = "\xff".b * (40 * 40)
     output = "header\nshort\n" + ocr_row("8", confidence: 5) + ocr_row("H") + ocr_row("9", x: 10_000) + ocr_row("7") + ocr_row("4", x: 230)
     Dir.mktmpdir do |directory|
-      Open3.stub(:capture3, [ output, "", Status.new(true) ]) do
+      Tef2::PdfCommand.stub(:capture3, [ output, "", Status.new(true) ]) do
         values = @recognizer.send(:grid_ocr_components, components, directory, pixels, 40, 0, 0, 128)
         assert_equal [ "7", "4" ], values
         assert_equal [ 95.0, 95.0 ], components.map { |item| item[:ocr_confidence] }
         assert File.file?(File.join(directory, "glyph-atlas.png"))
       end
-      Open3.stub(:capture3, [ "", "unavailable", Status.new(false) ]) do
+      Tef2::PdfCommand.stub(:capture3, [ "", "unavailable", Status.new(false) ]) do
         assert_equal [ nil, nil ], @recognizer.send(:grid_ocr_components, components, directory, pixels, 40, 0, 0, 128)
       end
     end
@@ -131,12 +131,12 @@ class Tef2PdfRasterPipelineTest < ActiveSupport::TestCase
     output = "header\nshort\n" + ocr_row("8", confidence: 5) + ocr_row("H") + ocr_row("12") + ocr_row("9", y: 10_000) + ocr_row("6")
     Dir.mktmpdir do |directory|
       values = Array.new(4)
-      Open3.stub(:capture3, [ output, "", Status.new(true) ]) do
+      Tef2::PdfCommand.stub(:capture3, [ output, "", Status.new(true) ]) do
         @recognizer.send(:read_component_batch, components, 3, values, directory, pixels, 40, 0, 0, 128)
       end
       assert_equal [ nil, nil, nil, "6" ], values
       assert_equal 95.0, components.first[:ocr_confidence]
-      Open3.stub(:capture3, [ "", "unavailable", Status.new(false) ]) do
+      Tef2::PdfCommand.stub(:capture3, [ "", "unavailable", Status.new(false) ]) do
         @recognizer.send(:read_component_batch, components, 0, values, directory, pixels, 40, 0, 0, 128)
       end
       assert_equal [ nil, nil, nil, "6" ], values
@@ -146,7 +146,7 @@ class Tef2PdfRasterPipelineTest < ActiveSupport::TestCase
   test "stacked OCR copies dark glyph pixels into the atlas" do
     pixels = "\x00".b * (40 * 40)
     Dir.mktmpdir do |directory|
-      Open3.stub(:capture3, [ "header\n" + ocr_row("2"), "", Status.new(true) ]) do
+      Tef2::PdfCommand.stub(:capture3, [ "header\n" + ocr_row("2"), "", Status.new(true) ]) do
         values = [ nil ]
         @recognizer.send(:read_component_batch, [ component ], 0, values, directory, pixels, 40, 0, 0, 128)
         assert_equal [ "2" ], values
@@ -184,10 +184,10 @@ class Tef2PdfRasterPipelineTest < ActiveSupport::TestCase
     pixels = "\xff".b * (40 * 40)
     output = "header\nshort\n" + ocr_row("H") + ocr_row("8", confidence: 5) + ocr_row("9", x: 10_000) + ocr_row("2", x: 150) + ocr_row("7", x: 470)
     Dir.mktmpdir do |directory|
-      Open3.stub(:capture3, [ output, "", Status.new(true) ]) do
+      Tef2::PdfCommand.stub(:capture3, [ output, "", Status.new(true) ]) do
         assert_equal [ "2", "7" ], @recognizer.send(:ocr_glyph_groups, groups, pixels, 40, 0, [ 20 ], directory)
       end
-      Open3.stub(:capture3, [ "", "unavailable", Status.new(false) ]) do
+      Tef2::PdfCommand.stub(:capture3, [ "", "unavailable", Status.new(false) ]) do
         assert_equal [ nil, nil ], @recognizer.send(:ocr_glyph_groups, groups, pixels, 40, 0, [ 20 ], directory)
       end
     end
@@ -199,11 +199,11 @@ class Tef2PdfRasterPipelineTest < ActiveSupport::TestCase
     calls = 0
     outputs = [ [ "", "missing", Status.new(false) ], [ "noise", "", Status.new(true) ], [ "4", "", Status.new(true) ] ]
     Dir.mktmpdir do |directory|
-      Open3.stub(:capture3, ->(*) { value = outputs[calls]; calls += 1; value }) do
+      Tef2::PdfCommand.stub(:capture3, ->(*) { value = outputs[calls]; calls += 1; value }) do
         assert_equal 4, @recognizer.send(:raster_signature_digit, pixels, 20, 0, 0, 19, 19, directory, "denominator")
       end
       assert_equal 3, calls
-      Open3.stub(:capture3, [ "", "", Status.new(true) ]) do
+      Tef2::PdfCommand.stub(:capture3, [ "", "", Status.new(true) ]) do
         assert_nil @recognizer.send(:raster_signature_digit, pixels, 20, 0, 0, 19, 19, directory, "unknown")
       end
     end
@@ -274,7 +274,7 @@ class Tef2PdfRasterPipelineTest < ActiveSupport::TestCase
     page = Struct.new(:height).new(height)
     output = "header\n" + ocr_row("2") + ocr_row("4", x: 230)
     Dir.mktmpdir do |directory|
-      Open3.stub(:capture3, ->(*args) { [ args[1].include?("glyph-atlas") ? output : "header\n", "", Status.new(true) ] }) do
+      Tef2::PdfCommand.stub(:capture3, ->(*args) { [ args[1].include?("glyph-atlas") ? output : "header\n", "", Status.new(true) ] }) do
         system = @recognizer.send(:build_system, pixels, width, height, page, 0,
           lines.map { |y| { y: y, x0: 10, x1: 510 } }, 1.0, 1.0, [], directory)
         assert system

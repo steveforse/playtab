@@ -95,7 +95,7 @@ class Tef2PdfVectorRecognizerTest < ActiveSupport::TestCase
     end
 
     recognizer.instance_variable_set(:@tesseract_available, true)
-    Open3.stub(:capture2, ->(*) { raise "tesseract failed" }) do
+    Tef2::PdfCommand.stub(:capture3, ->(*) { raise "tesseract failed" }) do
       assert_nil recognizer.send(:ocr_shape, [ outer ], "0123456789")
     end
   end

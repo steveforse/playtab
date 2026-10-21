@@ -6,6 +6,7 @@ require "stringio"
 require "zlib"
 require "tempfile"
 require "tmpdir"
+require "tef2/pdf_command"
 require "tef2/pdf_recognizer"
 
 module Tef2
@@ -25,7 +26,7 @@ module Tef2
     CHORD_WHITELIST = "ABCDEFGm"
 
     def self.recognize(data, filename: "")
-      new.recognize(data, filename: filename)
+      PdfCommand.within_deadline { new.recognize(data, filename: filename) }
     end
 
     def recognize(data, filename: "")
@@ -284,21 +285,23 @@ module Tef2
 
       # A digit like 0 or 8 is drawn as separate outer and inner contours.
       # Group contained contours under the outer contour of their glyph.
+      # Boxes are computed once: contains and size tests read them directly.
+      boxes = contours.map { |contour| bounding_box(contour[:points]) }
       groups = contours.map { |contour| [ contour ] }
       contours.each_with_index do |contour, index|
-        container = contours.each_with_index.find do |(other, other_index)|
+        container_index = (0...contours.length).find do |other_index|
           next false if other_index == index
-          next false unless contains_bbox(other[:points], contour[:points])
+          next false unless box_contains?(boxes[other_index], boxes[index])
 
           # A genuine hole contour is well inside the outer contour; two
           # overlapping digits overlap but neither is a small fraction of
           # the other, so they must stay separate glyphs.
-          ow, oh = outer_dims(other[:points])
-          iw, ih = outer_dims(contour[:points])
+          ow, oh = box_dims(boxes[other_index])
+          iw, ih = box_dims(boxes[index])
           iw <= 0.6 * ow && ih <= 0.6 * oh
         end
-        if container
-          container_group = groups[container[1]]
+        if container_index
+          container_group = groups[container_index]
           # Each contour is processed once. Strictly smaller hole dimensions
           # prevent cycles, so it has not been inserted in this container yet.
           container_group << contour
@@ -308,33 +311,36 @@ module Tef2
       glyphs = groups.map { |group| group.max_by { |c| area_of(c[:points]) } }.uniq
 
       shapes = []
-      signatures = []
+      signature_indexes = {}
       glyphs.each do |glyph|
         signature = glyph_signature(glyph[:points])
-        index = signatures.index(signature)
+        index = signature_indexes[signature]
         if index.nil?
           group = groups.find { |member| member.include?(glyph) }
           shapes << group.map { |member| member[:points] }
-          signatures << signature
           index = shapes.length - 1
+          signature_indexes[signature] = index
         end
         glyph[:shape] = index
       end
       [ shapes, glyphs ]
     end
 
-    def contains_bbox(outer, inner)
-      ox0, ox1 = outer.map { |p| p[0] }.min, outer.map { |p| p[0] }.max
-      oy0, oy1 = outer.map { |p| p[1] }.min, outer.map { |p| p[1] }.max
-      ix0, ix1 = inner.map { |p| p[0] }.min, inner.map { |p| p[0] }.max
-      iy0, iy1 = inner.map { |p| p[1] }.min, inner.map { |p| p[1] }.max
-      ox0 - 0.5 <= ix0 && ox1 + 0.5 >= ix1 && oy0 - 0.5 <= iy0 && oy1 + 0.5 >= iy1
-    end
-
-    def outer_dims(points)
+    # [min x, max x, min y, max y] of a polyline.
+    def bounding_box(points)
       xs = points.map { |p| p[0] }
       ys = points.map { |p| p[1] }
-      [ xs.max - xs.min, ys.max - ys.min ]
+      [ xs.min, xs.max, ys.min, ys.max ]
+    end
+
+    # Whether the outer box contains the inner one, with half a point of slack.
+    def box_contains?(outer, inner)
+      outer[0] - 0.5 <= inner[0] && outer[1] + 0.5 >= inner[1] &&
+        outer[2] - 0.5 <= inner[2] && outer[3] + 0.5 >= inner[3]
+    end
+
+    def box_dims(box)
+      [ box[1] - box[0], box[3] - box[2] ]
     end
 
     def area_of(points)
@@ -609,7 +615,7 @@ module Tef2
         rows = glyph_png(glyph).map { |row| row.map { |value| value.positive? ? 0 : 255 } }
         File.binwrite(file.path, to_png(rows.length, rows.first.length, rows))
         file.flush
-        output, status = Open3.capture2("tesseract", file.path, "stdout", "--psm", "10",
+        output, _error, status = PdfCommand.capture3("tesseract", file.path, "stdout", "--psm", "10",
           "-c", "tessedit_char_whitelist=#{whitelist}")
         next unless status.success?
 
@@ -649,14 +655,14 @@ module Tef2
         image_prefix = File.join(directory, "header")
         image_path = "#{image_prefix}.png"
         File.binwrite(pdf_path, data)
-        _output, status = Open3.capture2e(
+        _output, status = PdfCommand.capture2e(
           "pdftoppm", "-f", "1", "-l", "1", "-r", HEADER_RENDER_DPI.to_s,
           "-png", "-singlefile", "-x", "0", "-y", "0",
           "-W", pixel_width.to_s, "-H", pixel_height.to_s, pdf_path, image_prefix
         )
         return {} unless status.success? && File.file?(image_path)
 
-        output, status = Open3.capture2e("tesseract", image_path, "stdout", "--psm", "6", "tsv")
+        output, status = PdfCommand.capture2e("tesseract", image_path, "stdout", "--psm", "6", "tsv")
         return {} unless status.success?
 
         metadata_from_header_lines(ocr_lines(output))
@@ -727,6 +733,7 @@ module Tef2
       header = header_metadata(data, receivers.find { |candidate| (recover_staffs(candidate) & [ systems.first ]).any? }, systems.first)
 
       systems.each do |system|
+        PdfCommand.check_deadline!
         receiver = receivers.find { |candidate| (recover_staffs(candidate) & [ system ]).any? }
         raise Error, "Internal vector recognition error." if receiver.nil?
 

@@ -27,14 +27,14 @@ class Tef2PdfRasterLabelTest < ActiveSupport::TestCase
     output = "header\nshort\n" + row("G") + row("Mai", x: 30) + row("noise", x: 50) + row("noise", y: 178) +
       row("C", y: 94) + row("C", y: 260) + row("bad", confidence: -1) + row(" ")
     Dir.mktmpdir do |directory|
-      Open3.stub(:capture3, [ output, "", Status.new(true) ]) do
+      Tef2::PdfCommand.stub(:capture3, [ output, "", Status.new(true) ]) do
         labels = @recognizer.send(:raster_diagram_labels, [ grid, grid(100), grid(140) ], [ [], [], [] ], Page.new(100), pixels, 200, 1, 1, directory)
         assert_equal [ { x: 32.5, y: 92.0, text: "G Maj" } ], labels
         atlas = Vips::Image.new_from_file(File.join(directory, "chord-labels.png"))
         assert_equal [ 255 ], atlas.getpoint(0, 0)
         assert_equal [ 0 ], atlas.getpoint(44, 0)
       end
-      Open3.stub(:capture3, [ "", "failed", Status.new(false) ]) do
+      Tef2::PdfCommand.stub(:capture3, [ "", "failed", Status.new(false) ]) do
         assert_empty @recognizer.send(:raster_diagram_labels, [ grid ], [ [] ], Page.new(100), pixels, 200, 1, 1, directory)
       end
     end

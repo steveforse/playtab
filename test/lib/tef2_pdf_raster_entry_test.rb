@@ -32,7 +32,7 @@ class Tef2PdfRasterEntryTest < ActiveSupport::TestCase
     @recognizer.stub(:read_pdf, reader) do
       @recognizer.stub(:commands_available?, true) do
         @recognizer.stub(:system, false) do
-          Open3.stub(:capture3, ->(*args) {
+          Tef2::PdfCommand.stub(:capture3, ->(*args) {
             if args.first == "pdftoppm"
               Vips::Image.new_from_memory(data, 550, 400, 1, :uchar).write_to_file("#{args.last}-1.png")
               [ "", "", Status.new(true) ]

@@ -13,7 +13,7 @@ class Tef2PdfRasterTextTest < ActiveSupport::TestCase
 
   test "page OCR groups words by visual row and OCR line while dropping malformed and weak words" do
     output = "header\nshort\n" + row("one", x: 30) + row("Verse") + row("again", y: 30, line: 2) + row("noise", confidence: 24) + row(" ")
-    Open3.stub(:capture3, [ output, "", Status.new(true) ]) do
+    Tef2::PdfCommand.stub(:capture3, [ output, "", Status.new(true) ]) do
       texts = @recognizer.send(:page_texts, "page.png", Page.new(300), 2, 2)
       assert_equal [ "Verse one", "again" ], texts.select { |item| item[:visual] }.map { |item| item[:text] }
       assert_equal [ "Verse one", "again" ], texts.reject { |item| item[:visual] || item[:word] }.map { |item| item[:text] }
@@ -21,7 +21,7 @@ class Tef2PdfRasterTextTest < ActiveSupport::TestCase
       assert_equal [ 20, 256, 20, 95 ], verse.values_at(:x, :y, :width, :confidence)
       refute texts.any? { |item| item[:text].include?("noise") }
     end
-    Open3.stub(:capture3, [ "", "unavailable", Status.new(false) ]) do
+    Tef2::PdfCommand.stub(:capture3, [ "", "unavailable", Status.new(false) ]) do
       assert_empty @recognizer.send(:page_texts, "page.png", Page.new(300), 1, 1)
     end
   end
@@ -30,10 +30,10 @@ class Tef2PdfRasterTextTest < ActiveSupport::TestCase
     pixels = "\xff".b * 40_000
     output = "header\nshort\n" + row("H") + row("P", confidence: 20) + row("7")
     Dir.mktmpdir do |directory|
-      Open3.stub(:capture3, [ output, "", Status.new(true) ]) do
+      Tef2::PdfCommand.stub(:capture3, [ output, "", Status.new(true) ]) do
         assert_equal [ { x: 15.0, y: 243.0, text: "H" } ], @recognizer.send(:raster_technique_texts, pixels, 200, 200, 0, 199, 100, Page.new(300), 1, 1, directory)
       end
-      Open3.stub(:capture3, [ "", "failed", Status.new(false) ]) do
+      Tef2::PdfCommand.stub(:capture3, [ "", "failed", Status.new(false) ]) do
         assert_empty @recognizer.send(:raster_technique_texts, pixels, 200, 200, 0, 199, 100, Page.new(300), 1, 1, directory)
       end
       assert_empty @recognizer.send(:raster_technique_texts, pixels, 200, 200, 20, 10, 100, Page.new(300), 1, 1, directory)
@@ -45,11 +45,11 @@ class Tef2PdfRasterTextTest < ActiveSupport::TestCase
     20.times { |y| 20.times { |x| pixels.setbyte(y * 200 + x, 0) } }
     output = "header\nshort\n" + row("H") + row("HH") + row("7")
     Dir.mktmpdir do |directory|
-      Open3.stub(:capture3, [ output, "", Status.new(true) ]) do
+      Tef2::PdfCommand.stub(:capture3, [ output, "", Status.new(true) ]) do
         items = @recognizer.send(:enhanced_raster_technique_texts, pixels, 200, 0, 0, 40, 40, Page.new(300), 1, 1, directory, ocr_threshold: Tef2::PdfRasterRecognizer::GRAY_OCR_PIXEL)
         assert_equal [ { x: 7.5, y: 289.0, text: "H" } ], items
       end
-      Open3.stub(:capture3, [ "", "failed", Status.new(false) ]) do
+      Tef2::PdfCommand.stub(:capture3, [ "", "failed", Status.new(false) ]) do
         assert_empty @recognizer.send(:enhanced_raster_technique_texts, pixels, 200, 0, 0, 40, 40, Page.new(300), 1, 1, directory, ocr_threshold: Tef2::PdfRasterRecognizer::GRAY_OCR_PIXEL)
       end
     end
