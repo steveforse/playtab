@@ -13,8 +13,10 @@ module Api
         return render json: { error: "Preferences must be an object." }, status: :unprocessable_entity
       end
 
+      # The request's keys are merged into the stored ones, so a colour-mode write
+      # leaves the toolbox alone and the reverse; a key sent as null is removed.
       account = current_user
-      account.preferences = preferences.to_unsafe_h
+      account.preferences = (account.preferences || {}).merge(preferences.to_unsafe_h).compact
       if account.save
         render json: { preferences: account.preferences }
       else

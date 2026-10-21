@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ContextualToolbox, TOOLBOX_TOOLTIP_DELAY_MS, toolboxInstrumentKind, type ToolboxInstrumentCapability } from '../../app/frontend/editor/ContextualToolbox';
 import { NOTATION_GROUPS } from '../../app/frontend/editor/notationEntries';
 import { DURATION_COMMANDS } from '../../app/frontend/editor/sidebar/RhythmTools';
 import type { EditorCommands } from '../../app/frontend/editor/commands';
 
-afterEach(() => { cleanup(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); window.localStorage.clear(); });
 
 const ids = [...new Set([...NOTATION_GROUPS.flatMap(group => group.commands.map(item => item.id)), ...DURATION_COMMANDS,
   'dotted', 'triplet', 'tuplet-2', 'tuplet-4', 'tuplet-5', 'tuplet-6', 'tuplet-7', 'tuplet-9', 'remove-triplet',
@@ -154,7 +154,8 @@ describe('ContextualToolbox', () => {
     render(<ContextualToolbox surface="notation" commands={commands([], [staccatoId])} instrument={cap()} />);
     const aside = screen.getByRole('complementary', { name: 'Editing tools' });
     fireEvent.click(screen.getByText('Articulation'));
-    const buttons = Array.from(aside.querySelectorAll<HTMLButtonElement>('button'));
+    // The customise button is the header's, not a tool, so it carries no glyph or tooltip.
+    const buttons = Array.from(aside.querySelectorAll<HTMLButtonElement>('button')).filter(button => !button.classList.contains('contextual-toolbox-customise'));
     expect(buttons.length).toBeGreaterThan(0);
     for (const button of buttons) {
       expect(button.getAttribute('title')).toBeNull();
@@ -277,5 +278,173 @@ describe('ContextualToolbox', () => {
     const withoutTie = { ...commands(), tie: undefined } as unknown as EditorCommands;
     render(<ContextualToolbox surface="notation" commands={withoutTie} instrument={cap()} />);
     expect(screen.queryByText('Connections')).toBeNull();
+  });
+});
+
+describe('ContextualToolbox customisation', () => {
+  beforeEach(() => {
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value() { this.open = true; } });
+    Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value() { this.open = false; } });
+  });
+
+  const summaries = () => Array.from(document.querySelectorAll('.contextual-toolbox-group > summary')).map(item => item.textContent);
+  const openCustomise = () => fireEvent.click(screen.getByRole('button', { name: 'Customise toolbox' }));
+  const dialog = () => document.querySelector('dialog.toolbox-customise') as HTMLDialogElement;
+  /** The group labels the dialog lists, in its order. */
+  const listed = () => Array.from(dialog().querySelectorAll('li label')).map(item => item.textContent!.replace(/^ ?Show /, ''));
+  const stored = () => JSON.parse(window.localStorage.getItem('playtab:toolbox') ?? 'null');
+
+  it('hides a group and shows it again, and a hidden group is still found by search', () => {
+    render(<ContextualToolbox surface="notation" commands={commands()} instrument={cap()} />);
+    expect(screen.getByRole('group', { name: 'Rhythm' })).toBeTruthy();
+    openCustomise();
+    expect(dialog().open).toBe(true);
+    expect(screen.getByRole('heading', { name: 'Music Notation tools' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show Rhythm' }));
+    expect(screen.queryByRole('group', { name: 'Rhythm' })).toBeNull();
+    expect(stored()).toEqual({ notation: { hidden: ['Rhythm'] } });
+
+    const search = screen.getByRole('searchbox', { name: 'Find a notation tool' });
+    fireEvent.change(search, { target: { value: 'triplet' } });
+    expect(screen.getByRole('group', { name: 'Rhythm' })).toBeTruthy();
+    fireEvent.change(search, { target: { value: '' } });
+    expect(screen.queryByRole('group', { name: 'Rhythm' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show Rhythm' }));
+    expect(screen.getByRole('group', { name: 'Rhythm' })).toBeTruthy();
+    expect(stored()).toEqual({ notation: { hidden: [] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(dialog().open).toBe(false);
+  });
+
+  it('moves a group up or down, disables the ends, and reset puts the default order back', () => {
+    render(<ContextualToolbox surface="notation" commands={commands()} instrument={cap()} />);
+    const before = summaries();
+    const defaultOrder = before.filter(label => label !== 'Favourites');
+    openCustomise();
+    const [first, second] = listed();
+    const last = listed().at(-1)!;
+    expect((screen.getByRole('button', { name: `Move ${first} up` }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: `Move ${last} down` }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: `Move ${second} up` }));
+    expect(listed().slice(0, 2)).toEqual([second, first]);
+    expect(summaries()).toEqual(listed().filter(label => defaultOrder.includes(label)));
+    expect(stored()).toEqual({ notation: { order: listed() } });
+
+    fireEvent.click(screen.getByRole('button', { name: `Move ${second} down` }));
+    expect(listed().slice(0, 2)).toEqual([first, second]);
+
+    fireEvent.click(screen.getByRole('button', { name: `Move ${last} up` }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to default' }));
+    expect(stored()).toEqual({});
+    expect(listed().slice(0, 2)).toEqual([first, second]);
+    expect(summaries()).toEqual(defaultOrder);
+    expect(dialog().open).toBe(true);
+  });
+
+  it('closes on Escape, and lists the tab surface under its own heading', () => {
+    const { rerender } = render(<ContextualToolbox surface="notation" commands={commands()} instrument={cap()} />);
+    openCustomise();
+    fireEvent(dialog(), new Event('cancel', { cancelable: true }));
+    expect(dialog().open).toBe(false);
+
+    rerender(<ContextualToolbox surface="tab" commands={commands()} instrument={cap()} />);
+    openCustomise();
+    expect(screen.getByRole('heading', { name: 'Tablature tools' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show Dynamics' }));
+    expect(stored()).toEqual({ tab: { hidden: ['Dynamics'] } });
+  });
+
+  it('resets only the surface it is shown for', () => {
+    window.localStorage.setItem('playtab:toolbox', JSON.stringify({ notation: { hidden: ['Text'] }, tab: { hidden: ['Dynamics'] } }));
+    const { rerender } = render(<ContextualToolbox surface="tab" commands={commands()} instrument={cap()} />);
+    expect(screen.queryByRole('group', { name: 'Dynamics' })).toBeNull();
+    openCustomise();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to default' }));
+    expect(stored()).toEqual({ notation: { hidden: ['Text'] } });
+    expect(screen.getByRole('group', { name: 'Dynamics' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    rerender(<ContextualToolbox surface="notation" commands={commands()} instrument={cap()} />);
+    expect(screen.queryByRole('group', { name: 'Text' })).toBeNull();
+  });
+
+  it('applies a stored order, and leaves out groups that the app no longer has', () => {
+    window.localStorage.setItem('playtab:toolbox', JSON.stringify({ notation: { order: ['Text', 'Rhythm', 'Gone'] } }));
+    render(<ContextualToolbox surface="notation" commands={commands()} instrument={cap()} />);
+    expect(summaries().indexOf('Text')).toBeLessThan(summaries().indexOf('Rhythm'));
+    openCustomise();
+    expect(listed()).not.toContain('Gone');
+  });
+
+  it('adds a tool to Favourites from its context menu, and removes it again', () => {
+    render(<ContextualToolbox surface="notation" commands={commands()} instrument={cap()} />);
+    expect(screen.queryByRole('group', { name: 'Favourites' })).toBeNull();
+    fireEvent.contextMenu(screen.getByRole('button', { name: /staccato/i }), { clientX: 30, clientY: 40 });
+    const menu = screen.getByRole('menu', { name: 'Tool actions' });
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Add to Favourites' }));
+    expect(screen.queryByRole('menu', { name: 'Tool actions' })).toBeNull();
+    expect(stored()).toEqual({ notation: { favourites: ['mark-staccato'] } });
+
+    const favourites = screen.getByRole('group', { name: 'Favourites' });
+    expect(summaries()[0]).toBe('Favourites');
+    expect((favourites.closest('details') as HTMLDetailsElement).open).toBe(true);
+    expect(within(favourites).getByRole('button', { name: /staccato/i })).toBeTruthy();
+
+    // The keyboard's menu key gives no pointer position, so the menu opens beside the tool.
+    fireEvent.contextMenu(within(favourites).getByRole('button', { name: /staccato/i }), { clientX: 0, clientY: 0 });
+    const removal = screen.getByRole('menu', { name: 'Tool actions' });
+    fireEvent.click(within(removal).getByRole('menuitem', { name: 'Remove from Favourites' }));
+    expect(screen.queryByRole('group', { name: 'Favourites' })).toBeNull();
+    expect(stored()).toEqual({ notation: { favourites: [] } });
+  });
+
+  it('closes the tool menu with Escape and returns focus to the tool', () => {
+    render(<ContextualToolbox surface="notation" commands={commands()} instrument={cap()} />);
+    const staccato = screen.getByRole('button', { name: /staccato/i });
+    fireEvent.contextMenu(staccato, { clientX: 1, clientY: 2 });
+    const menu = screen.getByRole('menu', { name: 'Tool actions' });
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    expect(screen.queryByRole('menu', { name: 'Tool actions' })).toBeNull();
+    expect(document.activeElement).toBe(staccato);
+  });
+
+  it('does not reopen a tool menu whose tool has left the toolbox', () => {
+    const { rerender } = render(<ContextualToolbox surface="notation" commands={commands()} instrument={cap()} />);
+    fireEvent.contextMenu(screen.getByRole('button', { name: /staccato/i }), { clientX: 1, clientY: 2 });
+    rerender(<ContextualToolbox surface="tab" commands={commands()} instrument={cap()} />);
+    fireEvent.keyDown(screen.getByRole('menu', { name: 'Tool actions' }), { key: 'Escape' });
+    expect(screen.queryByRole('menu', { name: 'Tool actions' })).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('shows only favourites the app still has, and no group when none is left', () => {
+    window.localStorage.setItem('playtab:toolbox', JSON.stringify({ notation: { favourites: ['gone', 'tie'] } }));
+    const first = render(<ContextualToolbox surface="notation" commands={commands()} instrument={cap()} />);
+    expect(within(screen.getByRole('group', { name: 'Favourites' })).getAllByRole('button').map(button => button.getAttribute('data-tooltip'))).toEqual(['tie']);
+    first.unmount();
+
+    window.localStorage.setItem('playtab:toolbox', JSON.stringify({ notation: { favourites: ['gone'] } }));
+    render(<ContextualToolbox surface="notation" commands={commands()} instrument={cap()} />);
+    expect(screen.queryByRole('group', { name: 'Favourites' })).toBeNull();
+  });
+
+  it('gives a favourite with no icon or glyph the generic mark, so it stays identifiable', () => {
+    const custom = { ...commands(), 'custom-tool': { label: 'Custom tool', run: vi.fn() } } as EditorCommands;
+    window.localStorage.setItem('playtab:toolbox', JSON.stringify({ notation: { favourites: ['custom-tool'] } }));
+    render(<ContextualToolbox surface="notation" commands={custom} instrument={cap()} />);
+    const button = within(screen.getByRole('group', { name: 'Favourites' })).getByRole('button', { name: 'Custom tool' });
+    expect(button.getAttribute('data-glyph-kind')).toBe('icon');
+    expect(button.querySelector('svg')).toBeTruthy();
+  });
+
+  it('keeps a tool context menu from reaching the score menu around the toolbox', () => {
+    const onScoreMenu = vi.fn();
+    render(<div onContextMenu={onScoreMenu}><ContextualToolbox surface="notation" commands={commands()} instrument={cap()} /></div>);
+    fireEvent.contextMenu(screen.getByRole('button', { name: /staccato/i }), { clientX: 1, clientY: 2 });
+    fireEvent.contextMenu(screen.getByRole('searchbox', { name: 'Find a notation tool' }));
+    expect(onScoreMenu).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole('menu', { name: 'Tool actions' }), { key: 'Escape' });
   });
 });

@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { commandIcon, commandTitle, type EditorCommand, type EditorCommands } from './commands';
 import { DURATION_COMMANDS } from './sidebar/RhythmTools';
 import { NOTATION_GROUPS } from './notationEntries';
+import { ContextMenu } from './ContextMenu';
+import { useModalDialog } from './useModalDialog';
+import { orderedLabels, readToolboxPreferences, withSurface, withoutSurface, writeToolboxPreferences, type ToolboxPreferences } from './toolboxPreferences';
 import { Icon } from '../ui/icons';
 import type { FrettingHand, NoteTechniqueInfo, PickingHand } from '../music/musicxml-editor';
 
@@ -87,7 +90,10 @@ function tooltipText(command: EditorCommand) {
   return commandTitle(command) ?? command.ariaLabel ?? command.label;
 }
 
-function ToolboxButton({ entry }: { entry: ToolboxEntry }) {
+/** A right-click (or Shift+F10 / the menu key) on a tool asks for its favourite menu, at the pointer or beside the tool. */
+type FavouriteRequest = (id: string, at: { x: number; y: number }, opener: HTMLElement) => void;
+
+function ToolboxButton({ entry, onFavourite }: { entry: ToolboxEntry; onFavourite?: FavouriteRequest }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const timerRef = useRef<number | null>(null);
   const [tooltipPosition, setTooltipPosition] = useState<{ left: number; top: number } | null>(null);
@@ -124,6 +130,12 @@ function ToolboxButton({ entry }: { entry: ToolboxEntry }) {
       aria-pressed={entry.command.pressed} disabled={entry.command.disabled}
       data-tooltip={tooltip} data-glyph-kind={entry.glyphKind}
       onFocus={showTooltip} onBlur={hideTooltip}
+      onContextMenu={onFavourite && (event => {
+        event.preventDefault();
+        const box = event.currentTarget.getBoundingClientRect();
+        // The keyboard's menu key and Shift+F10 give no pointer position, so the menu opens beside the tool.
+        onFavourite(entry.id, { x: event.clientX || box.left, y: event.clientY || box.bottom }, event.currentTarget);
+      })}
       onClick={event => entry.command.run(event.currentTarget)}>
       <span aria-hidden="true" style={entry.color ? { color: entry.color } : undefined}
         className={`contextual-toolbox-glyph-content ${entry.glyphKind === 'music' ? 'notation-glyph' : ''}`}>{entry.glyph}</span>
@@ -203,41 +215,109 @@ function makeGroup(label: string, sectionLabel: string | undefined, ids: readonl
   return filtered.length ? { label, sections: [{ entries: filtered }] } : null;
 }
 
+const FAVOURITES_LABEL = 'Favourites';
+const FAVOURITE_COMMAND = 'toolbox-favourite';
+const FAVOURITE_ENTRIES = [FAVOURITE_COMMAND];
+const NO_NAMES: string[] = [];
+
+/** The surface's groups for this instrument, before any customisation or search, in their default order. */
+function surfaceGroupsOf(surface: EditingSurface, kind: ToolboxInstrumentCapability['kind']): ToolboxGroup[] {
+  const commonNotation: ToolboxGroup[] = NOTATION_GROUPS.filter(group => COMMON_NOTATION_LABELS.has(group.label))
+    .map(group => ({ label: group.label, ids: group.commands.map(command => command.id) }));
+
+  const notation: ToolboxGroup[] = NOTATION_GROUPS.filter(group => !COMMON_NOTATION_LABELS.has(group.label) && group.label !== 'Articulation')
+    .filter(group => group.label !== 'Pedal' || kind === 'piano')
+    .filter(group => group.label !== 'Bowing' || kind === 'bowed-string')
+    .filter(group => group.label !== 'Sticking' || kind === 'percussion')
+    .filter(group => group.label !== 'Drum' || kind === 'percussion')
+    .map(group => ({ label: group.label === 'Accidental' ? 'Pitch spelling' : group.label, ids: group.commands.map(command => command.id) }));
+
+  const artGroup: ToolboxGroup = { label: 'Articulation', sections: ARTICULATION_SECTIONS };
+  const stringMarkGroup: ToolboxGroup = { label: 'String techniques', ids: STRING_MARK_IDS, handTools: true };
+  const notationWithArticulation = [...commonNotation, artGroup, stringMarkGroup, ...notation];
+  const sharedGroups: ToolboxGroup[] = [
+    // This is useful for replacing a selected chord with a rest in one action.
+    { label: 'Note entry', ids: ['make-rest'] },
+    { label: 'Rhythm', ids: [...DURATION_COMMANDS, 'dotted', 'triplet', 'tuplet-2', 'tuplet-4', 'tuplet-5', 'tuplet-6', 'tuplet-7', 'tuplet-9', 'remove-triplet', 'grace', 'remove-grace'] },
+    { label: 'Connections', ids: ['tie'] },
+    { label: 'Text', ids: ['chord', 'lyric', 'section', 'words', 'lyrics-chords'] },
+  ];
+  const tabGroups: ToolboxGroup[] = [
+    { label: 'String techniques', ids: ['hammer-on', 'pull-off', 'slide', 'bend', 'tie'], handTools: true },
+  ];
+  const tabDynamics = commonNotation.filter(group => group.label === 'Dynamics' || group.label === 'Hairpin');
+  return surface === 'tab'
+    ? [sharedGroups[1], ...tabGroups, sharedGroups[3], ...tabDynamics]
+    : [...sharedGroups.slice(0, 3), sharedGroups[3], ...notationWithArticulation];
+}
+
+/**
+ * The customise dialog: the surface's groups in the user's order, each shown or
+ * hidden and movable, with Reset to default and Done. Changes apply to the toolbox behind it as they are made.
+ */
+function CustomiseDialog({ open, surface, labels, hidden, onShow, onMove, onReset, onClose, returnFocus }: {
+  open: boolean; surface: EditingSurface; labels: readonly string[]; hidden: readonly string[];
+  onShow: (label: string, show: boolean) => void; onMove: (from: number, to: number) => void; onReset: () => void; onClose: () => void;
+  returnFocus: RefObject<HTMLElement | null>;
+}) {
+  const ref = useModalDialog(open, returnFocus);
+  return <dialog ref={ref} className="duplicate-dialog toolbox-customise" aria-label="Customise toolbox" onCancel={event => { event.preventDefault(); onClose(); }}>
+    {open && <>
+      <h2>{surface === 'notation' ? 'Music Notation tools' : 'Tablature tools'}</h2>
+      <ol className="toolbox-customise-list">
+        {labels.map((label, index) => <li key={label}>
+          <label><input type="checkbox" data-dialog-first={index ? undefined : ''} checked={!hidden.includes(label)}
+            onChange={event => onShow(label, event.currentTarget.checked)} /> Show {label}</label>
+          <span className="toolbox-customise-move">
+            <button type="button" aria-label={`Move ${label} up`} disabled={index === 0} onClick={() => onMove(index, index - 1)}>↑</button>
+            <button type="button" aria-label={`Move ${label} down`} disabled={index === labels.length - 1} onClick={() => onMove(index, index + 1)}>↓</button>
+          </span>
+        </li>)}
+      </ol>
+      <div className="duplicate-dialog-actions">
+        <button type="button" onClick={onReset}>Reset to default</button>
+        <button type="button" onClick={onClose}>Done</button>
+      </div>
+    </>}
+  </dialog>;
+}
+
 /** Contextual editing palette. All actions are dispatched through the shared EditorCommands table. */
 export function ContextualToolbox({ surface, commands, instrument, techniques = null, onHand }: ContextualToolboxProps) {
   const [query, setQuery] = useState('');
   const [opened, setOpened] = useState<Record<string, boolean>>({});
+  const [prefs, setPrefs] = useState<ToolboxPreferences>(readToolboxPreferences);
+  const [customising, setCustomising] = useState(false);
+  const [favouriteMenu, setFavouriteMenu] = useState<{ id: string; at: { x: number; y: number }; opener: HTMLElement } | null>(null);
+  const customiseButton = useRef<HTMLButtonElement>(null);
   const normalizedQuery = query.trim().toLocaleLowerCase();
+  const surfacePrefs = prefs[surface] ?? {};
+  const hidden = surfacePrefs.hidden ?? NO_NAMES;
+  // A favourite the app no longer has is skipped, and dropped the next time the favourites change.
+  const favourites = useMemo(() => (surfacePrefs.favourites ?? NO_NAMES).filter(id => commands[id]), [commands, surfacePrefs.favourites]);
+  const surfaceGroups = useMemo(() => surfaceGroupsOf(surface, instrument.kind), [instrument.kind, surface]);
+  const labels = useMemo(() => orderedLabels(surfaceGroups.map(group => group.label), surfacePrefs.order), [surfaceGroups, surfacePrefs.order]);
+
+  const update = (next: ToolboxPreferences) => {
+    setPrefs(next);
+    writeToolboxPreferences(next);
+  };
+  const toggleFavourite = (id: string) => {
+    update(withSurface(prefs, surface, { favourites: favourites.includes(id) ? favourites.filter(item => item !== id) : [...favourites, id] }));
+  };
+  const favouriteMenuCommands: EditorCommands = favouriteMenu ? {
+    [FAVOURITE_COMMAND]: {
+      label: favourites.includes(favouriteMenu.id) ? 'Remove from Favourites' : 'Add to Favourites',
+      run: () => toggleFavourite(favouriteMenu.id),
+    },
+  } : {};
+
   const groups = useMemo(() => {
-    const commonNotation: ToolboxGroup[] = NOTATION_GROUPS.filter(group => COMMON_NOTATION_LABELS.has(group.label))
-      .map(group => ({ label: group.label, ids: group.commands.map(command => command.id) }));
-
-    const notation: ToolboxGroup[] = NOTATION_GROUPS.filter(group => !COMMON_NOTATION_LABELS.has(group.label) && group.label !== 'Articulation')
-      .filter(group => group.label !== 'Pedal' || instrument.kind === 'piano')
-      .filter(group => group.label !== 'Bowing' || instrument.kind === 'bowed-string')
-      .filter(group => group.label !== 'Sticking' || instrument.kind === 'percussion')
-      .filter(group => group.label !== 'Drum' || instrument.kind === 'percussion')
-      .map(group => ({ label: group.label === 'Accidental' ? 'Pitch spelling' : group.label, ids: group.commands.map(command => command.id) }));
-
-    const artGroup: ToolboxGroup = { label: 'Articulation', sections: ARTICULATION_SECTIONS };
-    const stringMarkGroup: ToolboxGroup = { label: 'String techniques', ids: STRING_MARK_IDS, handTools: true };
-    const notationWithArticulation = [...commonNotation, artGroup, stringMarkGroup, ...notation];
-    const sharedGroups: ToolboxGroup[] = [
-      // This is useful for replacing a selected chord with a rest in one action.
-      { label: 'Note entry', ids: ['make-rest'] },
-      { label: 'Rhythm', ids: [...DURATION_COMMANDS, 'dotted', 'triplet', 'tuplet-2', 'tuplet-4', 'tuplet-5', 'tuplet-6', 'tuplet-7', 'tuplet-9', 'remove-triplet', 'grace', 'remove-grace'] },
-      { label: 'Connections', ids: ['tie'] },
-      { label: 'Text', ids: ['chord', 'lyric', 'section', 'words', 'lyrics-chords'] },
-    ];
-    const tabGroups: ToolboxGroup[] = [
-      { label: 'String techniques', ids: ['hammer-on', 'pull-off', 'slide', 'bend', 'tie'], handTools: true },
-    ];
-    const tabDynamics = commonNotation.filter(group => group.label === 'Dynamics' || group.label === 'Hairpin');
-    const selected = surface === 'tab'
-      ? [sharedGroups[1], ...tabGroups, sharedGroups[3], ...tabDynamics]
-      : [...sharedGroups.slice(0, 3), sharedGroups[3], ...notationWithArticulation];
-
-    return selected.flatMap(group => {
+    const byLabel = new Map(surfaceGroups.map(group => [group.label, group]));
+    // A hidden group is left out of the list, but a search still finds its tools.
+    const shown = labels.map(label => byLabel.get(label)!).filter(group => normalizedQuery || !hidden.includes(group.label));
+    const ordered = favourites.length ? [{ label: FAVOURITES_LABEL, ids: favourites }, ...shown] : shown;
+    return ordered.flatMap(group => {
       // Every group lists its commands either as sections or as ids.
       const sourceSections = group.sections ?? [{ ids: group.ids! }];
       const sections: RenderableSection[] = sourceSections.map(section => {
@@ -247,10 +327,12 @@ export function ContextualToolbox({ surface, commands, instrument, techniques = 
       const handQueryMatches = Boolean(onHand) && group.handTools && (!normalizedQuery || HAND_SEARCH_TERMS.some(term => term.includes(normalizedQuery)));
       return sections.length || handQueryMatches ? [{ label: group.label, sections, handTools: group.handTools }] : [];
     });
-  }, [commands, instrument.kind, normalizedQuery, onHand, query, surface]);
+  }, [commands, favourites, hidden, labels, normalizedQuery, onHand, query, surfaceGroups]);
 
   const showUnavailable = surface === 'tab' && !instrument.hasTabStaff;
   const hasMatchingTools = groups.length > 0;
+  // The favourites group is first and open by default, so the default-open count starts after it.
+  const firstDefaultPosition = groups[0]?.label === FAVOURITES_LABEL ? 1 : 0;
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
@@ -263,26 +345,43 @@ export function ContextualToolbox({ surface, commands, instrument, techniques = 
     buttons[next].focus();
   };
 
-  return <aside className="contextual-toolbox" aria-label="Editing tools" onKeyDown={onKeyDown}>
-    <header className="contextual-toolbox-header"><h2>TOOLBOX — {surface === 'notation' ? 'Music Notation' : 'Tablature'}</h2></header>
-    <label className="contextual-toolbox-search"><span aria-hidden="true">⌕</span><input type="search" value={query} onChange={event => setQuery(event.currentTarget.value)} placeholder="Find a tool…" aria-label={`Find a ${surface === 'notation' ? 'notation' : 'tablature'} tool`} /></label>
-    {showUnavailable
-      ? <p className="contextual-toolbox-unavailable" role="note">Tablature tools are unavailable because this part has no tablature staff.</p>
-      : <div className="contextual-toolbox-groups">
-        {groups.map((group, index) => <details key={`${group.label}:${normalizedQuery}`} className="contextual-toolbox-group"
-        open={Boolean(normalizedQuery) || (opened[group.label] ?? (index < 4 || Boolean(group.handTools && techniques)))}
-        onToggle={event => { if (!normalizedQuery) { const value = event.currentTarget.open; setOpened(current => ({ ...current, [group.label]: value })); } }}>
-        <summary>{group.label}</summary>
-        {group.sections.map((section, sectionIndex) => <section key={`${group.label}:${section.label ?? sectionIndex}`} className="contextual-toolbox-subgroup">
-          {section.label && <h3>{section.label}</h3>}
-          <div role="group" aria-label={section.label ? `${group.label}: ${section.label}` : group.label} className="contextual-toolbox-items">
-            {section.entries.map(entry => <ToolboxButton key={entry.id} entry={entry} />)}
-          </div>
-        </section>)}
-        {group.handTools && onHand && <HandTools techniques={techniques} onHand={onHand}
-          open={Boolean(normalizedQuery) || (opened['Hand fingering'] ?? Boolean(techniques))}
-          onToggle={value => { if (!normalizedQuery) setOpened(current => ({ ...current, 'Hand fingering': value })); }} />}
-      </details>)}{normalizedQuery && !hasMatchingTools && <p className="contextual-toolbox-empty">No tools match “{query}”.</p>}</div>}
-    {surface === 'notation' && <footer className="contextual-toolbox-footer"><span aria-hidden="true" className="contextual-toolbox-dot" />A–G to enter pitches</footer>}
-  </aside>;
+  // The toolbox's contextmenu events stop here, so no menu above it (the score's) opens too.
+  return <>
+    <aside className="contextual-toolbox" aria-label="Editing tools" onKeyDown={onKeyDown} onContextMenu={event => event.stopPropagation()}>
+      <header className="contextual-toolbox-header"><h2>TOOLBOX — {surface === 'notation' ? 'Music Notation' : 'Tablature'}</h2>
+        <button ref={customiseButton} type="button" className="contextual-toolbox-customise" aria-label="Customise toolbox"
+          onClick={() => setCustomising(true)}><Icon name="settings" size={16} /></button></header>
+      <label className="contextual-toolbox-search"><span aria-hidden="true">⌕</span><input type="search" value={query} onChange={event => setQuery(event.currentTarget.value)} placeholder="Find a tool…" aria-label={`Find a ${surface === 'notation' ? 'notation' : 'tablature'} tool`} /></label>
+      {showUnavailable
+        ? <p className="contextual-toolbox-unavailable" role="note">Tablature tools are unavailable because this part has no tablature staff.</p>
+        : <div className="contextual-toolbox-groups">
+          {groups.map((group, index) => <details key={`${group.label}:${normalizedQuery}`} className="contextual-toolbox-group"
+          open={Boolean(normalizedQuery) || (opened[group.label] ?? (group.label === FAVOURITES_LABEL || index - firstDefaultPosition < 4 || Boolean(group.handTools && techniques)))}
+          onToggle={event => { if (!normalizedQuery) { const value = event.currentTarget.open; setOpened(current => ({ ...current, [group.label]: value })); } }}>
+          <summary>{group.label}</summary>
+          {group.sections.map((section, sectionIndex) => <section key={`${group.label}:${section.label ?? sectionIndex}`} className="contextual-toolbox-subgroup">
+            {section.label && <h3>{section.label}</h3>}
+            <div role="group" aria-label={section.label ? `${group.label}: ${section.label}` : group.label} className="contextual-toolbox-items">
+              {section.entries.map(entry => <ToolboxButton key={entry.id} entry={entry}
+                onFavourite={(id, at, opener) => setFavouriteMenu({ id, at, opener })} />)}
+            </div>
+          </section>)}
+          {group.handTools && onHand && <HandTools techniques={techniques} onHand={onHand}
+            open={Boolean(normalizedQuery) || (opened['Hand fingering'] ?? Boolean(techniques))}
+            onToggle={value => { if (!normalizedQuery) setOpened(current => ({ ...current, 'Hand fingering': value })); }} />}
+        </details>)}{normalizedQuery && !hasMatchingTools && <p className="contextual-toolbox-empty">No tools match “{query}”.</p>}</div>}
+      {surface === 'notation' && <footer className="contextual-toolbox-footer"><span aria-hidden="true" className="contextual-toolbox-dot" />A–G to enter pitches</footer>}
+    </aside>
+    <CustomiseDialog open={customising} surface={surface} labels={labels} hidden={hidden}
+      onShow={(label, show) => update(withSurface(prefs, surface, { hidden: show ? hidden.filter(item => item !== label) : [...hidden, label] }))}
+      onMove={(from, to) => {
+        const order = [...labels];
+        [order[from], order[to]] = [order[to], order[from]];
+        update(withSurface(prefs, surface, { order }));
+      }}
+      onReset={() => update(withoutSurface(prefs, surface))}
+      onClose={() => setCustomising(false)} returnFocus={customiseButton} />
+    <ContextMenu at={favouriteMenu?.at ?? null} entries={FAVOURITE_ENTRIES} commands={favouriteMenuCommands} label="Tool actions"
+      onClose={() => { const opener = favouriteMenu?.opener; setFavouriteMenu(null); if (opener?.isConnected) opener.focus({ preventScroll: true }); }} />
+  </>;
 }
