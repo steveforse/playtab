@@ -437,15 +437,20 @@ module Tef2
         texts: texts,
         time_signature_changes: {}
       }
-      raster_technique_texts = raster_technique_texts(
-        pixels, width, height, x0, x1, pixel_top, page, scale_x, scale_y, directory,
-        ocr_threshold: ocr_threshold
-      )
+      # The technique labels are read by Tesseract in another process while the
+      # events are read; the events need them only once they are read.
+      technique_read = PdfCommand.background do
+        raster_technique_texts(
+          pixels, width, height, x0, x1, pixel_top, page, scale_x, scale_y, directory,
+          ocr_threshold: ocr_threshold
+        )
+      end
       system[:events] = raster_events(
         pixels, width, height, x0, x1, pixel_top, pixel_bottom,
-        line_pixels, bars, page, scale_x, scale_y, directory, texts: texts + raster_technique_texts,
+        line_pixels, bars, page, scale_x, scale_y, directory, texts: texts, technique_read: technique_read,
         ocr_threshold: ocr_threshold
       )
+      raster_technique_texts = technique_read.value
       raster_fingering_texts = raster_fingering_texts(
         pixels, width, height, x0, pixel_bottom, page, scale_x, scale_y
       )
@@ -655,7 +660,7 @@ module Tef2
     end
 
     def raster_events(pixels, width, height, x0, x1, pixel_top, pixel_bottom, line_pixels, bars, page, scale_x, scale_y,
-                      directory, texts: [], ocr_threshold: OCR_PIXEL)
+                      directory, texts: [], technique_read: nil, ocr_threshold: OCR_PIXEL)
       crop_y = [ pixel_top - 18, 0 ].max
       crop_bottom = [ pixel_bottom + 8, height - 1 ].min
       crop_x = x0
@@ -676,14 +681,17 @@ module Tef2
           component[:area] >= MIN_COMPONENT_AREA
       end
       components = merge_staff_fragments(raw_components)
+      glyph_groups = raster_glyph_groups(raw_components, crop_y, line_pixels, gray_scan: ocr_threshold == GRAY_OCR_PIXEL)
+      # The glyph groups read does not depend on the grid's reads, so the two
+      # Tesseract processes run together.
+      glyph_read = PdfCommand.background do
+        ocr_glyph_groups(glyph_groups, pixels, width, crop_x, line_pixels, directory, threshold: ocr_threshold)
+      end
       values = ocr_components(
         components, directory, pixels, width, crop_x, crop_y, threshold: ocr_threshold,
         min_height: ((line_pixels.last - line_pixels.first) / 4.0 * 0.6).round
       )
-      glyph_groups = raster_glyph_groups(raw_components, crop_y, line_pixels, gray_scan: ocr_threshold == GRAY_OCR_PIXEL)
-      glyph_values = ocr_glyph_groups(
-        glyph_groups, pixels, width, crop_x, line_pixels, directory, threshold: ocr_threshold
-      )
+      glyph_values = glyph_read.value
       if ocr_threshold == GRAY_OCR_PIXEL
         recover_gray_digit_values!(values, components, binary, crop_width, glyph_groups, glyph_values, crop_y, line_pixels)
       end
@@ -751,7 +759,7 @@ module Tef2
       if ocr_threshold == GRAY_OCR_PIXEL
         recover_gray_slide_origins!(notes, pixels, width, crop_x, line_pixels, scale_x)
         recover_gray_slide_destinations!(notes, pixels, width, crop_x, line_pixels, scale_x)
-        recover_gray_pull_off_frets!(notes, texts)
+        recover_gray_pull_off_frets!(notes, texts + (technique_read ? technique_read.value : []))
         notes = remove_gray_grace_artifacts(notes)
       end
       events = []
