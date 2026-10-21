@@ -4,6 +4,8 @@ require "pdf/reader"
 require "set"
 require "stringio"
 
+require "tef2/pdf_command"
+
 module Tef2
   # Recognizes the positioned text and tablature geometry in vector PDFs.
   #
@@ -202,7 +204,7 @@ module Tef2
     end
 
     def self.recognize(data, filename: "")
-      new.recognize(data, filename: filename)
+      PdfCommand.within_deadline { new.recognize(data, filename: filename) }
     end
 
     def recognize(data, filename: "")

@@ -6,6 +6,7 @@ require "stringio"
 require "zlib"
 require "tempfile"
 require "tmpdir"
+require "tef2/pdf_command"
 require "tef2/pdf_recognizer"
 
 module Tef2
@@ -25,7 +26,7 @@ module Tef2
     CHORD_WHITELIST = "ABCDEFGm"
 
     def self.recognize(data, filename: "")
-      new.recognize(data, filename: filename)
+      PdfCommand.within_deadline { new.recognize(data, filename: filename) }
     end
 
     def recognize(data, filename: "")
@@ -614,7 +615,7 @@ module Tef2
         rows = glyph_png(glyph).map { |row| row.map { |value| value.positive? ? 0 : 255 } }
         File.binwrite(file.path, to_png(rows.length, rows.first.length, rows))
         file.flush
-        output, status = Open3.capture2("tesseract", file.path, "stdout", "--psm", "10",
+        output, _error, status = PdfCommand.capture3("tesseract", file.path, "stdout", "--psm", "10",
           "-c", "tessedit_char_whitelist=#{whitelist}")
         next unless status.success?
 
@@ -654,14 +655,14 @@ module Tef2
         image_prefix = File.join(directory, "header")
         image_path = "#{image_prefix}.png"
         File.binwrite(pdf_path, data)
-        _output, status = Open3.capture2e(
+        _output, status = PdfCommand.capture2e(
           "pdftoppm", "-f", "1", "-l", "1", "-r", HEADER_RENDER_DPI.to_s,
           "-png", "-singlefile", "-x", "0", "-y", "0",
           "-W", pixel_width.to_s, "-H", pixel_height.to_s, pdf_path, image_prefix
         )
         return {} unless status.success? && File.file?(image_path)
 
-        output, status = Open3.capture2e("tesseract", image_path, "stdout", "--psm", "6", "tsv")
+        output, status = PdfCommand.capture2e("tesseract", image_path, "stdout", "--psm", "6", "tsv")
         return {} unless status.success?
 
         metadata_from_header_lines(ocr_lines(output))
@@ -732,6 +733,7 @@ module Tef2
       header = header_metadata(data, receivers.find { |candidate| (recover_staffs(candidate) & [ systems.first ]).any? }, systems.first)
 
       systems.each do |system|
+        PdfCommand.check_deadline!
         receiver = receivers.find { |candidate| (recover_staffs(candidate) & [ system ]).any? }
         raise Error, "Internal vector recognition error." if receiver.nil?
 
