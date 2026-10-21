@@ -24,6 +24,8 @@ module Tef2
     OCR_PIXEL = 150
     GRAY_OCR_PIXEL = 130
     MIN_STAFF_COVERAGE = 0.12
+    # A final staff of two measures is about a fifth of the page width.
+    MIN_STAFF_WIDTH_RATIO = 0.2
     MIN_LINE_RUN_RATIO = 0.30
     LINE_BRIDGE_PX = 40
     # Fret digits blank the staff line around them, so on a dense line the
@@ -286,7 +288,7 @@ module Tef2
       pixel_top = line_pixels.first
       pixel_bottom = line_pixels.last
       x0, x1 = horizontal_extent(pixels, width, line_pixels, staff_threshold)
-      return if x1 - x0 < width * 0.25
+      return if x1 - x0 < width * MIN_STAFF_WIDTH_RATIO
 
       boundary_clusters = raster_boundary_clusters(
         pixels, width, height, pixel_top, pixel_bottom, x0, x1, line_pixels

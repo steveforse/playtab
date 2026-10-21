@@ -143,4 +143,27 @@ class Tef2PdfRasterGeometryTest < ActiveSupport::TestCase
     assert_equal [ 40, 120, 300 ], call(:merge_staff_groups, strict, relaxed).map { |group| group.first[:y] }
     assert_equal [ 40, 300 ], call(:merge_staff_groups, [ line.(40) ], relaxed).map { |group| group.first[:y] }
   end
+
+  test "a two-measure final staff about a fifth of the page wide is built as a system" do
+    width = 500
+    height = 240
+    pixels = "\xff".b * (width * height)
+    lines = [ 40, 76, 112, 148, 184 ]
+    lines.each { |y| (50...160).each { |x| pixels.setbyte(y * width + x, 0) } }
+    [ 50, 105, 160 ].each { |x| (40..184).each { |y| pixels.setbyte(y * width + x, 0) } }
+    recognizer = Tef2::PdfRasterRecognizer.new
+    group = lines.map { |y| { y: y, x0: 0, x1: width - 1 } }
+    page = Struct.new(:width, :height).new(width * 0.5, height * 0.5)
+    stubs = { raster_events: [ { x: 60, notes: [] } ], raster_technique_texts: [], raster_fingering_texts: [] }
+    system = nil
+    recognizer.stub(:raster_events, stubs[:raster_events]) do
+      recognizer.stub(:raster_technique_texts, []) do
+        recognizer.stub(:raster_fingering_texts, []) do
+          system = recognizer.send(:build_system, pixels, width, height, page, 0, group, 1.0, 1.0, [], nil)
+        end
+      end
+    end
+    assert system, "a 24% wide staff with barlines at both ends should not be dropped"
+    assert_equal [ 50, 105, 160 ], system[:bars].map(&:round)
+  end
 end
