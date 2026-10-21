@@ -101,9 +101,25 @@ export function readToolboxPreferences(): ToolboxPreferences {
 const writeDelayMs = 400;
 let pendingWrite: ReturnType<typeof setTimeout> | undefined;
 
+/**
+ * The page's copy of the account is read again whenever the toolbox mounts, so
+ * it takes each write too: otherwise leaving and re-entering edit mode would
+ * bring back the choices the page loaded with.
+ */
+const updateAccountCopy = (settings: ToolboxPreferences) => {
+  const root = document.getElementById('playtab-root');
+  const raw = root?.dataset.preferences;
+  if (!root || !raw) return;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (isObject(parsed)) root.dataset.preferences = JSON.stringify({ ...parsed, toolbox: settings });
+  } catch { /* unreadable: the local copy stands */ }
+};
+
 export function writeToolboxPreferences(prefs: ToolboxPreferences): void {
   const settings = normaliseToolboxPreferences(prefs);
   try { window.localStorage.setItem(storageKey, JSON.stringify(settings)); } catch { /* storage unavailable */ }
+  updateAccountCopy(settings);
   clearTimeout(pendingWrite);
   pendingWrite = setTimeout(() => {
     void apiRequest('/api/account', { method: 'PATCH', body: JSON.stringify({ preferences: { toolbox: settings } }) })

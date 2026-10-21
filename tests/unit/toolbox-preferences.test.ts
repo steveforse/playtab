@@ -141,4 +141,19 @@ describe('toolbox preferences', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(window.localStorage.getItem('playtab:toolbox')).toBe(JSON.stringify({ tab: { hidden: ['Text'] } }));
   });
+
+  it("updates the page's copy of the account, so a toolbox mounted later reads the new choices", () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({}) }) as Response));
+    renderAccount(JSON.stringify({ colorMode: 'dark', toolbox: { tab: { hidden: ['Text'] } } }));
+    writeToolboxPreferences({ tab: { hidden: ['Rhythm'] } });
+    expect(readToolboxPreferences()).toEqual({ tab: { hidden: ['Rhythm'] } });
+    expect(JSON.parse(document.getElementById('playtab-root')!.dataset.preferences!).colorMode).toBe('dark');
+
+    document.getElementById('playtab-root')!.dataset.preferences = '[]';
+    writeToolboxPreferences({ tab: {} });
+    expect(document.getElementById('playtab-root')!.dataset.preferences).toBe('[]');
+    document.getElementById('playtab-root')!.dataset.preferences = '{';
+    writeToolboxPreferences({ tab: {} });
+    expect(document.getElementById('playtab-root')!.dataset.preferences).toBe('{');
+  });
 });
