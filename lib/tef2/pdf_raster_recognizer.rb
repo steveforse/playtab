@@ -220,8 +220,11 @@ module Tef2
       scale_y = size.height.to_f / image.height
       gray = image.colourspace(:b_w)
       pixels = gray.write_to_memory
+      # The words are read by Tesseract in another process while the staff lines
+      # are found in Ruby.
+      words = PdfCommand.background { page_texts(image_path, size, scale_x, scale_y) }
       staff_threshold, groups = staff_groups_for_page(pixels, gray.width, gray.height)
-      texts = page_texts(image_path, size, scale_x, scale_y)
+      texts = words.value
       { page: size, page_index: page_index, directory: directory, pixels: pixels, width: gray.width,
         height: gray.height, scale_x: scale_x, scale_y: scale_y, staff_threshold: staff_threshold,
         groups: groups, texts: texts }

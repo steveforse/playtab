@@ -168,6 +168,18 @@ module Tef2
     end
     private_class_method :build_error
 
+    # Runs the block on a thread while this one keeps working, for a Tesseract
+    # read that waits on its own process. The thread keeps this thread's
+    # deadline; its value (or error) comes from Thread#value.
+    def self.background(&block)
+      deadline = Thread.current[THREAD_KEY]
+      Thread.new do
+        Thread.current.report_on_exception = false
+        Thread.current[THREAD_KEY] = deadline
+        block.call
+      end
+    end
+
     # Maps the items on a few threads, for work that mostly waits on a
     # Tesseract process rather than running Ruby. Results keep item order, and
     # each thread keeps this thread's deadline. Errors are raised on join.
