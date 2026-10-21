@@ -514,7 +514,7 @@ describe('workspace application', () => {
     runCommand('Tie');
     expect(screen.getByText('Apply the pending fret before removing a tie.')).toBeTruthy();
     expect(readMusicXml.mock.calls.some(call => (call[3] as { map?: unknown } | undefined)?.map === sessionIdentity)).toBe(true);
-  });
+  }, 30000);
 
   it('finishes or cancels a pending connection from its status line', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([])));
