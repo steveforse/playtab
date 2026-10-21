@@ -42,6 +42,15 @@ WIDE_OFFSETS = (-4..4).to_a.freeze
 CONTENT_KEY = ->(note) { [ note.string, note.fret ] }
 TIMED_KEY = ->(note) { [ note.string, note.fret, note.position ] }
 
+# Positions are compared on a 1/96 quarter grid. The PDF builder rounds some
+# triplet durations by one tick of 960 per quarter, which would otherwise miss
+# exact-start matches that are right to the grid.
+POSITION_GRID = 96
+
+def snap(position)
+  Rational((position * POSITION_GRID).round, POSITION_GRID)
+end
+
 # Guitar Pro truth from script/gp_notes.mjs. Its starts are "ticks/960". Its
 # tuning is top line first, but MusicXML staff-tuning lines (which both builders
 # write, and MusicXmlReader reads in line order) run from the lowest string up.
@@ -51,7 +60,7 @@ def guitar_pro_truth(path)
     measures: data.fetch("measures").size,
     notes: data.fetch("notes").map do |note|
       TabNote.new(measure: note["measure"], string: note["string"], fret: note["fret"],
-                  position: Rational(note["start"]))
+                  position: snap(Rational(note["start"])))
     end,
     time_signatures: data.fetch("measures").map { |measure| measure["timeSignature"] },
     tuning: data.fetch("tuning").reverse
@@ -79,7 +88,7 @@ def musicxml_score(xml)
 
     fret = event[:node].at_xpath("./fret|./notations/technical/fret")&.text || "0"
     TabNote.new(measure: event[:measure], string: string.to_i, fret: fret.to_i,
-                position: Rational(event[:position], divisions))
+                position: snap(Rational(event[:position], divisions)))
   end
   Score.new(
     measures: measures.size,
