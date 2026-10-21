@@ -54,9 +54,9 @@ module Tef2
     def self.capture3(*command)
       Open3.popen3(*tesseract_env(command)) do |stdin, stdout, stderr, waiter|
         stdin.close
-        out = Thread.new { stdout.read }
-        err = Thread.new { stderr.read }
-        wait_or_kill!(waiter, command)
+        out = reader(stdout)
+        err = reader(stderr)
+        wait_or_kill!(waiter, command, [ out, err ])
         [ out.value, err.value, waiter.value ]
       end
     end
@@ -65,8 +65,8 @@ module Tef2
     def self.capture2e(*command)
       Open3.popen2e(*tesseract_env(command)) do |stdin, output, waiter|
         stdin.close
-        text = Thread.new { output.read }
-        wait_or_kill!(waiter, command)
+        text = reader(output)
+        wait_or_kill!(waiter, command, [ text ])
         [ text.value, waiter.value ]
       end
     end
@@ -128,7 +128,14 @@ module Tef2
     end
     private_class_method :tesseract_env
 
-    def self.wait_or_kill!(waiter, command)
+    # A pipe reader. A killed command's pipe can stay open in a process it
+    # started, so the reader is stopped quietly when the deadline passes.
+    def self.reader(stream)
+      Thread.new { stream.read }.tap { |thread| thread.report_on_exception = false }
+    end
+    private_class_method :reader
+
+    def self.wait_or_kill!(waiter, command, readers)
       deadline = Thread.current[THREAD_KEY]
       limit = deadline && [ deadline[:at] - Process.clock_gettime(Process::CLOCK_MONOTONIC), 0 ].max
       return if waiter.join(limit)
@@ -139,6 +146,7 @@ module Tef2
         nil # the command exited just before the deadline check
       end
       waiter.join
+      readers.each { |thread| thread.kill unless thread.join(1) }
       raise PdfRecognizer::Error, expired_message(deadline[:seconds])
     end
     private_class_method :wait_or_kill!
