@@ -100,6 +100,18 @@ export function readToolboxPreferences(): ToolboxPreferences {
 // A run of toggles writes once the movement settles, as appearance.ts does for its slider.
 const writeDelayMs = 400;
 let pendingWrite: ReturnType<typeof setTimeout> | undefined;
+let unsent: ToolboxPreferences | undefined;
+
+// keepalive lets the request outlive the page, so a change made just before a
+// reload still reaches the account the reloaded page reads first.
+const sendUnsent = () => {
+  clearTimeout(pendingWrite);
+  if (!unsent) return;
+  const toolbox = unsent;
+  unsent = undefined;
+  void apiRequest('/api/account', { method: 'PATCH', keepalive: true, body: JSON.stringify({ preferences: { toolbox } }) })
+    .catch(() => { /* the local copy stands; the next change retries */ });
+};
 
 /**
  * The page's copy of the account is read again whenever the toolbox mounts, so
@@ -120,9 +132,9 @@ export function writeToolboxPreferences(prefs: ToolboxPreferences): void {
   const settings = normaliseToolboxPreferences(prefs);
   try { window.localStorage.setItem(storageKey, JSON.stringify(settings)); } catch { /* storage unavailable */ }
   updateAccountCopy(settings);
+  // The same listener is added once however often this runs.
+  window.addEventListener('pagehide', sendUnsent);
+  unsent = settings;
   clearTimeout(pendingWrite);
-  pendingWrite = setTimeout(() => {
-    void apiRequest('/api/account', { method: 'PATCH', body: JSON.stringify({ preferences: { toolbox: settings } }) })
-      .catch(() => { /* the local copy stands; the next change retries */ });
-  }, writeDelayMs);
+  pendingWrite = setTimeout(sendUnsent, writeDelayMs);
 }

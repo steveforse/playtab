@@ -156,4 +156,18 @@ describe('toolbox preferences', () => {
     writeToolboxPreferences({ tab: {} });
     expect(document.getElementById('playtab-root')!.dataset.preferences).toBe('{');
   });
+
+  it('sends an unsent change at once when the page goes away, so a reload reads it from the account', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({}) }) as Response);
+    vi.stubGlobal('fetch', fetchMock);
+    vi.useFakeTimers();
+    writeToolboxPreferences({ tab: { favourites: ['tie'] } });
+    window.dispatchEvent(new Event('pagehide'));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]).toEqual(['/api/account', expect.objectContaining({ keepalive: true })]);
+
+    await vi.advanceTimersByTimeAsync(500);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

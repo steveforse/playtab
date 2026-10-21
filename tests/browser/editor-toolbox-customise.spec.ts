@@ -21,7 +21,16 @@ const listedGroups = (page: Page) => dialog(page).locator('li label').allTextCon
 const summaries = (page: Page) => toolbox(page).locator('.contextual-toolbox-group > summary').allTextContents()
   .then(labels => labels.map(label => label.trim()));
 
-test('the toolbox is customised from its dialog: hide, move, favourite, reload and reset', async ({ page }) => {
+// Its own account: the suite shares one, and a run that stopped before the reset would leave its toolbox changed for every other spec.
+test('the toolbox is customised from its dialog: hide, move, favourite, reload and reset', async ({ browser }) => {
+  const context = await browser.newContext({ storageState: undefined });
+  const page = await context.newPage();
+  await page.goto('/signup');
+  await page.getByLabel('Email address').fill(`toolbox-${Date.now()}@example.com`);
+  await page.getByLabel('Password', { exact: true }).fill('password');
+  await page.getByLabel('Repeat password').fill('password');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await page.waitForURL('/');
   await openNotationEditor(page);
   await expect(toolbox(page).getByRole('heading', { name: 'TOOLBOX — Music Notation' })).toBeVisible();
 
@@ -75,6 +84,7 @@ test('the toolbox is customised from its dialog: hide, move, favourite, reload a
   await expect(dialog(page).getByRole('checkbox', { name: 'Show Rhythm' })).toBeChecked();
   await dialog(page).getByRole('button', { name: 'Done' }).click();
   await expect(dialog(page)).toBeHidden();
+  await context.close();
 });
 
 test('the customise button works on a phone, where the toolbox is a sheet', async ({ page }) => {
