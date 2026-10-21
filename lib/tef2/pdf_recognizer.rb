@@ -65,6 +65,9 @@ module Tef2
     }.freeze
     MAX_TECHNIQUE_MEASURE_GAP = 3
 
+    # Glyph widths (font units) of the Tef265 sharp sign; the flat is 198.
+    SHARP_SIGN_WIDTHS = [ 211, 260 ].freeze
+
     class PageReceiver < PDF::Reader::PageTextReceiver
       attr_reader :segments, :time_signature_symbols, :curve_boxes
 
@@ -82,7 +85,7 @@ module Tef2
       def show_text(string)
         origin = state.trm_transform_point(0, 0)
         if string == "!"
-          @flat_symbols << { x: origin.x, y: origin.y, text: string }
+          @flat_symbols << { x: origin.x, y: origin.y, text: string, sharp: sharp_sign? }
         end
         if string.length == 1 && TIME_SIGNATURE_CODES.cover?(string.ord) && state.respond_to?(:current_font)
           @time_signature_symbols << {
@@ -93,6 +96,17 @@ module Tef2
           }
         end
         super
+      end
+
+      # TablEdit's Tef265 font draws both accidentals of a chord name at code
+      # 0x21 ("!"), in different subsets: the flat is 198 units wide, the sharp
+      # 224. Over the Brainjo PDFs the narrow sign follows only A, B and E, the
+      # wide one F, C, G, D and A.
+      def sharp_sign?
+        font = state.current_font
+        font.basefont.to_s.end_with?("Tef265") && font.glyph_width(33).to_f.between?(SHARP_SIGN_WIDTHS.first, SHARP_SIGN_WIDTHS.last)
+      rescue StandardError
+        false
       end
 
       def time_signature
@@ -468,7 +482,7 @@ module Tef2
           next unless item[:text].match?(/\A[A-Ga-g]\s+(?:Maj|Min|maj|min|m|M|dim|aug|sus\d*)\z/)
 
           match = item[:text].match(/\A([A-Ga-g])\s+(.*)\z/)
-          item[:text] = "#{match[1]}! #{match[2]}"
+          item[:text] = "#{match[1]}#{symbol[:sharp] ? "#" : "!"} #{match[2]}"
           break
         end
       end

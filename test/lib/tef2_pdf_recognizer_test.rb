@@ -45,6 +45,35 @@ class Tef2PdfRecognizerTest < ActiveSupport::TestCase
     end
   end
 
+  test "a chord name's accidental is a sharp or a flat by its sign's glyph" do
+    runs = [ FakeRun.new(20, 200, "F Maj", 10), FakeRun.new(90, 200, "B min", 10) ]
+    page = FakePage.new(runs, [], 612, 792, [ { x: 28, y: 200, text: "!", sharp: true }, { x: 98, y: 200, text: "!", sharp: false } ])
+    receiver = FakeReceiver.new
+    receiver.define_singleton_method(:time_signature_markers) { [] }
+    receiver.define_singleton_method(:time_signature) { nil }
+    Tef2::PdfRecognizer::PageReceiver.stub(:new, receiver) do
+      texts = Tef2::PdfRecognizer.new.send(:read_page, page)[:texts].map { |item| item[:text] }
+      assert_equal [ "F# Maj", "B! min" ], texts
+    end
+    assert_equal "F# Maj", Tef2::PdfRecognizer.new.send(:normalize_chord, "F# Maj")
+    assert_equal "Bb min", Tef2::PdfRecognizer.new.send(:normalize_chord, "B! min")
+
+    receiver = Tef2::PdfRecognizer::PageReceiver.new
+    sign = lambda do |basefont, width|
+      font = Object.new
+      font.define_singleton_method(:basefont) { basefont }
+      font.define_singleton_method(:glyph_width) { |_code| width }
+      state = Object.new
+      state.define_singleton_method(:current_font) { font }
+      receiver.instance_variable_set(:@state, state)
+      receiver.sharp_sign?
+    end
+    assert sign.call(:"AAAAAF+Tef265", 224.0)
+    assert_not sign.call(:"XKYECB+Tef265", 198.0)
+    assert_not sign.call(:"ABCDEF+Helvetica", 224.0)
+    assert_not sign.call(:"AAAAAF+Tef265", nil)
+  end
+
   test "recognizes a bounded score, metadata, lyrics, and selectable tempo" do
     page = staff_page(
       title: "Demo",
@@ -868,7 +897,7 @@ class Tef2PdfRecognizerTest < ActiveSupport::TestCase
     receiver.show_text("$")
     receiver.show_text("%")
     receiver.show_text("ordinary text")
-    assert_equal [ { x: 2, y: 3, text: "!" } ], receiver.flat_symbols
+    assert_equal [ { x: 2, y: 3, text: "!", sharp: false } ], receiver.flat_symbols
     assert_equal [ 33, 35, 36, 37 ], receiver.time_signature_symbols.map { |symbol| symbol[:code] }
     receiver.begin_new_subpath(10, 20)
     receiver.append_line(30, 40)
