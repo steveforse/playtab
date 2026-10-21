@@ -36,6 +36,10 @@ module Tef2
     MAX_SYSTEM_EDGE_VARIANCE = 8
     MAX_MULTI_DIGIT_FRET_GAP = 6.5
     TIME_SIGNATURE_CODES = (33..37).freeze
+    # The Guitar Pro symbol font ("Guitar Pro 5", "Guitar-Pro-5", subset names
+    # carry a prefix) draws fret digit n at code 0x21 + n.
+    GUITAR_PRO_FONT_NAME = /Guitar[- ]?Pro/i
+    GUITAR_PRO_DIGIT_CODES = (0x21..0x2A).freeze
     PDF_REST_GLYPHS = [ "\uF051" ].freeze
     # TablEdit lays a measure out on a grid of its smallest subdivision. Its
     # notation scale is fixed, so a 16th-note grid cell is under 15pt wide and
@@ -103,6 +107,35 @@ module Tef2
           }
         end
         super
+      end
+
+      # pdf-reader decodes each glyph in internal_show_text (both Tj and TJ
+      # arrive there), so the Guitar Pro digits are rewritten on the runs it
+      # just appended. Guitar Pro 5 prints fret n in a symbol font at code
+      # 0x21 + n (confirmed on printed fret numbers in several producers); the
+      # subset fonts carry no glyph names, so the code is the only key.
+      private def internal_show_text(string)
+        guitar_pro = guitar_pro_font?
+        first = @characters.length
+        super
+        return unless guitar_pro
+
+        (first...@characters.length).each do |index|
+          run = @characters[index]
+          @characters[index] = PDF::Reader::TextRun.new(run.x, run.y, run.width, run.font_size, guitar_pro_digits(run.text))
+        end
+      end
+
+      def guitar_pro_digits(text)
+        text.each_char.map do |char|
+          GUITAR_PRO_DIGIT_CODES.cover?(char.ord) ? (char.ord - GUITAR_PRO_DIGIT_CODES.first).to_s : char
+        end.join
+      end
+
+      def guitar_pro_font?
+        state.current_font.basefont.to_s.match?(GUITAR_PRO_FONT_NAME)
+      rescue StandardError
+        false
       end
 
       # TablEdit's Tef265 font draws both accidentals of a chord name at code
@@ -741,8 +774,12 @@ module Tef2
           item[:x].between?(start + 10, finish - 2) && item[:y].between?(top - 5, bottom + 5)
         end
         note_text = merge_multi_digit_frets(note_candidates).filter_map do |item|
-          nearest = (0...5).min_by { |index| (item[:y] - row_positions[index]).abs }
-          next unless (item[:y] - row_positions[nearest] + 3.6).abs <= 5.5
+          # The digit's centre is its baseline plus 3.6pt. Pick the string by
+          # that centre: a producer that prints the digit above its line
+          # (Quartz) would otherwise be read one string too high.
+          centre = item[:y] + 3.6
+          nearest = (0...5).min_by { |index| (centre - row_positions[index]).abs }
+          next unless (centre - row_positions[nearest]).abs <= 5.5
 
           if item[:text].match?(/\A\(?\d{1,2}\)?\z/)
             { x: item[:x], y: item[:y], string: nearest, fret: item[:text].delete("()").to_i, dead: false,
