@@ -166,4 +166,20 @@ class Tef2PdfRasterGeometryTest < ActiveSupport::TestCase
     assert system, "a 24% wide staff with barlines at both ends should not be dropped"
     assert_equal [ 50, 105, 160 ], system[:bars].map(&:round)
   end
+
+  test "an unread thin stroke is a 1, while a ring or a wide mark is not" do
+    width = 60
+    height = 40
+    binary = "\xff".b * (width * height)
+    paint = ->(xs, ys) { xs.each { |x| ys.each { |y| binary.setbyte(y * width + x, 0) } } }
+    paint.call((3..14), (5..10))
+    paint.call((9..11), (5..29))
+    paint.call((20..31), (5..29))
+    (23..28).each { |x| (9..25).each { |y| binary.setbyte(y * width + x, 255) } }
+    paint.call((40..56), (5..29))
+    stroke, ring, wide = call(:connected_components, binary, width, height).sort_by { |component| component[:x] }
+    assert call(:unread_one_shape?, stroke, binary, width)
+    refute call(:unread_one_shape?, ring, binary, width)
+    refute call(:unread_one_shape?, wide, binary, width)
+  end
 end
