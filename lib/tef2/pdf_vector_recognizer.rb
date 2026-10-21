@@ -645,17 +645,22 @@ module Tef2
     end
 
     # Reads the glyphs label_digit will ask about (those geometry leaves at 3 or
-    # 5) into the cache. Each Tesseract read is its own process, so the reads
-    # run on a few threads and overlap while they wait. A read that fails is
-    # not cached, so ocr_shape still tries it again later, as before.
+    # 5) into the cache.
     def prefetch_digit_reads(shapes)
+      prefetch_shape_reads(shapes.select { |shape| [ 3, 5 ].include?(digit_from_geometry(shape)) }, DIGIT_WHITELIST)
+    end
+
+    # Reads the glyphs ocr_shape will be asked about with whitelist into the
+    # cache. Each Tesseract read is its own process, so the reads run on a few
+    # threads and overlap while they wait. A read that fails is not cached, so
+    # ocr_shape still tries it again later, as before.
+    def prefetch_shape_reads(shapes, whitelist)
       return unless tesseract_available?
 
       @ocr_cache ||= {}
-      pending = shapes.select { |shape| [ 3, 5 ].include?(digit_from_geometry(shape)) }
-      jobs = pending.map { |shape| [ [ glyph_signature(shape.flatten(1)), DIGIT_WHITELIST ], shape ] }
+      jobs = shapes.map { |shape| [ [ glyph_signature(shape.flatten(1)), whitelist ], shape ] }
       jobs = jobs.uniq(&:first).reject { |key, _| @ocr_cache.key?(key) }
-      PdfCommand.thread_map(jobs, workers: 4) { |(_key, shape)| read_shape(shape, DIGIT_WHITELIST) }.each_with_index do |read, index|
+      PdfCommand.thread_map(jobs, workers: 4) { |(_key, shape)| read_shape(shape, whitelist) }.each_with_index do |read, index|
         @ocr_cache[jobs[index].first] = read[:value] if read
       end
     end
@@ -1046,6 +1051,10 @@ module Tef2
         x.between?(system[:x0] - 10, system[:x1] + 10) && y.between?(system[:top] + 24, system[:top] + 40)
       end
       shapes, instances = cluster_glyphs(receiver, in_zone)
+      prefetch_shape_reads(
+        instances.map { |instance| shapes[instance[:shape]] }.reject { |glyph| tabl_edit_outline_letter(glyph) },
+        CHORD_WHITELIST
+      )
       letters = instances.filter_map do |instance|
         name = tabl_edit_outline_letter(shapes[instance[:shape]]) || ocr_shape(shapes[instance[:shape]], CHORD_WHITELIST)
         next if name.nil? || name.empty?
@@ -1211,6 +1220,10 @@ module Tef2
       end
       shapes, instances = cluster_glyphs(receiver, in_zone)
       instances = instances.select { |instance| instance[:y] <= system[:top] + 15.5 }
+      prefetch_shape_reads(
+        instances.map { |instance| shapes[instance[:shape]] }.reject { |glyph| tabl_edit_outline_technique(glyph) },
+        "PH"
+      )
       instances.each do |instance|
         mark = tabl_edit_outline_technique(shapes[instance[:shape]]) || ocr_shape(shapes[instance[:shape]], "PH")
         next if mark.nil?

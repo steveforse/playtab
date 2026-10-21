@@ -100,6 +100,28 @@ class Tef2PdfVectorRecognizerTest < ActiveSupport::TestCase
     end
   end
 
+  test "prefetch reads each shape once and leaves a failed read for ocr_shape to retry" do
+    recognizer = Tef2::PdfVectorRecognizer.new
+    recognizer.instance_variable_set(:@tesseract_available, true)
+    d = profile(388, 6, 10)
+    m = profile(324, 9, 7)
+    reads = Hash.new(0)
+    reader = lambda do |shape, whitelist|
+      reads[[ shape.equal?(d) ? "d" : "m", whitelist ]] += 1
+      shape.equal?(m) ? nil : { value: "D" }
+    end
+
+    recognizer.stub(:read_shape, reader) do
+      recognizer.send(:prefetch_shape_reads, [ d, d, m ], "ABC")
+
+      assert_equal({ [ "d", "ABC" ] => 1, [ "m", "ABC" ] => 1 }, reads)
+      assert_equal "D", recognizer.send(:ocr_shape, d, "ABC")
+      assert_nil recognizer.send(:ocr_shape, m, "ABC")
+      assert_equal 1, reads[[ "d", "ABC" ]]
+      assert_equal 2, reads[[ "m", "ABC" ]]
+    end
+  end
+
   test "groups chord letters and attaches vector techniques" do
     recognizer = Tef2::PdfVectorRecognizer.new
     system = { top: 100, bottom: 140, x0: 10, x1: 200, lines: [ 100, 110, 120, 130, 140 ] }
