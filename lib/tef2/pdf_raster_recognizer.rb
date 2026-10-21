@@ -98,10 +98,14 @@ module Tef2
     ACCIDENTAL_STEM_RATIO = 0.6
     ACCIDENTAL_BAR_RATIO = 0.7
     DIAGRAM_SUFFIX_SLACK_COLUMNS = 2
+    # The misreads of a flat or sharp after a root letter. "j" is left out: it
+    # is the start of "Maj", which a root can carry on its own.
+    DIAGRAM_ROOT_GLYPH = /\A[A-Ga-g][itlLhé|!]\z/
     DIAGRAM_SUFFIX_WORD = /\A(?:Maj|Min|maj|min|M|m|dim|aug|sus)/i
     # A root and its suffix printed as one word: there is no sign to read.
     DIAGRAM_MERGED_WORD = /\A[A-Ga-g][#b]?(?:Maj|Min|maj|min|M|m|dim|aug|sus)/i
     MAX_DIAGRAM_GRIDS = 12
+    DIAGRAM_MIN_STRINGS = 4
     # Runs of pixels darker than DARK_PIXEL, for scanning a row in one pass.
     RASTER_INK = /[\x00-\xB3]+/n
 
@@ -1891,13 +1895,36 @@ module Tef2
       segments = raster_diagram_segments(pixels, width, height, page, scale_x, scale_y)
       return [] if segments.empty?
 
-      grids = chord_diagram_grids(segments).select { |grid| grid[:left].positive? }.first(MAX_DIAGRAM_GRIDS)
+      # The label crops are laid out per grid, and Tesseract's read of the atlas
+      # depends on its tiles, so they keep the shared finder's full list.
+      grids = Tef2::PdfRecognizer.instance_method(:chord_diagram_grids).bind_call(self, segments)
+        .select { |grid| grid[:left].positive? }.first(MAX_DIAGRAM_GRIDS)
       return [] if grids.empty?
 
       dots = grids.map { |grid| raster_diagram_dots(grid, page, pixels, width, scale_x, scale_y) }
       labels = raster_diagram_labels(grids, dots, page, pixels, width, scale_x, scale_y, directory)
       markers = dots.flat_map { |list| list.flat_map { |dot| raster_diagram_marker_boxes(dot) } }
       chord_diagrams_for_page(texts_outside_labels(texts, labels) + labels, segments, markers)
+    end
+
+    # The shared grid finder also reads the first three string lines of a
+    # four-string grid as a grid of their own. A banjo diagram has at least four
+    # strings, so a grid of fewer lines that lies inside a longer grid on the
+    # same top and bottom is that shorter read, and is dropped.
+    def chord_diagram_grids(segments)
+      found = super
+      found.reject do |grid|
+        grid[:columns].length < DIAGRAM_MIN_STRINGS &&
+          found.any? { |other| shorter_read?(grid, other) }
+      end
+    end
+
+    # True when grid's string lines are all lines of other, a longer grid on the
+    # same top and bottom.
+    def shorter_read?(grid, other)
+      other[:columns].length > grid[:columns].length &&
+        (other[:top] - grid[:top]).abs <= 1 && (other[:bottom] - grid[:bottom]).abs <= 1 &&
+        grid[:columns].all? { |x| other[:columns].any? { |y| (x - y).abs < 0.5 } }
     end
 
     # Rows of ink 8-24 pt wide, grouped into the fret bars of a grid, with the
@@ -2233,6 +2260,11 @@ module Tef2
       name = normalize_chord(cleaned)
       return name unless name.empty?
 
+      # A sharp or flat read as a stray letter after the root ("Fi Maj", "Ft
+      # Maj") keeps its root; the accidental is then read from the ink.
+      glyph_root = cleaned.match(/\A([A-Ga-g])[itlLhé|!]\s+(\S.*)\z/)
+      return normalize_chord("#{glyph_root[1]} #{glyph_root[2]}") if glyph_root
+
       # A suffix printed in capitals ("GSUS") is the same chord as "Gsus".
       capitals = cleaned.match(/\A([A-Ga-g][#b]?)\s*([A-Z]{2,4})\z/)
       return normalize_chord("#{capitals[1]} #{raster_diagram_suffix_case(capitals[2])}") if capitals
@@ -2280,7 +2312,7 @@ module Tef2
       # evidence, a clash of ring or letter ink is not a sign.
       root_word = ordered.first&.last.to_s
       between = after.reject { |x, _text| suffix_x && x >= suffix_x }
-      evidence = root_word[1..].to_s.gsub(/[^[:alnum:]|]/, "").length.positive? || between.any?
+      evidence = root_word.match?(DIAGRAM_ROOT_GLYPH) || between.any?
       return :none unless evidence
       return :unclear if signs.empty?
 

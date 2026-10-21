@@ -626,6 +626,28 @@ end
     assert_equal :none, recognizer.send(:raster_diagram_sign, band, [ [ 0, "D" ], [ 80, "Maj" ] ])
   end
 
+  # Segments of a grid with one vertical line per string column.
+  def grid_segments(columns)
+    verticals = columns.map { |x| [ x, 100, x, 75 ] }
+    horizontals = [ 95, 90, 85 ].map { |y| [ columns.first, y, columns.last, y ] }
+    verticals + horizontals
+  end
+
+  test "the first three string lines of a four-string grid are not a grid of their own" do
+    recognizer = Tef2::PdfRasterRecognizer.new
+
+    assert_equal [ 4 ], recognizer.send(:chord_diagram_grids, grid_segments([ 10, 15, 20, 25 ])).map { |grid| grid[:columns].length }
+    assert_equal [ 3 ], recognizer.send(:chord_diagram_grids, grid_segments([ 10, 15, 20 ])).map { |grid| grid[:columns].length }
+  end
+
+  test "a stray letter after the root keeps the root, and an unread suffix adds no sign" do
+    recognizer = Tef2::PdfRasterRecognizer.new
+
+    assert_equal "F Maj", recognizer.send(:raster_diagram_label_name, "Fi Maj")
+    assert_equal "", recognizer.send(:raster_diagram_label_name, "Ej")
+    assert_equal :none, recognizer.send(:raster_diagram_sign, { components: [ { left: 2, right: 5, cells: [ 2 ] }, { left: 8, right: 12, cells: [ 8 ] } ], mask_width: 40, mask_offset: 0 }, [ [ 0, "Ej" ] ])
+  end
+
   test "a page-wide read of a label the crop already read is dropped before the nearest-label pick" do
     recognizer = Tef2::PdfRasterRecognizer.new
     texts = [ { x: 355, y: 702, text: "Eb Maj" }, { x: 395, y: 702, text: "Eb" }, { x: 100, y: 702, text: "C" } ]
