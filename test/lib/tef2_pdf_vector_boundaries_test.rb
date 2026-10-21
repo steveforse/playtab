@@ -122,12 +122,12 @@ class Tef2PdfVectorBoundariesTest < ActiveSupport::TestCase
     @recognizer.stub(:tesseract_available?, false) { assert_nil @recognizer.send(:ocr_shape, glyph, "0123456789") }
     @recognizer.stub(:tesseract_available?, true) do
       calls = 0
-      Open3.stub(:capture2, ->(*) { calls += 1; [ "5\n", Status.new(true) ] }) do
+      Tef2::PdfCommand.stub(:capture3, ->(*) { calls += 1; [ "5\n", "", Status.new(true) ] }) do
         2.times { assert_equal "5", @recognizer.send(:ocr_shape, glyph, "0123456789") }
       end
       assert_equal 1, calls
-      Open3.stub(:capture2, [ "two letters", Status.new(true) ]) { assert_nil @recognizer.send(:ocr_shape, glyph, "AB") }
-      Open3.stub(:capture2, [ "", Status.new(false) ]) { assert_nil @recognizer.send(:ocr_shape, glyph, "CD") }
+      Tef2::PdfCommand.stub(:capture3, [ "two letters", "", Status.new(true) ]) { assert_nil @recognizer.send(:ocr_shape, glyph, "AB") }
+      Tef2::PdfCommand.stub(:capture3, [ "", "", Status.new(false) ]) { assert_nil @recognizer.send(:ocr_shape, glyph, "CD") }
     end
   end
 
@@ -165,10 +165,10 @@ class Tef2PdfVectorBoundariesTest < ActiveSupport::TestCase
           assert_empty @recognizer.send(:header_metadata, "pdf", Receiver.new([], [], [], box), system)
         end
         assert_empty @recognizer.send(:header_metadata, "pdf", receiver, { top: 400 })
-        Open3.stub(:capture2e, [ "", Status.new(false) ]) do
+        Tef2::PdfCommand.stub(:capture2e, [ "", Status.new(false) ]) do
           assert_empty @recognizer.send(:header_metadata, "pdf", receiver, system)
         end
-        Open3.stub(:capture2e, ->(*args) {
+        Tef2::PdfCommand.stub(:capture2e, ->(*args) {
           if args.first == "pdftoppm"
             File.binwrite("#{args.last}.png", "png")
             [ "", Status.new(true) ]
@@ -178,10 +178,10 @@ class Tef2PdfVectorBoundariesTest < ActiveSupport::TestCase
         }) do
           assert_equal({ title: "Song", arranger: "Arranged by Someone", subtitle: "example.com" }, @recognizer.send(:header_metadata, "pdf", receiver, system))
         end
-        Open3.stub(:capture2e, ->(*) { raise "converter crashed" }) do
+        Tef2::PdfCommand.stub(:capture2e, ->(*) { raise "converter crashed" }) do
           assert_empty @recognizer.send(:header_metadata, "pdf", receiver, system)
         end
-        Open3.stub(:capture2e, ->(*args) {
+        Tef2::PdfCommand.stub(:capture2e, ->(*args) {
           if args.first == "pdftoppm"
             File.binwrite("#{args.last}.png", "png")
             [ "", Status.new(true) ]

@@ -133,7 +133,7 @@ module Tef2
             image = Vips::Image.new_from_file(image_path, access: :random)
             scale_x = page.width.to_f / image.width
             scale_y = page.height.to_f / image.height
-            dup.send(:page_data, image, page, page_index, scale_x, scale_y, work, image_path: image_path)
+            clone.send(:page_data, image, page, page_index, scale_x, scale_y, work, image_path: image_path)
           end
           systems = pages.flat_map { |page| page[:systems] }
           raise Error, "No five-line tablature systems were found in the raster PDF." if systems.empty?
