@@ -1,9 +1,10 @@
 # frozen_string_literal: true
 
-require "open3"
-require "timeout"
+require "fileutils"
 require "tmpdir"
 require "vips"
+
+require "tef2/pdf_command"
 
 module Tef2
   # Recognizes scanned tablature PDFs by rendering each page and recovering the
@@ -14,7 +15,6 @@ module Tef2
     Error = PdfRecognizer::Error
 
     DPI = 300
-    RASTER_TIMEOUT = 90
     # Scans are straightened when their staff lines lean by more than this
     # (degrees); a larger lean than MAX_SKEW is not a skewed scan.
     SKEW_TOLERANCE = 0.2
@@ -115,18 +115,25 @@ module Tef2
       raise Error, "PDF page count is outside the supported range." unless reader.page_count.between?(1, MAX_PAGES)
       raise Error, "Raster PDF recognition requires pdftoppm and Tesseract." unless commands_available?
 
-      Timeout.timeout(RASTER_TIMEOUT) do
+      PdfCommand.within_deadline do
         Dir.mktmpdir("playtab-pdf-raster") do |directory|
           pdf_path = File.join(directory, "source.pdf")
           File.binwrite(pdf_path, data)
           render_pages(pdf_path, directory, reader.page_count)
 
-          pages = reader.pages.each_with_index.map do |page, page_index|
+          # Pages are independent until the score is assembled, so each page's
+          # image work and OCR run side by side. Results keep page order. A page
+          # reads into its own recognizer copy (per-page state lives on the
+          # instance) and its own scratch directory (OCR files have shared names).
+          pages = PdfCommand.parallel_map(reader.pages.to_a) do |page, page_index|
+            PdfCommand.check_deadline!
             image_path = File.join(directory, "page-#{page_index + 1}.png")
+            work = File.join(directory, "page-#{page_index + 1}-work")
+            FileUtils.mkdir_p(work)
             image = Vips::Image.new_from_file(image_path, access: :random)
             scale_x = page.width.to_f / image.width
             scale_y = page.height.to_f / image.height
-            page_data(image, page, page_index, scale_x, scale_y, directory)
+            dup.send(:page_data, image, page, page_index, scale_x, scale_y, work, image_path: image_path)
           end
           systems = pages.flat_map { |page| page[:systems] }
           raise Error, "No five-line tablature systems were found in the raster PDF." if systems.empty?
@@ -152,11 +159,11 @@ module Tef2
 
     def render_pages(pdf_path, directory, page_count)
       prefix = File.join(directory, "page")
-      _output, error, status = Open3.capture3(
+      _output, error, status = PdfCommand.capture3(
         "pdftoppm", "-png", "-r", DPI.to_s, "-f", "1", "-l", page_count.to_s, pdf_path, prefix
       )
       if status.success? && (1..page_count).all? { |index| File.file?("#{prefix}-#{index}.png") }
-        (1..page_count).each { |index| deskew_page("#{prefix}-#{index}.png") }
+        PdfCommand.parallel_map((1..page_count).to_a) { |index| deskew_page("#{prefix}-#{index}.png") }
         return
       end
 
@@ -169,22 +176,22 @@ module Tef2
     def deskew_page(path)
       return 0.0 unless system("which magick > /dev/null 2>&1", exception: false)
 
-      output, _error, status = Open3.capture3("magick", path, "-format", "%w %h ", "-write", "info:", "-deskew", "40%", "-format", "%[deskew:angle]", "info:")
+      output, _error, status = PdfCommand.capture3("magick", path, "-format", "%w %h ", "-write", "info:", "-deskew", "40%", "-format", "%[deskew:angle]", "info:")
       return 0.0 unless status.success?
 
       width, height, angle = output.split.map(&:to_f)
       return 0.0 if angle.abs < SKEW_TOLERANCE || angle.abs > MAX_SKEW
 
-      _output, _error, status = Open3.capture3("magick", path, "-background", "white", "-deskew", "40%", "+repage",
+      _output, _error, status = PdfCommand.capture3("magick", path, "-background", "white", "-deskew", "40%", "+repage",
         "-gravity", "center", "-extent", "#{width.to_i}x#{height.to_i}", "-alpha", "off", "-depth", "8", path)
       status.success? ? angle : 0.0
     end
 
-    def page_data(image, page, page_index, scale_x, scale_y, directory)
+    def page_data(image, page, page_index, scale_x, scale_y, directory, image_path:)
       gray = image.colourspace(:b_w)
       pixels = gray.write_to_memory
       staff_threshold, groups = staff_groups_for_page(pixels, gray.width, gray.height)
-      texts = page_texts(File.join(directory, "page-#{page_index + 1}.png"), page, scale_x, scale_y)
+      texts = page_texts(image_path, page, scale_x, scale_y)
       systems = groups.filter_map do |line_group|
         build_system(
           pixels, gray.width, gray.height, page, page_index, line_group, scale_x, scale_y, texts, directory,
@@ -1209,7 +1216,7 @@ module Tef2
       Vips::Image.new_from_memory(atlas, atlas_width, atlas_height, 1, :uchar)
         .resize(2.0, kernel: :nearest)
         .write_to_file(image_path)
-      output, _error, status = Open3.capture3(
+      output, _error, status = PdfCommand.capture3(
         "tesseract", image_path, "stdout", "--psm", "6", "tsv", "-c", "tessedit_char_whitelist=0123456789"
       )
       return Array.new(groups.length) unless status.success?
@@ -1242,7 +1249,7 @@ module Tef2
       Vips::Image.new_from_memory(pixels, width, height, 1, :uchar)
         .crop(crop_x, crop_y, crop_width, crop_height)
         .write_to_file(image_path)
-      output, _error, status = Open3.capture3(
+      output, _error, status = PdfCommand.capture3(
         "tesseract", image_path, "stdout", "--psm", "6", "tsv", "-c", "tessedit_char_whitelist=hHpPsS"
       )
       return [] unless status.success?
@@ -1284,7 +1291,7 @@ module Tef2
         Vips::Image.new_from_memory(binary, crop_width, crop_height, 1, :uchar)
           .resize(2.0, kernel: :nearest)
           .write_to_file(image_path)
-        output, _error, status = Open3.capture3(
+        output, _error, status = PdfCommand.capture3(
           "tesseract", image_path, "stdout", "--psm", "6", "tsv", "-c", "tessedit_char_whitelist=hHpPsS"
         )
         next [] unless status.success?
@@ -1497,7 +1504,7 @@ module Tef2
       Vips::Image.new_from_memory(atlas, atlas_width, atlas_height, 1, :uchar)
         .resize(2.0, kernel: :nearest)
         .write_to_file(image_path)
-      output, _error, status = Open3.capture3(
+      output, _error, status = PdfCommand.capture3(
         "tesseract", image_path, "stdout", "--psm", "6", "-c", "tessedit_char_whitelist=0123456789", "tsv"
       )
       return Array.new(components.length) unless status.success?
@@ -1546,7 +1553,7 @@ module Tef2
       Vips::Image.new_from_memory(atlas, atlas_width, atlas_height, 1, :uchar)
         .resize(2.0, kernel: :nearest)
         .write_to_file(image_path)
-      output, _error, status = Open3.capture3(
+      output, _error, status = PdfCommand.capture3(
         "tesseract", image_path, "stdout", "--psm", "6", "tsv"
       )
       return unless status.success?
@@ -1573,7 +1580,7 @@ module Tef2
     end
 
     def page_texts(image_path, page, scale_x, scale_y)
-      output, _error, status = Open3.capture3("tesseract", image_path, "stdout", "--psm", "11", "tsv")
+      output, _error, status = PdfCommand.capture3("tesseract", image_path, "stdout", "--psm", "11", "tsv")
       return [] unless status.success?
 
       words = output.lines.drop(1).filter_map do |line|
@@ -1804,7 +1811,7 @@ module Tef2
         Vips::Image.new_from_memory(binary, crop_width, crop_height, 1, :uchar)
           .resize(3.0, kernel: :nearest)
           .write_to_file(image_path)
-        output, _error, status = Open3.capture3(
+        output, _error, status = PdfCommand.capture3(
           "tesseract", image_path, "stdout", "--psm", "10", "-c", "tessedit_char_whitelist=23468"
         )
         next unless status.success?
@@ -2173,7 +2180,7 @@ module Tef2
       Vips::Image.new_from_memory(atlas, tile_width, pitch * grids.length, 1, :uchar)
         .resize(DIAGRAM_LABEL_SCALE, kernel: :nearest)
         .write_to_file(image_path)
-      output, _error, status = Open3.capture3("tesseract", image_path, "stdout", "--psm", "6", "tsv")
+      output, _error, status = PdfCommand.capture3("tesseract", image_path, "stdout", "--psm", "6", "tsv")
       return [] unless status.success?
 
       lines = Hash.new { |hash, key| hash[key] = [] }
