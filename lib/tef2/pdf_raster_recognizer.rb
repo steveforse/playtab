@@ -80,6 +80,7 @@ module Tef2
     DIAGRAM_LABEL_TILE_PT = [ 60, 16 ]
     DIAGRAM_LABEL_TARGET_ROWS = 28
     DIAGRAM_LABEL_SCALE = 2
+    DIAGRAM_LABEL_DUPLICATE_PT = 12
     # Tesseract reads a stacked atlas as one text block; a blank gap between
     # the tiles keeps each label its own line.
     DIAGRAM_LABEL_TILE_GAP_ROWS = 14
@@ -92,6 +93,9 @@ module Tef2
     # repair a label that is one character from a valid name.
     DIAGRAM_SUFFIXES = [ "Maj", "Min", "maj", "min", "major", "minor", "m", "M", "dim", "aug",
                          "sus2", "sus4", "sus", "7", "maj7", "min7", "m7", "dim7", "aug7" ].freeze
+    # A root letter, then the flat sign's misreads (| é è i I t L l h ! 1), then
+    # a chord suffix: the flat sign prints between the root and "Maj" or "min".
+    DIAGRAM_FLAT_READ = /(?<![A-Za-z])([A-Ga-g])\s*[|éèiItLlh!1]\s+(?=(?:Maj|Min|maj|min|M|m)\b)/
     MAX_DIAGRAM_GRIDS = 12
     # Runs of pixels darker than DARK_PIXEL, for scanning a row in one pass.
     RASTER_INK = /[\x00-\xB3]+/n
@@ -1870,7 +1874,7 @@ module Tef2
       dots = grids.map { |grid| raster_diagram_dots(grid, page, pixels, width, scale_x, scale_y) }
       labels = raster_diagram_labels(grids, dots, page, pixels, width, scale_x, scale_y, directory)
       markers = dots.flat_map { |list| list.flat_map { |dot| raster_diagram_marker_boxes(dot) } }
-      chord_diagrams_for_page(texts + labels, segments, markers)
+      chord_diagrams_for_page(texts_outside_labels(texts, labels) + labels, segments, markers)
     end
 
     # Rows of ink 8-24 pt wide, grouped into the fret bars of a grid, with the
@@ -2181,9 +2185,17 @@ module Tef2
 
         {
           x: (band[:left] + band[:width] / 2.0) * scale_x,
-          y: page.height - band[:bottom] * scale_y,
+          y: page.height - (band[:top] + band[:bottom]) / 2.0 * scale_y,
           text: name
         }
+      end
+    end
+
+    # The page-wide read of a label the crop has already read: its near-copy
+    # (a flat sign read differently) would win the nearest-label pick.
+    def texts_outside_labels(texts, labels)
+      texts.reject do |text|
+        labels.any? { |label| (text[:x] - label[:x]).abs <= DIAGRAM_LABEL_DUPLICATE_PT && (text[:y] - label[:y]).abs <= 3 }
       end
     end
 
@@ -2191,9 +2203,16 @@ module Tef2
     # chord name is repaired to it. A label further away is dropped, never
     # guessed.
     def raster_diagram_label_name(text)
-      cleaned = text.gsub(/[^A-Za-z0-9#b ]/, " ").squeeze(" ").strip
+      # The small flat sign after a root reads as a stray symbol or letter
+      # (|, é, i, t, L), so "E | Maj" is E flat major.
+      repaired = text.gsub(DIAGRAM_FLAT_READ, '\1b ')
+      cleaned = repaired.gsub(/[^A-Za-z0-9#b ]/, " ").squeeze(" ").strip
       name = normalize_chord(cleaned)
       return name unless name.empty?
+
+      # A suffix printed in capitals ("GSUS") is the same chord as "Gsus".
+      capitals = cleaned.match(/\A([A-Ga-g][#b]?)\s*([A-Z]{2,4})\z/)
+      return normalize_chord("#{capitals[1]} #{raster_diagram_suffix_case(capitals[2])}") if capitals
 
       root, suffix = cleaned.split(" ", 2)
       return "" unless root&.match?(/\A[A-Ga-g][#b]?\z/) && suffix
@@ -2203,6 +2222,11 @@ module Tef2
       return "" unless candidates.length == 1
 
       normalize_chord("#{root} #{candidates.first}")
+    end
+
+    # A capitalised suffix in the case the chord names use.
+    def raster_diagram_suffix_case(suffix)
+      { "MAJ" => "Maj", "MIN" => "Min" }.fetch(suffix, suffix.downcase)
     end
 
     # True when word and candidate differ by one substitution, one insertion,

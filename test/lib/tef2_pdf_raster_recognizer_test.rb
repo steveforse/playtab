@@ -541,6 +541,26 @@ end
     assert_equal "", recognizer.send(:raster_diagram_label_name, "ANal")
   end
 
+  test "reads the flat sign misread as a stray symbol and a capitalised suffix as the chord" do
+    recognizer = Tef2::PdfRasterRecognizer.new
+
+    assert_equal "Eb Maj", recognizer.send(:raster_diagram_label_name, "E | Maj,")
+    assert_equal "Fb min", recognizer.send(:raster_diagram_label_name, "F\u00e9 min")
+    assert_equal "Fb Maj", recognizer.send(:raster_diagram_label_name, "Ft Maj")
+    assert_equal "Ab Maj", recognizer.send(:raster_diagram_label_name, "AL Maj")
+    assert_equal "Bb", recognizer.send(:raster_diagram_label_name, "Bb")
+    assert_equal "G sus", recognizer.send(:raster_diagram_label_name, "GSUS")
+    assert_equal "E", recognizer.send(:raster_diagram_label_name, "E |")
+  end
+
+  test "a page-wide read of a label the crop already read is dropped before the nearest-label pick" do
+    recognizer = Tef2::PdfRasterRecognizer.new
+    texts = [ { x: 355, y: 702, text: "Eb Maj" }, { x: 395, y: 702, text: "Eb" }, { x: 100, y: 702, text: "C" } ]
+    labels = [ { x: 354, y: 701, text: "Ab Maj" } ]
+
+    assert_equal [ 395, 100 ], recognizer.send(:texts_outside_labels, texts, labels).map { |text| text[:x] }
+  end
+
   test "reads the label as the longest run of words that spells a chord" do
     recognizer = Tef2::PdfRasterRecognizer.new
     names = lambda do |words|

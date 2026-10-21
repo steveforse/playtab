@@ -29,7 +29,7 @@ class Tef2PdfRasterLabelTest < ActiveSupport::TestCase
     Dir.mktmpdir do |directory|
       Open3.stub(:capture3, [ output, "", Status.new(true) ]) do
         labels = @recognizer.send(:raster_diagram_labels, [ grid, grid(100), grid(140) ], [ [], [], [] ], Page.new(100), pixels, 200, 1, 1, directory)
-        assert_equal [ { x: 32.5, y: 90, text: "G Maj" } ], labels
+        assert_equal [ { x: 32.5, y: 92.0, text: "G Maj" } ], labels
         atlas = Vips::Image.new_from_file(File.join(directory, "chord-labels.png"))
         assert_equal [ 255 ], atlas.getpoint(0, 0)
         assert_equal [ 0 ], atlas.getpoint(44, 0)
