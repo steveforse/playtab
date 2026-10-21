@@ -255,7 +255,8 @@ module Tef2
       # larger y values are visually higher on the page. Musical order is
       # therefore top-to-bottom within each page.
       systems.sort_by! { |system| [ system[:page], -system[:top] ] }
-      if systems.empty?
+      partial = pages.any? { |page| page[:systems].length < page[:staff_groups].to_i }
+      if systems.empty? || partial
         vector_page = pages.any? { |page| page[:segments].any? }
         if vector_page
           # A page can contain a selectable title or footer while the staff
@@ -507,7 +508,7 @@ module Tef2
       # A page with no selectable text carries no tablature. Vector-drawing-only
       # PDFs can contain tens of thousands of paths that make staff detection
       # prohibitively slow, so skip it for such pages entirely.
-      return { texts: texts, systems: [], time_signature: nil, segments: receiver.segments, curve_boxes: receiver.curve_boxes } if texts.empty?
+      return { texts: texts, systems: [], staff_groups: 0, time_signature: nil, segments: receiver.segments, curve_boxes: receiver.curve_boxes } if texts.empty?
 
       receiver.flat_symbols.each do |symbol|
         texts.each do |item|
@@ -540,7 +541,8 @@ module Tef2
       detected_time_signature = receiver.respond_to?(:time_signature) ? receiver.time_signature : nil
       detected_time_signature = derive_time_signature_from_durations(detected_time_signature, page_systems)
       assign_time_signature_markers(page_systems, markers, time_signature: detected_time_signature)
-      { texts: texts, systems: page_systems, time_signature: detected_time_signature, segments: segments, curve_boxes: curve_boxes }
+      { texts: texts, systems: page_systems, staff_groups: staff_group_count(segments, texts),
+        time_signature: detected_time_signature, segments: segments, curve_boxes: curve_boxes }
     rescue Error
       raise
     rescue StandardError => e
@@ -657,6 +659,30 @@ module Tef2
         (item[:y] - y).between?(-10, 1) && item[:x] - 3 <= from &&
           item[:x] + item[:text].length * 6.0 + 3 >= to
       end
+    end
+
+    # Five-line staves on a page, counted the way staff_systems groups them
+    # (before any barline check). A page whose staves outnumber its systems
+    # is partly read, so its systems are not trusted.
+    def staff_group_count(segments, texts)
+      lines = pieced_staff_lines(segments, texts)
+      groups = 0
+      cursor = 0
+      while cursor + 4 < lines.length
+        candidate = lines[cursor, 5]
+        spacing = candidate.each_cons(2).map { |first, second| second[0] - first[0] }
+        starts = candidate.map { |line| line[1] }
+        finishes = candidate.map { |line| line[2] }
+        even = spacing.max - spacing.min <= 1.5
+        aligned = starts.max - starts.min <= MAX_SYSTEM_EDGE_VARIANCE && finishes.max - finishes.min <= MAX_SYSTEM_EDGE_VARIANCE
+        if even && aligned && finishes.min - starts.max >= MIN_SYSTEM_LINE_LENGTH
+          groups += 1
+          cursor += 5
+        else
+          cursor += 1
+        end
+      end
+      groups
     end
 
     def staff_systems(texts, segments, curve_boxes, lines, minimum_length, run_texts = texts)

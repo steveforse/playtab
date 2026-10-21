@@ -81,6 +81,13 @@ class Tef2PdfRecognizerTest < ActiveSupport::TestCase
     refute recognizer.send(:text_covers_gap?, texts, 1151.5, 500, 540)
   end
 
+  test "five-line staves are counted from their evenly spaced, aligned lines" do
+    recognizer = Tef2::PdfRecognizer.new
+    five = (0...5).map { |index| [ 42.0, 100.0 + index * 12, 300.0, 100.0 + index * 12 ] }
+    assert_equal 1, recognizer.send(:staff_group_count, five, [])
+    assert_equal 0, recognizer.send(:staff_group_count, five.first(4), [])
+  end
+
   test "page text recovery rejects blank and out-of-page runs before applying flat symbols" do
     runs = [ FakeRun.new(10, 100, "  \n ", 10), FakeRun.new(1, 100, "3", 10),
              FakeRun.new(20, 100, "annotation", 10), FakeRun.new(20, 200, "G Maj", 10),
