@@ -25,6 +25,7 @@ module Tef2
     GRAY_OCR_PIXEL = 130
     MIN_STAFF_COVERAGE = 0.12
     MIN_LINE_RUN_RATIO = 0.30
+    LINE_BRIDGE_PX = 40
     # Fret digits blank the staff line around them, so on a dense line the
     # longest unbroken stretch can be short. Used when it finds more staves;
     # five evenly spaced rows are still required.
@@ -204,9 +205,19 @@ module Tef2
         next if groups.empty?
 
         relaxed = staff_groups(horizontal_line_candidates(pixels, width, height, threshold, RELAXED_LINE_RUN_RATIO))
-        return [ threshold, relaxed.length > groups.length ? relaxed : groups ]
+        return [ threshold, merge_staff_groups(groups, relaxed) ]
       end
       [ DARK_PIXEL, staff_groups(horizontal_line_candidates(pixels, width, height, DARK_PIXEL, RELAXED_LINE_RUN_RATIO)) ]
+    end
+
+    # The pass with more staves is used, plus any staff the other pass found
+    # over lines the chosen one does not cover, so one pass cannot hide a staff.
+    def merge_staff_groups(groups, relaxed)
+      preferred, other = relaxed.length > groups.length ? [ relaxed, groups ] : [ groups, relaxed ]
+      extra = other.reject do |group|
+        preferred.any? { |staff| group.first[:y] <= staff.last[:y] && staff.first[:y] <= group.last[:y] }
+      end
+      (preferred + extra).sort_by { |staff| staff.first[:y] }
     end
 
     def horizontal_line_candidates(pixels, width, height, threshold = DARK_PIXEL, run_ratio = MIN_LINE_RUN_RATIO)
@@ -216,14 +227,16 @@ module Tef2
         count = 0
         longest = 0
         run = 0
+        last_ink = nil
         x = 0
         while x < width
           if pixels.getbyte(base + x) < threshold
             count += 1
-            run += 1
+            # Specks and fret digits break a printed line into short pieces;
+            # the run keeps going across gaps no wider than LINE_BRIDGE_PX.
+            run = last_ink && x - last_ink <= LINE_BRIDGE_PX ? run + (x - last_ink) : 1
+            last_ink = x
             longest = run if run > longest
-          else
-            run = 0
           end
           x += 1
         end
