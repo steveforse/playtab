@@ -19,6 +19,10 @@ module Tef2
     # (degrees); a larger lean than MAX_SKEW is not a skewed scan.
     SKEW_TOLERANCE = 0.2
     MAX_SKEW = 8
+    # A lean up to this (degrees) is taken as none without ImageMagick's measure.
+    DESKEW_GATE = 0.1
+    # The page is shrunk by this factor before its lean is measured.
+    DESKEW_SHRINK = 8
     DARK_PIXEL = 180
     STAFF_PIXEL = 220
     OCR_PIXEL = 150
@@ -167,11 +171,46 @@ module Tef2
       path
     end
 
+    # The lean of a page's staff lines, in degrees, from the row profile of a
+    # small copy of the page: the angle whose rotated profile has the most
+    # spread has its lines level. A coarse search over the whole correction
+    # range is refined around its best angle. Ties go to the smallest lean.
+    def estimated_skew(path)
+      # Ink is marked before the page is shrunk, so a thin line keeps its share
+      # of the average instead of vanishing into the light around it.
+      gray = Vips::Image.new_from_file(path, access: :sequential).colourspace(:b_w)
+      ink = (gray < DARK_PIXEL).ifthenelse(1.0, 0.0).cast(:float).shrink(DESKEW_SHRINK, DESKEW_SHRINK).copy_memory
+      center = [ ink.width / 2.0, ink.height / 2.0 ]
+      coarse = (-MAX_SKEW.to_f).step(MAX_SKEW.to_f, 0.5).to_a.sort_by(&:abs)
+                               .max_by { |angle| profile_spread(ink, center, angle) }
+      (coarse - 0.5).step(coarse + 0.5, 0.05).to_a.sort_by(&:abs)
+                    .max_by { |angle| profile_spread(ink, center, angle) }
+    end
+
+    # The variance of the row sums of ink after rotating it by an angle about
+    # the centre (degrees).
+    def profile_spread(ink, center, angle)
+      radians = angle * Math::PI / 180.0
+      cos = Math.cos(radians)
+      sin = Math.sin(radians)
+      rotated = ink.affine(
+        [ cos, -sin, sin, cos ], idx: -center[0], idy: -center[1], odx: center[0], ody: center[1],
+        oarea: [ 0, 0, ink.width, ink.height ], background: [ 0.0 ]
+      )
+      rows = rotated.project.last.cast(:double).write_to_memory.unpack("E*")
+      mean = rows.sum / rows.length
+      rows.sum { |value| (value - mean)**2 } / rows.length
+    end
+
     # Straightens a scanned page whose staff lines lean, keeping its size so
     # page coordinates still map. Without ImageMagick the page is used as is.
     # Returns the correction applied, in degrees.
     def deskew_page(path)
       return 0.0 unless system("which magick > /dev/null 2>&1", exception: false)
+      # Most pages lean by less than a tenth of a degree. Measuring that here is
+      # much cheaper than ImageMagick's measure, which is only run for a lean
+      # that could matter.
+      return 0.0 if estimated_skew(path).abs <= DESKEW_GATE
 
       output, _error, status = PdfCommand.capture3("magick", path, "-format", "%w %h ", "-write", "info:", "-deskew", "40%", "-format", "%[deskew:angle]", "info:")
       return 0.0 unless status.success?
