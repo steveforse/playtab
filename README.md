@@ -45,7 +45,7 @@ docker compose -f compose.yml logs -f web
 
 Open **http://localhost:3000** once Rails has prepared the database; the first start installs dependencies. PostgreSQL data and the Ruby and Node dependencies live in named volumes, so `docker compose -f compose.yml stop` keeps your scores. Don't run `down --volumes` unless you mean to discard the database.
 
-Set `PLAYTAB_PORT` (for example in `.env`) to publish on another host port; the container still listens on 3000. On WSL, Windows may already forward port 3000, so this workstation uses `PLAYTAB_PORT=3001`.
+Set `PLAYTAB_PORT` (for example in `.env`) to publish on another host port; the container still listens on 3000. On WSL, use mirrored networking (`networkingMode=mirrored` in `.wslconfig`) so Windows reaches the app at `localhost:3000`; an old `netsh interface portproxy` rule on port 3000 would block it.
 
 Compose runs three services: `db` (PostgreSQL), `web` (Rails, which also does TEF parsing and both PDF recognizers in-process) and `vite` (the frontend dev server).
 
