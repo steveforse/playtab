@@ -109,6 +109,10 @@ module Tef2
     # Runs of pixels darker than DARK_PIXEL, for scanning a row in one pass.
     RASTER_INK = /[\x00-\xB3]+/n
 
+    # The page size a scan needs from a PDF page (the page object itself does
+    # not cross a process boundary).
+    PageSize = Struct.new(:width, :height)
+
     def self.recognize(data, filename: "")
       new.recognize(data, filename: filename)
     end
@@ -124,20 +128,7 @@ module Tef2
           pdf_path = File.join(directory, "source.pdf")
           File.binwrite(pdf_path, data)
 
-          # Pages are independent until the score is assembled, so each page is
-          # rendered and read in its own worker. Results keep page order. A page
-          # reads into its own recognizer copy (per-page state lives on the
-          # instance) and its own scratch directory (OCR files have shared names).
-          pages = PdfCommand.parallel_map(reader.pages.to_a) do |page, page_index|
-            PdfCommand.check_deadline!
-            image_path = render_page(pdf_path, directory, page_index + 1)
-            work = File.join(directory, "page-#{page_index + 1}-work")
-            FileUtils.mkdir_p(work)
-            image = Vips::Image.new_from_file(image_path, access: :random)
-            scale_x = page.width.to_f / image.width
-            scale_y = page.height.to_f / image.height
-            clone.send(:page_data, image, page, page_index, scale_x, scale_y, work, image_path: image_path)
-          end
+          pages = read_pages(reader, pdf_path, directory)
           systems = pages.flat_map { |page| page[:systems] }
           raise Error, "No five-line tablature systems were found in the raster PDF." if systems.empty?
 
@@ -193,26 +184,78 @@ module Tef2
       status.success? ? angle : 0.0
     end
 
-    def page_data(image, page, page_index, scale_x, scale_y, directory, image_path:)
+    # Reads every page in three rounds, each round a set of forked workers.
+    # libvips' thread pool does not survive fork, so a process that has used it
+    # must not fork again. The parent never runs libvips, the first round's
+    # workers only read their page, and the other two rounds' workers are leaves.
+    def read_pages(reader, pdf_path, directory)
+      scans = PdfCommand.parallel_map(reader.pages.to_a) do |page, page_index|
+        PdfCommand.check_deadline!
+        image_path = render_page(pdf_path, directory, page_index + 1)
+        size = PageSize.new(page.width, page.height)
+        work = File.join(directory, "page-#{page_index + 1}-work")
+        FileUtils.mkdir_p(work)
+        clone.send(:scan_page, image_path, size, page_index, work)
+      end
+      pairs = scan_groups(scans)
+      systems = PdfCommand.parallel_map(pairs) do |(page_index, group_index)|
+        PdfCommand.check_deadline!
+        scan = scans[page_index]
+        system_directory = File.join(scan[:directory], "system-#{group_index + 1}")
+        FileUtils.mkdir_p(system_directory)
+        clone.send(:build_scanned_system, scan, page_index, group_index, system_directory)
+      end
+      built = scans.each_index.map do |page_index|
+        pairs.each_index.filter_map { |index| systems[index] if pairs[index].first == page_index }
+      end
+      PdfCommand.parallel_map(scans.each_index.to_a) do |page_index|
+        clone.send(:finish_page, scans[page_index], built[page_index])
+      end
+    end
+
+    # A page's pixels, staff lines and words: everything read before its systems.
+    def scan_page(image_path, size, page_index, directory)
+      image = Vips::Image.new_from_file(image_path, access: :random)
+      scale_x = size.width.to_f / image.width
+      scale_y = size.height.to_f / image.height
       gray = image.colourspace(:b_w)
       pixels = gray.write_to_memory
       staff_threshold, groups = staff_groups_for_page(pixels, gray.width, gray.height)
-      texts = page_texts(image_path, page, scale_x, scale_y)
-      systems = groups.filter_map do |line_group|
-        build_system(
-          pixels, gray.width, gray.height, page, page_index, line_group, scale_x, scale_y, texts, directory,
-          staff_threshold: staff_threshold,
-          ocr_threshold: staff_threshold == STAFF_PIXEL ? GRAY_OCR_PIXEL : OCR_PIXEL
-        )
+      texts = page_texts(image_path, size, scale_x, scale_y)
+      { page: size, page_index: page_index, directory: directory, pixels: pixels, width: gray.width,
+        height: gray.height, scale_x: scale_x, scale_y: scale_y, staff_threshold: staff_threshold,
+        groups: groups, texts: texts }
+    end
+
+    # The (page, staff) pairs that make up the scan's systems, in page order.
+    def scan_groups(scans)
+      scans.each_with_index.flat_map do |scan, page_index|
+        scan[:groups].each_index.map { |group_index| [ page_index, group_index ] }
       end
-      chord_diagrams = raster_chord_diagrams(
-        pixels, gray.width, gray.height, page, scale_x, scale_y, texts, directory: directory
+    end
+
+    def build_scanned_system(scan, page_index, group_index, directory)
+      build_system(
+        scan[:pixels], scan[:width], scan[:height], scan[:page], page_index, scan[:groups][group_index],
+        scan[:scale_x], scan[:scale_y], scan[:texts], directory,
+        staff_threshold: scan[:staff_threshold],
+        ocr_threshold: scan[:staff_threshold] == STAFF_PIXEL ? GRAY_OCR_PIXEL : OCR_PIXEL
       )
-      raster_time_signature = detect_raster_time_signature(pixels, gray.width, systems.first, directory)
+    end
+
+    # The page's result once its systems are read: chord diagrams and the time
+    # signature, which need the systems and the page's pixels.
+    def finish_page(scan, systems)
+      pixels = scan[:pixels]
+      chord_diagrams = raster_chord_diagrams(
+        pixels, scan[:width], scan[:height], scan[:page], scan[:scale_x], scan[:scale_y], scan[:texts],
+        directory: scan[:directory]
+      )
+      raster_time_signature = detect_raster_time_signature(pixels, scan[:width], systems.first, scan[:directory])
       align_first_raster_measure(systems.first) if raster_time_signature
 
       {
-        texts: texts,
+        texts: scan[:texts],
         systems: systems,
         time_signature: detect_time_signature(systems) || raster_time_signature,
         raster_chord_diagrams: chord_diagrams,

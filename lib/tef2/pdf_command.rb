@@ -65,7 +65,7 @@ module Tef2
     # message]] over a pipe. The first error is raised after the running
     # children are stopped, and no new item starts once one has failed.
     def self.parallel_map(items, workers: thread_count, &block)
-      return items.each_with_index.map { |item, index| block.call(item, index) } if workers <= 1 || items.length <= 1
+      return items.each_with_index.map { |item, index| block.call(item, index) } if workers <= 1
 
       results = Array.new(items.length)
       pending = items.each_index.to_a

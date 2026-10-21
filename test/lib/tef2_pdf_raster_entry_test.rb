@@ -2,6 +2,17 @@ require "test_helper"
 require "tef2/pdf_raster_recognizer"
 
 class Tef2PdfRasterEntryTest < ActiveSupport::TestCase
+  # Other tests in this process use libvips directly, and libvips' thread pool
+  # does not survive a fork. These tests read pages in this process instead.
+  setup do
+    @previous_threads = ENV.fetch("PLAYTAB_PDF_THREADS", nil)
+    ENV["PLAYTAB_PDF_THREADS"] = "1"
+  end
+
+  teardown do
+    @previous_threads.nil? ? ENV.delete("PLAYTAB_PDF_THREADS") : ENV["PLAYTAB_PDF_THREADS"] = @previous_threads
+  end
+
   Page = Struct.new(:width, :height)
   Reader = Struct.new(:pages) do
     def page_count
