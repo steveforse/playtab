@@ -25,6 +25,7 @@ module Tef2
     # A filled rectangle this narrow and this tall is read as a barline.
     BARLINE_MAX_WIDTH = 3.0
     BARLINE_MIN_HEIGHT = 20.0
+    CLOSING_BAR_STROKE_GAP = 6.0
     # A one-measure closing system can be under 60pt wide, and a digit
     # breaks its staff line into shorter pieces; pieces on one line are
     # joined before the system width is checked. Chord-diagram grids are
@@ -534,7 +535,7 @@ module Tef2
         [ x1, x2 ].min >= 5 && [ x1, x2 ].max <= frame_right && [ y1, y2 ].min >= 10 && [ y1, y2 ].max <= frame_top
       end
       curve_boxes = receiver.curve_boxes
-      page_systems = systems(note_texts, segments, curve_boxes)
+      page_systems = systems(note_texts, segments, curve_boxes, texts)
       markers = receiver.respond_to?(:time_signature_markers) ? receiver.time_signature_markers : []
       detected_time_signature = receiver.respond_to?(:time_signature) ? receiver.time_signature : nil
       detected_time_signature = derive_time_signature_from_durations(detected_time_signature, page_systems)
@@ -588,12 +589,12 @@ module Tef2
       item[:text].match?(/\A\d\z/)
     end
 
-    def systems(texts, segments, curve_boxes = [])
+    def systems(texts, segments, curve_boxes = [], run_texts = texts)
       primary = staff_systems(texts, segments, curve_boxes, whole_staff_lines(segments), STAFF_LINE_LENGTH)
       # A second pass joins staff-line pieces across short gaps, finding a
       # narrow closing system (one measure, its line broken by a digit) that
       # the first pass cannot see. It only adds systems.
-      extra = staff_systems(texts, segments, curve_boxes, pieced_staff_lines(segments), MIN_SYSTEM_LINE_LENGTH)
+      extra = staff_systems(texts, segments, curve_boxes, pieced_staff_lines(segments, run_texts), MIN_SYSTEM_LINE_LENGTH, run_texts)
       extra.reject! { |system| primary.any? { |other| system[:top] <= other[:bottom] + 2 && system[:bottom] >= other[:top] - 2 } }
       (primary + extra).sort_by { |system| system[:top] }
     end
@@ -619,7 +620,7 @@ module Tef2
     # Pieces of one staff line (split by the digits on it) are joined across
     # short gaps only, so neighbouring chord-diagram grids at the same height
     # do not join into a staff. Each height keeps its longest run.
-    def pieced_staff_lines(segments)
+    def pieced_staff_lines(segments, texts = [])
       horizontal = segments.filter_map do |x1, y1, x2, y2|
         next unless (y1 - y2).abs < 0.8 && (x2 - x1).abs >= MIN_STAFF_SEGMENT_LENGTH
 
@@ -637,7 +638,7 @@ module Tef2
       rows.map do |row|
         runs = []
         row.sort_by { |_y, start, _finish| start }.each do |y, start, finish|
-          if runs.any? && start - runs.last[2] <= MAX_STAFF_LINE_GAP
+          if runs.any? && (start - runs.last[2] <= MAX_STAFF_LINE_GAP || text_covers_gap?(texts, y, runs.last[2], start))
             runs.last[2] = [ runs.last[2], finish ].max
           else
             runs << [ y, start, finish ]
@@ -647,7 +648,18 @@ module Tef2
       end.select { |_y, start, finish| finish - start >= MIN_SYSTEM_LINE_LENGTH }
     end
 
-    def staff_systems(texts, segments, curve_boxes, lines, minimum_length)
+    # A wider gap in a staff line is printed text (a bracketed fret such as
+    # <12>, or a chord label), not a missing line, when a text glyph sits on
+    # that line and spans the gap. Text is judged by its width estimated
+    # from its length, as the technique labels are elsewhere.
+    def text_covers_gap?(texts, y, from, to)
+      texts.any? do |item|
+        (item[:y] - y).between?(-10, 1) && item[:x] - 3 <= from &&
+          item[:x] + item[:text].length * 6.0 + 3 >= to
+      end
+    end
+
+    def staff_systems(texts, segments, curve_boxes, lines, minimum_length, run_texts = texts)
       result = []
       cursor = 0
       while cursor + 4 < lines.length
@@ -679,7 +691,7 @@ module Tef2
           next unless (x1 - x2).abs < 0.8 && [ y1, y2 ].min <= top + 1 && [ y1, y2 ].max >= bottom - 1
 
           x = (x1 + x2) / 2.0
-          next if !x.between?(start - 2, start + 6) && texts.any? do |item|
+          next if !x.between?(start - 2, start + 6) && run_texts.any? do |item|
             item[:text].match?(/\A(?:\(?\d{1,2}\)?\.?|X)\z/i) &&
               item[:x].between?(x - 3.5, x + 3.5) && item[:y].between?(top - 5, bottom + 5)
           end
@@ -692,6 +704,7 @@ module Tef2
         # note. Chain the merge against the previous raw stroke, not the kept
         # representative, so a 3-stroke cluster fully collapses.
         bars = chained_unique_sorted(raw_bars, 4.0)
+        bars = without_closing_double_bar_strokes(bars)
         if bars.length < 2
           cursor += 5
           next
@@ -733,6 +746,18 @@ module Tef2
         cursor += 5
       end
       result
+    end
+
+    # A closing double barline is a thin stroke and a thick one a few points
+    # apart; the thin stroke is not a measure boundary. A filled Quartz
+    # barline leaves a 5 pt gap that the stroke tolerance does not merge, and
+    # the 5 pt measure it made could not be built. Boundaries within
+    # CLOSING_BAR_STROKE_GAP of the last barline are folded into it.
+    def without_closing_double_bar_strokes(bars)
+      return bars if bars.length < 3
+
+      last = bars.last
+      bars[0..-2].reject { |x| last - x <= CLOSING_BAR_STROKE_GAP } + [ last ]
     end
 
     def silent_stem_positions(segments, top, start, finish, events)

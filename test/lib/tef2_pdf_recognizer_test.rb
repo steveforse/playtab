@@ -68,6 +68,19 @@ class Tef2PdfRecognizerTest < ActiveSupport::TestCase
     assert_empty receiver.segments
   end
 
+  test "a closing double barline's thin stroke folds into the closing bar" do
+    recognizer = Tef2::PdfRecognizer.new
+    assert_equal [ 42.0, 857.7 ], recognizer.send(:without_closing_double_bar_strokes, [ 42.0, 852.9, 857.7 ])
+    assert_equal [ 42.0, 300.0, 857.7 ], recognizer.send(:without_closing_double_bar_strokes, [ 42.0, 300.0, 857.7 ])
+  end
+
+  test "a wider gap in a staff line is printed text when a text glyph spans it" do
+    recognizer = Tef2::PdfRecognizer.new
+    texts = [ { x: 769.7, y: 1147.4, text: "<12>" } ]
+    assert recognizer.send(:text_covers_gap?, texts, 1151.5, 768, 795)
+    refute recognizer.send(:text_covers_gap?, texts, 1151.5, 500, 540)
+  end
+
   test "page text recovery rejects blank and out-of-page runs before applying flat symbols" do
     runs = [ FakeRun.new(10, 100, "  \n ", 10), FakeRun.new(1, 100, "3", 10),
              FakeRun.new(20, 100, "annotation", 10), FakeRun.new(20, 200, "G Maj", 10),
