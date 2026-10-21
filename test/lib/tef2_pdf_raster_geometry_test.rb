@@ -125,4 +125,22 @@ class Tef2PdfRasterGeometryTest < ActiveSupport::TestCase
     refute call(:unread_small_zero?, large, nil)
     refute call(:unread_small_zero?, small, "0")
   end
+
+  test "a staff whose lines are broken by digit gaps and specks is found, and one pass keeps the other's staves" do
+    width = 400
+    height = 200
+    pixels = "\xff".b * (width * height)
+    [ 40, 76, 112, 148, 184 ].each do |y|
+      (10...390).each { |x| pixels.setbyte(y * width + x, 0) }
+      [ 60..74, 140..159, 250..269, 50..50 ].each { |gap| gap.each { |x| pixels.setbyte(y * width + x, 255) } }
+    end
+    groups = call(:staff_groups_for_page, pixels, width, height).last
+    assert_equal [ [ 40, 76, 112, 148, 184 ] ], groups.map { |group| group.map { |line| line[:y] } }
+
+    line = ->(first) { (0...5).map { |index| { y: first + index * 36 } } }
+    strict = [ line.(40), line.(120) ]
+    relaxed = [ line.(40), line.(300) ]
+    assert_equal [ 40, 120, 300 ], call(:merge_staff_groups, strict, relaxed).map { |group| group.first[:y] }
+    assert_equal [ 40, 300 ], call(:merge_staff_groups, [ line.(40) ], relaxed).map { |group| group.first[:y] }
+  end
 end

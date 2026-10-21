@@ -195,7 +195,8 @@ class Tef2PdfRasterRecognizerTest < ActiveSupport::TestCase
       (10...390).each { |x| pixels.setbyte(y * width + x, 0) unless (x % 60).between?(0, 11) }
     end
 
-    assert_empty recognizer.send(:staff_groups, recognizer.send(:horizontal_line_candidates, pixels, width, height))
+    # Digit gaps shorter than LINE_BRIDGE_PX no longer split a line, so the strict pass finds the staff.
+    assert_equal [ line_ys ], recognizer.send(:staff_groups, recognizer.send(:horizontal_line_candidates, pixels, width, height)).map { |group| group.map { |line| line[:y] } }
     threshold, groups = recognizer.send(:staff_groups_for_page, pixels, width, height)
     assert_equal Tef2::PdfRasterRecognizer::DARK_PIXEL, threshold
     assert_equal [ line_ys ], groups.map { |group| group.map { |line| line[:y] } }

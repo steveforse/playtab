@@ -241,7 +241,8 @@ class Tef2PdfRasterPipelineTest < ActiveSupport::TestCase
     pixels = "\xff".b * (width * height)
     [ 2, 3, 9 ].each { |row| width.times { |column| pixels.setbyte(row * width + column, 0) } }
     20.times { |column| pixels.setbyte(5 * width + column, 0) }
-    80.times { |column| pixels.setbyte(7 * width + column, 0) unless column % 5 == 0 }
+    # Short pieces of ink separated by gaps wider than a bridged line gap are scattered, not a line.
+    100.times { |column| pixels.setbyte(7 * width + column, 0) if (column % 50) < 4 }
     assert_equal [ 3, 9 ], @recognizer.send(:horizontal_line_candidates, pixels, width, height).map { |line| line[:y] }
   end
 
