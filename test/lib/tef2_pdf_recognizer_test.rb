@@ -52,6 +52,22 @@ class Tef2PdfRecognizerTest < ActiveSupport::TestCase
     end
   end
 
+  test "a filled thin tall rectangle is read as one vertical barline at its centre" do
+    receiver = Tef2::PdfRecognizer::PageReceiver.new
+    receiver.instance_variable_set(:@subpath, [ [ 100.0, 20.0 ], [ 101.2, 20.0 ], [ 101.2, 70.0 ], [ 100.0, 70.0 ] ])
+    receiver.fill_path_with_nonzero
+    assert_equal [ [ 100.6, 20.0, 100.6, 70.0 ] ], receiver.segments
+  end
+
+  test "a filled rectangle that is wide or short is not a barline" do
+    receiver = Tef2::PdfRecognizer::PageReceiver.new
+    receiver.instance_variable_set(:@subpath, [ [ 100.0, 20.0 ], [ 140.0, 20.0 ], [ 140.0, 30.0 ], [ 100.0, 30.0 ] ])
+    receiver.fill_path_with_nonzero
+    receiver.instance_variable_set(:@subpath, [ [ 100.0, 20.0 ], [ 101.0, 20.0 ], [ 101.0, 30.0 ], [ 100.0, 30.0 ] ])
+    receiver.fill_path_with_nonzero
+    assert_empty receiver.segments
+  end
+
   test "page text recovery rejects blank and out-of-page runs before applying flat symbols" do
     runs = [ FakeRun.new(10, 100, "  \n ", 10), FakeRun.new(1, 100, "3", 10),
              FakeRun.new(20, 100, "annotation", 10), FakeRun.new(20, 200, "G Maj", 10),

@@ -22,6 +22,9 @@ module Tef2
     POSITION_LEFT_MARGIN_RATIO = 0.08
     POSITION_RIGHT_MARGIN_RATIO = 0.02
     STAFF_LINE_LENGTH = 60
+    # A filled rectangle this narrow and this tall is read as a barline.
+    BARLINE_MAX_WIDTH = 3.0
+    BARLINE_MIN_HEIGHT = 20.0
     # A one-measure closing system can be under 60pt wide, and a digit
     # breaks its staff line into shorter pieces; pieces on one line are
     # joined before the system width is checked. Chord-diagram grids are
@@ -80,6 +83,7 @@ module Tef2
         @time_signature_symbols = []
         @curve_boxes = []
         @pending = nil
+        @subpath = nil
       end
 
       attr_reader :flat_symbols
@@ -146,6 +150,7 @@ module Tef2
       def begin_new_subpath(x, y)
         point = state.ctm_transform_point(x, y)
         @pending = [ point.x, point.y ]
+        @subpath = [ @pending ]
       end
 
       def append_line(x, y)
@@ -155,17 +160,18 @@ module Tef2
           @segments << [ x1, y1, point.x, point.y ]
         end
         @pending = nil
+        @subpath << [ point.x, point.y ] if @subpath
       end
 
       def close_subpath(*); @pending = nil; end
       def close_and_stroke_path(*); @pending = nil; end
       def stroke_path(*); @pending = nil; end
-      def fill_path_with_nonzero(*); @pending = nil; end
-      def fill_path_with_even_odd(*); @pending = nil; end
-      def close_fill_stroke(*); @pending = nil; end
-      def close_fill_stroke_with_even_odd(*); @pending = nil; end
-      def fill_stroke(*); @pending = nil; end
-      def fill_stroke_with_even_odd(*); @pending = nil; end
+      def fill_path_with_nonzero(*); record_filled_barline; end
+      def fill_path_with_even_odd(*); record_filled_barline; end
+      def close_fill_stroke(*); record_filled_barline; end
+      def close_fill_stroke_with_even_odd(*); record_filled_barline; end
+      def fill_stroke(*); record_filled_barline; end
+      def fill_stroke_with_even_odd(*); record_filled_barline; end
       def end_path(*); @pending = nil; end
 
       def append_curved_segment(*args); record_curve_box(args); end
@@ -173,6 +179,26 @@ module Tef2
       def append_curved_segment_final_point_replicated(*args); record_curve_box(args); end
 
       private
+
+      # A printed barline can be a filled rectangle rather than a stroke (Mac
+      # Quartz prints draw them so). A filled path that is narrower than
+      # BARLINE_MAX_WIDTH and at least BARLINE_MIN_HEIGHT tall is recorded as
+      # one vertical segment at its centre, the same shape a stroked barline has.
+      def record_filled_barline
+        if @subpath && filled_rectangle_barline?(@subpath)
+          xs = @subpath.map(&:first)
+          ys = @subpath.map(&:last)
+          @segments << [ (xs.min + xs.max) / 2.0, ys.min, (xs.min + xs.max) / 2.0, ys.max ]
+        end
+        @pending = nil
+        @subpath = nil
+      end
+
+      def filled_rectangle_barline?(points)
+        xs = points.map(&:first)
+        ys = points.map(&:last)
+        (xs.max - xs.min) <= BARLINE_MAX_WIDTH && (ys.max - ys.min) >= BARLINE_MIN_HEIGHT
+      end
 
       def record_curve_box(args)
         points = args.each_slice(2).filter_map do |x, y|
