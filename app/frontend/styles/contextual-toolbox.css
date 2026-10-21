@@ -8,7 +8,29 @@
   color: var(--wb-ink);
   overflow: auto;
 }
-.contextual-toolbox-header { padding: 9px 8px 6px; }
+.contextual-toolbox-header { display: flex; align-items: center; gap: 4px; padding: 9px 8px 6px; }
+.contextual-toolbox-header h2 { min-width: 0; }
+.contextual-toolbox-customise {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--wb-muted);
+  cursor: pointer;
+}
+.contextual-toolbox-customise:hover { border-color: var(--wb-rule); color: var(--wb-ink); }
+.contextual-toolbox-customise:focus-visible { outline: 2px solid var(--wb-accent); outline-offset: 1px; }
+.toolbox-customise-list { display: grid; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; }
+.toolbox-customise-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+.toolbox-customise-list label { display: inline-flex; align-items: center; gap: 6px; }
+.toolbox-customise-move { display: inline-flex; gap: 4px; }
+.toolbox-customise-move button { min-width: 28px; min-height: 24px; }
 .contextual-toolbox-header h2 {
   margin: 0;
   overflow: hidden;
