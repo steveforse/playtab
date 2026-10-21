@@ -80,6 +80,7 @@ module Tef2
     DIAGRAM_LABEL_TILE_PT = [ 60, 16 ]
     DIAGRAM_LABEL_TARGET_ROWS = 28
     DIAGRAM_LABEL_SCALE = 2
+    DIAGRAM_LABEL_DUPLICATE_PT = 12
     # Tesseract reads a stacked atlas as one text block; a blank gap between
     # the tiles keeps each label its own line.
     DIAGRAM_LABEL_TILE_GAP_ROWS = 14
@@ -92,6 +93,14 @@ module Tef2
     # repair a label that is one character from a valid name.
     DIAGRAM_SUFFIXES = [ "Maj", "Min", "maj", "min", "major", "minor", "m", "M", "dim", "aug",
                          "sus2", "sus4", "sus", "7", "maj7", "min7", "m7", "dim7", "aug7" ].freeze
+    # The accidental between a root and its suffix is told apart by its ink:
+    # a flat has a tall stem down its left side, a sharp has two bars across.
+    ACCIDENTAL_STEM_RATIO = 0.6
+    ACCIDENTAL_BAR_RATIO = 0.7
+    DIAGRAM_SUFFIX_SLACK_COLUMNS = 2
+    DIAGRAM_SUFFIX_WORD = /\A(?:Maj|Min|maj|min|M|m|dim|aug|sus)/i
+    # A root and its suffix printed as one word: there is no sign to read.
+    DIAGRAM_MERGED_WORD = /\A[A-Ga-g][#b]?(?:Maj|Min|maj|min|M|m|dim|aug|sus)/i
     MAX_DIAGRAM_GRIDS = 12
     # Runs of pixels darker than DARK_PIXEL, for scanning a row in one pass.
     RASTER_INK = /[\x00-\xB3]+/n
@@ -1870,7 +1879,7 @@ module Tef2
       dots = grids.map { |grid| raster_diagram_dots(grid, page, pixels, width, scale_x, scale_y) }
       labels = raster_diagram_labels(grids, dots, page, pixels, width, scale_x, scale_y, directory)
       markers = dots.flat_map { |list| list.flat_map { |dot| raster_diagram_marker_boxes(dot) } }
-      chord_diagrams_for_page(texts + labels, segments, markers)
+      chord_diagrams_for_page(texts_outside_labels(texts, labels) + labels, segments, markers)
     end
 
     # Rows of ink 8-24 pt wide, grouped into the fret bars of a grid, with the
@@ -2179,11 +2188,22 @@ module Tef2
         end.reject(&:empty?).last
         next if name.nil? || name.empty?
 
+        sign = raster_diagram_sign(band, words)
+        next if sign == :unclear
+
         {
           x: (band[:left] + band[:width] / 2.0) * scale_x,
-          y: page.height - band[:bottom] * scale_y,
-          text: name
+          y: page.height - (band[:top] + band[:bottom]) / 2.0 * scale_y,
+          text: raster_diagram_add_sign(name, sign)
         }
+      end
+    end
+
+    # The page-wide read of a label the crop has already read: its near-copy
+    # (a flat sign read differently) would win the nearest-label pick.
+    def texts_outside_labels(texts, labels)
+      texts.reject do |text|
+        labels.any? { |label| (text[:x] - label[:x]).abs <= DIAGRAM_LABEL_DUPLICATE_PT && (text[:y] - label[:y]).abs <= 3 }
       end
     end
 
@@ -2195,6 +2215,10 @@ module Tef2
       name = normalize_chord(cleaned)
       return name unless name.empty?
 
+      # A suffix printed in capitals ("GSUS") is the same chord as "Gsus".
+      capitals = cleaned.match(/\A([A-Ga-g][#b]?)\s*([A-Z]{2,4})\z/)
+      return normalize_chord("#{capitals[1]} #{raster_diagram_suffix_case(capitals[2])}") if capitals
+
       root, suffix = cleaned.split(" ", 2)
       return "" unless root&.match?(/\A[A-Ga-g][#b]?\z/) && suffix
 
@@ -2203,6 +2227,100 @@ module Tef2
       return "" unless candidates.length == 1
 
       normalize_chord("#{root} #{candidates.first}")
+    end
+
+    # A capitalised suffix in the case the chord names use.
+    def raster_diagram_suffix_case(suffix)
+      { "MAJ" => "Maj", "MIN" => "Min" }.fetch(suffix, suffix.downcase)
+    end
+
+    # The accidental printed between a label's root letter and its suffix, read
+    # from the ink of the band's components: :none when nothing sits there,
+    # "#" or "b" when the ink is one sign, :unclear when something sits there
+    # but is neither shape, so the label is dropped rather than guessed.
+    def raster_diagram_sign(band, words)
+      components = band[:components]
+      return :none if components.nil? || components.empty?
+
+      return :none if words.any? { |_atlas_x, text| text.match?(DIAGRAM_MERGED_WORD) }
+
+      root = components.min_by { |component| component[:left] }
+      offset = band[:mask_offset]
+      # The suffix starts at the first word after the root that is a suffix or
+      # at least two characters long: a sign misread as one character is skipped.
+      ordered = words.sort_by(&:first)
+      after = ordered.drop(1).map { |atlas_x, text| [ atlas_x / DIAGRAM_LABEL_SCALE + offset, text ] }
+      suffix = after.find { |_x, text| text.match?(DIAGRAM_SUFFIX_WORD) || text.length >= 2 }
+      suffix_x = suffix&.first
+      # A sign can touch the root letter, so every other component left of
+      # the suffix is a candidate; the suffix's own estimated start has slack.
+      signs = components.reject { |component| component.equal?(root) }.select do |component|
+        suffix_x.nil? || component[:left] < suffix_x - DIAGRAM_SUFFIX_SLACK_COLUMNS
+      end
+      # Ink beside the root is a sign only when the read shows one: a glyph
+      # in the root's word or a word between root and suffix. Without that
+      # evidence, a clash of ring or letter ink is not a sign.
+      root_word = ordered.first&.last.to_s
+      between = after.reject { |x, _text| suffix_x && x >= suffix_x }
+      evidence = root_word[1..].to_s.gsub(/[^[:alnum:]|]/, "").length.positive? || between.any?
+      return :none unless evidence
+      return :unclear if signs.empty?
+
+      raster_diagram_accidental(signs.flat_map { |component| component[:cells] }, band[:mask_width]) || :unclear
+    end
+
+    # "b" for a flat: one stem down the left side of the sign, with a closed
+    # bowl in its lower half. "#" for a sharp: two bars crossing the sign, and
+    # no stem down the left side. Cells are indexes into a row-major mask.
+    def raster_diagram_accidental(cells, width)
+      rows = cells.map { |cell| cell / width }
+      columns = cells.map { |cell| cell % width }
+      top = rows.min
+      left = columns.min
+      height = rows.max - top + 1
+      sign_width = columns.max - left + 1
+      ink = cells.map { |cell| [ cell / width - top, cell % width - left ] }.to_set
+      stem = (0...height).map { |y| ink.include?([ y, 0 ]) }
+      stem_run = longest_true_run(stem)
+      bars = (0...height).count { |y| longest_true_run((0...sign_width).map { |x| ink.include?([ y, x ]) }) >= ACCIDENTAL_BAR_RATIO * sign_width }
+      if stem_run >= ACCIDENTAL_STEM_RATIO * height && raster_diagram_bowl?(ink, height, sign_width)
+        "b"
+      elsif bars >= 2 && stem_run < ACCIDENTAL_STEM_RATIO * height
+        "#"
+      end
+    end
+
+    # True when the sign encloses background in its lower half: the bowl of a flat.
+    def raster_diagram_bowl?(ink, height, sign_width)
+      outside = Set.new
+      queue = (0...height).flat_map { |y| [ [ y, 0 ], [ y, sign_width - 1 ] ] } +
+        (0...sign_width).flat_map { |x| [ [ 0, x ], [ height - 1, x ] ] }
+      queue = queue.reject { |cell| ink.include?(cell) }
+      until queue.empty?
+        cell = queue.pop
+        next if outside.include?(cell) || ink.include?(cell)
+
+        outside << cell
+        y, x = cell
+        [ [ y - 1, x ], [ y + 1, x ], [ y, x - 1 ], [ y, x + 1 ] ].each do |ny, nx|
+          queue << [ ny, nx ] if ny.between?(0, height - 1) && nx.between?(0, sign_width - 1)
+        end
+      end
+      (height / 2...height).any? do |y|
+        (0...sign_width).any? { |x| !ink.include?([ y, x ]) && !outside.include?([ y, x ]) }
+      end
+    end
+
+    def longest_true_run(flags)
+      flags.chunk_while { |a, b| a && b }.select { |run| run.first }.map(&:length).max.to_i
+    end
+
+    # Adds the sign read from the ink after the root letter: "F min" with "#" is
+    # "F# min". A name that already carries an accidental is left as it is.
+    def raster_diagram_add_sign(name, sign)
+      return name unless sign.is_a?(String) && name.match?(/\A[A-G]( |\z)/)
+
+      name.sub(/\A([A-G])/) { "#{Regexp.last_match(1)}#{sign}" }
     end
 
     # True when word and candidate differ by one substitution, one insertion,
@@ -2268,7 +2386,8 @@ module Tef2
 
       columns = kept.flat_map { |component| (component[:left]..component[:right]).to_a }
       { top: first, bottom: last, left: left + columns.min, width: columns.max - columns.min + 1,
-        rows: rows, columns: columns.max - columns.min + 1, hidden: hidden }
+        rows: rows, columns: columns.max - columns.min + 1, hidden: hidden,
+        components: kept, mask_width: band_width, mask_offset: columns.min }
     end
 
     # Ink components of a band mask, each as its band-local cells and the
