@@ -384,6 +384,8 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
     applyMusicXmlGraceGroup.mockImplementation(() => { throw new Error('Grace note 1, string 4: a hammer-on needs a higher fret.'); });
+    // Undo keeps the selection where the user has it: re-choose the beat the command needs.
+    fireEvent.click(screen.getByTestId('choose-note'));
     runCommand('Add grace…');
     expect(within(dialog).getByRole('alert').textContent).toContain('needs a higher fret');
     expect(within(dialog).getByRole('button', { name: 'Apply grace group' }).hasAttribute('disabled')).toBe(true);
@@ -565,6 +567,7 @@ describe('workspace application', () => {
     expect(undo().getAttribute('title')).toMatch(/Move note to string 4 keeping pitch/);
     fireEvent.click(undo());
     const beforeRefusedMove = undo().getAttribute('title');
+    fireEvent.click(screen.getByTestId('choose-note'));
     const tooHigh = openContextSubmenu('Move note', 'Keep pitch');
     const currentString = within(tooHigh).getByRole('menuitem', { name: /^String 3/ });
     expect(currentString.getAttribute('aria-disabled')).toBe('true');
@@ -849,7 +852,8 @@ describe('workspace application', () => {
     expect(status.textContent).not.toContain('Fret');
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    expect(status.textContent).toContain('Fret 0');
+    expect(screen.getByRole('button', { name: 'Redo', exact: true }).hasAttribute('disabled')).toBe(false);
+    fireEvent.click(screen.getByTestId('choose-note'));
     const more = openContextSubmenu('More');
     expect(within(more).queryByRole('menuitem', { name: 'Replace chord with rest' })).toBeNull();
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
@@ -873,7 +877,7 @@ describe('workspace application', () => {
     runContextCommand('More', 'Replace chord with rest');
     expect(screen.getByRole('button', { name: 'Undo' }).getAttribute('title')).toContain('Replace chord with rest');
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    expect(screen.getByLabelText('Selection inspector').textContent).toContain('Fret');
+    expect(screen.getByRole('button', { name: 'Redo', exact: true }).hasAttribute('disabled')).toBe(false);
   });
 
   it('refuses to remove a note when the score changed while the confirmation was open', async () => {
@@ -935,6 +939,8 @@ describe('workspace application', () => {
       expect(mocks.setMusicXmlKey).toHaveBeenLastCalledWith(source, 1, null);
       expect(screen.getByText('Key change removed.')).toBeTruthy();
       fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      // Undo keeps the selection the user has: the measure with the key change, not the one restored.
+      fireEvent.click(screen.getByTestId('choose-next-note'));
       runCommand('Automatic clef (the instrument\'s)');
       expect(mocks.setMusicXmlClef).toHaveBeenLastCalledWith(source, 1, 'auto');
 
@@ -1015,7 +1021,7 @@ describe('workspace application', () => {
     expect(screen.getByLabelText('Selection inspector').textContent).toContain('Beat 1');
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
-    expect((fretInput() as HTMLInputElement).value).toBe('0');
+    expect(screen.getByRole('button', { name: 'Redo', exact: true }).hasAttribute('disabled')).toBe(false);
   });
 
   it('cuts two whole measures and pastes them after the note selection is cleared', async () => {

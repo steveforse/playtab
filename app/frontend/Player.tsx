@@ -229,6 +229,13 @@ export function resolveSelectionTarget(score: model.Score, selection: ScoreSelec
   return locationTarget;
 }
 
+// The place a selection moves to when the score no longer has it (an undo removed its note or beat): the last
+// place before it in the score, else the first place in the part.
+export function nearestSelectionTarget(score: model.Score, selection: ScoreSelection): SelectionTarget | null {
+  const targets = buildSelectionTargets(score).sort((a, b) => compareSelections(a.selection, b.selection));
+  return targets.filter(target => compareSelections(target.selection, selection) <= 0).at(-1) ?? targets[0] ?? null;
+}
+
 function selectionSortKey(selection: ScoreSelection) {
   return [selection.track, selection.staff, selection.measure, selection.beat, selection.voice, selection.graceIndex ?? -1];
 }
@@ -611,6 +618,11 @@ export function editableTrack(track: Partial<model.Track> | undefined) {
   return Boolean(track && track.staves?.some(staff => (staff.tuning?.length ?? 0) > 0));
 }
 
+// Whether an event is on the stem length handle.
+function isStemHandlePress(event: Event) {
+  return event.target instanceof Element && event.target.closest('.editor-stem-handle') !== null;
+}
+
 export function createEditingStaffInteractionHandler(root: HTMLElement, api: AlphaTabApi, view: ScoreView, onSelection: (selection: ScoreSelection, extend: boolean, scope?: SelectionScope) => void,
   onContext?: (selection: ScoreSelection, scope: SelectionScope, x: number, y: number) => boolean, suppressKeyboardMenu: () => boolean = () => false,
   onOtherPart?: (trackIndex: number, selection: ScoreSelection) => void, onPitchDrag?: (selection: ScoreSelection, pitch: number) => void, onNoteMove?: (from: ScoreSelection, to: ScoreSelection) => void,
@@ -731,6 +743,8 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
   };
   const onMouseDown = (event: MouseEvent) => {
     if (event.button !== 0) return;
+    // The stem length handle takes its own presses (capture runs here before the handle hears them).
+    if (isStemHandlePress(event)) return;
     const hit = hitAt(event);
     if (!hit) return;
     if (lastPointerType !== 'touch') showHover(hoverTargetAt(event, 'pointer'));
@@ -799,6 +813,8 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
   };
   const cancelPress = () => { window.clearTimeout(pressTimer); pressTimer = undefined; pressStart = null; };
   const onPointerDown = (event: PointerEvent) => {
+    // The stem length handle takes its own presses (capture runs here before the handle hears them).
+    if (isStemHandlePress(event)) return;
     lastPointerType = event.pointerType;
     if (event.pointerType === 'touch') {
       showHover(hoverTargetAt(event, 'touch'));
@@ -825,6 +841,8 @@ export function createEditingStaffInteractionHandler(root: HTMLElement, api: Alp
   };
   const onPointerLeave = (event: PointerEvent) => { if (event.pointerType !== 'touch') clearHover(true); };
   const onPointerUp = (event: PointerEvent) => {
+    // The stem length handle takes its own presses (capture runs here before the handle hears them).
+    if (isStemHandlePress(event)) return;
     cancelPress();
     if (event.pointerType !== 'touch' || hoverSource !== 'touch') return;
     if (touchDismissTimer !== undefined) window.clearTimeout(touchDismissTimer);
@@ -1517,7 +1535,17 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     if (!editingRef.current || !currentApi || !currentSelection) return;
     const renderedScore = currentApi.score;
     const target = renderedScore ? resolveSelectionTarget(renderedScore, currentSelection) : null;
-    if (!target) return;
+    if (!target) {
+      // The score no longer has the selected place (an undo removed it): the selection moves to the nearest one.
+      const nearest = renderedScore ? nearestSelectionTarget(renderedScore, currentSelection) : null;
+      if (nearest) selectionCallbackRef.current?.(nearest.selection);
+      return;
+    }
+    // The place is still there, but what it holds may have changed (an undo restored a fret): the selection takes the score's values.
+    if (target.selection.fret !== currentSelection.fret || target.selection.noteId !== currentSelection.noteId) {
+      selectionCallbackRef.current?.(target.selection);
+      return;
+    }
     const lookup = currentApi.boundsLookup;
     const firstBounds = lookup?.findBeat(target.beat);
     if (!lookup || !firstBounds) return;
@@ -1611,8 +1639,7 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
       handle.style.transform = `translateY(${-(shift - start) / 10 * pixelsPerSpace}px)`;
     };
     const finish = (commit: boolean) => {
-      if (!drag) return;
-      const shift = drag.shift;
+      const shift = drag!.shift;
       drag = null;
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', release);

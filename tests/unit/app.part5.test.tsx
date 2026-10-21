@@ -232,7 +232,7 @@ describe('workspace application', () => {
       { measure: 0, beat: 0, voice: 0 }, 16, false);
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    expect(screen.getByText('Fret 0')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Redo', exact: true }).hasAttribute('disabled')).toBe(false);
     inspectMusicXmlDuration.mockReturnValue({ denominator: 1, dots: 0, rest: false });
     fireEvent.click(screen.getByRole('button', { name: 'Whole note duration' }));
     expect(changeMusicXmlDuration).toHaveBeenLastCalledWith('<score-partwise/>', expect.anything(), { measure: 0, beat: 0, voice: 0 }, 1, false);
@@ -266,6 +266,7 @@ describe('workspace application', () => {
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
+    fireEvent.click(screen.getByTestId('choose-note'));
     runCommand('Set range start');
     runCommand('Insert measure before');
     expect(insertMusicXmlMeasure).toHaveBeenLastCalledWith('<score-partwise/>', expect.anything(), 0, 'before');

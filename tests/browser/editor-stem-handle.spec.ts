@@ -68,3 +68,29 @@ test('the handle is only offered for one beat, not a range', async ({ page }) =>
   await page.keyboard.press('Shift+ArrowRight');
   await expect(page.getByRole('button', { name: 'Stem length handle' })).toHaveCount(0);
 });
+
+// Undo and redo change the score, never the view (decision 69): the surface and the selection stay.
+test('undo keeps the editing surface and the selection', async ({ page }) => {
+  await showNotation(page);
+  await selectFirstBeat(page);
+  const handle = page.getByRole('button', { name: 'Stem length handle' });
+  const box = (await handle.boundingBox())!;
+  const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x, start.y - 30, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.getByText('Stem length set.')).toBeVisible();
+  const status = page.getByRole('status', { name: 'Editor status' });
+  const selected = await status.textContent();
+  // The user moves to tablature after the edit.
+  await showSurface(page, 'Tablature');
+  const pressed = async (name: 'Notation' | 'Tablature') => (await editingSurfaceGroup(page)).getByRole('button', { name, exact: true }).getAttribute('aria-pressed');
+  expect(await pressed('Tablature')).toBe('true');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Redo', exact: true })).toBeEnabled();
+  expect(await pressed('Tablature')).toBe('true');
+  expect(await pressed('Notation')).toBe('false');
+  // The selection is where it was (the status names the beat; the message after it is the undo's own).
+  expect(await status.textContent()).toContain(selected!.split('Stem length set.')[0]);
+});
