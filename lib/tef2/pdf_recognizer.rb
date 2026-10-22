@@ -405,6 +405,9 @@ module Tef2
       measure_signatures = []
       current_time_signature = time_signature
       timing_steps = Set.new
+      # Bars with notes, and those the printed rhythm marks could not time.
+      timed_bars = 0
+      spacing_bars = 0
       systems.each do |system|
         system[:measure_start] = measure_index
         system[:measure_ticks] = pdf_measure_ticks(current_time_signature)
@@ -449,6 +452,10 @@ module Tef2
           rhythm_positions ||= triplet_rhythm
           rhythm_positions ||= if dotted_indices.empty? && triplet_starts.empty?
             beam_rhythm_positions(left, right, timed_events, measure_ticks)
+          end
+          if events.any?
+            timed_bars += 1
+            spacing_bars += 1 unless rhythm_positions
           end
           rhythm_positions ||= spacing_rhythm_positions(left, right, timed_events.map { |event| event[:x] }, measure_ticks, step,
             dotted_indices: dotted_indices, triplet_starts: triplet_starts)
@@ -522,17 +529,17 @@ module Tef2
       end
       metadata = metadata(pages, systems)
       timing_name = timing_steps.any? { |step| step <= 64 } ? "sixteenth-note" : "eighth-note"
-      warnings = if raster
-        [
-          "Raster PDF digits and staff geometry were recovered from a page image; verify the frets before publishing.",
-          "Raster PDF note timing is inferred from horizontal layout and rounded to the nearest #{timing_name} position."
-        ]
-      else
-        [
-          "PDF note timing is inferred from horizontal layout and rounded to the nearest #{timing_name} position.",
-          "PDF recognition cannot guarantee hidden TEF duration, voice, repeat, or source metadata fidelity."
-        ]
+      # Bars timed by their stems, beams, dots, triplets or rests need no
+      # warning; only the bars placed by horizontal spacing are named.
+      spacing_warning = if spacing_bars.positive?
+        "#{raster ? "Raster PDF" : "PDF"} note timing is inferred from horizontal layout in #{spacing_bars} of #{timed_bars} bars " \
+          "and rounded to the nearest #{timing_name} position."
       end
+      warnings = if raster
+        [ "Raster PDF digits and staff geometry were recovered from a page image; verify the frets before publishing.", spacing_warning ]
+      else
+        [ spacing_warning, "PDF recognition cannot guarantee hidden TEF duration, voice, repeat, or source metadata fidelity." ]
+      end.compact
       warnings << "The PDF tuning label was not recognized; review the imported tuning." if header_data[:tuning].empty?
       skipped_staves = pages.sum { |page| page[:six_line_staves].to_i }
       if skipped_staves.positive?

@@ -220,7 +220,18 @@ class Tef2PdfRecognizerTest < ActiveSupport::TestCase
       assert_equal "slide", result[:techniques].second[:type]
       assert_equal "1", result[:fingerings].first[:value]
       assert_equal "VERSE\nOne line\nTwo lines\nThree lines", result[:lyrics]
-      assert result[:warnings].any?
+      # Every bar is timed by its printed marks, so no spacing warning.
+      assert_no_match(/inferred from horizontal layout/, result[:warnings].join(" "))
+    end
+  end
+
+  test "the timing warning counts only the bars placed by spacing" do
+    notes = [ 40, 80, 120, 160, 200, 240 ].map { |x| [ x, 636.4, "0" ] }
+    page = staff_page(tuning: "gDGBD tuning", note_texts: notes)
+    with_reader([ page ]) do
+      result = Tef2::PdfRecognizer.recognize("%PDF-1.7 synthetic", filename: "Demo.pdf")
+      # Six unbeamed notes overfill a bar of quarters, so spacing times it.
+      assert_match(/timing is inferred from horizontal layout in 1 of \d+ bars/, result[:warnings].join(" "))
     end
   end
 
