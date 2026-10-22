@@ -29,15 +29,15 @@ module Tef2
     BARLINE_MAX_WIDTH = 3.0
     BARLINE_MIN_HEIGHT = 20.0
     CLOSING_BAR_STROKE_GAP = 6.0
-    # A fret on the bottom line sits about 2 pt above it. A measure number
-    # printed under the staff sits about 2 pt below it, so it is not a fret
-    # that can hide a barline.
-    FRET_BOTTOM_PAD = 1.0
+    # A measure number printed under the staff is set smaller than the frets
+    # (about 7.3 pt against 8.8 pt in one print); a run under this share of the
+    # fret size is not a fret that could hide a barline.
+    MEASURE_NUMBER_SIZE_RATIO = 0.9
     # Barline strokes closer than this are one boundary (see staff_systems).
     BARLINE_CLUSTER_GAP = 10.0
     # Staff height (top line to bottom line): tablature is about 27 pt, a
-    # notation staff about 18 pt.
-    NOTATION_MAX_STAFF_HEIGHT = 22.0
+    # notation staff about 18 pt (a small tablature can reach 21 pt).
+    NOTATION_MAX_STAFF_HEIGHT = 19.0
     TABLATURE_MIN_STAFF_HEIGHT = 24.0
     # A one-measure closing system can be under 60pt wide, and a digit
     # breaks its staff line into shorter pieces; pieces on one line are
@@ -553,7 +553,7 @@ module Tef2
         y = run.y.to_f
         next unless x.between?(5, page.width - 5) && y.between?(10, page.height - 10)
 
-        { x: x, y: y, text: value }
+        { x: x, y: y, text: value, size: run_font_size(run) }
       end
       # A page with no selectable text carries no tablature. Vector-drawing-only
       # PDFs can contain tens of thousands of paths that make staff detection
@@ -579,7 +579,7 @@ module Tef2
         y = run.y.to_f
         next unless x.between?(5, page.width - 5) && y.between?(10, page.height - 10)
 
-        { x: x, y: y, text: value }
+        { x: x, y: y, text: value, size: run_font_size(run) }
       end
       frame_right, frame_top = segment_frame(page)
       segments = receiver.segments.select do |x1, y1, x2, y2|
@@ -650,15 +650,18 @@ module Tef2
       extra = staff_systems(texts, segments, curve_boxes, pieced_staff_lines(segments, run_texts), MIN_SYSTEM_LINE_LENGTH, run_texts)
       extra.reject! { |system| primary.any? { |other| system[:top] <= other[:bottom] + 2 && system[:bottom] >= other[:top] - 2 } }
       combined = (primary + extra).sort_by { |system| system[:top] }
-      page_heights = combined.map { |system| system[:bottom] - system[:top] }
-      combined.reject { |system| notation_staff?(system[:bottom] - system[:top], page_heights) }
+      combined.reject { |system| notation_staff_system?(system, combined) }
     end
 
     # A printed notation staff sits over or under the tablature with tighter
     # line spacing (about 4.5 pt against 6.75 pt). Its bars would be counted as
     # measures a second time, so on a page that has a tablature staff it is
-    # dropped. A page with only short staves keeps them all.
-    def notation_staff?(height, page_heights)
+    # dropped. A small tablature (about 21 pt) is not short enough to match.
+    def notation_staff_system?(system, combined)
+      short_staff?(system[:bottom] - system[:top], combined.map { |other| other[:bottom] - other[:top] })
+    end
+
+    def short_staff?(height, page_heights)
       height < NOTATION_MAX_STAFF_HEIGHT && page_heights.any? { |other| other >= TABLATURE_MIN_STAFF_HEIGHT }
     end
 
@@ -728,7 +731,7 @@ module Tef2
     def staff_group_count(segments, texts)
       lines = pieced_staff_lines(segments, texts)
       heights = five_line_staff_heights(lines, six_line_skipping?(lines))
-      heights.count { |height| !notation_staff?(height, heights) }
+      heights.count { |height| !short_staff?(height, heights) }
     end
 
     # Heights of the five-line staves in a line list. Six-line staves are passed
@@ -795,9 +798,27 @@ module Tef2
       count
     end
 
+    def run_font_size(run)
+      run.respond_to?(:font_size) ? run.font_size.to_f : 0.0
+    end
+
+    # The fret size is the most common size of the page's one- and two-digit
+    # runs. Measure numbers are smaller, so they never hide a barline.
+    def fret_font_size(texts)
+      sizes = texts.filter_map do |item|
+        item[:size].round(1) if item[:text].match?(/\A\d{1,2}\z/) && item[:size].to_f.positive?
+      end
+      sizes.tally.max_by(&:last)&.first
+    end
+
+    def small_run?(item, fret_size)
+      fret_size && item[:size].to_f.positive? && item[:size] < fret_size * MEASURE_NUMBER_SIZE_RATIO
+    end
+
     def staff_systems(texts, segments, curve_boxes, lines, minimum_length, run_texts = texts)
       result = []
       skip_six = six_line_skipping?(lines)
+      fret_size = fret_font_size(run_texts)
       cursor = 0
       while cursor + 4 < lines.length
         if skip_six && six_line_staff?(lines, cursor)
@@ -834,8 +855,8 @@ module Tef2
 
           x = (x1 + x2) / 2.0
           next if !x.between?(start - 2, start + 6) && run_texts.any? do |item|
-            item[:text].match?(/\A(?:\(?\d{1,2}\)?\.?|X)\z/i) &&
-              item[:x].between?(x - 3.5, x + 3.5) && item[:y].between?(top - 5, bottom + FRET_BOTTOM_PAD)
+            item[:text].match?(/\A(?:\(?\d{1,2}\)?\.?|X)\z/i) && !small_run?(item, fret_size) &&
+              item[:x].between?(x - 3.5, x + 3.5) && item[:y].between?(top - 5, bottom + 5)
           end
           x if x.between?(start - 2, finish + 2)
         end

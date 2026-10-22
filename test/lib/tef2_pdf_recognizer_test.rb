@@ -97,24 +97,29 @@ class Tef2PdfRecognizerTest < ActiveSupport::TestCase
     notation = lines.call(200.0, 4.5, 5)
     banjo_with_notation = tab + notation
     assert_equal 1, recognizer.send(:staff_group_count, banjo_with_notation, [])
-    refute recognizer.send(:notation_staff?, 27.0, [ 18.0, 27.0 ])
-    assert recognizer.send(:notation_staff?, 18.0, [ 18.0, 27.0 ])
-    refute recognizer.send(:notation_staff?, 18.0, [ 18.0 ]), "a page with only short staves keeps them"
+    refute recognizer.send(:short_staff?, 27.0, [ 18.0, 27.0 ])
+    assert recognizer.send(:short_staff?, 18.0, [ 18.0, 27.0 ])
+    refute recognizer.send(:short_staff?, 18.0, [ 18.0 ]), "a page with only short staves keeps them"
 
     six = lines.call(300.0, 6.75, 6)
     assert_equal 1, recognizer.send(:six_line_staff_count, recognizer.send(:pieced_staff_lines, tab + six, []))
     assert_equal 1, recognizer.send(:staff_group_count, tab + six, [])
   end
 
-  test "a measure number under the staff does not hide a barline, and a narrow stub between two strokes is one boundary" do
+  test "a small measure number under the staff does not hide a barline, but a fret-sized digit does" do
     recognizer = Tef2::PdfRecognizer.new
     top = 100.0
     bottom = top + 4 * 6.75
     segments = (0...5).map { |index| [ 42.0, top + index * 6.75, 300.0, top + index * 6.75 ] }
     [ 42.0, 150.0, 300.0 ].each { |x| segments << [ x, top, x, bottom ] }
-    number = [ { x: 148.5, y: bottom + 1.85, text: "12" } ]
+    frets = [ { x: 60.0, y: bottom - 2, text: "0", size: 8.8 }, { x: 90.0, y: bottom - 2, text: "0", size: 8.8 } ]
+    number = frets + [ { x: 148.5, y: bottom + 1.85, text: "12", size: 7.3 } ]
     bars = recognizer.send(:systems, number, segments, [], number).first[:bars]
     assert_equal [ 42.0, 150.0, 300.0 ], bars
+
+    fret = frets + [ { x: 148.5, y: bottom + 1.85, text: "12", size: 8.8 } ]
+    bars = recognizer.send(:systems, fret, segments, [], fret).first[:bars]
+    assert_equal [ 42.0, 300.0 ], bars
 
     segments << [ 158.0, top, 158.0, bottom ]
     bars = recognizer.send(:systems, [], segments, [], []).first[:bars]
