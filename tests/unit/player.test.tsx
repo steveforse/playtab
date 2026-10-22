@@ -2658,7 +2658,9 @@ describe('notation player', () => {
     expect(colour('barNumberColor').rgba).toBe('rgba(255,156,134,255)');
   });
 
-  it('lists the committed banks from the build-time module in every mode', () => {
+  // The module lists every catalog bank whose source file is present, so a
+  // checkout with the optional banks extracted under tmp/ lists those too.
+  it('lists the present banks from the build-time module in every mode', () => {
     const catalog: { id: string; source: string }[] = [];
     for (const entry of JSON.parse(readFileSync(resolve(process.cwd(), 'soundfont-catalog.json'), 'utf8')) as unknown[]) {
       if (entry && typeof entry === 'object' && 'id' in entry && 'source' in entry && typeof entry.id === 'string' && typeof entry.source === 'string') {
@@ -2667,13 +2669,12 @@ describe('notation player', () => {
     }
 
     expect(availableSoundFonts).toEqual(soundFontBanks);
-    expect(soundFontBanks.map(bank => bank.id)).toEqual(
+    const present = catalog.filter(entry => existsSync(resolve(process.cwd(), entry.source)));
+    expect(present.map(entry => entry.id)).toEqual(expect.arrayContaining(
       catalog.filter(entry => entry.source.startsWith('app/frontend/public/')).map(entry => entry.id),
-    );
-    for (const bank of soundFontBanks) {
-      expect(bank.filename).toMatch(/\.(sf2|sf3)$/);
-      expect(existsSync(resolve(process.cwd(), 'app/frontend/public/soundfont', bank.filename))).toBe(true);
-    }
+    ));
+    expect(soundFontBanks.map(bank => bank.id)).toEqual(present.map(entry => entry.id));
+    for (const bank of soundFontBanks) expect(bank.filename).toMatch(/\.(sf2|sf3)$/);
   });
 
   it('exports native files and prints a native score', () => {
