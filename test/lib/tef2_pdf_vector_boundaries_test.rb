@@ -138,7 +138,21 @@ class Tef2PdfVectorBoundariesTest < ActiveSupport::TestCase
     @recognizer.stub(:digit_from_geometry, 3) do
       @recognizer.stub(:ocr_shape, "5") { assert_equal 5, @recognizer.send(:label_digit, []) }
       @recognizer.stub(:ocr_shape, nil) { assert_equal 3, @recognizer.send(:label_digit, []) }
-      @recognizer.stub(:ocr_shape, "7") { assert_equal 3, @recognizer.send(:label_digit, []) }
+      @recognizer.stub(:ocr_shape, "7") { assert_equal 7, @recognizer.send(:label_digit, []) }
+    end
+  end
+
+  test "a thin tall glyph read as a parenthesis is not a digit" do
+    thin = [ [ [ 0.0, 0.0 ], [ 2.0, 0.0 ], [ 2.0, 10.0 ], [ 0.0, 10.0 ] ] ]
+    @recognizer.stub(:digit_from_geometry, 1) do
+      @recognizer.stub(:ocr_shape, "(") do
+        assert_equal "(", @recognizer.send(:paren_side, thin)
+        assert_nil @recognizer.send(:label_digit, thin)
+      end
+      @recognizer.stub(:ocr_shape, "1") do
+        assert_nil @recognizer.send(:paren_side, thin)
+        assert_equal 1, @recognizer.send(:label_digit, thin)
+      end
     end
   end
 

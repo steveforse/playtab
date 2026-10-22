@@ -29,6 +29,8 @@ module Tef2
     # (psm 4); the 180 DPI block pass (psm 6) fills in what that pass misses.
     HEADER_PASSES = [ [ 300, 4 ], [ 180, 6 ] ].freeze
     DIGIT_WHITELIST = "0123456789"
+    # Parentheses surround a ghost note; tesseract reads them with the digits.
+    PAREN_WHITELIST = "0123456789()"
     CHORD_WHITELIST = "ABCDEFGm"
     # OCR often reads the dots of a web address with spaces around them.
     WEB_ADDRESS_PATTERN = /(?:https?:\/\/|\bwww\b|\.[[:space:]]*(?:com|org|net|io)\b)/i
@@ -693,7 +695,7 @@ module Tef2
           "-c", "tessedit_char_whitelist=#{whitelist}")
         next nil unless status.success?
 
-        match = output.strip.match(/\A([A-Z0-9])\z/i)
+        match = output.strip.match(/\A([A-Z0-9()])\z/i)
         { value: match&.[](1)&.upcase }
       end
     rescue StandardError
@@ -883,13 +885,72 @@ module Tef2
     end
 
     def label_digit(glyph)
+      return nil if paren_side(glyph)
+
       guess = digit_from_geometry(glyph)
       return guess unless [ 3, 5 ].include?(guess)
 
-      # Geometry cannot reliably tell 3 from 5 in every font; let tesseract
-      # break the tie when it is available and unambiguous.
+      # Geometry cannot reliably tell 3, 5 and 7 apart in every font, and a 7
+      # whose top bar is heavy reads as a 3. Tesseract breaks the tie among
+      # those three; an 8 or other read is not trusted over the geometry.
       ocr = Integer(ocr_shape(glyph, DIGIT_WHITELIST), exception: false)
-      [ 3, 5 ].include?(ocr) ? ocr : guess
+      [ 3, 5, 7 ].include?(ocr) ? ocr : guess
+    end
+
+    # "(" or ")" when a glyph is a ghost-note parenthesis, otherwise nil. A
+    # parenthesis is a thin, tall stroke, as a 1 is, so tesseract decides.
+    def paren_side(glyph)
+      points = glyph.flatten(1)
+      return if points.empty?
+
+      xs = points.map(&:first)
+      ys = points.map(&:last)
+      return unless (xs.max - xs.min) <= 3.5 && (ys.max - ys.min).between?(8.5, 12.5)
+
+      char = ocr_shape(glyph, PAREN_WHITELIST)
+      char if [ "(", ")" ].include?(char)
+    end
+
+    # A note in parentheses: a "(" just left of the digit and a ")" just right
+    # of it, on the same string. The text route keeps such notes as ghosts.
+    def ghost_note?(parens, x, string_line)
+      on_string = ->(paren) { paren[:string] == string_line }
+      left = parens.any? { |paren| paren[:side] == "(" && on_string.call(paren) && (x - paren[:x]).between?(0.5, 7) }
+      right = parens.any? { |paren| paren[:side] == ")" && on_string.call(paren) && (paren[:x] - x).between?(0.5, 7) }
+      left && right
+    end
+
+    # A fret of ten or more is two digit glyphs on one string, a few points
+    # apart, drawn as one note. Only a leading 1 or 2 can start such a fret.
+    def merge_two_digit_frets(notes)
+      notes.sort_by { |note| [ note[:string], note[:x] ] }.each_with_object([]) do |note, merged|
+        prev = merged.last
+        joined = prev && prev[:string] == note[:string] && (note[:x] - prev[:x]).between?(0.5, 5.5) &&
+          prev[:fret].between?(1, 2) && (prev[:fret] * 10 + note[:fret]).between?(10, 24)
+        if joined
+          merged[-1] = prev.merge(x: (prev[:x] + note[:x]) / 2.0, fret: prev[:fret] * 10 + note[:fret])
+        else
+          merged << note
+        end
+      end
+    end
+
+    # The string a digit labels: the line nearest its centre, within the
+    # tolerance for a digit that sits just above or below its string. A digit
+    # whose ink is heavy at the top (a 7) has its centroid high, so when the
+    # centroid is clearly above its bounding-box centre that centre is tried.
+    def string_for_glyph(system, instance)
+      ys = Array(instance[:points]).map { |_x, y| y }
+      centres = [ instance[:y] ]
+      # Only a glyph whose ink sits clearly high (a 7's bar) is rescued; a
+      # symmetric glyph such as a muted X keeps its centroid.
+      centres << (ys.min + ys.max) / 2.0 if ys.any? && instance[:y] - (ys.min + ys.max) / 2.0 >= 0.8
+      centres.each do |y|
+        line = system[:lines].min_by { |candidate| (candidate - 2.9 - y).abs }
+        tolerance = line == system[:lines].first ? 5.25 : 4.5
+        return line if (line - 2.9 - y).abs <= tolerance
+      end
+      nil
     end
 
     # --- score assembly ---------------------------------------------------
@@ -906,6 +967,7 @@ module Tef2
       tuning_label = nil
       measure_index = 0
       @rhythm_sources = []
+      ticks = page_bar_ticks(receivers, systems)
       header = header_metadata(data, receivers.find { |candidate| (recover_staffs(candidate) & [ systems.first ]).any? }, systems.first)
 
       systems.each do |system|
@@ -926,51 +988,19 @@ module Tef2
         repeats << { measure: measure_index, location: "left", direction: "start" } if pair_at.call(boundaries.first)
         repeats << { measure: measure_index + boundaries.length - 2, location: "right", direction: "end" } if pair_at.call(boundaries.last)
 
-        in_staff = lambda do |x, y|
-          # The outer glyph outlines extend several points beyond both edge
-          # staff lines; keep them in the candidate set and let the
-          # line-offset check below reject unrelated page marks.
-          x.between?(system[:x0] - 10, system[:x1] + 10) && y.between?(system[:bottom] - 6, system[:top] + 8)
-        end
-        shapes, instances = cluster_glyphs(receiver, in_staff)
-        instances.reject! { |instance| arrowhead_direction(shapes[instance[:shape]]) }
-        prefetch_digit_reads(shapes)
-        digit_labels = shapes.each_with_index.map { |shape, _| label_digit(shape) }
-        instances = merge_close_digit_instances(instances, digit_labels, shapes)
-
+        by_bar, marks = system_events(receiver, system, boundaries)
+        by_measure = by_bar.transform_keys { |bar| measure_index + bar }
+        by_measure.each { |measure, bar_notes| bar_notes.each { |note| note[:measure] = measure } }
         system_measure_start = measure_index
         measure_of = lambda do |x|
           index = (0...(boundaries.length - 1)).find { |i| x >= boundaries[i] && x < boundaries[i + 1] }
           index.nil? ? nil : system_measure_start + index
         end
 
-        by_measure = Hash.new { |hash, key| hash[key] = [] }
-        label_cutoff = boundaries.first + 20 # string name labels sit inside the left edge
-        instances.each do |instance|
-          next if instance[:x] < label_cutoff
-          # Tab digits sit just above their string line; the digit center is
-          # offset from the line it labels.
-          line = system[:lines].min_by { |y| (y - 2.9 - instance[:y]).abs }
-          line_tolerance = line == system[:lines].first ? 5.25 : 4.5
-          next unless line && (line - 2.9 - instance[:y]).abs <= line_tolerance
-          fret = digit_labels[instance[:shape]]
-          next if fret.nil?
-
-          measure = measure_of.call(instance[:x])
-          next if measure.nil?
-
-          by_measure[measure] << {
-            measure: measure,
-            x: instance[:x],
-            string: system[:lines].index(line),
-            fret: fret.to_i
-          }
-        end
-
-        marks = rhythm_marks(receiver, system)
         by_measure.sort.each do |measure, measure_notes|
+          measure_notes = merge_two_digit_frets(measure_notes)
           bar = measure - system_measure_start
-          @rhythm_sources << assign_rhythm(measure_notes, boundaries[bar], boundaries[bar + 1], marks)
+          @rhythm_sources << assign_rhythm(measure_notes, boundaries[bar], boundaries[bar + 1], marks, ticks)
           measure_notes.each do |note|
             notes << {
               measure: note[:measure],
@@ -978,7 +1008,7 @@ module Tef2
               string: note[:string],
               fret: note[:fret],
               dead: false,
-              ghost: false
+              ghost: note[:ghost]
             }
           end
         end
@@ -1003,13 +1033,13 @@ module Tef2
         capo: capo,
         tuning_label: tuning_label,
         measures: measure_index,
-        time_signature: { numerator: 4, denominator: 4 },
+        time_signature: meter_for_ticks(ticks),
         notes: notes.sort_by { |note| [ note[:measure], note[:position], note[:string] ] },
         tempo: nil,
         sections: [],
         chords: chords,
         rests: [],
-        measure_signatures: Array.new(measure_index) { { numerator: 4, denominator: 4 } },
+        measure_signatures: Array.new(measure_index) { meter_for_ticks(ticks) },
         chord_diagrams: [],
         endings: [],
         repeats: repeats,
@@ -1033,6 +1063,56 @@ module Tef2
           warnings << "No vector right-hand fingering labels were confidently recognized." if fingerings.empty?
         end
       }
+    end
+
+    # The note candidates of one system, grouped by bar (0-based within the
+    # system), with the system's stems and beams.
+    def system_events(receiver, system, boundaries)
+        # The outer glyph outlines extend several points beyond both edge
+        # staff lines; keep them in the candidate set and let the line-offset
+        # check in string_for_glyph reject unrelated page marks.
+        in_staff = lambda do |x, y|
+          x.between?(system[:x0] - 10, system[:x1] + 10) && y.between?(system[:bottom] - 6, system[:top] + 8)
+        end
+        shapes, instances = cluster_glyphs(receiver, in_staff)
+        instances.reject! { |instance| arrowhead_direction(shapes[instance[:shape]]) }
+        prefetch_digit_reads(shapes)
+        digit_labels = shapes.each_with_index.map { |shape, _| label_digit(shape) }
+        instances = merge_close_digit_instances(instances, digit_labels, shapes)
+
+        by_bar = Hash.new { |hash, key| hash[key] = [] }
+        marks = rhythm_marks(receiver, system)
+        # The string-name letters (TAB) sit just inside the left edge, where a
+        # first note can also sit. A note has a stem below it; a letter does not.
+        label_cutoff = boundaries.first + 8
+        stem_xs = marks[:stems].map { |stem| stem[:x] }
+        parens = instances.filter_map do |instance|
+          side = paren_side(shapes[instance[:shape]])
+          line = string_for_glyph(system, instance)
+          { side: side, x: instance[:x], string: line } if side && line
+        end
+        instances.each do |instance|
+          next if instance[:x] < label_cutoff
+          next if instance[:x] < boundaries.first + 20 && stem_xs.none? { |x| (x - instance[:x]).abs <= 6 }
+          # Tab digits sit just above their string line; the digit center is
+          # offset from the line it labels.
+          line = string_for_glyph(system, instance)
+          next if line.nil?
+          fret = digit_labels[instance[:shape]]
+          next if fret.nil?
+
+          bar = (0...(boundaries.length - 1)).find { |i| instance[:x] >= boundaries[i] && instance[:x] < boundaries[i + 1] }
+          next if bar.nil?
+
+          by_bar[bar] << {
+            x: instance[:x],
+            string: system[:lines].index(line),
+            fret: fret.to_i,
+            ghost: ghost_note?(parens, instance[:x], line)
+          }
+        end
+
+      [ by_bar, marks ]
     end
 
     def capo_for_system(receiver, system, boundaries)
@@ -1125,17 +1205,58 @@ module Tef2
     # Assigns onsets for one measure's notes. Beam counts give durations that
     # must fill the bar (the TablEdit beam pass in BeamRhythm). When they
     # cannot, the onsets come from horizontal spacing. Returns which one was used.
-    def assign_rhythm(measure_notes, left, right, marks)
+    def assign_rhythm(measure_notes, left, right, marks, ticks = PdfRecognizer::MEASURE_TICKS)
       events = note_events(measure_notes)
       events.each { |event| event[:beam_count] = beam_count_for_event(event[:x], marks) }
-      positions = beam_rhythm_positions(left, right, events, PdfRecognizer::MEASURE_TICKS, full_measure: true) unless events.all? { |event| event[:beam_count].nil? }
+      positions = beam_rhythm_positions(left, right, events, ticks, full_measure: true) unless events.all? { |event| event[:beam_count].nil? }
       if positions
         events.zip(positions) { |event, position| event[:notes].each { |note| note[:position] = position } }
         return :beams
       end
 
-      spacing_rhythm(events)
+      spacing_rhythm(events, ticks)
       :spacing
+    end
+
+    METER_TICKS = [ 1024, 768, 512 ].freeze
+
+    # The bar length of the page: the bar length whose beam durations fill a
+    # bar exactly, with every beam count read, in most of the bars that read
+    # fully (a 3/4 page fills 768 ticks, a 2/4 page 512). Thin evidence keeps 4/4.
+    def page_bar_ticks(receivers, systems)
+      counts = Hash.new(0)
+      systems.each do |system|
+        receiver = receivers.find { |candidate| (recover_staffs(candidate) & [ system ]).any? }
+        next if receiver.nil?
+
+        _edges, boundaries = barlines(receiver, system)
+        next if boundaries.length < 2
+
+        by_bar, marks = system_events(receiver, system, boundaries)
+        by_bar.each do |bar, bar_notes|
+          events = note_events(merge_two_digit_frets(bar_notes))
+          # Only a bar whose stems and read events agree is evidence: a stem
+          # with no digit (a muted or unread note) shortens the bar's sum.
+          stems = marks[:stems].count { |stem| stem[:x].between?(boundaries[bar], boundaries[bar + 1]) }
+          next unless events.length == stems
+
+          counts_read = events.map { |event| beam_count_for_event(event[:x], marks) }
+          next if counts_read.any?(&:nil?)
+
+          raw = counts_read.sum { |count| PdfRecognizer::MEASURE_TICKS / 4 / (2**count) }
+          counts[raw] += 1 if METER_TICKS.include?(raw)
+        end
+      end
+      best_ticks, best_count = counts.max_by { |ticks, count| [ count, ticks ] }
+      # A bar with a missed digit can read short, so a page is re-metred only
+      # when most of its fully read bars agree on the other length.
+      return PdfRecognizer::MEASURE_TICKS if best_count.nil? || best_count < 3
+
+      best_count >= 0.7 * counts.values.sum ? best_ticks : PdfRecognizer::MEASURE_TICKS
+    end
+
+    def meter_for_ticks(ticks)
+      { numerator: { 512 => 2, 768 => 3 }.fetch(ticks, 4), denominator: 4 }
     end
 
     # Estimates durations for a 4/4 measure's notes: a mix of quarter,
@@ -1143,7 +1264,7 @@ module Tef2
     # pairs placed at the tightest horizontal gaps and the longer values at
     # the start of the phrase. Positions are 16th-note slots times 64 ticks
     # (1024 per measure).
-    def spacing_rhythm(events)
+    def spacing_rhythm(events, ticks = PdfRecognizer::MEASURE_TICKS)
       count = events.length
       quarters = count < 8 ? (16 - count) / 3 : 0
       eighths = 16 - count - 3 * quarters
@@ -1160,7 +1281,7 @@ module Tef2
 
       slot = 0 # sixteenth-note slot; one quarter = 4 slots = 256 ticks
       events.each do |event|
-        event[:notes].each { |note| note[:position] = slot * 64 }
+        event[:notes].each { |note| note[:position] = slot * 64 * ticks / PdfRecognizer::MEASURE_TICKS }
         slot += 4 if quarter_events.include?(event)
         slot += 1 if sixteenth_starts.include?(event)
         slot += 2 unless quarter_events.include?(event) || sixteenth_starts.include?(event)
