@@ -250,6 +250,16 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
   - Done (2026-10-10): practice mode has the same parts column as the editor for a score with several parts (it was only inside the Playback settings popover): click a name to show that part alone, the eye adds or hides one, Show all, and mute, solo and volume. The Playback settings popover also opens upward now, so its sound bank selector is no longer off the foot of the window.
   - Done (2026-10-10): a five-part TEF (`Rocky Raccoon.tef`, 2.7 MB of MusicXML) took 3.2 s to convert because `FullMusicxmlBuilder.write_measure_notes` rebuilt the hammer-on, slide and tie pairs from all of a part's notes for every measure. They are built once per part (`note_pairs`): 1.2 s, with byte-identical MusicXML for 168 sampled files and a test that the builders run once per part. The page itself was never the problem: with all five parts shown it holds about 27,000 DOM nodes and still scrolls at 60 fps. What remains of the ~5 s import is the client parse (~1.2 s) and alphaTab's layout (~2.5 s).
 
+- [ ] **41. Guitar Pro import completeness and editor feature parity with Guitar Pro** — `feature/guitar-pro-parity`
+  - Done (2026-10-22, #410): Guitar Pro 3–8 import (`.gp3 .gp4 .gp5 .gpx .gp`) through alphaTab and `music/guitarPro.ts` (score → MusicXML). Round trip exact on 42,284 notes (129 Banjo Hangout pairs) and 96,600 notes (287 catalog files). Dead notes (`<notehead>x</notehead>`) are now read, which also restores dead notes in TEF and PDF imports (user: they must always render, by design).
+  - Import gaps (user 2026-10-22):
+    - Guitar Pro 1/2 files (`.gtp`, "FICHIER GUITAR PRO v1.xx/v2.xx"): alphaTab can't read them; write our own parser (67 Banjo Hangout files).
+    - Percussion tracks are skipped; TEF drum tracks already import, so carry GP drum kits the same way.
+    - Credits: "Tabbed by", "Music by", "Words by", copyright and notices into Score settings with the other title information.
+    - Slide into a note from below/above: map to Playtab's existing slide-in (as TEF's `/`). Slide out up/down (no target note): add the mark, playback and TEF export.
+    - A grace note before the first beat of a piece shifts that beat by 1/32.
+  - Editor parity with Guitar Pro (survey first, then one slice per feature): pick strokes (up/down), and every other Guitar Pro note, beat, bar and track property Playtab can't yet show, play, edit or export. List them against Guitar Pro 8's features with what Playtab has today.
+
 ## Already completed
 
 - Native Ruby TEF2 and TablEdit TEF3 import with bounded validation and explicit unsupported-feature warnings.
