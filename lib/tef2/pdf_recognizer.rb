@@ -747,7 +747,7 @@ module Tef2
     def systems(texts, segments, curve_boxes = [], run_texts = texts, staff_rules = [], barline_rects = [])
       staff_segments = segments + staff_rules
       primary = staff_systems(texts, segments, curve_boxes, whole_staff_lines(staff_segments), STAFF_LINE_LENGTH,
-        run_texts, barline_rects)
+        texts, barline_rects)
       # A second pass joins staff-line pieces across short gaps, finding a
       # narrow closing system (one measure, its line broken by a digit) that
       # the first pass cannot see. It only adds systems.
