@@ -295,6 +295,21 @@ class Tef2PdfVectorRecognizerTest < ActiveSupport::TestCase
     assert recognizer.send(:header_word_preferred?, { text: "Before", conf: 92 }, { text: "Berore", conf: 86 })
   end
 
+  test "rests, muted X marks and offset chord digits are told apart from frets" do
+    recognizer = Tef2::PdfVectorRecognizer.new
+    tall = [ [ [ 0.0, 0.0 ], [ 5.0, 0.0 ], [ 5.0, 16.0 ], [ 0.0, 16.0 ] ] ]
+    assert recognizer.send(:rest_glyph?, tall)
+    refute recognizer.send(:rest_glyph?, [ [ [ 0.0, 0.0 ], [ 5.0, 0.0 ], [ 5.0, 8.0 ], [ 0.0, 8.0 ] ] ])
+
+    cross = [ [ [ 0.0, 0.0 ], [ 3.0, 0.0 ], [ 5.0, 4.0 ], [ 7.0, 0.0 ], [ 10.0, 0.0 ], [ 6.0, 5.0 ],
+                [ 10.0, 10.0 ], [ 7.0, 10.0 ], [ 5.0, 6.0 ], [ 3.0, 10.0 ], [ 0.0, 10.0 ], [ 4.0, 5.0 ], [ 0.0, 0.0 ] ] ]
+    assert recognizer.send(:muted_x_glyph?, cross)
+    refute recognizer.send(:muted_x_glyph?, [ [ [ 0.0, 0.0 ], [ 9.0, 0.0 ], [ 9.0, 9.0 ], [ 0.0, 9.0 ] ] ])
+
+    notes = [ { x: 81.2, string: 1, fret: 0 }, { x: 82.5, string: 0, fret: 2 }, { x: 90.0, string: 0, fret: 0 } ]
+    assert_equal [ 2, 1 ], recognizer.send(:note_events, notes).map { |event| event[:notes].length }
+  end
+
   test "attaches ties and detects a capo marker" do
     recognizer = Tef2::PdfVectorRecognizer.new
     system = { top: 100, bottom: 140, x0: 10, x1: 200, lines: [ 100, 110, 120, 130, 140 ] }

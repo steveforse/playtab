@@ -534,6 +534,11 @@ module Tef2
 
     # Pure-geometry digit guess from the glyph outline.
     def digit_from_geometry(glyph)
+      # A 1 with a flag can enclose a small hole, and the outline rules can
+      # call a narrow shape a 0, so a narrow glyph is a 1 first.
+      points = glyph.flatten(1)
+      return 1 if points.any? && (points.map(&:first).minmax.reduce(:-).abs) < 0.5 * (points.map(&:last).minmax.reduce(:-).abs)
+
       outline_digit = tabl_edit_outline_digit(glyph)
       return outline_digit unless outline_digit.nil?
 
@@ -897,6 +902,30 @@ module Tef2
       [ 3, 5, 7 ].include?(ocr) ? ocr : guess
     end
 
+    # A muted string is drawn as an X: one closed outline of straight strokes
+    # (twelve, for the two crossing bars), with no enclosed hole. A digit has
+    # curved strokes, so its outline has many more points than corners.
+    def muted_x_glyph?(glyph)
+      return false unless glyph.length == 1 && glyph.first.length == 13
+
+      grid = rasterize(glyph)
+      xs = glyph.flatten(1).map(&:first)
+      ys = glyph.flatten(1).map(&:last)
+      ratio = (xs.max - xs.min) / (ys.max - ys.min)
+      holes(grid).empty? && ratio.between?(0.8, 1.3)
+    end
+
+    # A rest: a glyph between 9 and 20 points tall would be a tab digit only
+    # if it were 9 to 11 tall and narrow; a quarter rest is about 16 tall.
+    def rest_glyph?(glyph)
+      points = glyph.flatten(1)
+      return false if points.empty?
+
+      xs = points.map(&:first)
+      ys = points.map(&:last)
+      (ys.max - ys.min) >= 13.0 && (xs.max - xs.min) <= 9.0
+    end
+
     # "(" or ")" when a glyph is a ghost-note parenthesis, otherwise nil. A
     # parenthesis is a thin, tall stroke, as a 1 is, so tesseract decides.
     def paren_side(glyph)
@@ -988,7 +1017,7 @@ module Tef2
         repeats << { measure: measure_index, location: "left", direction: "start" } if pair_at.call(boundaries.first)
         repeats << { measure: measure_index + boundaries.length - 2, location: "right", direction: "end" } if pair_at.call(boundaries.last)
 
-        by_bar, marks = system_events(receiver, system, boundaries)
+        by_bar, marks, rests = system_events(receiver, system, boundaries)
         by_measure = by_bar.transform_keys { |bar| measure_index + bar }
         by_measure.each { |measure, bar_notes| bar_notes.each { |note| note[:measure] = measure } }
         system_measure_start = measure_index
@@ -1000,14 +1029,14 @@ module Tef2
         by_measure.sort.each do |measure, measure_notes|
           measure_notes = merge_two_digit_frets(measure_notes)
           bar = measure - system_measure_start
-          @rhythm_sources << assign_rhythm(measure_notes, boundaries[bar], boundaries[bar + 1], marks, ticks)
+          @rhythm_sources << assign_rhythm(measure_notes, boundaries[bar], boundaries[bar + 1], marks, ticks, rests.fetch(bar, []))
           measure_notes.each do |note|
             notes << {
               measure: note[:measure],
               position: note[:position],
               string: note[:string],
               fret: note[:fret],
-              dead: false,
+              dead: note[:dead] == true,
               ghost: note[:ghost]
             }
           end
@@ -1077,7 +1106,10 @@ module Tef2
         shapes, instances = cluster_glyphs(receiver, in_staff)
         instances.reject! { |instance| arrowhead_direction(shapes[instance[:shape]]) }
         prefetch_digit_reads(shapes)
-        digit_labels = shapes.each_with_index.map { |shape, _| label_digit(shape) }
+        # A muted X is a note with no pitch: fret 0 and dead, as the text route
+        # reads it. Its geometry is not a digit.
+        muted = shapes.map { |shape| muted_x_glyph?(shape) }
+        digit_labels = shapes.each_with_index.map { |shape, index| muted[index] ? nil : label_digit(shape) }
         instances = merge_close_digit_instances(instances, digit_labels, shapes)
 
         by_bar = Hash.new { |hash, key| hash[key] = [] }
@@ -1091,14 +1123,21 @@ module Tef2
           line = string_for_glyph(system, instance)
           { side: side, x: instance[:x], string: line } if side && line
         end
+        rests = Hash.new { |hash, key| hash[key] = [] }
         instances.each do |instance|
           next if instance[:x] < label_cutoff
           next if instance[:x] < boundaries.first + 20 && stem_xs.none? { |x| (x - instance[:x]).abs <= 6 }
+          # A rest is a tall glyph in the staff band; no tab digit is that tall.
+          if rest_glyph?(shapes[instance[:shape]])
+            rest_bar = (0...(boundaries.length - 1)).find { |i| instance[:x] >= boundaries[i] && instance[:x] < boundaries[i + 1] }
+            rests[rest_bar] << instance[:x] unless rest_bar.nil?
+            next
+          end
           # Tab digits sit just above their string line; the digit center is
           # offset from the line it labels.
           line = string_for_glyph(system, instance)
           next if line.nil?
-          fret = digit_labels[instance[:shape]]
+          fret = muted[instance[:shape]] ? 0 : digit_labels[instance[:shape]]
           next if fret.nil?
 
           bar = (0...(boundaries.length - 1)).find { |i| instance[:x] >= boundaries[i] && instance[:x] < boundaries[i + 1] }
@@ -1108,11 +1147,12 @@ module Tef2
             x: instance[:x],
             string: system[:lines].index(line),
             fret: fret.to_i,
+            dead: muted[instance[:shape]],
             ghost: ghost_note?(parens, instance[:x], line)
           }
         end
 
-      [ by_bar, marks ]
+      [ by_bar, marks, rests ]
     end
 
     def capo_for_system(receiver, system, boundaries)
@@ -1205,9 +1245,13 @@ module Tef2
     # Assigns onsets for one measure's notes. Beam counts give durations that
     # must fill the bar (the TablEdit beam pass in BeamRhythm). When they
     # cannot, the onsets come from horizontal spacing. Returns which one was used.
-    def assign_rhythm(measure_notes, left, right, marks, ticks = PdfRecognizer::MEASURE_TICKS)
-      events = note_events(measure_notes)
-      events.each { |event| event[:beam_count] = beam_count_for_event(event[:x], marks) }
+    def assign_rhythm(measure_notes, left, right, marks, ticks = PdfRecognizer::MEASURE_TICKS, rest_xs = [])
+      # A rest is an event with no notes and no stem; it takes a quarter's
+      # place in the bar unless the beams say otherwise.
+      events = (note_events(measure_notes) + rest_xs.map { |x| { x: x, notes: [] } }).sort_by { |event| event[:x] }
+      events.each do |event|
+        event[:beam_count] = event[:notes].empty? ? nil : beam_count_for_event(event[:x], marks)
+      end
       positions = beam_rhythm_positions(left, right, events, ticks, full_measure: true) unless events.all? { |event| event[:beam_count].nil? }
       if positions
         events.zip(positions) { |event, position| event[:notes].each { |note| note[:position] = position } }
@@ -1232,15 +1276,15 @@ module Tef2
         _edges, boundaries = barlines(receiver, system)
         next if boundaries.length < 2
 
-        by_bar, marks = system_events(receiver, system, boundaries)
+        by_bar, marks, rests = system_events(receiver, system, boundaries)
         by_bar.each do |bar, bar_notes|
           events = note_events(merge_two_digit_frets(bar_notes))
-          # Only a bar whose stems and read events agree is evidence: a stem
+          # Only a bar whose stems and read notes agree is evidence: a stem
           # with no digit (a muted or unread note) shortens the bar's sum.
           stems = marks[:stems].count { |stem| stem[:x].between?(boundaries[bar], boundaries[bar + 1]) }
           next unless events.length == stems
 
-          counts_read = events.map { |event| beam_count_for_event(event[:x], marks) }
+          counts_read = events.map { |event| beam_count_for_event(event[:x], marks) } + rests.fetch(bar, []).map { 0 }
           next if counts_read.any?(&:nil?)
 
           raw = counts_read.sum { |count| PdfRecognizer::MEASURE_TICKS / 4 / (2**count) }
@@ -1290,7 +1334,12 @@ module Tef2
 
     def note_events(notes)
       events = notes.sort_by { |note| [ note[:x], note[:string] ] }.each_with_object([]) do |note, grouped|
-        if grouped.last && (note[:x] - grouped.last[:x]).abs <= 1.0
+        gap = grouped.last && (note[:x] - grouped.last[:x]).abs
+        # Digits at the same x are one event. Digits on different strings a
+        # point or two apart are one chord whose upper digit is drawn offset
+        # (a 2 over a 1); two notes on one string never share an event.
+        chord_offset = gap && gap <= 2.5 && grouped.last[:notes].none? { |other| other[:string] == note[:string] }
+        if grouped.last && (gap <= 1.0 || chord_offset)
           grouped.last[:notes] << note
         else
           grouped << { x: note[:x], notes: [ note ] }
