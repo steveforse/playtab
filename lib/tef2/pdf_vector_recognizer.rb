@@ -942,9 +942,12 @@ module Tef2
         ties: ties,
         warnings: [
           "Vector PDF: digits were matched from drawing geometry; verify the frets and tuning before publishing.",
-          "PDF note timing is inferred from horizontal layout and rounded to the nearest sixteenth-note position.",
           "No printed tempo was found; review the imported tempo."
         ].tap do |warnings|
+          spacing_bars = @rhythm_sources.count(:spacing)
+          if spacing_bars.positive?
+            warnings.insert(1, "PDF note timing is inferred from horizontal layout in #{spacing_bars} of #{@rhythm_sources.length} bars and rounded to the nearest sixteenth-note position.")
+          end
           warnings << "The vector PDF tuning label was not recognized; review the imported tuning." if tuning_label.nil?
           warnings << "The vector PDF capo marker was not recognized; review the imported fret display." if capo.nil?
           warnings << "No vector chord names were confidently recognized." if chords.empty?
