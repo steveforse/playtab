@@ -153,6 +153,7 @@ function measureMarks(measure: Element, startDivisions: number, previous?: Eleme
         const silent = annotation.trim() === 'Playtab silent';
         const belowFifthCapo = /^TEF below fifth capo \d+$/.test(annotation.trim());
         const printedTechnique = annotation.match(/TEF (slide|bend)\s+(.+)/i);
+        const slideOut = annotation.match(/^Playtab slide out (up|down)$/i);
         if (checkFret) {
           kind = 'check-fret';
           number = '';
@@ -168,6 +169,9 @@ function measureMarks(measure: Element, startDivisions: number, previous?: Eleme
         } else if (pdfStrum) {
           kind = 'tef-strum';
           number = pdfStrum[1].toLowerCase();
+        } else if (slideOut) {
+          kind = 'playtab-slide-out';
+          number = slideOut[1].toLowerCase();
         } else if (printedTechnique) {
           kind = `tef-${printedTechnique[1].toLowerCase()}`;
           number = printedTechnique[2].trim();
@@ -177,7 +181,7 @@ function measureMarks(measure: Element, startDivisions: number, previous?: Eleme
           number = unresolved?.[1] ?? (thumb ? 'T' : rightHand ? rightHand[1].toUpperCase() : pdfRightHand![1].toLowerCase());
         }
       }
-      if (kind !== 'hammer-on' && kind !== 'pull-off' && kind !== 'fingering' && kind !== 'tef-fingering' && kind !== 'tef-right-hand' && kind !== 'pluck' && kind !== 'rake' && kind !== 'check-fret' && kind !== 'silent' && kind !== 'fifth-neck' && kind !== 'tef-strum' && kind !== 'tef-slide' && kind !== 'tef-bend') continue;
+      if (kind !== 'hammer-on' && kind !== 'pull-off' && kind !== 'fingering' && kind !== 'tef-fingering' && kind !== 'tef-right-hand' && kind !== 'pluck' && kind !== 'rake' && kind !== 'check-fret' && kind !== 'silent' && kind !== 'fifth-neck' && kind !== 'tef-strum' && kind !== 'tef-slide' && kind !== 'tef-bend' && kind !== 'playtab-slide-out') continue;
       markers.push({ tick: onset, staff: Number(value(item, 'staff') || 1) - 1, voice: value(item, 'voice') || '1',
         string: Number(value(technical, 'string')), fret: Number(value(technical, 'fret')),
         ghost: child(item, 'notehead')?.getAttribute('parentheses') === 'yes', grace: Boolean(child(item, 'grace')),
@@ -395,6 +399,10 @@ export function applyTechniques(score: model.Score, tab: model.Staff, staffIndex
       (note as model.Note & { playtabCheckFret?: boolean }).playtabCheckFret = true;
       continue;
     }
+    if (marker.kind === 'playtab-slide-out') {
+      note.slideOutType = marker.number === 'up' ? model.SlideOutType.OutUp : model.SlideOutType.OutDown;
+      continue;
+    }
     if (marker.kind === 'tef-strum') {
       // AlphaTab names brush direction by the stroke gesture; its BrushDown
       // glyph is the one with the arrowhead at the top of the tab stem.
@@ -404,6 +412,10 @@ export function applyTechniques(score: model.Score, tab: model.Staff, staffIndex
     if (marker.kind === 'tef-slide' || marker.kind === 'tef-bend') {
       if (marker.kind === 'tef-slide' && marker.number === '/') {
         note.slideInType = model.SlideInType.IntoFromBelow;
+        continue;
+      }
+      if (marker.kind === 'tef-slide' && marker.number === '\\') {
+        note.slideInType = model.SlideInType.IntoFromAbove;
         continue;
       }
       note.beat.text = [note.beat.text, marker.number].filter(Boolean).join(' ');

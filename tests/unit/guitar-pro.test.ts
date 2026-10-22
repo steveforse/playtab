@@ -66,10 +66,25 @@ describe('Guitar Pro conversion', () => {
     expect(bare).not.toContain('<identification>');
   });
 
-  it('reports a tabber or copyright line, which MusicXML here does not keep', () => {
+  it('maps Guitar Pro credits to the composer, arranger, lyricist, rights and TEF comment, and reports album and instructions', () => {
     const score = load();
-    score.tab = 'Tabbed by someone';
-    expect(convert(score).warnings).toEqual(['1 tabber and copyright credits not imported']);
+    score.music = ' Composer Name ';
+    score.tab = 'Tab Person';
+    score.words = 'Lyric Writer';
+    score.copyright = '2026 Someone';
+    score.notices = 'Used with permission';
+    score.artist = 'Performer';
+    score.album = 'Album';
+    const { musicxml, warnings } = convert(score);
+    expect(musicxml).toContain('<creator type="composer">Composer Name</creator>');
+    expect(musicxml).toContain('<creator type="arranger">Tab Person</creator>');
+    expect(musicxml).toContain('<creator type="lyricist">Lyric Writer</creator>');
+    expect(musicxml).toContain('<rights>2026 Someone</rights>');
+    expect(musicxml).toContain('Composer: Composer Name\r\nArranged by: Tab Person\r\nWords by: Lyric Writer\r\nArtist: Performer\r\nUsed with permission');
+    expect(warnings).toEqual(['1 album and instructions not imported']);
+    expect(read(musicxml).masterBars.length).toBe(2);
+    score.music = '';
+    expect(convert(score).musicxml).toContain('<creator type="composer">Performer</creator>');
   });
 
   it('puts the five-string banjo first, even when a six-string part comes first in the file', () => {
@@ -103,8 +118,44 @@ describe('Guitar Pro conversion', () => {
     staffOf(score).track.staves.push(new model.Staff());
     const { warnings } = convert(score);
     expect(warnings).toEqual(expect.arrayContaining([
-      '1 percussion tracks not imported', '1 tracks with no tablature not imported', '1 additional staves of a track not imported',
+      '1 percussion tracks with no drum hits not imported', '1 tracks with no tablature not imported', '1 additional staves of a track not imported',
     ]));
+  });
+
+  it('writes a drum track as a part on MIDI channel 10, each drum on its own lane at its key', () => {
+    const score = load();
+    const drums = load(`${BANJO}0.1.4 0.2.4 0.3.4 |\n`);
+    drums.tracks[0].staves[0].isPercussion = true;
+    const [kick, snare, hat] = beatsOf(drums);
+    kick.notes[0].percussionArticulation = 36;
+    snare.notes[0].percussionArticulation = 38;
+    hat.notes[0].percussionArticulation = 42;
+    score.tracks.push(drums.tracks[0]);
+    const { musicxml, warnings } = convert(score);
+    expect(warnings).toEqual([]);
+    expect(musicxml).toContain('<midi-channel>10</midi-channel>');
+    expect(musicxml).toContain('<staff-lines>3</staff-lines>');
+    const back = read(musicxml);
+    expect(back.tracks[1].playbackInfo.primaryChannel).toBe(9);
+    // Playtab adds a percussion staff ahead of the tablature when it reads a drum part.
+    const drumStaff = back.tracks[1].staves.find(staff => staff.tuning.length > 0)!;
+    const hits = drumStaff.bars[0].voices[0].beats.map(beat => drumStaff.tuning[drumStaff.tuning.length - beat.notes[0].string] + beat.notes[0].fret);
+    expect(hits).toEqual([36, 38, 42]);
+    const lone = load();
+    const bare = load(`${BANJO}0.1.4 |\n`);
+    bare.tracks[0].staves[0].isPercussion = true;
+    lone.tracks.push(bare.tracks[0]);
+    expect(convert(lone).warnings).toEqual(['1 percussion tracks with no drum hits not imported']);
+  });
+
+  it('counts a drum hit with no drum sound', () => {
+    const drums = load(`${BANJO}0.1.4 0.2.4 |\n`);
+    drums.tracks[0].staves[0].isPercussion = true;
+    const [hit] = beatsOf(drums);
+    hit.notes[0].percussionArticulation = 38;
+    const score = load();
+    score.tracks.push(drums.tracks[0]);
+    expect(convert(score).warnings).toEqual(['1 drum hits with no drum sound not imported']);
   });
 
   it('refuses a file with no tablature', () => {
@@ -318,6 +369,27 @@ describe('Guitar Pro conversion', () => {
     expect(musicxml).toContain('<lyric number="2"><text>da</text></lyric>');
   });
 
+  it('writes a pick stroke on the first note of a beat, and reads it back', () => {
+    const score = load(`${BANJO}(0.1 2.2) 0.3.4 |\n`);
+    const [chord, plain] = beatsOf(score);
+    chord.pickStroke = model.PickStroke.Up;
+    plain.pickStroke = model.PickStroke.Down;
+    const { musicxml, warnings } = convert(score);
+    expect(musicxml.match(/<up-bow\/>/g)).toHaveLength(1);
+    expect(musicxml).toContain('<down-bow/>');
+    expect(warnings).toEqual([]);
+    const back = beatsOf(read(musicxml));
+    expect(back.map(beat => beat.pickStroke)).toEqual([model.PickStroke.Up, model.PickStroke.Down]);
+    const rest = load(`${BANJO}0.1.4 |\n`);
+    staffOf(rest).bars[0].voices[0].beats = [];
+    const empty = new model.Beat();
+    empty.duration = model.Duration.Quarter;
+    empty.playbackDuration = 960;
+    empty.pickStroke = model.PickStroke.Up;
+    staffOf(rest).bars[0].voices[0].addBeat(empty);
+    expect(convert(rest).warnings).toEqual(['1 pick strokes on rests not imported']);
+  });
+
   it('writes a strum on the first note of a beat, and reports an arpeggio', () => {
     const score = load(`${BANJO}(0.1 2.2) |\n`);
     const [beat] = beatsOf(score);
@@ -334,12 +406,11 @@ describe('Guitar Pro conversion', () => {
     const [beat] = beatsOf(score);
     beat.whammyBarType = model.WhammyType.Dive;
     beat.whammyBarPoints = [new model.BendPoint(0, 0), new model.BendPoint(60, 4)];
-    beat.pickStroke = model.PickStroke.Up;
     beat.slap = true;
     beat.crescendo = model.CrescendoType.Crescendo;
     beat.golpe = model.GolpeType.Thumb;
     expect(convert(score).warnings).toEqual(expect.arrayContaining([
-      '1 tremolo bar movements not imported', '1 pick strokes not imported', '1 slap and pop marks not imported',
+      '1 tremolo bar movements not imported', '1 slap and pop marks not imported',
       '1 crescendo and decrescendo wedges not imported', '1 golpe marks not imported',
     ]));
     const pop = load();
@@ -414,10 +485,34 @@ describe('Guitar Pro conversion', () => {
     const { musicxml, warnings } = convert(score);
     expect(musicxml).toMatch(/<slide type="start" number="\d"\/>/);
     expect(musicxml).toMatch(/<slide type="stop" number="\d"\/>/);
-    expect(warnings).toEqual(expect.arrayContaining([
-      '1 slide directions (out up or down) were imported as plain slides',
-      '1 slides into a note with no slide out were not imported',
-    ]));
+    expect(warnings).toEqual([]);
+    expect(musicxml).toContain('<other-technical>Playtab slide out up</other-technical>');
+    // The slide out up has no MusicXML slide, so it reaches no note on the string.
+    expect(musicxml.match(/<slide type="start"/g)).toHaveLength(1);
+    expect(notesOf(read(musicxml)).slice(0, 2).map(note => note.slideOutType)).toEqual([model.SlideOutType.Legato, model.SlideOutType.OutUp]);
+  });
+
+  it('writes a slide out down, and reads it back', () => {
+    const score = load();
+    const [a] = notesOf(score);
+    a.slideOutType = model.SlideOutType.OutDown;
+    const { musicxml, warnings } = convert(score);
+    expect(musicxml).toContain('<other-technical>Playtab slide out down</other-technical>');
+    expect(warnings).toEqual([]);
+    expect(notesOf(read(musicxml))[0].slideOutType).toBe(model.SlideOutType.OutDown);
+  });
+
+  it('writes a slide into a note from below or above as Playtab\'s slide mark, and reads it back', () => {
+    const score = load();
+    const [a, b] = notesOf(score);
+    a.slideInType = model.SlideInType.IntoFromBelow;
+    b.slideInType = model.SlideInType.IntoFromAbove;
+    const { musicxml, warnings } = convert(score);
+    expect(musicxml).toContain('<other-technical>TEF slide /</other-technical>');
+    expect(musicxml).toContain('<other-technical>TEF slide \\</other-technical>');
+    expect(warnings).toEqual([]);
+    const back = notesOf(read(musicxml));
+    expect(back.slice(0, 2).map(note => note.slideInType)).toEqual([model.SlideInType.IntoFromBelow, model.SlideInType.IntoFromAbove]);
   });
 
   it('writes hammer-ons from a note to the next note on its string, and drops one that stays on the same fret', () => {
@@ -486,7 +581,12 @@ describe('Guitar Pro conversion', () => {
     lead.addNote(Object.assign(new model.Note(), { string: 1, fret: 5 }));
     lead.playbackStart = -120;
     first.beats.unshift(lead);
-    expect(convert(score).musicxml).toContain('<grace/>');
+    const { musicxml } = convert(score);
+    expect(musicxml).toContain('<grace make-time="0"/>');
+    // The piece's first beat stays on the first beat when the grace is read back.
+    const back = beatsOf(read(musicxml));
+    expect(back.find(beat => !beat.graceType)?.playbackStart).toBe(0);
+    expect(back[0].graceType).toBe(model.GraceType.BeforeBeat);
   });
 });
 
