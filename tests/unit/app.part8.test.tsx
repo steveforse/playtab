@@ -2,6 +2,7 @@
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { exporter, importer } from '@coderline/alphatab';
 import { App } from '../../app/frontend/App';
 import { fretApply, runContextCommand, withRibbonCommand, fretInput, captureMockPlayerSelection, selectMockPlayerPosition, mockTabNote } from './support/ribbon-command';
 import { retainPreviewIdentities } from './support/preview-identities';
@@ -141,6 +142,8 @@ const preview = {
 function file(name: string, contents = '', size = contents.length) {
   const value = new File([contents], name);
   Object.defineProperty(value, 'text', { value: async () => contents });
+  // Each character is one byte (latin1), so a Guitar Pro file can be written as a string.
+  Object.defineProperty(value, 'arrayBuffer', { value: async () => Uint8Array.from(contents, character => character.charCodeAt(0)).buffer });
   Object.defineProperty(value, 'size', { value: size });
   return value;
 }
@@ -592,6 +595,25 @@ describe('workspace application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel', hidden: false }));
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(document.querySelector('.wb-file-primary')).toBeTruthy();
+  });
+
+  it('converts a Guitar Pro file in the browser, and reports one it cannot read', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response([]));
+    vi.stubGlobal('fetch', fetchMock);
+    readMusicXml.mockReturnValue(preview);
+    render(<App />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    openImport();
+    selectFile('notes.gp5', 'not a Guitar Pro file');
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not read this Guitar Pro file.');
+    selectFile('large.gp5', '', 2_000_001);
+    expect((await screen.findByRole('alert')).textContent).toContain('smaller than 2 MB');
+    const tab = importer.ScoreLoader.loadAlphaTex('\\tuning (g4 d4 g3 b3 d4)\n\\track "Banjo"\n.\n0.1.4 2.2.4 |\n');
+    const bytes = new exporter.Gp7Exporter().export(tab);
+    openImport();
+    selectFile('notes.gp5', Array.from(bytes, byte => String.fromCharCode(byte)).join(''));
+    await waitFor(() => expect(readMusicXml).toHaveBeenCalledWith(expect.stringContaining('<score-partwise'), 'notes.musicxml', 'gp'));
+    expect(fetchMock.mock.calls.some(call => String(call[0]).includes('_imports'))).toBe(false);
   });
 
   it('handles import formats, limits and conversion errors', async () => {

@@ -109,6 +109,13 @@ function measureMarks(measure: Element, startDivisions: number, previous?: Eleme
     }
     const technical = child(item, 'notations') && child(child(item, 'notations')!, 'technical');
     if (!technical) continue;
+    // An x notehead is a dead note (TablEdit, PDF and Guitar Pro exports all
+    // write it); alphaTab's MusicXML import keeps only the notehead's shape.
+    if (child(item, 'notehead')?.textContent === 'x') {
+      markers.push({ tick: onset, staff: Number(value(item, 'staff') || 1) - 1, voice: value(item, 'voice') || '1',
+        string: Number(value(technical, 'string')), fret: Number(value(technical, 'fret')),
+        ghost: false, grace: Boolean(child(item, 'grace')), kind: 'dead', type: '', number: '' });
+    }
     // A lone plain <bend> is Playtab's canonical Bend: reach the target by
     // the note midpoint and hold it. alphaTab would otherwise rise linearly
     // across the whole note. Bend-and-release pairs already import exactly.
@@ -321,6 +328,11 @@ export function applyTechniques(score: model.Score, tab: model.Staff, staffIndex
       : normalBeats;
     const notes = targetBeats.flatMap(b => b.notes)
       .filter(n => n.string === tab.tuning.length + 1 - marker.string && n.fret === marker.fret && (marker.ghost === undefined || n.isGhost === marker.ghost));
+    // A dead note is only marked when it is found alone: a mark that cannot be placed is skipped, not an error.
+    if (marker.kind === 'dead') {
+      if (notes.length === 1) notes[0].isDead = true;
+      continue;
+    }
     if (notes.length !== 1) {
       throw new Error(`Cannot uniquely locate a MusicXML technique note (bar ${marker.bar + 1}, tick ${marker.tick}, string ${marker.string}, fret ${marker.fret}, matches ${notes.length}).`);
     }
