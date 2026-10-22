@@ -270,6 +270,9 @@ class Tef2PdfVectorBoundariesTest < ActiveSupport::TestCase
       { shape: 0, x: 20, y: 97.1 }, { shape: 0, x: 80, y: 97.1 }, { shape: 0, x: 120, y: 97.1 },
       { shape: 0, x: 130, y: 82.1 }, { shape: 1, x: 140, y: 97.1 }, { shape: 0, x: 205, y: 97.1 }
     ]
+    # Each digit has a stem below it; a stemless glyph of tab size is a rest.
+    stems = [ 20, 80, 120, 130, 140, 205 ].map { |x| { x: x.to_f, base: 60.0 } }
+    @recognizer.stub(:rhythm_marks, { stems: stems, beams: [], triplets: [] }) do
     @recognizer.stub(:cluster_glyphs, ->(_, band) { [ shapes, instances.select { |instance| band.call(instance[:x], instance[:y]) } ] }) do
       @recognizer.stub(:label_digit, ->(shape) { shape.equal?(shapes.first) ? 2 : nil }) do
         score = @recognizer.send(:build_score, [ receiver ], [ system ], "Song.pdf")
@@ -291,6 +294,7 @@ class Tef2PdfVectorBoundariesTest < ActiveSupport::TestCase
         assert_equal [ "m" ], score[:fingerings].map { |item| item[:value] }
         assert score[:warnings].none? { |warning| warning.include?("not recognized") || warning.include?("confidently recognized") }
       end
+    end
     end
     error = assert_raises(Tef2::PdfVectorRecognizer::Error) { @recognizer.send(:build_score, [], [ system ], "Song.pdf") }
     assert_equal "Internal vector recognition error.", error.message

@@ -938,15 +938,79 @@ module Tef2
       holes(grid).empty? && ratio.between?(0.8, 1.3)
     end
 
-    # A rest: a glyph between 9 and 20 points tall would be a tab digit only
-    # if it were 9 to 11 tall and narrow; a quarter rest is about 16 tall.
-    def rest_glyph?(glyph)
+    # The rest kinds, by the Bravura glyph that prints each one. Their values
+    # are PdfRecognizer's table (a power of two of the quarter: -2 whole,
+    # -1 half, 0 quarter, 1 eighth, 2 sixteenth), shared with the text route.
+    REST_GLYPH_BY_KIND = {
+      whole: "\uE4E3", half: "\uE4E4", quarter: "\uE4E5", eighth: "\uE4E6", sixteenth: "\uE4E7"
+    }.freeze
+
+    def rest_beam_count(kind)
+      PdfRecognizer::SMUFL_REST_BEAM_COUNTS.fetch(REST_GLYPH_BY_KIND.fetch(kind))
+    end
+
+    # Recognize common music-font rest contours used in vector exports. The
+    # flag rests have distinct height/width profiles; quarter rests are taller
+    # and narrower. Half and whole rests are short bars whose staff position
+    # carries the distinction (half on the middle line, whole on the second
+    # line from top). Unknown shapes stay with spacing inference.
+    def rest_kind(glyph, y: nil, system: nil)
       points = glyph.flatten(1)
-      return false if points.empty?
+      return if points.empty?
 
       xs = points.map(&:first)
       ys = points.map(&:last)
-      (ys.max - ys.min) >= 13.0 && (xs.max - xs.min) <= 9.0
+      width = xs.max - xs.min
+      height = ys.max - ys.min
+      aspect = width / [ height, 0.01 ].max
+      staff_unit = if system && system[:lines].length >= 2
+        (system[:lines][0] - system[:lines][1]).abs / 10.0
+      else
+        1.0
+      end
+      staff_unit = 1.0 if staff_unit.zero?
+      normalized_width = width / staff_unit
+      normalized_height = height / staff_unit
+      if normalized_height >= 11.0 && normalized_width <= 9.0
+        return :quarter if normalized_width >= 3.0 && aspect <= 0.38
+        return :sixteenth if normalized_height.between?(10.0, 13.5) && aspect.between?(0.38, 0.48)
+      elsif normalized_height.between?(6.0, 10.0) && normalized_width >= 3.0 && aspect.between?(0.42, 0.58)
+        return :eighth
+      elsif normalized_height.between?(2.0, 4.5) && normalized_width.between?(4.0, 8.0) && y && system
+        lines = system[:lines]
+        middle = lines[2]
+        whole_line = lines[1]
+        return :half if (y - middle).abs <= (lines[0] - lines[1]).abs * 0.35
+        return :whole if (y - whole_line).abs <= (lines[0] - lines[1]).abs * 0.35
+      end
+      nil
+    end
+
+    def rest_glyph?(glyph)
+      !rest_kind(glyph).nil?
+    end
+
+    # Whole and half rests are short horizontal bars, which cluster_glyphs
+    # intentionally omits as too small to be tab digits. Gather just those
+    # contours whose size and conventional staff position identify a rest.
+    def short_rest_instances(receiver, system)
+      staff_unit = (system[:lines][0] - system[:lines][1]).abs / 10.0
+      staff_unit = 1.0 if staff_unit.zero?
+      receiver.subpaths.filter_map do |subpath|
+        points = flattened_subpath(subpath)
+        next if points.empty?
+
+        xs = points.map(&:first)
+        ys = points.map(&:last)
+        width = (xs.max - xs.min) / staff_unit
+        height = (ys.max - ys.min) / staff_unit
+        next unless width.between?(4.0, 8.0) && height.between?(2.0, 4.5)
+
+        x = (xs.min + xs.max) / 2.0
+        y = (ys.min + ys.max) / 2.0
+        kind = rest_kind([ points ], y: y, system: system)
+        { x: x, kind: kind } if kind
+      end
     end
 
     # "(" or ")" when a glyph is a ghost-note parenthesis, otherwise nil. A
@@ -1148,13 +1212,26 @@ module Tef2
           { side: side, x: instance[:x], string: line } if side && line
         end
         rests = Hash.new { |hash, key| hash[key] = [] }
+        stem_guard = [ 6.0, (system[:lines][0] - system[:lines][1]).abs * 1.1 ].max
+        short_rest_instances(receiver, system).each do |rest|
+          next if marks[:stems].any? { |stem| (stem[:x] - rest[:x]).abs <= stem_guard }
+
+          rest_bar = (0...(boundaries.length - 1)).find { |i| rest[:x] >= boundaries[i] && rest[:x] < boundaries[i + 1] }
+          rests[rest_bar] << rest unless rest_bar.nil?
+        end
         instances.each do |instance|
           next if instance[:x] < label_cutoff
           next if instance[:x] < boundaries.first + 20 && stem_xs.none? { |x| (x - instance[:x]).abs <= 6 }
-          # A rest is a tall glyph in the staff band; no tab digit is that tall.
-          if rest_glyph?(shapes[instance[:shape]])
+          rest_type = rest_kind(shapes[instance[:shape]], y: instance[:y], system: system)
+          # A numeric OCR label is not decisive: Bravura eighth and
+          # sixteenth rests are read as 0 and 1. Geometry identifies their
+          # contours; nearby note stems remain a positive fret safeguard.
+          if stem_xs.any? { |x| (x - instance[:x]).abs <= stem_guard }
+            rest_type = nil
+          end
+          if rest_type
             rest_bar = (0...(boundaries.length - 1)).find { |i| instance[:x] >= boundaries[i] && instance[:x] < boundaries[i + 1] }
-            rests[rest_bar] << instance[:x] unless rest_bar.nil?
+            rests[rest_bar] << { x: instance[:x], kind: rest_type } unless rest_bar.nil?
             next
           end
           # Tab digits sit just above their string line; the digit center is
@@ -1269,12 +1346,14 @@ module Tef2
     # Assigns onsets for one measure's notes. Beam counts give durations that
     # must fill the bar (the TablEdit beam pass in BeamRhythm). When they
     # cannot, the onsets come from horizontal spacing. Returns which one was used.
-    def assign_rhythm(measure_notes, left, right, marks, ticks = PdfRecognizer::MEASURE_TICKS, rest_xs = [])
-      # A rest is an event with no notes and no stem; it takes a quarter's
-      # place in the bar unless the beams say otherwise.
-      events = (note_events(measure_notes) + rest_xs.map { |x| { x: x, notes: [] } }).sort_by { |event| event[:x] }
+    def assign_rhythm(measure_notes, left, right, marks, ticks = PdfRecognizer::MEASURE_TICKS, rests = [])
+      rest_events = rests.map do |rest|
+        rest = { x: rest, kind: :quarter } unless rest.is_a?(Hash)
+        { x: rest[:x], notes: [], beam_count: rest_beam_count(rest[:kind]) }
+      end
+      events = (note_events(measure_notes) + rest_events).sort_by { |event| event[:x] }
       events.each do |event|
-        event[:beam_count] = event[:notes].empty? ? nil : beam_count_for_event(event[:x], marks)
+        event[:beam_count] ||= beam_count_for_event(event[:x], marks) unless event[:notes].empty?
       end
       triplet = triplet_positions(events, ticks, marks[:triplets] || [])
       if triplet
@@ -1282,9 +1361,23 @@ module Tef2
         return :beams
       end
 
-      positions = beam_rhythm_positions(left, right, events, ticks, full_measure: true) unless events.all? { |event| event[:beam_count].nil? }
+      has_fixed_rest = events.any? { |event| event[:beam_count].to_i.negative? }
+      known_ticks = events.sum do |event|
+        next 0 if event[:beam_count].nil?
+
+        PdfRecognizer::MEASURE_TICKS / 4 / (2.0**event[:beam_count].to_i)
+      end
+      fixed_rests_overfill = has_fixed_rest && known_ticks > ticks
+      # BeamRhythm's recovery pass can shorten un-beamed notes to make an
+      # overfull bar fit. It cannot keep a negative rest count fixed, so leave
+      # mixed bars with unknown note values to spacing inference instead.
+      fixed_rests_with_unknown_notes = has_fixed_rest &&
+        events.any? { |event| !event[:notes].empty? && event[:beam_count].nil? }
+      positions = beam_rhythm_positions(left, right, events, ticks, full_measure: true) unless
+        events.all? { |event| event[:beam_count].nil? } || fixed_rests_overfill || fixed_rests_with_unknown_notes
       if positions
-        events.zip(positions) { |event, position| event[:notes].each { |note| note[:position] = position } }
+        # A whole or half rest is a fixed span, which gives a whole-number onset.
+        events.zip(positions.map(&:to_i)) { |event, position| event[:notes].each { |note| note[:position] = position } }
         return :beams
       end
 
@@ -1359,7 +1452,8 @@ module Tef2
           stems = marks[:stems].count { |stem| stem[:x].between?(boundaries[bar], boundaries[bar + 1]) }
           next unless events.length == stems
 
-          counts_read = events.map { |event| beam_count_for_event(event[:x], marks) } + rests.fetch(bar, []).map { 0 }
+          counts_read = events.map { |event| beam_count_for_event(event[:x], marks) } +
+            rests.fetch(bar, []).map { |rest| rest_beam_count(rest[:kind]) }
           next if counts_read.any?(&:nil?)
 
           raw = counts_read.sum { |count| PdfRecognizer::MEASURE_TICKS / 4 / (2**count) }
