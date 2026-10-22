@@ -8,8 +8,8 @@ import { importer, model, Settings } from '@coderline/alphatab';
 
 export type GuitarProConversion = { musicxml: string; warnings: string[] };
 
-// The file extensions the importer takes, and the largest file it reads (the largest Banjo Hangout file is about 124 KB).
-export const GUITAR_PRO_EXTENSIONS = ['gp3', 'gp4', 'gp5', 'gpx', 'gp'];
+// The file extensions the importer takes (.gtp is Guitar Pro 1 and 2, read by guitarProLegacy.ts, or Guitar Pro 6 and later in a zip, read by alphaTab), and the largest file it reads (the largest Banjo Hangout file is about 124 KB).
+export const GUITAR_PRO_EXTENSIONS = ['gp3', 'gp4', 'gp5', 'gpx', 'gp', 'gtp'];
 export const GUITAR_PRO_MAX_BYTES = 2_000_000;
 
 // Ticks per quarter note: alphaTab's own tick unit, so MusicXML durations need no scaling.

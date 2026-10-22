@@ -40,7 +40,7 @@ describe('Guitar Pro conversion', () => {
   });
 
   it('exposes the Guitar Pro extensions and the size limit', () => {
-    expect(GUITAR_PRO_EXTENSIONS).toEqual(['gp3', 'gp4', 'gp5', 'gpx', 'gp']);
+    expect(GUITAR_PRO_EXTENSIONS).toEqual(['gp3', 'gp4', 'gp5', 'gpx', 'gp', 'gtp']);
     expect(GUITAR_PRO_MAX_BYTES).toBe(2_000_000);
   });
 

@@ -8,6 +8,7 @@ import { fretApply, runContextCommand, withRibbonCommand, fretInput, captureMock
 import { retainPreviewIdentities } from './support/preview-identities';
 import { demo } from '../../app/frontend/music/score';
 import { exportAscii } from '../../app/frontend/music/ascii';
+import { encode, note } from './support/guitarProLegacyBytes';
 
 // Full App renders take about five seconds each under a loaded coverage run.
 vi.setConfig({ testTimeout: 15000 });
@@ -614,6 +615,22 @@ describe('workspace application', () => {
     selectFile('notes.gp5', Array.from(bytes, byte => String.fromCharCode(byte)).join(''));
     await waitFor(() => expect(readMusicXml).toHaveBeenCalledWith(expect.stringContaining('<score-partwise'), 'notes.musicxml', 'gp'));
     expect(fetchMock.mock.calls.some(call => String(call[0]).includes('_imports'))).toBe(false);
+  });
+
+  it('reads a Guitar Pro 1 or 2 file (.gtp) with its own reader, and a .gtp that is not one with the Guitar Pro reader', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response([]));
+    vi.stubGlobal('fetch', fetchMock);
+    readMusicXml.mockReturnValue(preview);
+    render(<App />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    openImport();
+    const legacy = encode({ bars: [{ voices: [[{ duration: 0, notes: [note(4, 1)] }]] }] });
+    selectFile('song.gtp', Array.from(legacy, byte => String.fromCharCode(byte)).join(''));
+    await waitFor(() => expect(readMusicXml).toHaveBeenCalledWith(expect.stringContaining('<score-partwise'), 'song.musicxml', 'gp'));
+    const tab = importer.ScoreLoader.loadAlphaTex('\\tuning (g4 d4 g3 b3 d4)\n\\track "Banjo"\n.\n0.1.4 |\n');
+    openImport();
+    selectFile('other.gtp', Array.from(new exporter.Gp7Exporter().export(tab), byte => String.fromCharCode(byte)).join(''));
+    await waitFor(() => expect(readMusicXml).toHaveBeenCalledWith(expect.stringContaining('<score-partwise'), 'other.musicxml', 'gp'));
   });
 
   it('handles import formats, limits and conversion errors', async () => {

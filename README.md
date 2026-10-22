@@ -30,7 +30,7 @@ See [TODO.md](TODO.md) for the roadmap and what is still open.
   - PDFs with real text (such as TablEdit's own exports) are read from their text and vector drawing.
   - Image-only PDFs (scans) go through a 300-DPI raster pipeline with Tesseract OCR that finds staves, fret digits, time signatures, techniques, chords, sections, lyrics and chord diagrams.
   - Scanned frets that OCR read with low confidence are flagged in red for review.
-- **Guitar Pro** (`.gp3`, `.gp4`, `.gp5`, `.gpx`, `.gp`): read in the browser by alphaTab and converted to MusicXML. Tracks, tunings, capos, measures, repeats and endings, notes, durations, ties, tuplets, grace notes, bends, slides, hammer-ons and pull-offs, harmonics, dead and ghost notes, and chord names are kept. Guitar Pro 1 and 2 files (`.gtp`) are not read. Anything MusicXML cannot hold is left out and listed in the import warnings.
+- **Guitar Pro** (`.gp3`, `.gp4`, `.gp5`, `.gpx`, `.gp`, `.gtp`): read in the browser by alphaTab and converted to MusicXML. Guitar Pro 1 and 2 files (`.gtp`, versions 1.0x and 2.2x) are read by a separate reader that follows their layout (see `docs/design/guitar-pro-legacy-format.md`). Tracks, tunings, capos, measures, repeats and endings, notes, durations, ties, tuplets, grace notes, bends, slides, hammer-ons and pull-offs, harmonics, dead and ghost notes, and chord names are kept. Anything MusicXML cannot hold is left out and listed in the import warnings.
 - **MusicXML** (`.musicxml`, `.xml`), **plaintext ASCII tab** (`.txt`) and **Playtab JSON** (`.json`).
 
 **Export** (**File ▸ Export…**): print or save as PDF, MIDI, TEF2, TablEdit TEF3, MusicXML, plaintext and Playtab JSON. Each export lists anything the chosen format cannot hold.
