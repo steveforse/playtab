@@ -1436,6 +1436,9 @@ module Tef2
     # bar exactly, with every beam count read, in most of the bars that read
     # fully (a 3/4 page fills 768 ticks, a 2/4 page 512). Thin evidence keeps 4/4.
     def page_bar_ticks(receivers, systems)
+      printed = printed_meter_ticks(receivers, systems)
+      return printed if printed
+
       counts = Hash.new(0)
       systems.each do |system|
         receiver = receivers.find { |candidate| (recover_staffs(candidate) & [ system ]).any? }
@@ -1466,6 +1469,34 @@ module Tef2
       return PdfRecognizer::MEASURE_TICKS if best_count.nil? || best_count < 3
 
       best_count >= 0.7 * counts.values.sum ? best_ticks : PdfRecognizer::MEASURE_TICKS
+    end
+
+    # A printed signature is two tall digits stacked just inside the first
+    # barline, the numerator above the denominator. When it reads a 4/4, 3/4 or
+    # 2/4 it is the page's meter and the beam sums do not vote. Nil when no
+    # stacked pair is printed (the sums then decide).
+    def printed_meter_ticks(receivers, systems)
+      system = systems.first
+      receiver = receivers.find { |candidate| (recover_staffs(candidate) & [ system ]).any? }
+      return if receiver.nil?
+
+      _edges, boundaries = barlines(receiver, system)
+      return if boundaries.length < 2
+
+      band = lambda do |x, y|
+        x.between?(boundaries.first + 1, boundaries.first + 45) && y.between?(system[:bottom] - 6, system[:top] + 25)
+      end
+      shapes, instances = cluster_glyphs(receiver, band)
+      tall = instances.select { |instance| (ys = shapes[instance[:shape]].flatten(1).map(&:last)).max - ys.min >= 12.0 }
+      tall.sort_by { |instance| -instance[:y] }.each_cons(2) do |upper, lower|
+        next unless (upper[:x] - lower[:x]).abs <= 3.0 && (upper[:y] - lower[:y]).between?(10.0, 22.0)
+
+        numerator = label_digit(shapes[upper[:shape]])
+        denominator = label_digit(shapes[lower[:shape]])
+        ticks = { 4 => 1024, 3 => 768, 2 => 512 }[numerator] if denominator == 4
+        return ticks if ticks
+      end
+      nil
     end
 
     def meter_for_ticks(ticks)
