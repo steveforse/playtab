@@ -24,7 +24,7 @@ The older TODO 41 list predates #413, #414, and #415. #413 added drum tracks, cr
 
 ## Recommended implementation slices
 
-1. **Pick strokes, end to end.** The import mapping exists; add editor state inspection and a beat-level up/down toggle, then verify display, audio, undo/redo, and MusicXML/TEF round-trip. Include rest and chord-beat cases. This is the smallest user-visible completion of a named gap.
+1. **Pick strokes on the tablature surface.** Pick direction already round-trips (GP import, MusicXML `<up-bow/>`/`<down-bow/>`, TEF stroke 3/4) and is editable on the Music Notation surface as the Bowing marks Up bow / Down bow (Alt+U, Alt+D). Add the same toggle where tablature is edited, labelled as pick direction, and verify display, audio, undo/redo and round-trip, including rest and chord beats.
 2. **Effect fidelity report and warning coverage.** Build a synthetic matrix for every GP8 note/beat effect: alphaTab read → MusicXML conversion → Playtab display/playback → TEF/MusicXML export. Fix one technique family per slice, starting with slides and harmonics, then vibrato/ornaments and percussion articulations. Never infer fidelity from a note-count round trip.
 3. **Track sound and audio.** Decide separately whether to preserve GP8 audio-track references/sync points and proprietary sound/amp/effect settings. These need a durable model and user-facing playback behavior; MusicXML alone cannot retain the complete GP sound project.
 4. **Notation and score layout.** Add independent staves and explicit slash/Jianpu representations before attempting GP Stylesheet fidelity. Keep page layout settings as Playtab display preferences unless there is a clear document-level interchange need.
@@ -36,5 +36,5 @@ The older TODO 41 list predates #413, #414, and #415. #413 added drum tracks, cr
 - `app/frontend/music/guitarPro.ts`: GP import-to-MusicXML mappings and explicit drop warnings.
 - `app/frontend/music/musicxml.ts`: part ordering, tab-staff selection, independent-staff rejection, playback preparation.
 - `app/frontend/Player.tsx`: notation display, playback controls and export choices.
-- `app/frontend/editor/editorCommands.tsx`, `app/frontend/editor/EditorToolbar.tsx`, `app/frontend/editor/sidebar/TechniqueTools.tsx`: currently exposed editing commands. There is no pick-stroke edit command.
+- `app/frontend/editor/editorCommands.tsx`, `app/frontend/editor/EditorToolbar.tsx`, `app/frontend/editor/sidebar/TechniqueTools.tsx`: currently exposed editing commands. Pick direction is the notation Bowing marks (`mark-up-bow`, `mark-down-bow` in `editor/keymap.ts`, `music/editor/notation.ts`); there is no tablature-surface control for it.
 - `tests/unit/guitar-pro.test.ts`: alphaTab-to-MusicXML import coverage and round-trip checks.
