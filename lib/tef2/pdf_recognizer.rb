@@ -52,6 +52,9 @@ module Tef2
     # down to this length when they are joined into a line.
     MIN_STAFF_PIECE_LENGTH = 2.0
     STAFF_LINE_MAX_THICKNESS = 0.5
+    BEAM_MAX_THICKNESS = 1.6
+    FILLED_BEAM_LEVEL_GAP = 4.5
+    BEAM_MIN_LENGTH = 6
     MAX_STAFF_LINE_GAP = 24
     MAX_SYSTEM_EDGE_VARIANCE = 8
     MAX_MULTI_DIGIT_FRET_GAP = 6.5
@@ -108,7 +111,7 @@ module Tef2
     SHARP_SIGN_WIDTHS = [ 211, 260 ].freeze
 
     class PageReceiver < PDF::Reader::PageTextReceiver
-      attr_reader :segments, :staff_rules, :barline_rects, :time_signature_symbols, :smufl_time_symbols, :curve_boxes
+      attr_reader :segments, :staff_rules, :barline_rects, :beam_rects, :time_signature_symbols, :smufl_time_symbols, :curve_boxes
 
       def initialize
         super
@@ -119,6 +122,9 @@ module Tef2
         # Filled rectangles read as barlines. A staff with no stroked barline
         # (Qt, Ghostscript) falls back to these; a stroked staff keeps its own.
         @barline_rects = []
+        # Filled horizontal bars (beams, and staff-line pieces too): their
+        # stems and beams are the rhythm evidence TablEdit prints as fills.
+        @beam_rects = []
         @flat_symbols = []
         @time_signature_symbols = []
         @smufl_time_symbols = []
@@ -289,6 +295,7 @@ module Tef2
       # BARLINE_MAX_WIDTH and at least BARLINE_MIN_HEIGHT tall is recorded as
       # one vertical segment at its centre, the same shape a stroked barline has.
       def record_filled_barline
+        record_filled_beam if @subpath && filled_beam_rectangle?(@subpath)
         if @subpath && filled_rectangle_barline?(@subpath)
           xs = @subpath.map(&:first)
           ys = @subpath.map(&:last)
@@ -300,6 +307,23 @@ module Tef2
         end
         @pending = nil
         @subpath = nil
+      end
+
+      def record_filled_beam
+        xs = @subpath.map(&:first)
+        y = (@subpath.map(&:last).min + @subpath.map(&:last).max) / 2.0
+        @beam_rects << [ xs.min, y, xs.max, y ]
+      end
+
+      # A beam is a flat filled rectangle, 1 pt or so thick and longer than a
+      # stem's width. Staff-line pieces match this too; the caller drops those
+      # that sit on a staff line.
+      def filled_beam_rectangle?(points)
+        return false unless points.length.between?(4, 5)
+
+        xs = points.map(&:first)
+        ys = points.map(&:last)
+        (ys.max - ys.min).between?(0.3, BEAM_MAX_THICKNESS) && (xs.max - xs.min) >= BEAM_MIN_LENGTH
       end
 
       # Only a closed four-corner path (a rectangle, with or without its
@@ -451,7 +475,12 @@ module Tef2
           end
           rhythm_positions ||= triplet_rhythm
           rhythm_positions ||= if dotted_indices.empty? && triplet_starts.empty?
-            beam_rhythm_positions(left, right, timed_events, measure_ticks)
+            # Filled beams are used only when every note of the bar has a count
+            # from them, and only when they time the bar; otherwise the
+            # stroke-only reading stands.
+            filled_bar = filled_beam_used?(timed_events) && events.all? { |event| event[:beam_count] }
+            beam_rhythm_positions(left, right, filled_bar ? timed_events : stroke_only_events(timed_events), measure_ticks) ||
+              (filled_bar && beam_rhythm_positions(left, right, stroke_only_events(timed_events), measure_ticks))
           end
           if events.any?
             timed_bars += 1
@@ -676,8 +705,9 @@ module Tef2
       segments = receiver.segments.select { |segment| inside_frame.call(*segment) }
       staff_rules = receiver.respond_to?(:staff_rules) ? receiver.staff_rules.select { |rule| inside_frame.call(*rule) } : []
       barline_rects = receiver.respond_to?(:barline_rects) ? receiver.barline_rects.select { |barline| inside_frame.call(*barline) } : []
+      beam_rects = receiver.respond_to?(:beam_rects) ? receiver.beam_rects.select { |beam| inside_frame.call(*beam) } : []
       curve_boxes = receiver.curve_boxes
-      page_systems = systems(note_texts, segments, curve_boxes, texts, staff_rules, barline_rects)
+      page_systems = systems(note_texts, segments, curve_boxes, texts, staff_rules, barline_rects, beam_rects)
       markers = receiver.respond_to?(:time_signature_markers) ? receiver.time_signature_markers : []
       detected_time_signature = receiver.respond_to?(:time_signature) ? receiver.time_signature : nil
       # A printed music-font signature gives both numbers, so the durations do not decide it.
@@ -756,10 +786,10 @@ module Tef2
       item[:text].match?(/\A\d\z/)
     end
 
-    def systems(texts, segments, curve_boxes = [], run_texts = texts, staff_rules = [], barline_rects = [])
+    def systems(texts, segments, curve_boxes = [], run_texts = texts, staff_rules = [], barline_rects = [], beam_rects = [])
       staff_segments = segments + staff_rules
       primary = staff_systems(texts, segments, curve_boxes, whole_staff_lines(staff_segments), STAFF_LINE_LENGTH,
-        texts, barline_rects)
+        texts, barline_rects, beam_rects)
       # A second pass joins staff-line pieces across short gaps, finding a
       # narrow closing system (one measure, its line broken by a digit) that
       # the first pass cannot see. It only adds systems.
@@ -932,7 +962,7 @@ module Tef2
       fret_size && item[:size].to_f.positive? && item[:size] < fret_size * MEASURE_NUMBER_SIZE_RATIO
     end
 
-    def staff_systems(texts, segments, curve_boxes, lines, minimum_length, run_texts = texts, barline_rects = [])
+    def staff_systems(texts, segments, curve_boxes, lines, minimum_length, run_texts = texts, barline_rects = [], beam_rects = [])
       result = []
       skip_six = six_line_skipping?(lines)
       fret_size = fret_font_size(run_texts)
@@ -1028,7 +1058,16 @@ module Tef2
             events << { x: note[:x], notes: [ note ] }
           end
         end
-        events.each { |event| event[:beam_count] = beam_count_for_event(event[:x], segments, top) }
+        # Stroked beams are read as before. A filled beam (a flat bar per
+        # level) counts only where no stroke does, and never from a bar on a
+        # staff line.
+        staff_ys = (0..4).map { |line| top - (top - bottom) * line / 4.0 }
+        filled_beams = beam_rects.reject { |_x1, y, _x2, _y2| staff_ys.any? { |staff_y| (y - staff_y).abs <= 0.6 } }
+        events.each do |event|
+          stroke_count = beam_count_for_event(event[:x], segments, top)
+          event[:stroke_beam_count] = stroke_count
+          event[:beam_count] = stroke_count || filled_beam_count(event[:x], filled_beams, top)
+        end
         events.each { |event| event[:dotted] = event[:notes].any? { |note| note[:dotted] } }
         silent_stems = silent_stem_positions(segments, top, start, finish, events)
 
@@ -1198,6 +1237,27 @@ module Tef2
       [ unique_sorted(lines, 1.5).length, 2 ].min
     end
 
+    # Filled beams are flat bars one level per beam, the levels a few points
+    # apart. The closest group of levels to the staff is the event's beam; a
+    # bar further off is a stub or a flag, not a beam.
+    def filled_beam_count(x, bars, top)
+      ys = bars.filter_map do |x1, y1, x2, _y2|
+        y1 if [ x1, x2 ].min <= x + 4 && [ x1, x2 ].max >= x - 4 && (x2 - x1).abs >= 6 && y1.between?(top - 28, top - 4)
+      end
+      return if ys.empty?
+
+      groups = []
+      ys.sort.each do |y|
+        if groups.last && y - groups.last.last <= FILLED_BEAM_LEVEL_GAP
+          groups.last << y
+        else
+          groups << [ y ]
+        end
+      end
+      beam_group = groups.max_by { |group| [ [ unique_sorted(group, 1.5).length, 2 ].min, group.max ] }
+      [ unique_sorted(beam_group, 1.5).length, 2 ].min
+    end
+
     def spacing_rhythm_positions(left, right, event_xs, measure_ticks, step, dotted_indices: [], triplet_starts: [])
       return if event_xs.length < 2
 
@@ -1238,6 +1298,17 @@ module Tef2
     # spacing. The PDF uses a three-note eighth-note triplet to fill one
     # quarter-note span, so solve the remaining events against that fixed
     # duration pattern and retain the triplet metadata for MusicXML.
+    # Events read a filled beam where no stroke gave a count.
+    def filled_beam_used?(events)
+      events.any? { |event| event.key?(:stroke_beam_count) && event[:stroke_beam_count].nil? && event[:beam_count] }
+    end
+
+    def stroke_only_events(events)
+      events.map do |event|
+        event.key?(:stroke_beam_count) ? event.merge(beam_count: event[:stroke_beam_count]) : event
+      end
+    end
+
     def triplet_rhythm_positions(events, measure_ticks, triplet_starts, known: {})
       return if triplet_starts.empty? || events.empty?
 
