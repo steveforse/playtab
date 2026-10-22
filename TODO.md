@@ -252,13 +252,10 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
 
 - [ ] **41. Guitar Pro import completeness and editor feature parity with Guitar Pro** — `feature/guitar-pro-parity`
   - Done (2026-10-22, #410): Guitar Pro 3–8 import (`.gp3 .gp4 .gp5 .gpx .gp`) through alphaTab and `music/guitarPro.ts` (score → MusicXML). Round trip exact on 42,284 notes (129 Banjo Hangout pairs) and 96,600 notes (287 catalog files). Dead notes (`<notehead>x</notehead>`) are now read, which also restores dead notes in TEF and PDF imports (user: they must always render, by design).
-  - Import gaps (user 2026-10-22):
-    - Guitar Pro 1/2 files (`.gtp`, "FICHIER GUITAR PRO v1.xx/v2.xx"): alphaTab can't read them; write our own parser (67 Banjo Hangout files).
-    - Percussion tracks are skipped; TEF drum tracks already import, so carry GP drum kits the same way.
-    - Credits: "Tabbed by", "Music by", "Words by", copyright and notices into Score settings with the other title information.
-    - Slide into a note from below/above: map to Playtab's existing slide-in (as TEF's `/`). Slide out up/down (no target note): add the mark, playback and TEF export.
-    - A grace note before the first beat of a piece shifts that beat by 1/32.
-  - Editor parity with Guitar Pro (survey first, then one slice per feature): pick strokes (up/down), and every other Guitar Pro note, beat, bar and track property Playtab can't yet show, play, edit or export. List them against Guitar Pro 8's features with what Playtab has today.
+  - Done (2026-10-22, #413): percussion tracks, credits, slide-in/out mapping, pick-stroke import/export, and first-beat timing for a leading grace.
+  - Done (2026-10-22, #414): Guitar Pro 1/2 `.gtp` import (67 Banjo Hangout files) through Playtab's parser.
+  - Done (2026-10-22, #415): preserve GP album/instructions in MusicXML miscellaneous fields, show imported drum lane names, and report directional TEF slide loss.
+  - Editor parity survey: [Guitar Pro 8 feature comparison](docs/design/guitar-pro-8-parity-survey.md). First slice: add pick-stroke edit controls (up/down); import mapping and MusicXML/TEF export already exist. Follow with one tested feature family per slice.
 
 ## Already completed
 
