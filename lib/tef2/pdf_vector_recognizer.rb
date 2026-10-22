@@ -720,19 +720,22 @@ module Tef2
       return {} unless page_width.positive? && page_height.positive?
 
       staff_top = page_height - (system[:top].to_f - box[1].to_f)
-      HEADER_PASSES.reduce({}) do |found, (dpi, psm)|
-        pass = header_metadata_pass(data, page_width, staff_top, dpi, psm)
-        found.merge(pass) { |_role, earlier, _later| earlier }
+      words = HEADER_PASSES.reduce(nil) do |merged, (dpi, psm)|
+        read = header_words_pass(data, page_width, staff_top, dpi, psm)
+        merged.nil? ? read : merge_header_words(merged, read)
       end
+      metadata_from_header_lines(header_lines(words.to_a))
     rescue StandardError
       {}
     end
 
-    # Renders the header band above the first staff and reads it with tesseract.
-    def header_metadata_pass(data, page_width, staff_top, dpi, psm)
+    # Renders the header band above the first staff and reads its words. Each
+    # word is returned in fractions of the band, so passes at different
+    # resolutions line up.
+    def header_words_pass(data, page_width, staff_top, dpi, psm)
       pixel_width = (page_width * dpi / 72.0).round
       pixel_height = (staff_top * dpi / 72.0 * 0.91).round
-      return {} unless pixel_width.positive? && pixel_height.positive?
+      return [] unless pixel_width.positive? && pixel_height.positive?
 
       Dir.mktmpdir("playtab-header") do |directory|
         pdf_path = File.join(directory, "source.pdf")
@@ -744,28 +747,82 @@ module Tef2
           "-png", "-singlefile", "-x", "0", "-y", "0",
           "-W", pixel_width.to_s, "-H", pixel_height.to_s, pdf_path, image_prefix
         )
-        return {} unless status.success? && File.file?(image_path)
+        return [] unless status.success? && File.file?(image_path)
 
         output, status = PdfCommand.capture2e("tesseract", image_path, "stdout", "--psm", psm.to_s, "tsv")
-        return {} unless status.success?
+        return [] unless status.success?
 
-        metadata_from_header_lines(ocr_lines(output))
+        ocr_words(output).map do |word|
+          word.merge(x: word[:left] / pixel_width.to_f, y: word[:top] / pixel_height.to_f,
+            w: word[:width] / pixel_width.to_f, h: word[:height] / pixel_height.to_f)
+            .slice(:x, :y, :w, :h, :conf, :text)
+        end
       end
     end
 
-    def ocr_lines(tsv)
-      lines = Hash.new { |hash, key| hash[key] = [] }
-      tsv.to_s.each_line.drop(1).each do |line|
+    # Tesseract word rows (level 5) with their pixel boxes and confidence.
+    def ocr_words(tsv)
+      tsv.to_s.each_line.drop(1).filter_map do |line|
         fields = line.chomp.split("\t", -1)
         next unless fields.length >= 12 && fields[0] == "5"
         text = fields[11].to_s.strip
-        next if text.empty?
+        next unless text.match?(/[[:alnum:]]/)
 
-        key = fields.values_at(1, 2, 3, 4)
-        lines[key] << { left: fields[6].to_i, top: fields[7].to_i, text: text }
+        { left: fields[6].to_f, top: fields[7].to_f, width: fields[8].to_f, height: fields[9].to_f,
+          conf: fields[10].to_f, text: text }
       end
-      lines.values.sort_by { |words| [ words.map { |word| word[:top] }.min, words.map { |word| word[:left] }.min ] }
-        .map { |words| { top: words.map { |word| word[:top] }.min, text: words.sort_by { |word| word[:left] }.map { |word| word[:text] }.join(" ") } }
+    end
+
+    # Each word the second pass read is paired with the first pass's word whose
+    # centre is nearest, if they overlap. Of a pair, the reading with the
+    # higher confidence is kept, so a tall capital read as "(J" in one pass can
+    # be replaced by its clean reading in the other. Unpaired words are added.
+    def merge_header_words(primary, secondary)
+      merged = primary.dup
+      secondary.each do |word|
+        best = nil
+        best_distance = nil
+        merged.each_with_index do |candidate, index|
+          dx = (candidate[:x] + candidate[:w] / 2 - (word[:x] + word[:w] / 2)).abs
+          dy = (candidate[:y] - word[:y]).abs
+          next unless dx <= [ candidate[:w], word[:w] ].max / 2 && dy <= [ candidate[:h], word[:h] ].min * 0.6
+
+          distance = dx + dy
+          best, best_distance = index, distance if best_distance.nil? || distance < best_distance
+        end
+        if best.nil?
+          merged << word
+        elsif header_word_preferred?(word, merged[best])
+          merged[best] = word
+        end
+      end
+      merged
+    end
+
+    # A tall capital is often read with a stray "(" in front ("(JHISKY",
+    # "(id."), so a reading without that prefix wins over one that has it.
+    # Otherwise the higher confidence wins.
+    def header_word_preferred?(word, other)
+      word_stray = word[:text].start_with?("(")
+      other_stray = other[:text].start_with?("(")
+      return !word_stray if word_stray != other_stray
+
+      word[:conf] > other[:conf]
+    end
+
+    # Groups words into lines by their vertical position and orders each line
+    # left to right, in the { top:, text: } shape the metadata reads.
+    def header_lines(words)
+      rows = []
+      words.sort_by { |word| word[:y] }.each do |word|
+        row = rows.last
+        if row && (word[:y] - row[:top]).abs <= word[:h] * 0.6
+          row[:words] << word
+        else
+          rows << { top: word[:y], words: [ word ] }
+        end
+      end
+      rows.map { |row| { top: row[:top], text: row[:words].sort_by { |word| word[:x] }.map { |word| word[:text] }.join(" ") } }
     end
 
     def metadata_from_header_lines(lines)
@@ -787,15 +844,36 @@ module Tef2
     # recoverable, so each word is title-cased. A web address is read as one
     # token and lower-cased, since its case is not part of the text.
     def normalize_header_text(text)
-      if text.match?(WEB_ADDRESS_PATTERN)
-        joined = text.gsub(/[[:space:]]*\.[[:space:]]*/, ".")
-        return joined.split(/[[:space:]]+/).map { |word| word.include?(".") ? word.downcase : word }.join(" ")
-      end
+      # A stray "(" at the start of a line with no ")" in it is a misread of a
+      # tall capital, not punctuation of the text.
+      text = text.sub(/\A\((?![^)]*\))/, "").lstrip
+      return normalize_web_address(text) if text.match?(WEB_ADDRESS_PATTERN)
 
       letters = text.scan(/\p{L}/)
       return text if letters.empty? || letters.count { |letter| letter == letter.upcase } < letters.length * 0.6
 
       text.split(" ").map(&:capitalize).join(" ")
+    end
+
+    # Joins the dots of an address that OCR spaced out, restores a "www." that
+    # OCR read as a stray "WW", and drops a repeated top-level domain ("...com
+    # COM"). The address itself is lower-cased.
+    def normalize_web_address(text)
+      tokens = text.gsub(/[[:space:]]*\.[[:space:]]*/, ".").split(/[[:space:]]+/)
+      words = tokens.each_with_object([]) do |token, out|
+        last = out.last
+        if last&.match?(/\A\(?ww+\.?\z/i) && token.include?(".")
+          out[-1] = "www.#{token}"
+        elsif last&.downcase&.end_with?(".#{token.downcase}")
+          next
+        elsif token.match?(/\A(?:com|org|net|io)\z/i) && last&.match?(/\A[[:alnum:]][[:alnum:].]*[[:alnum:]]\z/)
+          # A top-level domain OCR split off the host ("playbetterbanio COM").
+          out[-1] = "#{last}.#{token}"
+        else
+          out << token
+        end
+      end
+      words.map { |word| word.include?(".") ? word.downcase : word }.join(" ")
     end
 
     def pdftoppm_available?

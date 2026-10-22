@@ -210,7 +210,7 @@ class Tef2PdfVectorRecognizerTest < ActiveSupport::TestCase
     ]
 
     assert_equal(
-      { title: "Whisky Berore Breakfast", subtitle: "(id.playbetterbanio.com", arranger: "Arranged By Ryan Spearman" },
+      { title: "Whisky Berore Breakfast", subtitle: "id.playbetterbanio.com", arranger: "Arranged By Ryan Spearman" },
       recognizer.send(:metadata_from_header_lines, lines)
     )
   end
@@ -281,6 +281,18 @@ class Tef2PdfVectorRecognizerTest < ActiveSupport::TestCase
     assert_equal "www.playbetterbanjo.com", recognizer.send(:normalize_header_text, "WWW. PLaYBETTERBANJO . COM")
     assert_equal "As learned from Mike Oberst", recognizer.send(:normalize_header_text, "As learned from Mike Oberst")
     assert_equal({ title: "Song" }, recognizer.send(:metadata_from_header_lines, [ { text: "S" }, { text: "Song" } ]))
+    assert_equal "www.playbetterbanjo.com", recognizer.send(:normalize_header_text, "WW PLAYBETTERBANJO.COM COM")
+    assert_equal "id. Song", recognizer.send(:normalize_header_text, "(id. Song")
+    assert_equal "www.playbetterbanio.com", recognizer.send(:normalize_header_text, "www.playbetterbanio COM")
+    assert_equal "(Part) Two", recognizer.send(:normalize_header_text, "(Part) Two")
+  end
+
+  test "a stray opening paren loses an overlap, otherwise the higher confidence wins" do
+    recognizer = Tef2::PdfVectorRecognizer.new
+
+    assert recognizer.send(:header_word_preferred?, { text: "WHISKY", conf: 0 }, { text: "(JHISKY", conf: 49 })
+    refute recognizer.send(:header_word_preferred?, { text: "(JHISKY", conf: 90 }, { text: "WHISKY", conf: 10 })
+    assert recognizer.send(:header_word_preferred?, { text: "Before", conf: 92 }, { text: "Berore", conf: 86 })
   end
 
   test "attaches ties and detects a capo marker" do

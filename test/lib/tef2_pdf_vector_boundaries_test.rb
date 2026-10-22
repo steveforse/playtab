@@ -153,7 +153,14 @@ class Tef2PdfVectorBoundariesTest < ActiveSupport::TestCase
 
   test "header OCR rejects malformed rows and sorts words into page order" do
     tsv = "header\nshort\n" + ocr_row("", line: 3) + ocr_row("second", x: 20) + ocr_row("first", x: 0) + ocr_row("later", line: 2, y: 50)
-    assert_equal [ { top: 0, text: "first second" }, { top: 50, text: "later" } ], @recognizer.send(:ocr_lines, tsv)
+    assert_equal [ "second", "first", "later" ], @recognizer.send(:ocr_words, tsv).map { |word| word[:text] }
+    words = [
+      { x: 0.5, y: 0.2, w: 0.1, h: 0.02, conf: 90, text: "second" },
+      { x: 0.1, y: 0.2, w: 0.1, h: 0.02, conf: 90, text: "first" },
+      { x: 0.1, y: 0.5, w: 0.1, h: 0.02, conf: 90, text: "later" }
+    ]
+    assert_equal [ { top: 0.2, text: "first second" }, { top: 0.5, text: "later" } ],
+      @recognizer.send(:header_lines, words)
     assert_empty @recognizer.send(:metadata_from_header_lines, [])
     assert_equal({ title: "Song" }, @recognizer.send(:metadata_from_header_lines, [ { text: " " }, { text: "Song" } ]))
   end
