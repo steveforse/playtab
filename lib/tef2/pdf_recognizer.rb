@@ -35,9 +35,8 @@ module Tef2
     MEASURE_NUMBER_SIZE_RATIO = 0.9
     # Barline strokes closer than this are one boundary (see staff_systems).
     BARLINE_CLUSTER_GAP = 10.0
-    # Filled and stroked copies of one barline overlap. A nearby repeat pair
-    # remains distinct even when it sits beside the system-edge stroke.
-    BARLINE_DUPLICATE_GAP = 1.5
+    # A filled and a stroked bar closer than this are the same mark.
+    BARLINE_COINCIDENT_GAP = 1.5
     # Staff height (top line to bottom line): tablature is about 27 pt, a
     # notation staff about 18 pt (a small tablature can reach 21 pt).
     NOTATION_MAX_STAFF_HEIGHT = 19.0
@@ -973,8 +972,8 @@ module Tef2
             x if x.between?(start - 2, finish + 2)
           end
         end
-        # A filled rectangle and stroke at the same x are duplicate evidence;
-        # a close repeat pair at the system edge is still two real bars.
+        # A filled rectangle beside a stroke is the same barline; a repeat
+        # pair at the system edge is still two real bars.
         stroke_bars = collect_bars.call(segments)
         rect_bars = unmatched_barline_rects(collect_bars.call(barline_rects), stroke_bars)
         raw_bars = (stroke_bars + rect_bars).sort
@@ -1035,9 +1034,17 @@ module Tef2
       result
     end
 
+    # Filled and stroked copies of one barline: a rectangle on the stroke is
+    # always a copy, and TablEdit's filled copy of the system-edge bar can sit
+    # a few points off it. A rectangle with another one close by is a printed
+    # repeat or double bar (thick and thin), so only a lone one is a copy.
     def unmatched_barline_rects(rect_bars, stroke_bars)
-      rect_bars.reject do |rect_bar|
-        stroke_bars.any? { |stroke_bar| (stroke_bar - rect_bar).abs < BARLINE_DUPLICATE_GAP }
+      others = rect_bars.reject do |rect_bar|
+        stroke_bars.any? { |stroke_bar| (stroke_bar - rect_bar).abs < BARLINE_COINCIDENT_GAP }
+      end
+      others.reject do |rect_bar|
+        stroke_bars.any? { |stroke_bar| (stroke_bar - rect_bar).abs < BARLINE_CLUSTER_GAP } &&
+          others.none? { |other| other != rect_bar && (other - rect_bar).abs < BARLINE_CLUSTER_GAP }
       end
     end
 

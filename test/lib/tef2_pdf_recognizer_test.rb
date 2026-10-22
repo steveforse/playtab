@@ -69,11 +69,16 @@ class Tef2PdfRecognizerTest < ActiveSupport::TestCase
     assert_empty receiver.segments
   end
 
-  test "only coincident filled and stroked bars are deduplicated" do
+  test "a filled bar on or lone beside a stroke is its copy; a filled pair is a repeat" do
     recognizer = Tef2::PdfRecognizer.new
 
     assert_equal [ 44.5, 49.5 ], recognizer.send(:unmatched_barline_rects, [ 42.4, 44.5, 49.5 ], [ 42.0 ])
     assert_equal [], recognizer.send(:unmatched_barline_rects, [ 42.8 ], [ 42.0 ])
+    # TablEdit's filled copy of the system-edge bar can sit several points off.
+    assert_equal [], recognizer.send(:unmatched_barline_rects, [ 47.0 ], [ 42.0 ])
+    assert_equal [ 120.0 ], recognizer.send(:unmatched_barline_rects, [ 47.0, 120.0 ], [ 42.0 ])
+    # A thick-thin repeat start beside the system-edge stroke stays two bars.
+    assert_equal [ 44.5, 49.5 ], recognizer.send(:unmatched_barline_rects, [ 44.5, 49.5 ], [ 42.0 ])
   end
 
   test "a closing double barline's thin stroke folds into the closing bar" do
