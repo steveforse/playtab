@@ -253,7 +253,8 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
 - [ ] **41. Guitar Pro import completeness and editor feature parity with Guitar Pro** — `feature/guitar-pro-parity`
   - Done (2026-10-22, #410): Guitar Pro 3–8 import (`.gp3 .gp4 .gp5 .gpx .gp`) through alphaTab and `music/guitarPro.ts` (score → MusicXML). Round trip exact on 42,284 notes (129 Banjo Hangout pairs) and 96,600 notes (287 catalog files). Dead notes (`<notehead>x</notehead>`) are now read, which also restores dead notes in TEF and PDF imports (user: they must always render, by design).
   - Done (2026-10-22, #413): percussion tracks, credits, slide-in/out mapping, pick-stroke import/export, and first-beat timing for a leading grace.
-  - Still open: Guitar Pro 1/2 `.gtp` import (67 Banjo Hangout files); alphaTab cannot read these, so this needs a Playtab parser.
+  - Done (2026-10-22, #414): Guitar Pro 1/2 `.gtp` import (67 Banjo Hangout files) through Playtab's parser.
+  - Done (2026-10-22, #415): preserve GP album/instructions in MusicXML miscellaneous fields, show imported drum lane names, and report directional TEF slide loss.
   - Editor parity survey: [Guitar Pro 8 feature comparison](docs/design/guitar-pro-8-parity-survey.md). First slice: add pick-stroke edit controls (up/down); import mapping and MusicXML/TEF export already exist. Follow with one tested feature family per slice.
 
 ## Already completed
