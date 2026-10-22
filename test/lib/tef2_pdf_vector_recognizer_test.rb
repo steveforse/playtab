@@ -210,7 +210,7 @@ class Tef2PdfVectorRecognizerTest < ActiveSupport::TestCase
     ]
 
     assert_equal(
-      { title: "WHISKY Berore BREAKFAST", subtitle: "(id. PLaYBETTERBANIO.COM", arranger: "ARRANGED BY RYAN SPEARMAN" },
+      { title: "Whisky Berore Breakfast", subtitle: "(id.playbetterbanio.com", arranger: "Arranged By Ryan Spearman" },
       recognizer.send(:metadata_from_header_lines, lines)
     )
   end
@@ -272,6 +272,15 @@ class Tef2PdfVectorRecognizerTest < ActiveSupport::TestCase
 
     assert_equal [ [ 10.0, 20.0, 10.36, 47.7 ] ], receiver.rectangles
     assert_empty receiver.subpaths
+  end
+
+  test "header text is title-cased when it is mostly capitals and web addresses are lower-cased" do
+    recognizer = Tef2::PdfVectorRecognizer.new
+
+    assert_equal "Whisky Before Breakfast", recognizer.send(:normalize_header_text, "WHISKY Before BREAKFAST")
+    assert_equal "www.playbetterbanjo.com", recognizer.send(:normalize_header_text, "WWW. PLaYBETTERBANJO . COM")
+    assert_equal "As learned from Mike Oberst", recognizer.send(:normalize_header_text, "As learned from Mike Oberst")
+    assert_equal({ title: "Song" }, recognizer.send(:metadata_from_header_lines, [ { text: "S" }, { text: "Song" } ]))
   end
 
   test "attaches ties and detects a capo marker" do

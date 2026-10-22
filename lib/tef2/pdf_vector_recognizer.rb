@@ -24,9 +24,14 @@ module Tef2
 
     MAX_PDF_SIZE = 10_000_000
     MAX_PAGES = 64
-    HEADER_RENDER_DPI = 180
+    # Header OCR passes as [render DPI, tesseract page segmentation mode].
+    # Petite-caps titles read better at 300 DPI with sparse-text segmentation
+    # (psm 4); the 180 DPI block pass (psm 6) fills in what that pass misses.
+    HEADER_PASSES = [ [ 300, 4 ], [ 180, 6 ] ].freeze
     DIGIT_WHITELIST = "0123456789"
     CHORD_WHITELIST = "ABCDEFGm"
+    # OCR often reads the dots of a web address with spaces around them.
+    WEB_ADDRESS_PATTERN = /(?:https?:\/\/|\bwww\b|\.[[:space:]]*(?:com|org|net|io)\b)/i
 
     def self.recognize(data, filename: "")
       PdfCommand.within_deadline { new.recognize(data, filename: filename) }
@@ -714,9 +719,19 @@ module Tef2
       page_height = (box[3].to_f - box[1].to_f).abs
       return {} unless page_width.positive? && page_height.positive?
 
-      pixel_width = (page_width * HEADER_RENDER_DPI / 72.0).round
       staff_top = page_height - (system[:top].to_f - box[1].to_f)
-      pixel_height = (staff_top * HEADER_RENDER_DPI / 72.0 * 0.91).round
+      HEADER_PASSES.reduce({}) do |found, (dpi, psm)|
+        pass = header_metadata_pass(data, page_width, staff_top, dpi, psm)
+        found.merge(pass) { |_role, earlier, _later| earlier }
+      end
+    rescue StandardError
+      {}
+    end
+
+    # Renders the header band above the first staff and reads it with tesseract.
+    def header_metadata_pass(data, page_width, staff_top, dpi, psm)
+      pixel_width = (page_width * dpi / 72.0).round
+      pixel_height = (staff_top * dpi / 72.0 * 0.91).round
       return {} unless pixel_width.positive? && pixel_height.positive?
 
       Dir.mktmpdir("playtab-header") do |directory|
@@ -725,19 +740,17 @@ module Tef2
         image_path = "#{image_prefix}.png"
         File.binwrite(pdf_path, data)
         _output, status = PdfCommand.capture2e(
-          "pdftoppm", "-f", "1", "-l", "1", "-r", HEADER_RENDER_DPI.to_s,
+          "pdftoppm", "-f", "1", "-l", "1", "-r", dpi.to_s,
           "-png", "-singlefile", "-x", "0", "-y", "0",
           "-W", pixel_width.to_s, "-H", pixel_height.to_s, pdf_path, image_prefix
         )
         return {} unless status.success? && File.file?(image_path)
 
-        output, status = PdfCommand.capture2e("tesseract", image_path, "stdout", "--psm", "6", "tsv")
+        output, status = PdfCommand.capture2e("tesseract", image_path, "stdout", "--psm", psm.to_s, "tsv")
         return {} unless status.success?
 
         metadata_from_header_lines(ocr_lines(output))
       end
-    rescue StandardError
-      {}
     end
 
     def ocr_lines(tsv)
@@ -756,11 +769,10 @@ module Tef2
     end
 
     def metadata_from_header_lines(lines)
-      texts = lines.map { |line| line[:text].to_s.strip }.reject(&:empty?)
+      texts = lines.map { |line| normalize_header_text(line[:text].to_s.strip) }
+        .select { |text| text.scan(/\p{L}/).length >= 2 }
       arranger_index = texts.index { |text| text.match?(/\barrang(?:ed|er|ement)?\b/i) }
-      subtitle_index = texts.index do |text|
-        text.match?(%r{(?:https?://|www\.|[[:alnum:]_-]+\.(?:com|org|net|io)\b)}i)
-      end
+      subtitle_index = texts.index { |text| text.match?(WEB_ADDRESS_PATTERN) }
       title_index = texts.each_index.find { |index| index != arranger_index && index != subtitle_index }
 
       {
@@ -768,6 +780,22 @@ module Tef2
         subtitle: subtitle_index && texts[subtitle_index],
         arranger: arranger_index && texts[arranger_index]
       }.compact
+    end
+
+    # Petite-caps print mixes capitals with small capitals, and OCR reads that
+    # as mixed case. When most letters are capitals the print's case is not
+    # recoverable, so each word is title-cased. A web address is read as one
+    # token and lower-cased, since its case is not part of the text.
+    def normalize_header_text(text)
+      if text.match?(WEB_ADDRESS_PATTERN)
+        joined = text.gsub(/[[:space:]]*\.[[:space:]]*/, ".")
+        return joined.split(/[[:space:]]+/).map { |word| word.include?(".") ? word.downcase : word }.join(" ")
+      end
+
+      letters = text.scan(/\p{L}/)
+      return text if letters.empty? || letters.count { |letter| letter == letter.upcase } < letters.length * 0.6
+
+      text.split(" ").map(&:capitalize).join(" ")
     end
 
     def pdftoppm_available?
