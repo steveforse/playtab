@@ -6,6 +6,7 @@ require "stringio"
 require "zlib"
 require "tempfile"
 require "tmpdir"
+require "tef2/beam_rhythm"
 require "tef2/pdf_command"
 require "tef2/pdf_recognizer"
 
@@ -17,13 +18,20 @@ module Tef2
   # the raw drawing data and produces the same score document that
   # PdfRecognizer produces for text-based PDFs.
   class PdfVectorRecognizer
+    include BeamRhythm
+
     Error = PdfRecognizer::Error
 
     MAX_PDF_SIZE = 10_000_000
     MAX_PAGES = 64
-    HEADER_RENDER_DPI = 180
+    # Header OCR passes as [render DPI, tesseract page segmentation mode].
+    # Petite-caps titles read better at 300 DPI with sparse-text segmentation
+    # (psm 4); the 180 DPI block pass (psm 6) fills in what that pass misses.
+    HEADER_PASSES = [ [ 300, 4 ], [ 180, 6 ] ].freeze
     DIGIT_WHITELIST = "0123456789"
     CHORD_WHITELIST = "ABCDEFGm"
+    # OCR often reads the dots of a web address with spaces around them.
+    WEB_ADDRESS_PATTERN = /(?:https?:\/\/|\bwww\b|\.[[:space:]]*(?:com|org|net|io)\b)/i
 
     def self.recognize(data, filename: "")
       PdfCommand.within_deadline { new.recognize(data, filename: filename) }
@@ -142,7 +150,7 @@ module Tef2
     # Captures the page's drawing subpaths (lines and cubic curves) in page
     # coordinates, plus straight segments and curve bounding boxes.
     class VectorPageReceiver < PDF::Reader::PageTextReceiver
-      attr_reader :segments, :curve_boxes, :subpaths
+      attr_reader :segments, :curve_boxes, :subpaths, :rectangles
       attr_accessor :page_size
 
       def initialize
@@ -150,6 +158,7 @@ module Tef2
         @segments = []
         @curve_boxes = []
         @subpaths = []
+        @rectangles = []
         @pending = nil
         @subpath = nil
       end
@@ -191,6 +200,14 @@ module Tef2
       %i[append_curved_segment_initial_point_replicated
          append_curved_segment_final_point_replicated].each do |name|
         define_method(name) { |*args| append_curved_segment(*args) }
+      end
+
+      # Stems are filled rectangles ("re"), not paths, so they are kept apart
+      # from the subpaths the glyph clustering reads.
+      def append_rectangle(x, y, width, height)
+        corner_a = state.ctm_transform_point(x, y)
+        corner_b = state.ctm_transform_point(x + width, y + height)
+        @rectangles << [ corner_a.x, corner_a.y, corner_b.x, corner_b.y ]
       end
 
       %i[close_subpath close_and_stroke_path stroke_path fill_path_with_nonzero
@@ -702,10 +719,23 @@ module Tef2
       page_height = (box[3].to_f - box[1].to_f).abs
       return {} unless page_width.positive? && page_height.positive?
 
-      pixel_width = (page_width * HEADER_RENDER_DPI / 72.0).round
       staff_top = page_height - (system[:top].to_f - box[1].to_f)
-      pixel_height = (staff_top * HEADER_RENDER_DPI / 72.0 * 0.91).round
-      return {} unless pixel_width.positive? && pixel_height.positive?
+      words = HEADER_PASSES.reduce(nil) do |merged, (dpi, psm)|
+        read = header_words_pass(data, page_width, staff_top, dpi, psm)
+        merged.nil? ? read : merge_header_words(merged, read)
+      end
+      metadata_from_header_lines(header_lines(words.to_a))
+    rescue StandardError
+      {}
+    end
+
+    # Renders the header band above the first staff and reads its words. Each
+    # word is returned in fractions of the band, so passes at different
+    # resolutions line up.
+    def header_words_pass(data, page_width, staff_top, dpi, psm)
+      pixel_width = (page_width * dpi / 72.0).round
+      pixel_height = (staff_top * dpi / 72.0 * 0.91).round
+      return [] unless pixel_width.positive? && pixel_height.positive?
 
       Dir.mktmpdir("playtab-header") do |directory|
         pdf_path = File.join(directory, "source.pdf")
@@ -713,42 +743,93 @@ module Tef2
         image_path = "#{image_prefix}.png"
         File.binwrite(pdf_path, data)
         _output, status = PdfCommand.capture2e(
-          "pdftoppm", "-f", "1", "-l", "1", "-r", HEADER_RENDER_DPI.to_s,
+          "pdftoppm", "-f", "1", "-l", "1", "-r", dpi.to_s,
           "-png", "-singlefile", "-x", "0", "-y", "0",
           "-W", pixel_width.to_s, "-H", pixel_height.to_s, pdf_path, image_prefix
         )
-        return {} unless status.success? && File.file?(image_path)
+        return [] unless status.success? && File.file?(image_path)
 
-        output, status = PdfCommand.capture2e("tesseract", image_path, "stdout", "--psm", "6", "tsv")
-        return {} unless status.success?
+        output, status = PdfCommand.capture2e("tesseract", image_path, "stdout", "--psm", psm.to_s, "tsv")
+        return [] unless status.success?
 
-        metadata_from_header_lines(ocr_lines(output))
+        ocr_words(output).map do |word|
+          word.merge(x: word[:left] / pixel_width.to_f, y: word[:top] / pixel_height.to_f,
+            w: word[:width] / pixel_width.to_f, h: word[:height] / pixel_height.to_f)
+            .slice(:x, :y, :w, :h, :conf, :text)
+        end
       end
-    rescue StandardError
-      {}
     end
 
-    def ocr_lines(tsv)
-      lines = Hash.new { |hash, key| hash[key] = [] }
-      tsv.to_s.each_line.drop(1).each do |line|
+    # Tesseract word rows (level 5) with their pixel boxes and confidence.
+    def ocr_words(tsv)
+      tsv.to_s.each_line.drop(1).filter_map do |line|
         fields = line.chomp.split("\t", -1)
         next unless fields.length >= 12 && fields[0] == "5"
         text = fields[11].to_s.strip
-        next if text.empty?
+        next unless text.match?(/[[:alnum:]]/)
 
-        key = fields.values_at(1, 2, 3, 4)
-        lines[key] << { left: fields[6].to_i, top: fields[7].to_i, text: text }
+        { left: fields[6].to_f, top: fields[7].to_f, width: fields[8].to_f, height: fields[9].to_f,
+          conf: fields[10].to_f, text: text }
       end
-      lines.values.sort_by { |words| [ words.map { |word| word[:top] }.min, words.map { |word| word[:left] }.min ] }
-        .map { |words| { top: words.map { |word| word[:top] }.min, text: words.sort_by { |word| word[:left] }.map { |word| word[:text] }.join(" ") } }
+    end
+
+    # Each word the second pass read is paired with the first pass's word whose
+    # centre is nearest, if they overlap. Of a pair, the reading with the
+    # higher confidence is kept, so a tall capital read as "(J" in one pass can
+    # be replaced by its clean reading in the other. Unpaired words are added.
+    def merge_header_words(primary, secondary)
+      merged = primary.dup
+      secondary.each do |word|
+        best = nil
+        best_distance = nil
+        merged.each_with_index do |candidate, index|
+          dx = (candidate[:x] + candidate[:w] / 2 - (word[:x] + word[:w] / 2)).abs
+          dy = (candidate[:y] - word[:y]).abs
+          next unless dx <= [ candidate[:w], word[:w] ].max / 2 && dy <= [ candidate[:h], word[:h] ].min * 0.6
+
+          distance = dx + dy
+          best, best_distance = index, distance if best_distance.nil? || distance < best_distance
+        end
+        if best.nil?
+          merged << word
+        elsif header_word_preferred?(word, merged[best])
+          merged[best] = word
+        end
+      end
+      merged
+    end
+
+    # A tall capital is often read with a stray "(" in front ("(JHISKY",
+    # "(id."), so a reading without that prefix wins over one that has it.
+    # Otherwise the higher confidence wins.
+    def header_word_preferred?(word, other)
+      word_stray = word[:text].start_with?("(")
+      other_stray = other[:text].start_with?("(")
+      return !word_stray if word_stray != other_stray
+
+      word[:conf] > other[:conf]
+    end
+
+    # Groups words into lines by their vertical position and orders each line
+    # left to right, in the { top:, text: } shape the metadata reads.
+    def header_lines(words)
+      rows = []
+      words.sort_by { |word| word[:y] }.each do |word|
+        row = rows.last
+        if row && (word[:y] - row[:top]).abs <= word[:h] * 0.6
+          row[:words] << word
+        else
+          rows << { top: word[:y], words: [ word ] }
+        end
+      end
+      rows.map { |row| { top: row[:top], text: row[:words].sort_by { |word| word[:x] }.map { |word| word[:text] }.join(" ") } }
     end
 
     def metadata_from_header_lines(lines)
-      texts = lines.map { |line| line[:text].to_s.strip }.reject(&:empty?)
+      texts = lines.map { |line| normalize_header_text(line[:text].to_s.strip) }
+        .select { |text| text.scan(/\p{L}/).length >= 2 }
       arranger_index = texts.index { |text| text.match?(/\barrang(?:ed|er|ement)?\b/i) }
-      subtitle_index = texts.index do |text|
-        text.match?(%r{(?:https?://|www\.|[[:alnum:]_-]+\.(?:com|org|net|io)\b)}i)
-      end
+      subtitle_index = texts.index { |text| text.match?(WEB_ADDRESS_PATTERN) }
       title_index = texts.each_index.find { |index| index != arranger_index && index != subtitle_index }
 
       {
@@ -756,6 +837,43 @@ module Tef2
         subtitle: subtitle_index && texts[subtitle_index],
         arranger: arranger_index && texts[arranger_index]
       }.compact
+    end
+
+    # Petite-caps print mixes capitals with small capitals, and OCR reads that
+    # as mixed case. When most letters are capitals the print's case is not
+    # recoverable, so each word is title-cased. A web address is read as one
+    # token and lower-cased, since its case is not part of the text.
+    def normalize_header_text(text)
+      # A stray "(" at the start of a line with no ")" in it is a misread of a
+      # tall capital, not punctuation of the text.
+      text = text.sub(/\A\((?![^)]*\))/, "").lstrip
+      return normalize_web_address(text) if text.match?(WEB_ADDRESS_PATTERN)
+
+      letters = text.scan(/\p{L}/)
+      return text if letters.empty? || letters.count { |letter| letter == letter.upcase } < letters.length * 0.6
+
+      text.split(" ").map(&:capitalize).join(" ")
+    end
+
+    # Joins the dots of an address that OCR spaced out, restores a "www." that
+    # OCR read as a stray "WW", and drops a repeated top-level domain ("...com
+    # COM"). The address itself is lower-cased.
+    def normalize_web_address(text)
+      tokens = text.gsub(/[[:space:]]*\.[[:space:]]*/, ".").split(/[[:space:]]+/)
+      words = tokens.each_with_object([]) do |token, out|
+        last = out.last
+        if last&.match?(/\A\(?ww+\.?\z/i) && token.include?(".")
+          out[-1] = "www.#{token}"
+        elsif last&.downcase&.end_with?(".#{token.downcase}")
+          next
+        elsif token.match?(/\A(?:com|org|net|io)\z/i) && last&.match?(/\A[[:alnum:]][[:alnum:].]*[[:alnum:]]\z/)
+          # A top-level domain OCR split off the host ("playbetterbanio COM").
+          out[-1] = "#{last}.#{token}"
+        else
+          out << token
+        end
+      end
+      words.map { |word| word.include?(".") ? word.downcase : word }.join(" ")
     end
 
     def pdftoppm_available?
@@ -787,6 +905,7 @@ module Tef2
       capo = nil
       tuning_label = nil
       measure_index = 0
+      @rhythm_sources = []
       header = header_metadata(data, receivers.find { |candidate| (recover_staffs(candidate) & [ systems.first ]).any? }, systems.first)
 
       systems.each do |system|
@@ -848,8 +967,10 @@ module Tef2
           }
         end
 
+        marks = rhythm_marks(receiver, system)
         by_measure.sort.each do |measure, measure_notes|
-          assign_rhythm(measure_notes)
+          bar = measure - system_measure_start
+          @rhythm_sources << assign_rhythm(measure_notes, boundaries[bar], boundaries[bar + 1], marks)
           measure_notes.each do |note|
             notes << {
               measure: note[:measure],
@@ -899,9 +1020,12 @@ module Tef2
         ties: ties,
         warnings: [
           "Vector PDF: digits were matched from drawing geometry; verify the frets and tuning before publishing.",
-          "PDF note timing is inferred from horizontal layout and rounded to the nearest sixteenth-note position.",
           "No printed tempo was found; review the imported tempo."
         ].tap do |warnings|
+          spacing_bars = @rhythm_sources.count(:spacing)
+          if spacing_bars.positive?
+            warnings.insert(1, "PDF note timing is inferred from horizontal layout in #{spacing_bars} of #{@rhythm_sources.length} bars and rounded to the nearest sixteenth-note position.")
+          end
           warnings << "The vector PDF tuning label was not recognized; review the imported tuning." if tuning_label.nil?
           warnings << "The vector PDF capo marker was not recognized; review the imported fret display." if capo.nil?
           warnings << "No vector chord names were confidently recognized." if chords.empty?
@@ -954,13 +1078,72 @@ module Tef2
       [ tokens.first.downcase, *tokens.drop(1).map(&:upcase) ].join
     end
 
+    # Stems hang below the staff from each note to a common base line, and a
+    # beam is a thin filled quad lying across the base of the stems it joins.
+    # Returns the stems ({ x:, base: }) and beams ({ x0:, x1:, top: }) that
+    # sit in the rhythm band under this system.
+    def rhythm_marks(receiver, system)
+      stems = receiver.rectangles.filter_map do |x0, y0, x1, y1|
+        low, high = [ y0, y1 ].minmax
+        next unless (x1 - x0).abs <= 1.0 && (high - low) >= 8
+        next unless low.between?(system[:bottom] - 35, system[:bottom] - 8)
+
+        { x: (x0 + x1) / 2.0, base: low }
+      end
+
+      beams = receiver.subpaths.filter_map do |subpath|
+        next unless subpath[:segments].length.between?(3, 5) && subpath[:segments].all? { |s| s[:kind] == :line }
+
+        xs = subpath[:raw].map(&:first)
+        ys = subpath[:raw].map(&:last)
+        next unless (ys.max - ys.min).between?(0.8, 4.5) && (xs.max - xs.min) >= 3
+        next unless ys.max.between?(system[:bottom] - 40, system[:bottom])
+
+        { x0: xs.min, x1: xs.max, top: ys.max }
+      end
+
+      { stems: stems, beams: beams }
+    end
+
+    # The nearest stem to a note event gives its beam count: the number of
+    # beam levels that cross the stem's base. A beam level is one quad, so
+    # a partial beam (one side of a stem only) counts too. Nil when no stem
+    # is near the event, which leaves the event without rhythm evidence.
+    def beam_count_for_event(x, marks)
+      stem = marks[:stems].min_by { |candidate| (candidate[:x] - x).abs }
+      return if stem.nil? || (stem[:x] - x).abs > 6
+
+      levels = marks[:beams].filter_map do |beam|
+        next unless beam[:x0] - 0.5 <= stem[:x] && stem[:x] <= beam[:x1] + 0.5
+        next unless beam[:top].between?(stem[:base] - 1.5, stem[:base] + 6)
+
+        beam[:top]
+      end
+      [ levels.sort.chunk_while { |a, b| b - a <= 1.0 }.count, 2 ].min
+    end
+
+    # Assigns onsets for one measure's notes. Beam counts give durations that
+    # must fill the bar (the TablEdit beam pass in BeamRhythm). When they
+    # cannot, the onsets come from horizontal spacing. Returns which one was used.
+    def assign_rhythm(measure_notes, left, right, marks)
+      events = note_events(measure_notes)
+      events.each { |event| event[:beam_count] = beam_count_for_event(event[:x], marks) }
+      positions = beam_rhythm_positions(left, right, events, PdfRecognizer::MEASURE_TICKS, full_measure: true) unless events.all? { |event| event[:beam_count].nil? }
+      if positions
+        events.zip(positions) { |event, position| event[:notes].each { |note| note[:position] = position } }
+        return :beams
+      end
+
+      spacing_rhythm(events)
+      :spacing
+    end
+
     # Estimates durations for a 4/4 measure's notes: a mix of quarter,
     # eighth, and sixteenth notes that fills the measure, with sixteenth
     # pairs placed at the tightest horizontal gaps and the longer values at
     # the start of the phrase. Positions are 16th-note slots times 64 ticks
     # (1024 per measure).
-    def assign_rhythm(measure_notes)
-      events = note_events(measure_notes)
+    def spacing_rhythm(events)
       count = events.length
       quarters = count < 8 ? (16 - count) / 3 : 0
       eighths = 16 - count - 3 * quarters

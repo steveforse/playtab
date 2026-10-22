@@ -2,7 +2,10 @@ require "test_helper"
 require "tef2/pdf_vector_recognizer"
 
 class Tef2PdfVectorBoundariesTest < ActiveSupport::TestCase
-  Receiver = Struct.new(:segments, :curve_boxes, :subpaths, :page_size)
+  Receiver = Struct.new(:segments, :curve_boxes, :subpaths, :page_size, :rectangles) do
+    def rectangles = self[:rectangles] || []
+  end
+  NO_MARKS = { stems: [], beams: [] }.freeze
   Status = Struct.new(:success?)
   Point = Struct.new(:x, :y)
 
@@ -150,7 +153,14 @@ class Tef2PdfVectorBoundariesTest < ActiveSupport::TestCase
 
   test "header OCR rejects malformed rows and sorts words into page order" do
     tsv = "header\nshort\n" + ocr_row("", line: 3) + ocr_row("second", x: 20) + ocr_row("first", x: 0) + ocr_row("later", line: 2, y: 50)
-    assert_equal [ { top: 0, text: "first second" }, { top: 50, text: "later" } ], @recognizer.send(:ocr_lines, tsv)
+    assert_equal [ "second", "first", "later" ], @recognizer.send(:ocr_words, tsv).map { |word| word[:text] }
+    words = [
+      { x: 0.5, y: 0.2, w: 0.1, h: 0.02, conf: 90, text: "second" },
+      { x: 0.1, y: 0.2, w: 0.1, h: 0.02, conf: 90, text: "first" },
+      { x: 0.1, y: 0.5, w: 0.1, h: 0.02, conf: 90, text: "later" }
+    ]
+    assert_equal [ { top: 0.2, text: "first second" }, { top: 0.5, text: "later" } ],
+      @recognizer.send(:header_lines, words)
     assert_empty @recognizer.send(:metadata_from_header_lines, [])
     assert_equal({ title: "Song" }, @recognizer.send(:metadata_from_header_lines, [ { text: " " }, { text: "Song" } ]))
   end
@@ -274,7 +284,7 @@ class Tef2PdfVectorBoundariesTest < ActiveSupport::TestCase
   test "notes group into offset chords and rhythm handles dense or single-event measures" do
     [ 1, 2, 8, 17 ].each do |count|
       notes = count.times.map { |index| { x: index * 20, string: 0 } }
-      @recognizer.send(:assign_rhythm, notes)
+      @recognizer.send(:assign_rhythm, notes, nil, nil, NO_MARKS)
       assert_equal 0, notes.first[:position]
       assert_equal notes.map { |note| note[:position] }.sort, notes.map { |note| note[:position] }
     end
