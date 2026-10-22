@@ -671,7 +671,7 @@ module Tef2
 
       def self.pick_stroke(technical)
         return 3 if technical&.at_xpath("./up-bow")
-        return 4 if technical&.at_xpath("./down-bow")
+        4 if technical&.at_xpath("./down-bow")
       end
 
       # The effects the notation shows as a connection or bend.
