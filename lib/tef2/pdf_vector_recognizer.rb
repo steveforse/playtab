@@ -1222,7 +1222,12 @@ module Tef2
         instances.each do |instance|
           next if instance[:x] < label_cutoff
           next if instance[:x] < boundaries.first + 20 && stem_xs.none? { |x| (x - instance[:x]).abs <= 6 }
+          # A stemless glyph of eighth size is a rest only when it sits in
+          # the staff; a digit with a stem under it is a note.
           rest_type = rest_kind(shapes[instance[:shape]], y: instance[:y], system: system)
+          # A rest sits within the staff's lines; a small mark above or below
+          # the staff (an ornament, a fingering) is neither a rest nor a note.
+          rest_type = nil unless instance[:y].between?(system[:bottom] - 2, system[:top] + 2)
           # A numeric OCR label is not decisive: Bravura eighth and
           # sixteenth rests are read as 0 and 1. Geometry identifies their
           # contours; nearby note stems remain a positive fret safeguard.
