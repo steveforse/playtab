@@ -13,6 +13,7 @@ import { demo, isImportedScoreDocument, MAX_MUSICXML_BYTES, normalizeScore, vali
 import { parseAscii } from './music/ascii';
 import { createBlankMusicXml, promoteNativeScore, readMusicXml, toImportedScoreDocument, type MusicXmlPreview } from './music/musicxml';
 import { GUITAR_PRO_EXTENSIONS, GUITAR_PRO_MAX_BYTES, readGuitarPro } from './music/guitarPro';
+import { isGuitarProLegacy, readGuitarProLegacy } from './music/guitarProLegacy';
 import { cutMusicXmlMeasures, copyMusicXmlMeasures, connectMusicXmlTransition, inspectMusicXmlTransitions, removeMusicXmlTransition, inspectMusicXmlScoreSettings, inspectMusicXmlTempo, setMusicXmlLocalTempo, inspectMusicXmlLyrics, setMusicXmlLyric, setMusicXmlStandaloneLyrics, changeMusicXmlAnchor, chordSpellingName, inspectMusicXmlAnchor, setMusicXmlBend, setMusicXmlHand, inspectMusicXmlGraceGroup, removeMusicXmlGraceGroup, graceBeatPlacement, addMusicXmlNote, applyMusicXmlEdits, removeMusicXmlGrace, changeMusicXmlDuration, createMusicXmlTriplet, createMusicXmlTuplet, insertMusicXmlBeat,
   addMusicXmlVoice, removeMusicXmlVoice, measureTabVoices, confirmMusicXmlFret, inspectMusicXmlFeel, setMusicXmlFeel, deleteMusicXmlMeasure, duplicateMusicXmlMeasure, inspectMusicXmlRepeatEndings, inspectMusicXmlTie, inspectMusicXmlTriplet, insertMusicXmlMeasure, musicXmlEditorState,
   removeMusicXmlNotes, removeMusicXmlRepeat, removeMusicXmlTie, removeMusicXmlTriplet, sourceTabNoteRecords, setMusicXmlMarks, setMusicXmlDynamic, addMusicXmlHairpin, removeMusicXmlHairpin, addMusicXmlSlur, removeMusicXmlSlur, addMusicXmlGraceSlur, removeMusicXmlGraceSlur, addMusicXmlGlissando, removeMusicXmlGlissando, addMusicXmlOttava, removeMusicXmlOttava, addMusicXmlOttavaRange, removeMusicXmlOttavaRange, addMusicXmlSlurRange, removeMusicXmlSlurRange, setMusicXmlSpelling, setMusicXmlQuarterTone, transposeMusicXmlBeats, setMusicXmlStems, setMusicXmlStemShift, setMusicXmlStemLength, type StemShiftMove, setMusicXmlNoteheads, setMusicXmlBeams, setMusicXmlCues, setMusicXmlColors, type NoteColor, setMusicXmlCourtesy, inspectSticking, toggleSticking, addMusicXmlPedal, removeMusicXmlPedal, type Sticking, type BeamMode, setMusicXmlClef, setMusicXmlKey, inspectMusicXmlKey, setMusicXmlNavigation, type NavigationMark, type ClefId, type StemDirection, type Notehead, type Spelling, type OttavaKind, type MarkId, type DynamicId, type HairpinKind, setMusicXmlGhost,
@@ -2319,7 +2320,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
     const isTef = extension === 'tef';
     const isPdf = extension === 'pdf';
     const isGuitarPro = GUITAR_PRO_EXTENSIONS.includes(extension);
-    if (!['txt', 'json', 'xml', 'musicxml', 'tef', 'pdf', ...GUITAR_PRO_EXTENSIONS].includes(extension)) { setError('Choose a .tef, .txt, Playtab .json, .musicxml, .pdf, or Guitar Pro (.gp3, .gp4, .gp5, .gpx, .gp) file.'); return; }
+    if (!['txt', 'json', 'xml', 'musicxml', 'tef', 'pdf', ...GUITAR_PRO_EXTENSIONS].includes(extension)) { setError('Choose a .tef, .txt, Playtab .json, .musicxml, .pdf, or Guitar Pro (.gp3, .gp4, .gp5, .gpx, .gp, .gtp) file.'); return; }
     const limit = isXml ? MAX_MUSICXML_BYTES : isPdf ? 10_000_000 : isGuitarPro ? GUITAR_PRO_MAX_BYTES : 100_000;
     if (file.size > limit) { setError(isXml ? 'Choose MusicXML smaller than 8 MB.' : isPdf ? 'Choose a PDF smaller than 10 MB.' : isGuitarPro ? 'Choose a Guitar Pro file smaller than 2 MB.' : 'Choose a file smaller than 100 KB.'); return; }
     setReading(true);
@@ -2333,13 +2334,14 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
         contents = converted.musicxml;
         conversionWarnings = converted.warnings;
       } else if (isGuitarPro) {
-        // Guitar Pro is converted in the browser, so the file never leaves it.
-        const converted = readGuitarPro(new Uint8Array(await file.arrayBuffer()));
+        // Guitar Pro is converted in the browser, so the file never leaves it. Guitar Pro 1 and 2 files (.gtp) have their own reader.
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const converted = extension === 'gtp' && isGuitarProLegacy(bytes) ? readGuitarProLegacy(bytes) : readGuitarPro(bytes);
         contents = converted.musicxml;
         conversionWarnings = converted.warnings;
       } else contents = await file.text();
       if (isXml || isTef || isPdf || isGuitarPro) {
-        const filename = isTef || isPdf || isGuitarPro ? file.name.replace(/\.(tef|pdf|gp3|gp4|gp5|gpx|gp)$/i, '.musicxml') : file.name;
+        const filename = isTef || isPdf || isGuitarPro ? file.name.replace(/\.(tef|pdf|gp3|gp4|gp5|gpx|gp|gtp)$/i, '.musicxml') : file.name;
         const candidate = readMusicXml(contents, filename, isTef ? 'tef' : isPdf ? 'pdf' : isGuitarPro ? 'gp' : 'musicxml');
         const diagnostics = isTef || isPdf || isGuitarPro ? conversionWarnings : ['MusicXML preview: tuning and rhythm come from the file. Save this score to preserve the imported document in your library.'];
         openTab({ kind: 'preview', preview: candidate, diagnostics });
@@ -2718,7 +2720,7 @@ function ScoreDocument({ showing, initial, onInfo, openTab, guardAll, register, 
       onReload={() => { setConflictOpen(false); askDiscard(() => reloadSavedVersion()); }} />
     <AppearancePanel ref={appearancePanel} appearance={appearance}
       onChange={settings => { setAppearance(settings); writeColourMode(settings.colorMode); }} />
-    <input ref={importInput} className="visually-hidden" aria-hidden="true" aria-label="Choose tablature file" type="file" tabIndex={-1} accept=".txt,.json,.xml,.musicxml,.tef,.pdf,.gp3,.gp4,.gp5,.gpx,.gp" disabled={reading}
+    <input ref={importInput} className="visually-hidden" aria-hidden="true" aria-label="Choose tablature file" type="file" tabIndex={-1} accept=".txt,.json,.xml,.musicxml,.tef,.pdf,.gp3,.gp4,.gp5,.gpx,.gp,.gtp" disabled={reading}
       onChange={e => { void readFile(e.target.files?.[0]); e.target.value = ''; }} />
   </div>;
 }
