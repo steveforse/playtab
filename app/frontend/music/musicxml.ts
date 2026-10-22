@@ -13,7 +13,7 @@ import './silentPlayback';
 import { addPercussionStaves } from './percussionStaff';
 export { openTabTuning } from './editor/tuning';
 
-export type MusicXmlSourceFormat = 'musicxml' | 'tef' | 'pdf';
+export type MusicXmlSourceFormat = 'musicxml' | 'tef' | 'pdf' | 'gp';
 export type TimedLyric = { measure: number; beat: number; text: string };
 export type ChordDiagramPreview = { name: string; strings: number[]; firstFret: number; barreFrets: number[] };
 export type MusicXmlPreview = {

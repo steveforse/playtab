@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures';
 
-const importError = 'Choose a .tef, .txt, Playtab .json, .musicxml, or .pdf file.';
+const importError = 'Choose a .tef, .txt, Playtab .json, .musicxml, .pdf, or Guitar Pro (.gp3, .gp4, .gp5, .gpx, .gp) file.';
 
 async function triggerImportError(page: import('@playwright/test').Page) {
   await page.getByLabel('Choose tablature file').setInputFiles({

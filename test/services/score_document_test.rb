@@ -72,7 +72,7 @@ class ScoreDocumentTest < ActiveSupport::TestCase
   end
 
   test "validates imported metadata and supported provenance" do
-    %w[musicxml tef pdf].each { |format| assert ScoreDocument.validate!(imported.merge("sourceFormat" => format)) }
+    %w[musicxml tef pdf gp].each { |format| assert ScoreDocument.validate!(imported.merge("sourceFormat" => format)) }
     rejects(imported.merge("kind" => "midi"), "unsupported imported score document")
     rejects(imported.merge("title" => nil), "invalid title")
     [ nil, 42, " ", "x" * 161 ].each { |filename| rejects(imported.merge("sourceName" => filename), "invalid imported filename") }
