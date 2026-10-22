@@ -11,6 +11,7 @@ import { readClefChanges, type ClefStaff } from './clefChanges';
 import './fifthStringPlayback';
 import './silentPlayback';
 import { addPercussionStaves } from './percussionStaff';
+import { drumName } from './drums';
 export { openTabTuning } from './editor/tuning';
 
 export type MusicXmlSourceFormat = 'musicxml' | 'tef' | 'pdf' | 'gp';
@@ -242,6 +243,12 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
   };
   const originalStaffIndex = tab.index;
   tabOnly(tab);
+  const labelDrumLanes = (candidate: model.Track, staff: model.Staff) => {
+    if (sourceFormat !== 'gp' || !drums(candidate)) return;
+    const lanes = [...staff.tuning].reverse().map(drumName);
+    staff.stringTuning.name = `Drum lanes: ${lanes.join(' / ')}`;
+  };
+  labelDrumLanes(track, tab);
   // The clef changes the editor set for each part, which its notation follows.
   const clefChanges = readClefChanges(source);
   const attachClefs = (candidate: model.Track, staff: model.Staff) => {
@@ -272,6 +279,7 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
       (otherTab as NeckStaff).playtabFifthStringNut = fifthStringNut(score);
     }
     tabOnly(otherTab);
+    labelDrumLanes(other, otherTab);
     attachClefs(other, otherTab);
     try {
       applyTechniques(score, otherTab, staffIndex, partMarkers(other));

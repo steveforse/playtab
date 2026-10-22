@@ -66,7 +66,7 @@ describe('Guitar Pro conversion', () => {
     expect(bare).not.toContain('<identification>');
   });
 
-  it('maps Guitar Pro credits to the composer, arranger, lyricist, rights and TEF comment, and reports album and instructions', () => {
+  it('maps Guitar Pro credits, album and instructions into MusicXML metadata', () => {
     const score = load();
     score.music = ' Composer Name ';
     score.tab = 'Tab Person';
@@ -75,14 +75,19 @@ describe('Guitar Pro conversion', () => {
     score.notices = 'Used with permission';
     score.artist = 'Performer';
     score.album = 'Album';
+    score.instructions = 'Use the capo on fret 2.';
     const { musicxml, warnings } = convert(score);
     expect(musicxml).toContain('<creator type="composer">Composer Name</creator>');
     expect(musicxml).toContain('<creator type="arranger">Tab Person</creator>');
     expect(musicxml).toContain('<creator type="lyricist">Lyric Writer</creator>');
     expect(musicxml).toContain('<rights>2026 Someone</rights>');
     expect(musicxml).toContain('Composer: Composer Name\r\nArranged by: Tab Person\r\nWords by: Lyric Writer\r\nArtist: Performer\r\nUsed with permission');
-    expect(warnings).toEqual(['1 album and instructions not imported']);
-    expect(read(musicxml).masterBars.length).toBe(2);
+    expect(musicxml).toContain('<miscellaneous-field name="playtab-gp-album">Album</miscellaneous-field>');
+    expect(musicxml).toContain('<miscellaneous-field name="playtab-gp-instructions">Use the capo on fret 2.</miscellaneous-field>');
+    expect(warnings).toEqual([]);
+    const preview = readMusicXml(musicxml, 'synthetic.musicxml', 'gp');
+    expect(preview.score.masterBars.length).toBe(2);
+    expect(preview.source).toContain('<miscellaneous-field name="playtab-gp-album">Album</miscellaneous-field>');
     score.music = '';
     expect(convert(score).musicxml).toContain('<creator type="composer">Performer</creator>');
   });
@@ -139,6 +144,7 @@ describe('Guitar Pro conversion', () => {
     expect(back.tracks[1].playbackInfo.primaryChannel).toBe(9);
     // Playtab adds a percussion staff ahead of the tablature when it reads a drum part.
     const drumStaff = back.tracks[1].staves.find(staff => staff.tuning.length > 0)!;
+    expect(drumStaff.tuningName).toBe('Drum lanes: Closed Hi-Hat / Acoustic Snare / Bass Drum');
     const hits = drumStaff.bars[0].voices[0].beats.map(beat => drumStaff.tuning[drumStaff.tuning.length - beat.notes[0].string] + beat.notes[0].fret);
     expect(hits).toEqual([36, 38, 42]);
     const lone = load();

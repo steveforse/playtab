@@ -755,8 +755,11 @@ module Tef2
       def self.loss_warnings(xml, target_staff, notes, measures)
         warnings = []
         warnings << "Timed lyrics are not represented in TEF export; the standalone lyric section is preserved only where the selected TEF version supports it." if xml.xpath("//note/lyric").any?
+        warnings << "Album and instructions are not represented in TEF export." if xml.xpath("//miscellaneous-field[@name='playtab-gp-album' or @name='playtab-gp-instructions']").any?
+        directional_slide_ins = xml.xpath("//notations/technical/other-technical").select { |node| [ "TEF slide /", "TEF slide \\" ].include?(node.text.strip) }
+        warnings << "TEF export does not preserve the direction of slide-ins from above or below." if directional_slide_ins.any?
         unsupported_technical = xml.xpath("//notations/articulations/*[not(self::staccato)] | //notations/ornaments/*[not(self::wavy-line or self::tremolo)]").to_a
-        unsupported_technical.concat(xml.xpath("//notations/technical/other-technical").reject { |node| node.text.strip.match?(CONSUMED_METADATA) })
+        unsupported_technical.concat(xml.xpath("//notations/technical/other-technical").reject { |node| directional_slide_ins.include?(node) || node.text.strip.match?(CONSUMED_METADATA) })
         warnings << "Some MusicXML techniques are not represented in the selected TEF export." if unsupported_technical.any?
         # What the editor's Notation menu writes and TablEdit has no place for.
         notation_only = xml.xpath("//notations/slur | //notations/glissando | //notations/dynamics | //direction/direction-type/dynamics | " \

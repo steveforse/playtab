@@ -109,6 +109,14 @@ class Tef2ExporterBoundariesTest < ActiveSupport::TestCase
     assert_equal 0, Model.primary_effect(element("<note><notehead>x</notehead></note>"), 10)
   end
 
+  test "warns specifically when TEF cannot retain slide-in direction or Guitar Pro album fields" do
+    source = element("<score-partwise><identification><miscellaneous><miscellaneous-field name='playtab-gp-album'>Album</miscellaneous-field><miscellaneous-field name='playtab-gp-instructions'>Capo 2</miscellaneous-field></miscellaneous></identification><part><measure><note><notations><technical><other-technical>TEF slide /</other-technical></technical></notations></note><note><notations><technical><other-technical>TEF slide \\</other-technical></technical></notations></note></measure></part></score-partwise>")
+    warnings = Model.loss_warnings(source, nil, [], [])
+    assert_includes warnings, "TEF export does not preserve the direction of slide-ins from above or below."
+    assert_includes warnings, "Album and instructions are not represented in TEF export."
+    refute_includes warnings, "Some MusicXML techniques are not represented in the selected TEF export."
+  end
+
   test "secondary effects read standard notation and imported labels" do
     [ [ "TEF let ring", 1 ], [ "TEF slap", 2 ], [ "TEF fade in", 8 ], [ "TEF fade out", 9 ] ].each do |label, expected|
       note = element("<note><notations><technical><other-technical>#{label}</other-technical></technical></notations></note>")

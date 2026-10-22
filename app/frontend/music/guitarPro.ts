@@ -450,11 +450,15 @@ export function guitarProToMusicXml(score: model.Score): GuitarProConversion {
   const comment = [composer && `Composer: ${composer}`, arranger && `Arranged by: ${arranger}`, lyricist && `Words by: ${lyricist}`,
     music && artist && `Artist: ${artist}`, notices]
     .filter(Boolean).join('\r\n');
-  if (score.album.trim() || score.instructions.trim()) dropped.add('album and instructions not imported');
+  const extraMetadata = [
+    score.album.trim() && `<miscellaneous-field name="playtab-gp-album">${escape(score.album.trim())}</miscellaneous-field>`,
+    score.instructions.trim() && `<miscellaneous-field name="playtab-gp-instructions">${escape(score.instructions.trim())}</miscellaneous-field>`,
+  ].filter(Boolean).join('');
   const creators = [['composer', composer], ['arranger', arranger], ['lyricist', lyricist]]
     .filter(([, value]) => value).map(([type, value]) => `<creator type="${type}">${escape(value)}</creator>`).join('');
   const rights = copyright ? `<rights>${escape(copyright)}</rights>` : '';
-  const miscellaneous = comment ? `<miscellaneous><miscellaneous-field name="playtab-tef-comment">${escape(comment)}</miscellaneous-field></miscellaneous>` : '';
+  const miscellaneousFields = `${comment ? `<miscellaneous-field name="playtab-tef-comment">${escape(comment)}</miscellaneous-field>` : ''}${extraMetadata}`;
+  const miscellaneous = miscellaneousFields ? `<miscellaneous>${miscellaneousFields}</miscellaneous>` : '';
   const identification = creators || rights || miscellaneous ? `<identification>${creators}${rights}${miscellaneous}</identification>` : '';
   const musicxml = `<?xml version="1.0" encoding="utf-8"?><score-partwise version="4.0">${title ? `<work><work-title>${title}</work-title></work>` : ''}${subtitle}${identification}`
     + `<part-list>${partListXml(parts)}</part-list>${partsXml}</score-partwise>`;
