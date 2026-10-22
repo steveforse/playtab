@@ -52,11 +52,12 @@ class Tef2PdfRecognizerTest < ActiveSupport::TestCase
     end
   end
 
-  test "a filled thin tall rectangle is read as one vertical barline at its centre" do
+  test "a filled thin tall rectangle is read as one barline rectangle at its centre" do
     receiver = Tef2::PdfRecognizer::PageReceiver.new
     receiver.instance_variable_set(:@subpath, [ [ 100.0, 20.0 ], [ 101.2, 20.0 ], [ 101.2, 70.0 ], [ 100.0, 70.0 ] ])
     receiver.fill_path_with_nonzero
-    assert_equal [ [ 100.6, 20.0, 100.6, 70.0 ] ], receiver.segments
+    assert_equal [ [ 100.6, 20.0, 100.6, 70.0 ] ], receiver.barline_rects
+    assert_empty receiver.segments
   end
 
   test "a filled rectangle that is wide or short is not a barline" do
@@ -66,6 +67,13 @@ class Tef2PdfRecognizerTest < ActiveSupport::TestCase
     receiver.instance_variable_set(:@subpath, [ [ 100.0, 20.0 ], [ 101.0, 20.0 ], [ 101.0, 30.0 ], [ 100.0, 30.0 ] ])
     receiver.fill_path_with_nonzero
     assert_empty receiver.segments
+  end
+
+  test "only coincident filled and stroked bars are deduplicated" do
+    recognizer = Tef2::PdfRecognizer.new
+
+    assert_equal [ 44.5, 49.5 ], recognizer.send(:unmatched_barline_rects, [ 42.4, 44.5, 49.5 ], [ 42.0 ])
+    assert_equal [], recognizer.send(:unmatched_barline_rects, [ 42.8 ], [ 42.0 ])
   end
 
   test "a closing double barline's thin stroke folds into the closing bar" do
