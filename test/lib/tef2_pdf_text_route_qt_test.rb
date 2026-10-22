@@ -56,19 +56,27 @@ class Tef2PdfTextRouteQtTest < ActiveSupport::TestCase
     assert_equal [ [ 100.0, 10.0, 150.0 ] ], lines
   end
 
-  test "SMuFL rest glyphs carry quarter, eighth and sixteenth durations" do
+  test "SMuFL rest glyphs carry whole through thirty-second-note durations" do
     recognizer = Tef2::PdfRecognizer.new
     system = { top: 100, bottom: 127, texts: [
-      { x: 30.0, y: 110.0, text: "" },
-      { x: 50.0, y: 110.0, text: "" },
+      { x: 30.0, y: 110.0, text: "" },
+      { x: 40.0, y: 110.0, text: "" },
+      { x: 50.0, y: 110.0, text: "" },
+      { x: 60.0, y: 110.0, text: "" },
       { x: 70.0, y: 110.0, text: "" },
-      { x: 90.0, y: 110.0, text: "" },
+      { x: 80.0, y: 110.0, text: "" },
       { x: 40.0, y: 110.0, text: "7" }
     ] }
 
     rests = recognizer.send(:printed_rests, system, 20, 120)
 
-    assert_equal [ { x: 30.0, beam_count: 0 }, { x: 50.0, beam_count: 1 }, { x: 70.0, beam_count: 2 } ], rests
+    assert_equal [
+      { x: 30.0, beam_count: -2 }, { x: 40.0, beam_count: -1 },
+      { x: 50.0, beam_count: 0 }, { x: 60.0, beam_count: 1 },
+      { x: 70.0, beam_count: 2 }, { x: 80.0, beam_count: 3 }
+    ], rests
+    assert_equal [ 1024, 512, 256, 128, 64, 32 ],
+      rests.map { |rest| Tef2::BeamRhythm::QUARTER_TICKS / (2**rest[:beam_count]) }
   end
 
   test "a stacked pair of SMuFL digits is a printed time signature" do

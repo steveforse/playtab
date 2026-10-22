@@ -69,6 +69,13 @@ class Tef2PdfRecognizerTest < ActiveSupport::TestCase
     assert_empty receiver.segments
   end
 
+  test "only coincident filled and stroked bars are deduplicated" do
+    recognizer = Tef2::PdfRecognizer.new
+
+    assert_equal [ 44.5, 49.5 ], recognizer.send(:unmatched_barline_rects, [ 42.4, 44.5, 49.5 ], [ 42.0 ])
+    assert_equal [], recognizer.send(:unmatched_barline_rects, [ 42.8 ], [ 42.0 ])
+  end
+
   test "a closing double barline's thin stroke folds into the closing bar" do
     recognizer = Tef2::PdfRecognizer.new
     assert_equal [ 42.0, 857.7 ], recognizer.send(:without_closing_double_bar_strokes, [ 42.0, 852.9, 857.7 ])

@@ -35,6 +35,9 @@ module Tef2
     MEASURE_NUMBER_SIZE_RATIO = 0.9
     # Barline strokes closer than this are one boundary (see staff_systems).
     BARLINE_CLUSTER_GAP = 10.0
+    # Filled and stroked copies of one barline overlap. A nearby repeat pair
+    # remains distinct even when it sits beside the system-edge stroke.
+    BARLINE_DUPLICATE_GAP = 1.5
     # Staff height (top line to bottom line): tablature is about 27 pt, a
     # notation staff about 18 pt (a small tablature can reach 21 pt).
     NOTATION_MAX_STAFF_HEIGHT = 19.0
@@ -59,10 +62,13 @@ module Tef2
     GUITAR_PRO_FONT_NAME = /Guitar[- ]?Pro/i
     GUITAR_PRO_DIGIT_CODES = (0x21..0x2A).freeze
     PDF_REST_GLYPHS = [ "\uF051" ].freeze
-    # SMuFL rests in a music font (Bravura): quarter, eighth and sixteenth
-    # (U+E4E5 to U+E4E7) carry their duration as a beam count, so a measure's
-    # rests time it. The half rest (U+E4E4) is not timed.
-    SMUFL_REST_BEAM_COUNTS = { "\uE4E5" => 0, "\uE4E6" => 1, "\uE4E7" => 2 }.freeze
+    # SMuFL rests in a music font (Bravura). The values are powers of two
+    # relative to a quarter note; negative values represent half and whole
+    # rests, which last longer than a quarter.
+    SMUFL_REST_BEAM_COUNTS = {
+      "\uE4E3" => -2, "\uE4E4" => -1, "\uE4E5" => 0,
+      "\uE4E6" => 1, "\uE4E7" => 2, "\uE4E8" => 3
+    }.freeze
     # SMuFL time-signature digits: U+E080 is zero, one code point per digit.
     SMUFL_TIME_DIGITS = (0xE080..0xE089).freeze
     # TablEdit lays a measure out on a grid of its smallest subdivision. Its
@@ -727,8 +733,8 @@ module Tef2
       printed_rests(system, left, right).map { |rest| rest[:x] }
     end
 
-    # Printed rests in a bar with the beam count of each (nil when the glyph
-    # does not give the duration, so the rest counts as a quarter).
+    # Printed rests in a bar with each duration's power-of-two beam count
+    # (nil when the glyph does not give the duration).
     def printed_rests(system, left, right)
       system.fetch(:texts, []).filter_map do |item|
         glyph = item[:text].to_s
@@ -967,12 +973,10 @@ module Tef2
             x if x.between?(start - 2, finish + 2)
           end
         end
-        # A rectangle barline near a stroked one is the same barline (TablEdit
-        # prints both at the system edge); the stroke keeps its position.
+        # A filled rectangle and stroke at the same x are duplicate evidence;
+        # a close repeat pair at the system edge is still two real bars.
         stroke_bars = collect_bars.call(segments)
-        rect_bars = collect_bars.call(barline_rects).reject do |rect_bar|
-          stroke_bars.any? { |stroke_bar| (stroke_bar - rect_bar).abs < BARLINE_CLUSTER_GAP }
-        end
+        rect_bars = unmatched_barline_rects(collect_bars.call(barline_rects), stroke_bars)
         raw_bars = (stroke_bars + rect_bars).sort
         repeat_barlines = repeat_barlines(raw_bars, curve_boxes, top, bottom, start, finish)
         # A printed barline can be two (TablEdit) or three (thick-thin
@@ -1029,6 +1033,12 @@ module Tef2
         cursor += 5
       end
       result
+    end
+
+    def unmatched_barline_rects(rect_bars, stroke_bars)
+      rect_bars.reject do |rect_bar|
+        stroke_bars.any? { |stroke_bar| (stroke_bar - rect_bar).abs < BARLINE_DUPLICATE_GAP }
+      end
     end
 
     # A closing double barline is a thin stroke and a thick one a few points
