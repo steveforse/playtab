@@ -310,6 +310,17 @@ class Tef2PdfVectorRecognizerTest < ActiveSupport::TestCase
     assert_equal [ 2, 1 ], recognizer.send(:note_events, notes).map { |event| event[:notes].length }
   end
 
+  test "a triplet group under a printed 3 takes two thirds of its written value" do
+    recognizer = Tef2::PdfVectorRecognizer.new
+    events = [ 0.0, 10.0, 20.0, 40.0, 50.0, 60.0 ].each_with_index.map do |x, index|
+      { x: x, notes: [ { string: index } ], beam_count: index < 3 ? 0 : 1 }
+    end
+
+    assert_equal [ 0, 256, 512, 768, 853, 938 ], recognizer.send(:triplet_positions, events, 1024, [ [ 38.0, 62.0 ] ])
+    assert_nil recognizer.send(:triplet_positions, events, 768, [ [ 38.0, 62.0 ] ])
+    assert_nil recognizer.send(:triplet_positions, events, 1024, [ [ 500.0, 600.0 ] ])
+  end
+
   test "attaches ties and detects a capo marker" do
     recognizer = Tef2::PdfVectorRecognizer.new
     system = { top: 100, bottom: 140, x0: 10, x1: 200, lines: [ 100, 110, 120, 130, 140 ] }

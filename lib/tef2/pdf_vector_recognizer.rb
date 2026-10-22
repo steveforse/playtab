@@ -33,6 +33,7 @@ module Tef2
     PAREN_WHITELIST = "0123456789()"
     CHORD_WHITELIST = "ABCDEFGm"
     # OCR often reads the dots of a web address with spaces around them.
+    CAPO_LABEL = /\bca[a-z]o\b/i
     WEB_ADDRESS_PATTERN = /(?:https?:\/\/|\bwww\b|\.[[:space:]]*(?:com|org|net|io)\b)/i
 
     def self.recognize(data, filename: "")
@@ -731,7 +732,26 @@ module Tef2
         read = header_words_pass(data, page_width, staff_top, dpi, psm)
         merged.nil? ? read : merge_header_words(merged, read)
       end
-      metadata_from_header_lines(header_lines(words.to_a))
+      metadata = metadata_from_header_lines(header_lines(words.to_a))
+      metadata.merge(capo_from_header(data, page_width, staff_top))
+    rescue StandardError
+      {}
+    end
+
+    # The printed "Capo. fret N" label, read from the whole band above the
+    # first staff (the label sits lower than the title block). A capo is in use
+    # only when that label is printed; its fret is the number printed after it.
+    def capo_from_header(data, page_width, staff_top)
+      # OCR reads the small-caps "Capo" as "Caro" or "Capn" as often as not, and
+      # the label is read by one segmentation mode and not another.
+      label = [ 4, 6 ].lazy.filter_map do |psm|
+        lines = header_lines(header_words_pass(data, page_width, staff_top, HEADER_PASSES.first.first, psm, height_ratio: 1.0))
+        lines.map { |line| line[:text] }.find { |text| text.match?(CAPO_LABEL) }
+      end.first
+      return {} if label.nil?
+
+      fret = label[/#{CAPO_LABEL.source}\D{0,12}?(\d{1,2})\b/i, 1]
+      fret && fret.to_i.positive? ? { capo_fret: fret.to_i } : { capo_marked: true }
     rescue StandardError
       {}
     end
@@ -739,9 +759,9 @@ module Tef2
     # Renders the header band above the first staff and reads its words. Each
     # word is returned in fractions of the band, so passes at different
     # resolutions line up.
-    def header_words_pass(data, page_width, staff_top, dpi, psm)
+    def header_words_pass(data, page_width, staff_top, dpi, psm, height_ratio: 0.91)
       pixel_width = (page_width * dpi / 72.0).round
-      pixel_height = (staff_top * dpi / 72.0 * 0.91).round
+      pixel_height = (staff_top * dpi / 72.0 * height_ratio).round
       return [] unless pixel_width.positive? && pixel_height.positive?
 
       Dir.mktmpdir("playtab-header") do |directory|
@@ -837,7 +857,10 @@ module Tef2
         .select { |text| text.scan(/\p{L}/).length >= 2 }
       arranger_index = texts.index { |text| text.match?(/\barrang(?:ed|er|ement)?\b/i) }
       subtitle_index = texts.index { |text| text.match?(WEB_ADDRESS_PATTERN) }
-      title_index = texts.each_index.find { |index| index != arranger_index && index != subtitle_index }
+      capo_index = texts.index { |text| text.match?(/\bcapo\b/i) }
+      title_index = texts.each_index.find do |index|
+        index != arranger_index && index != subtitle_index && index != capo_index
+      end
 
       {
         title: title_index && texts[title_index],
@@ -1006,7 +1029,7 @@ module Tef2
 
         edges, boundaries = barlines(receiver, system)
         next if boundaries.length < 2
-        capo ||= capo_for_system(receiver, system, boundaries)
+        capo ||= header[:capo_fret] || (capo_for_system(receiver, system, boundaries) if header[:capo_marked])
         tuning_label ||= tuning_label_for_system(receiver, system)
 
         pair_at = lambda do |x|
@@ -1114,6 +1137,7 @@ module Tef2
 
         by_bar = Hash.new { |hash, key| hash[key] = [] }
         marks = rhythm_marks(receiver, system)
+        marks[:triplets] = triplet_spans(receiver, system, marks)
         # The string-name letters (TAB) sit just inside the left edge, where a
         # first note can also sit. A note has a stem below it; a letter does not.
         label_cutoff = boundaries.first + 8
@@ -1252,6 +1276,12 @@ module Tef2
       events.each do |event|
         event[:beam_count] = event[:notes].empty? ? nil : beam_count_for_event(event[:x], marks)
       end
+      triplet = triplet_positions(events, ticks, marks[:triplets] || [])
+      if triplet
+        events.zip(triplet) { |event, position| event[:notes].each { |note| note[:position] = position } }
+        return :beams
+      end
+
       positions = beam_rhythm_positions(left, right, events, ticks, full_measure: true) unless events.all? { |event| event[:beam_count].nil? }
       if positions
         events.zip(positions) { |event, position| event[:notes].each { |note| note[:position] = position } }
@@ -1263,6 +1293,51 @@ module Tef2
     end
 
     METER_TICKS = [ 1024, 768, 512 ].freeze
+
+    # A printed "3" under a group of notes is a triplet bracket: the group's
+    # notes take two thirds of their written value. Returns the x spans of the
+    # groups, each the extent of the beams that cross the "3" (or a few points
+    # either side when the group has no beam).
+    def triplet_spans(receiver, system, marks)
+      band = ->(x, y) { x.between?(system[:x0], system[:x1]) && y.between?(system[:bottom] - 40, system[:bottom] - 18) }
+      shapes, instances = cluster_glyphs(receiver, band)
+      instances.filter_map do |instance|
+        glyph = shapes[instance[:shape]]
+        next unless label_digit(glyph) == 3
+
+        x = instance[:x]
+        beams = marks[:beams].select { |beam| beam[:x0] - 0.5 <= x && x <= beam[:x1] + 0.5 }
+        beams.empty? ? [ x - 8.0, x + 8.0 ] : [ beams.map { |beam| beam[:x0] }.min, beams.map { |beam| beam[:x1] }.max ]
+      end
+    end
+
+    # Positions for a bar with a triplet group: the group's events take
+    # two thirds of their written durations (a beamed 8th is 128 * 2 / 3).
+    # Returns nil unless the durations fill the bar exactly.
+    def triplet_positions(events, ticks, spans)
+      return if spans.empty?
+
+      in_group = events.map { |event| spans.any? { |a, b| event[:x].between?(a - 1, b + 1) } }
+      return unless in_group.any?
+
+      # A triplet bracket covers three notes (or six, for sixteenths); a bracket
+      # over any other count is not a triplet.
+      runs = in_group.chunk_while { |a, b| a == b }.select { |group| group.first }.map(&:length)
+      return unless runs.all? { |length| [ 3, 6 ].include?(length) }
+
+      durations = events.each_with_index.map do |event, index|
+        written = Rational(PdfRecognizer::MEASURE_TICKS / 4, 2**(event[:beam_count] || 0))
+        in_group[index] ? written * 2 / 3 : written
+      end
+      return unless durations.sum == ticks
+
+      cursor = Rational(0)
+      durations.map do |duration|
+        position = cursor.floor
+        cursor += duration
+        position
+      end
+    end
 
     # The bar length of the page: the bar length whose beam durations fill a
     # bar exactly, with every beam count read, in most of the bars that read

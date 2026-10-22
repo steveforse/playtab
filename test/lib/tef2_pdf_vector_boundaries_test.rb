@@ -281,7 +281,10 @@ class Tef2PdfVectorBoundariesTest < ActiveSupport::TestCase
         instances.concat([ { shape: 0, x: 100, y: 120 }, { shape: 2, x: 85, y: 130 },
           { shape: 3, x: 82, y: 114 }, { shape: 4, x: 80, y: 30 } ])
         instances.concat([ 100, 90, 80, 70, 60 ].map { |y| { shape: 2, x: 0, y: y } })
-        score = @recognizer.send(:build_score, [ receiver ], [ system ], "Song.pdf")
+        # The capo fret is read from the notes' zone only under a printed "Capo" label.
+        score = @recognizer.stub(:header_metadata, { capo_marked: true }) do
+          @recognizer.send(:build_score, [ receiver ], [ system ], "Song.pdf")
+        end
         assert_equal 2, score[:capo]
         assert_equal "cCCCC", score[:tuning_label]
         assert_equal [ "C" ], score[:chords].map { |item| item[:name] }
