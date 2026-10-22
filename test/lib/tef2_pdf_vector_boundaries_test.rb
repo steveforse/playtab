@@ -2,7 +2,10 @@ require "test_helper"
 require "tef2/pdf_vector_recognizer"
 
 class Tef2PdfVectorBoundariesTest < ActiveSupport::TestCase
-  Receiver = Struct.new(:segments, :curve_boxes, :subpaths, :page_size)
+  Receiver = Struct.new(:segments, :curve_boxes, :subpaths, :page_size, :rectangles) do
+    def rectangles = self[:rectangles] || []
+  end
+  NO_MARKS = { stems: [], beams: [] }.freeze
   Status = Struct.new(:success?)
   Point = Struct.new(:x, :y)
 
@@ -274,7 +277,7 @@ class Tef2PdfVectorBoundariesTest < ActiveSupport::TestCase
   test "notes group into offset chords and rhythm handles dense or single-event measures" do
     [ 1, 2, 8, 17 ].each do |count|
       notes = count.times.map { |index| { x: index * 20, string: 0 } }
-      @recognizer.send(:assign_rhythm, notes)
+      @recognizer.send(:assign_rhythm, notes, nil, nil, NO_MARKS)
       assert_equal 0, notes.first[:position]
       assert_equal notes.map { |note| note[:position] }.sort, notes.map { |note| note[:position] }
     end

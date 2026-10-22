@@ -2,7 +2,10 @@ require "test_helper"
 require "tef2/pdf_vector_recognizer"
 
 class Tef2PdfVectorRecognizerTest < ActiveSupport::TestCase
-  Receiver = Struct.new(:segments, :curve_boxes, :subpaths)
+  Receiver = Struct.new(:segments, :curve_boxes, :subpaths, :rectangles) do
+    def rectangles = self[:rectangles] || []
+  end
+  NO_MARKS = { stems: [], beams: [] }.freeze
 
   test "validates vector PDF input and page limits" do
     recognizer = Tef2::PdfVectorRecognizer.new
@@ -220,11 +223,55 @@ class Tef2PdfVectorRecognizerTest < ActiveSupport::TestCase
       { x: 40.0, string: 1 }, { x: 50.0, string: 1 }, { x: 60.0, string: 1 }
     ]
 
-    recognizer.send(:assign_rhythm, notes)
+    recognizer.send(:assign_rhythm, notes, nil, nil, NO_MARKS)
 
     assert_equal 6, recognizer.send(:note_events, notes).length
     assert_equal [ 0, 0 ], notes.first(2).map { |note| note[:position] }
     assert notes.all? { |note| note[:position].between?(0, 960) }
+  end
+
+  test "stems and beams set the rhythm, and a bar they do not fill falls back to spacing" do
+    recognizer = Tef2::PdfVectorRecognizer.new
+    # Two quarters (stems with no beam) and four eighths in two beamed pairs.
+    xs = [ 10, 30, 50, 60, 70, 80 ]
+    notes = xs.map { |x| { x: x.to_f, string: 1 } }
+    marks = {
+      stems: xs.map { |x| { x: x.to_f, base: 100.0 } },
+      beams: [ { x0: 50.0, x1: 60.0, top: 100.0 }, { x0: 70.0, x1: 80.0, top: 100.0 } ]
+    }
+
+    assert_equal [ 0, 0, 1, 1, 1, 1 ], recognizer.send(:note_events, notes).map { |event|
+      recognizer.send(:beam_count_for_event, event[:x], marks)
+    }
+    assert_equal :beams, recognizer.send(:assign_rhythm, notes, 0.0, 100.0, marks)
+    assert_equal [ 0, 256, 512, 640, 768, 896 ], notes.map { |note| note[:position] }
+
+    spaced = [ { x: 10.0, string: 1 }, { x: 20.0, string: 1 }, { x: 30.0, string: 1 } ]
+    partial = { stems: spaced.map { |note| { x: note[:x], base: 100.0 } }, beams: [] }
+    assert_equal :spacing, recognizer.send(:assign_rhythm, spaced, 0.0, 100.0, partial)
+    assert_equal 3, spaced.count { |note| note.key?(:position) }
+  end
+
+  test "beam count is the number of beam levels crossing a stem, and a missing stem gives none" do
+    recognizer = Tef2::PdfVectorRecognizer.new
+    marks = {
+      stems: [ { x: 50.0, base: 100.0 } ],
+      beams: [ { x0: 45.0, x1: 52.0, top: 100.0 }, { x0: 49.0, x1: 60.0, top: 103.8 }, { x0: 49.0, x1: 60.0, top: 60.0 } ]
+    }
+
+    assert_equal 2, recognizer.send(:beam_count_for_event, 50.5, marks)
+    assert_nil recognizer.send(:beam_count_for_event, 80.0, marks)
+  end
+
+  test "vector receiver keeps stem rectangles apart from path subpaths" do
+    receiver = Tef2::PdfVectorRecognizer::VectorPageReceiver.new
+    identity = Object.new
+    identity.define_singleton_method(:ctm_transform_point) { |x, y| Struct.new(:x, :y).new(x, y) }
+
+    receiver.stub(:state, identity) { receiver.append_rectangle(10.0, 20.0, 0.36, 27.7) }
+
+    assert_equal [ [ 10.0, 20.0, 10.36, 47.7 ] ], receiver.rectangles
+    assert_empty receiver.subpaths
   end
 
   test "attaches ties and detects a capo marker" do
