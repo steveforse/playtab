@@ -103,11 +103,17 @@ module Tef2
     SHARP_SIGN_WIDTHS = [ 211, 260 ].freeze
 
     class PageReceiver < PDF::Reader::PageTextReceiver
-      attr_reader :segments, :time_signature_symbols, :smufl_time_symbols, :curve_boxes
+      attr_reader :segments, :staff_rules, :barline_rects, :time_signature_symbols, :smufl_time_symbols, :curve_boxes
 
       def initialize
         super
         @segments = []
+        # Hairline filled rectangles: staff lines only. Beams and chord grids
+        # read @segments, so these stay out of them.
+        @staff_rules = []
+        # Filled rectangles read as barlines. A staff with no stroked barline
+        # (Qt, Ghostscript) falls back to these; a stroked staff keeps its own.
+        @barline_rects = []
         @flat_symbols = []
         @time_signature_symbols = []
         @smufl_time_symbols = []
@@ -281,11 +287,11 @@ module Tef2
         if @subpath && filled_rectangle_barline?(@subpath)
           xs = @subpath.map(&:first)
           ys = @subpath.map(&:last)
-          @segments << [ (xs.min + xs.max) / 2.0, ys.min, (xs.min + xs.max) / 2.0, ys.max ]
+          @barline_rects << [ (xs.min + xs.max) / 2.0, ys.min, (xs.min + xs.max) / 2.0, ys.max ]
         elsif @subpath && filled_rectangle_staff_line?(@subpath)
           xs = @subpath.map(&:first)
           ys = @subpath.map(&:last)
-          @segments << [ xs.min, (ys.min + ys.max) / 2.0, xs.max, (ys.min + ys.max) / 2.0 ]
+          @staff_rules << [ xs.min, (ys.min + ys.max) / 2.0, xs.max, (ys.min + ys.max) / 2.0 ]
         end
         @pending = nil
         @subpath = nil
@@ -652,11 +658,14 @@ module Tef2
         { x: x, y: y, text: value, size: run_font_size(run) }
       end
       frame_right, frame_top = segment_frame(page)
-      segments = receiver.segments.select do |x1, y1, x2, y2|
+      inside_frame = lambda do |x1, y1, x2, y2|
         [ x1, x2 ].min >= 5 && [ x1, x2 ].max <= frame_right && [ y1, y2 ].min >= 10 && [ y1, y2 ].max <= frame_top
       end
+      segments = receiver.segments.select { |segment| inside_frame.call(*segment) }
+      staff_rules = receiver.respond_to?(:staff_rules) ? receiver.staff_rules.select { |rule| inside_frame.call(*rule) } : []
+      barline_rects = receiver.respond_to?(:barline_rects) ? receiver.barline_rects.select { |barline| inside_frame.call(*barline) } : []
       curve_boxes = receiver.curve_boxes
-      page_systems = systems(note_texts, segments, curve_boxes, texts)
+      page_systems = systems(note_texts, segments, curve_boxes, texts, staff_rules, barline_rects)
       markers = receiver.respond_to?(:time_signature_markers) ? receiver.time_signature_markers : []
       detected_time_signature = receiver.respond_to?(:time_signature) ? receiver.time_signature : nil
       # A printed music-font signature gives both numbers, so the durations do not decide it.
@@ -667,8 +676,9 @@ module Tef2
         derive_time_signature_from_durations(detected_time_signature, page_systems)
       end
       assign_time_signature_markers(page_systems, markers, time_signature: detected_time_signature)
-      { texts: texts, systems: page_systems, staff_groups: staff_group_count(segments, texts),
-        six_line_staves: six_line_staff_count(pieced_staff_lines(segments, texts)),
+      staff_segments = segments + staff_rules
+      { texts: texts, systems: page_systems, staff_groups: staff_group_count(staff_segments, texts),
+        six_line_staves: six_line_staff_count(pieced_staff_lines(staff_segments, texts)),
         time_signature: detected_time_signature, segments: segments, curve_boxes: curve_boxes }
     rescue Error
       raise
@@ -734,12 +744,15 @@ module Tef2
       item[:text].match?(/\A\d\z/)
     end
 
-    def systems(texts, segments, curve_boxes = [], run_texts = texts)
-      primary = staff_systems(texts, segments, curve_boxes, whole_staff_lines(segments), STAFF_LINE_LENGTH)
+    def systems(texts, segments, curve_boxes = [], run_texts = texts, staff_rules = [], barline_rects = [])
+      staff_segments = segments + staff_rules
+      primary = staff_systems(texts, segments, curve_boxes, whole_staff_lines(staff_segments), STAFF_LINE_LENGTH,
+        run_texts, barline_rects)
       # A second pass joins staff-line pieces across short gaps, finding a
       # narrow closing system (one measure, its line broken by a digit) that
       # the first pass cannot see. It only adds systems.
-      extra = staff_systems(texts, segments, curve_boxes, pieced_staff_lines(segments, run_texts), MIN_SYSTEM_LINE_LENGTH, run_texts)
+      extra = staff_systems(texts, segments, curve_boxes, pieced_staff_lines(staff_segments, run_texts), MIN_SYSTEM_LINE_LENGTH,
+        run_texts, barline_rects)
       extra.reject! { |system| primary.any? { |other| system[:top] <= other[:bottom] + 2 && system[:bottom] >= other[:top] - 2 } }
       combined = (primary + extra).sort_by { |system| system[:top] }
       combined.reject { |system| notation_staff_system?(system, combined) }
@@ -907,7 +920,7 @@ module Tef2
       fret_size && item[:size].to_f.positive? && item[:size] < fret_size * MEASURE_NUMBER_SIZE_RATIO
     end
 
-    def staff_systems(texts, segments, curve_boxes, lines, minimum_length, run_texts = texts)
+    def staff_systems(texts, segments, curve_boxes, lines, minimum_length, run_texts = texts, barline_rects = [])
       result = []
       skip_six = six_line_skipping?(lines)
       fret_size = fret_font_size(run_texts)
@@ -942,16 +955,25 @@ module Tef2
 
         top = candidate.first[0]
         bottom = candidate.last[0]
-        raw_bars = segments.filter_map do |x1, y1, x2, y2|
-          next unless (x1 - x2).abs < 0.8 && [ y1, y2 ].min <= top + 1 && [ y1, y2 ].max >= bottom - 1
+        collect_bars = lambda do |source|
+          source.filter_map do |x1, y1, x2, y2|
+            next unless (x1 - x2).abs < 0.8 && [ y1, y2 ].min <= top + 1 && [ y1, y2 ].max >= bottom - 1
 
-          x = (x1 + x2) / 2.0
-          next if !x.between?(start - 2, start + 6) && run_texts.any? do |item|
-            item[:text].match?(/\A(?:\(?\d{1,2}\)?\.?|X)\z/i) && !small_run?(item, fret_size) &&
-              item[:x].between?(x - 3.5, x + 3.5) && item[:y].between?(top - 5, bottom + 5)
+            x = (x1 + x2) / 2.0
+            next if !x.between?(start - 2, start + 6) && run_texts.any? do |item|
+              item[:text].match?(/\A(?:\(?\d{1,2}\)?\.?|X)\z/i) && !small_run?(item, fret_size) &&
+                item[:x].between?(x - 3.5, x + 3.5) && item[:y].between?(top - 5, bottom + 5)
+            end
+            x if x.between?(start - 2, finish + 2)
           end
-          x if x.between?(start - 2, finish + 2)
         end
+        # A rectangle barline near a stroked one is the same barline (TablEdit
+        # prints both at the system edge); the stroke keeps its position.
+        stroke_bars = collect_bars.call(segments)
+        rect_bars = collect_bars.call(barline_rects).reject do |rect_bar|
+          stroke_bars.any? { |stroke_bar| (stroke_bar - rect_bar).abs < BARLINE_CLUSTER_GAP }
+        end
+        raw_bars = (stroke_bars + rect_bars).sort
         repeat_barlines = repeat_barlines(raw_bars, curve_boxes, top, bottom, start, finish)
         # A printed barline can be two (TablEdit) or three (thick-thin
         # double) very close vertical strokes. Treat the whole cluster as one

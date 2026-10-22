@@ -52,11 +52,12 @@ class Tef2PdfRecognizerTest < ActiveSupport::TestCase
     end
   end
 
-  test "a filled thin tall rectangle is read as one vertical barline at its centre" do
+  test "a filled thin tall rectangle is read as one barline rectangle at its centre" do
     receiver = Tef2::PdfRecognizer::PageReceiver.new
     receiver.instance_variable_set(:@subpath, [ [ 100.0, 20.0 ], [ 101.2, 20.0 ], [ 101.2, 70.0 ], [ 100.0, 70.0 ] ])
     receiver.fill_path_with_nonzero
-    assert_equal [ [ 100.6, 20.0, 100.6, 70.0 ] ], receiver.segments
+    assert_equal [ [ 100.6, 20.0, 100.6, 70.0 ] ], receiver.barline_rects
+    assert_empty receiver.segments
   end
 
   test "a filled rectangle that is wide or short is not a barline" do

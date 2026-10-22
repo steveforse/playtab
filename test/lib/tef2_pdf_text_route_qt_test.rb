@@ -25,7 +25,8 @@ class Tef2PdfTextRouteQtTest < ActiveSupport::TestCase
     page_receiver.append_rectangle(200, 50, 1.5, 30)
     page_receiver.stroke_path
 
-    assert_equal [ [ 100.75, 50, 100.75, 80 ] ], page_receiver.segments
+    assert_equal [ [ 100.75, 50, 100.75, 80 ] ], page_receiver.barline_rects
+    assert_empty page_receiver.segments
   end
 
   test "a filled hairline rectangle is a staff line; a beam-thick one is not" do
@@ -36,7 +37,8 @@ class Tef2PdfTextRouteQtTest < ActiveSupport::TestCase
     page_receiver.append_rectangle(28.2, 170.0, 538.4, 1.3)
     page_receiver.fill_path_with_nonzero
 
-    assert_equal [ [ 28.2, 161.46, 566.6, 161.46 ] ], page_receiver.segments
+    assert_equal [ [ 28.2, 161.46, 566.6, 161.46 ] ], page_receiver.staff_rules
+    assert_empty page_receiver.segments
   end
 
   test "a staff line broken by a digit is joined across short pieces" do
