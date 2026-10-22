@@ -653,7 +653,8 @@ module Tef2
           effect2: effect2 & 0x0F,
           effect3: effect3,
           dynamic: (metadata_value(technical, "dynamic") || DEFAULT_DYNAMIC) & 0x07,
-          stroke: metadata_value(technical, "stroke").to_i & 0x07,
+          # A pick stroke set in the editor is an up-bow or down-bow, which TablEdit keeps as stroke 3 or 4.
+          stroke: (metadata_value(technical, "stroke") || pick_stroke(technical)).to_i & 0x07,
           notation_fingering_placement: metadata_value(technical, "fingering placement"),
           effect_setting: metadata_value(technical, "effect setting").to_i & 0xFF,
           annotation: annotation,
@@ -666,6 +667,11 @@ module Tef2
           tuplet: element.at_xpath("./time-modification") != nil,
           duration_code: (raw_duration[1].to_i if raw_duration && raw_duration[2].to_i == (metadata_value(technical, "held") || duration))
         }
+      end
+
+      def self.pick_stroke(technical)
+        return 3 if technical&.at_xpath("./up-bow")
+        4 if technical&.at_xpath("./down-bow")
       end
 
       # The effects the notation shows as a connection or bend.

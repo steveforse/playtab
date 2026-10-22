@@ -172,6 +172,16 @@ class Tef2ExporterBoundariesTest < ActiveSupport::TestCase
     assert_equal 3, writer.note_record(model.notes.first.merge(fingering: 2))[6]
   end
 
+  test "a pick stroke set as an up-bow or down-bow exports as TablEdit's stroke, unless the note keeps its own" do
+    up = element("<note><duration>4</duration><notations><technical><string>1</string><fret>0</fret><up-bow/></technical></notations></note>")
+    down = element("<note><duration>4</duration><notations><technical><string>1</string><fret>0</fret><down-bow/></technical></notations></note>")
+    kept = element("<note><duration>4</duration><notations><technical><string>1</string><fret>0</fret><up-bow/><other-technical>TEF stroke 1</other-technical></technical></notations></note>")
+    assert_equal 3, Model.note_from_xml(up, 0, 0, 32, 1, 3)[:stroke]
+    assert_equal 4, Model.note_from_xml(down, 0, 0, 32, 1, 3)[:stroke]
+    assert_equal 1, Model.note_from_xml(kept, 0, 0, 32, 1, 3)[:stroke]
+    assert_equal 0, Model.note_from_xml(element("<note><duration>4</duration><notations><technical><string>1</string><fret>0</fret></technical></notations></note>"), 0, 0, 32, 1, 3)[:stroke]
+  end
+
   test "exports the selected five-string part and reports omitted non-tab parts" do
     source = document_xml(part(id: "P1", content: tab_note(fret: 1)) + part(id: "P2", content: tab_note(fret: 2)) + "<part id='P3'><measure/></part>",
       metadata: "<miscellaneous-field name='playtab-edited-part'>P2</miscellaneous-field>")

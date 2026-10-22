@@ -166,9 +166,13 @@ function noteXml(note: model.Note, beat: model.Beat, staff: model.Staff, voice: 
   if (state.slides.has(slide)) {
     state.slides.delete(slide);
     notations.push(`<slide type="stop" number="${note.string}"/>`);
-  } else if (note.slideInType !== model.SlideInType.None) dropped.add('slides into a note with no slide out were not imported');
-  if (note.slideOutType !== model.SlideOutType.None) {
-    if (note.slideOutType !== model.SlideOutType.Shift && note.slideOutType !== model.SlideOutType.Legato) dropped.add('slide directions (out up or down) were imported as plain slides');
+  }
+  // A slide into the note is written as Playtab's printed slide mark: "/" for a slide from below, "\\" from above.
+  if (note.slideInType !== model.SlideInType.None) technical.push(`<other-technical>TEF slide ${note.slideInType === model.SlideInType.IntoFromAbove ? '\\' : '/'}</other-technical>`);
+  if (note.slideOutType === model.SlideOutType.OutUp || note.slideOutType === model.SlideOutType.OutDown) {
+    // A slide out with no note to reach is Playtab's own mark, not a MusicXML slide, which would reach the next note on the string.
+    technical.push(`<other-technical>Playtab slide out ${note.slideOutType === model.SlideOutType.OutUp ? 'up' : 'down'}</other-technical>`);
+  } else if (note.slideOutType !== model.SlideOutType.None) {
     state.slides.add(slide);
     notations.push(`<slide type="start" number="${note.string}"/>`);
   }
@@ -185,6 +189,8 @@ function noteXml(note: model.Note, beat: model.Beat, staff: model.Staff, voice: 
   if (beat.notes[0] === note && (beat.brushType === model.BrushType.BrushUp || beat.brushType === model.BrushType.BrushDown)) {
     technical.push(`<other-technical>TEF strum ${beat.brushType === model.BrushType.BrushDown ? 'up' : 'down'}</other-technical>`);
   } else if (beat.notes[0] === note && (beat.brushType === model.BrushType.ArpeggioUp || beat.brushType === model.BrushType.ArpeggioDown)) dropped.add('arpeggio strums not imported');
+  // A pick stroke is written on the beat's first note, as MusicXML's up-bow and down-bow (alphaTab reads them back as the beat's pick stroke).
+  if (beat.notes[0] === note && beat.pickStroke !== model.PickStroke.None) technical.push(beat.pickStroke === model.PickStroke.Up ? '<up-bow/>' : '<down-bow/>');
   // Fretting-hand fingers 1 to 4 (index to little finger), as readMusicXml reads them.
   if (note.leftHandFinger >= model.Fingers.IndexFinger && note.leftHandFinger <= model.Fingers.LittleFinger) technical.push(`<fingering>${note.leftHandFinger}</fingering>`);
   else if (note.leftHandFinger === model.Fingers.Thumb) dropped.add('thumb fingerings on the fretting hand not imported');
@@ -218,8 +224,10 @@ function voiceXml(voice: model.Voice, number: number, staff: model.Staff, state:
     if (beat.graceType !== model.GraceType.None) {
       // A grace before a measure's first beat is written at the end of the previous measure (the first measure has none).
       if (beat.playbackStart < 0 && !first) continue;
-      // A grace note has no duration of its own, so it takes no place in the measure.
-      beat.notes.forEach((note, index) => { xml += noteXml(note, beat, staff, number, state, dropped, index ? '<grace/><chord/>' : '<grace/>', '', ''); });
+      // A grace note has no duration of its own, so it takes no place in the measure. alphaTab gives a grace
+      // with no make-time the length of a 32nd, which would push the piece's first beat back by one; make-time="0" keeps it exact.
+      const lead = beat.playbackStart < 0 ? '<grace make-time="0"/>' : '<grace/>';
+      beat.notes.forEach((note, index) => { xml += noteXml(note, beat, staff, number, state, dropped, index ? `${lead}<chord/>` : lead, '', ''); });
       continue;
     }
     if (beat.playbackStart > cursor) xml += restsXml(beat.playbackStart - cursor, number);
@@ -251,12 +259,14 @@ function beatXml(beat: model.Beat, staff: model.Staff, voice: number, state: Par
     state.dynamics = beat.dynamics;
   }
   if (beat.hasWhammyBar) dropped.add('tremolo bar movements not imported');
-  if (beat.pickStroke !== model.PickStroke.None) dropped.add('pick strokes not imported');
   if (beat.slap || beat.pop) dropped.add('slap and pop marks not imported');
   if (beat.crescendo !== model.CrescendoType.None) dropped.add('crescendo and decrescendo wedges not imported');
   if (beat.golpe !== model.GolpeType.None) dropped.add('golpe marks not imported');
   const ticks = Math.round(beat.playbackDuration);
-  if (!beat.notes.length) return `${xml}<note><rest/><duration>${ticks}</duration><voice>${voice}</voice>${typeXml(beat, ticks)}<staff>1</staff></note>`;
+  if (!beat.notes.length) {
+    if (beat.pickStroke !== model.PickStroke.None) dropped.add('pick strokes on rests not imported');
+    return `${xml}<note><rest/><duration>${ticks}</duration><voice>${voice}</voice>${typeXml(beat, ticks)}<staff>1</staff></note>`;
+  }
   beat.notes.forEach((note, index) => {
     const lead = index ? '<chord/>' : '';
     const timing = `<duration>${ticks}</duration>${typeXml(beat, ticks)}`;
@@ -361,24 +371,53 @@ function tempoXml(bpm: number, offset: number): string {
   return `<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${value}</per-minute></metronome></direction-type>${position}<sound tempo="${value}"/></direction>`;
 }
 
+// A drum track as the tablature a TEF drum part is: one lane per drum, the lanes' tunings the drums' keys, and each hit
+// on its drum's lane at fret 0, so the hit's pitch is its key. The lanes are the drums in the track, highest on the top line.
+// alphaTab's notes are read through views that keep their other marks; the track itself is not changed.
+function drumStaffView(track: model.Track, dropped: Dropped): model.Staff | null {
+  const staff = track.staves[0];
+  const hits = staff.bars.flatMap(bar => bar.voices.flatMap(voice => voice.beats.flatMap(beat => beat.notes)));
+  const keys = [...new Set(hits.map(note => note.percussionArticulation).filter(key => key >= 0))].sort((a, b) => b - a);
+  if (!keys.length) return null;
+  const unnamed = hits.filter(note => note.percussionArticulation < 0).length;
+  if (unnamed) dropped.add('drum hits with no drum sound not imported', unnamed);
+  const hit = (note: model.Note): model.Note[] => note.percussionArticulation < 0 ? [] : [Object.assign(Object.create(note), { string: keys.indexOf(note.percussionArticulation) + 1, fret: 0 })];
+  const beatView = (beat: model.Beat) => Object.assign(Object.create(beat), { notes: beat.notes.flatMap(hit) });
+  const voiceView = (voice: model.Voice) => Object.assign(Object.create(voice), { beats: voice.beats.map(beatView) });
+  const barView = (bar: model.Bar) => Object.assign(Object.create(bar), { voices: bar.voices.map(voiceView) });
+  // alphaTab's string n has tuning index count - n, so the lanes are reversed.
+  return Object.assign(Object.create(staff), { bars: staff.bars.map(barView), stringTuning: { tunings: [...keys].reverse() }, capo: 0 }) as model.Staff;
+}
+
 // The tablature tracks in part order: the five-string banjo first, then the rest in the file's order.
-function tablatureTracks(score: model.Score, dropped: Dropped): { track: model.Track; staff: model.Staff }[] {
-  const tracks: { track: model.Track; staff: model.Staff; banjo: boolean }[] = [];
+function tablatureTracks(score: model.Score, dropped: Dropped): { track: model.Track; staff: model.Staff; drum: boolean }[] {
+  const tracks: { track: model.Track; staff: model.Staff; banjo: boolean; drum: boolean }[] = [];
   for (const track of score.tracks) {
-    if (track.isPercussion) { dropped.add('percussion tracks not imported'); continue; }
+    if (track.isPercussion) {
+      const staff = drumStaffView(track, dropped);
+      if (staff) tracks.push({ track, staff, banjo: false, drum: true });
+      else dropped.add('percussion tracks with no drum hits not imported');
+      continue;
+    }
     const staff = track.staves.find(candidate => candidate.tuning.length > 0);
     if (!staff) { dropped.add('tracks with no tablature not imported'); continue; }
     if (track.staves.length > 1) dropped.add('additional staves of a track not imported');
-    tracks.push({ track, staff, banjo: staff.tuning.length === 5 });
+    tracks.push({ track, staff, banjo: staff.tuning.length === 5, drum: false });
   }
   return [...tracks.filter(entry => entry.banjo), ...tracks.filter(entry => !entry.banjo)];
 }
 
-function partListXml(parts: { track: model.Track; staff: model.Staff }[]): string {
-  return parts.map(({ track }, index) => {
+// MIDI channels run 1 to 16 without channel 10, which is General MIDI's drums; a drum part is on channel 10.
+function partListXml(parts: { track: model.Track; drum: boolean }[]): string {
+  let next = 1;
+  return parts.map(({ track, drum }, index) => {
     const id = `P${index + 1}`;
     const name = escape(track.name.trim() || 'Banjo');
-    const channel = index + 1 >= 10 ? index + 2 : index + 1;
+    let channel = 10;
+    if (!drum) {
+      if (next === 10) next++;
+      channel = next++;
+    }
     return `<score-part id="${id}"><part-name>${name}</part-name><score-instrument id="${id}-I1"><instrument-name>${name}</instrument-name></score-instrument>`
       + `<midi-instrument id="${id}-I1"><midi-channel>${channel}</midi-channel><midi-bank>${track.playbackInfo.bank + 1}</midi-bank><midi-program>${track.playbackInfo.program + 1}</midi-program></midi-instrument></score-part>`;
   }).join('');
@@ -398,10 +437,26 @@ export function guitarProToMusicXml(score: model.Score): GuitarProConversion {
   }).join('');
   const title = escape(score.title.trim());
   const subtitle = score.subTitle.trim() ? `<credit page="1"><credit-type>subtitle</credit-type><credit-words>${escape(score.subTitle.trim())}</credit-words></credit>` : '';
-  // A tabber or copyright line has no MusicXML credit that readMusicXml keeps.
-  if (score.tab.trim() || score.copyright.trim()) dropped.add('tabber and copyright credits not imported');
-  const artist = score.artist.trim() ? `<identification><creator type="composer">${escape(score.artist.trim())}</creator></identification>` : '';
-  const musicxml = `<?xml version="1.0" encoding="utf-8"?><score-partwise version="4.0">${title ? `<work><work-title>${title}</work-title></work>` : ''}${subtitle}${artist}`
+  // Credits: Music by is the composer (Artist when there is no Music by), Tabbed by the arranger, Words by the lyricist,
+  // and copyright the rights. Playtab's Score settings hold the composer and arranger; the words and notices go in the
+  // TEF comment, with the credits as TablEdit writes them, so a TEF export keeps them.
+  const music = score.music.trim();
+  const artist = score.artist.trim();
+  const composer = music || artist;
+  const arranger = score.tab.trim();
+  const lyricist = score.words.trim();
+  const copyright = score.copyright.trim();
+  const notices = score.notices.trim();
+  const comment = [composer && `Composer: ${composer}`, arranger && `Arranged by: ${arranger}`, lyricist && `Words by: ${lyricist}`,
+    music && artist && `Artist: ${artist}`, notices]
+    .filter(Boolean).join('\r\n');
+  if (score.album.trim() || score.instructions.trim()) dropped.add('album and instructions not imported');
+  const creators = [['composer', composer], ['arranger', arranger], ['lyricist', lyricist]]
+    .filter(([, value]) => value).map(([type, value]) => `<creator type="${type}">${escape(value)}</creator>`).join('');
+  const rights = copyright ? `<rights>${escape(copyright)}</rights>` : '';
+  const miscellaneous = comment ? `<miscellaneous><miscellaneous-field name="playtab-tef-comment">${escape(comment)}</miscellaneous-field></miscellaneous>` : '';
+  const identification = creators || rights || miscellaneous ? `<identification>${creators}${rights}${miscellaneous}</identification>` : '';
+  const musicxml = `<?xml version="1.0" encoding="utf-8"?><score-partwise version="4.0">${title ? `<work><work-title>${title}</work-title></work>` : ''}${subtitle}${identification}`
     + `<part-list>${partListXml(parts)}</part-list>${partsXml}</score-partwise>`;
   return { musicxml, warnings: dropped.messages() };
 }

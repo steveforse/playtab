@@ -9,7 +9,7 @@ import { sourceBeatGroups } from './records';
 import { tabStaffOf } from '../percussionStaff';
 
 // 'drum' marks are offered only in the drum palette (they are not in the general Tremolo group).
-export type MarkGroup = 'articulation' | 'ornament' | 'tremolo' | 'fermata' | 'arpeggio' | 'bowing' | 'breath' | 'harmonic' | 'drum';
+export type MarkGroup = 'articulation' | 'ornament' | 'tremolo' | 'fermata' | 'arpeggio' | 'bowing' | 'slide' | 'breath' | 'harmonic' | 'drum';
 
 export type MarkSpec = {
   label: string;
@@ -66,6 +66,9 @@ export const MARKS = {
   'harmonic-artificial': { label: 'Artificial harmonic', group: 'harmonic', container: 'technical', element: 'harmonic', child: 'artificial', exclusive: 'harmonic' },
   'up-bow': { label: 'Up bow', group: 'bowing', container: 'technical', element: 'up-bow', exclusive: 'bow' },
   'down-bow': { label: 'Down bow', group: 'bowing', container: 'technical', element: 'down-bow', exclusive: 'bow' },
+  // A slide out with no note to reach: Playtab's own annotation, not a MusicXML slide (see guitarPro.ts).
+  'slide-out-up': { label: 'Slide out up', group: 'slide', container: 'technical', element: 'other-technical', text: 'Playtab slide out up', exclusive: 'slide-out' },
+  'slide-out-down': { label: 'Slide out down', group: 'slide', container: 'technical', element: 'other-technical', text: 'Playtab slide out down', exclusive: 'slide-out' },
 } as const satisfies Record<string, MarkSpec>;
 
 export type MarkId = keyof typeof MARKS;

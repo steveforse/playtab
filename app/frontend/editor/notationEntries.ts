@@ -17,7 +17,7 @@ export const markCommandId = (mark: MarkId) => `mark-${mark}`;
 export const dynamicCommandId = (dynamic: DynamicId) => `dynamic-${dynamic}`;
 
 const MARK_GROUPS: [MarkGroup, string][] = [['articulation', 'Articulation'], ['ornament', 'Ornament'], ['tremolo', 'Tremolo'],
-  ['fermata', 'Fermata'], ['breath', 'Breath'], ['harmonic', 'Harmonic'], ['arpeggio', 'Arpeggio'], ['bowing', 'Bowing']];
+  ['fermata', 'Fermata'], ['breath', 'Breath'], ['harmonic', 'Harmonic'], ['arpeggio', 'Arpeggio'], ['bowing', 'Bowing'], ['slide', 'Slide']];
 
 const marksOf = (group: MarkGroup) => (Object.keys(MARKS) as MarkId[]).filter(id => MARKS[id].group === group);
 
@@ -40,6 +40,7 @@ const MARK_GLYPHS: Record<MarkId, string> = {
   fermata: '', 'fermata-short': '', 'fermata-long': '',
   'arpeggio-up': '', 'arpeggio-down': '',
   'up-bow': '\uE612', 'down-bow': '\uE610',
+  'slide-out-up': '\u2197', 'slide-out-down': '\u2198',
 };
 
 export const OTTAVA_NAMES: Record<OttavaKind, string> = { '8va': '8va (octave higher)', '8vb': '8vb (octave lower)', '15ma': '15ma (two octaves higher)', '15mb': '15mb (two octaves lower)' };
