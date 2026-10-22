@@ -45,6 +45,11 @@ module Tef2
     # about 20pt wide.
     MIN_SYSTEM_LINE_LENGTH = 40
     MIN_STAFF_SEGMENT_LENGTH = 10
+    # A digit can break a staff line into pieces shorter than that (a one-digit
+    # fret leaves a 7.8 pt piece between two 4.8 pt gaps), so pieces are kept
+    # down to this length when they are joined into a line.
+    MIN_STAFF_PIECE_LENGTH = 2.0
+    STAFF_LINE_MAX_THICKNESS = 0.5
     MAX_STAFF_LINE_GAP = 24
     MAX_SYSTEM_EDGE_VARIANCE = 8
     MAX_MULTI_DIGIT_FRET_GAP = 6.5
@@ -54,6 +59,12 @@ module Tef2
     GUITAR_PRO_FONT_NAME = /Guitar[- ]?Pro/i
     GUITAR_PRO_DIGIT_CODES = (0x21..0x2A).freeze
     PDF_REST_GLYPHS = [ "\uF051" ].freeze
+    # SMuFL rests in a music font (Bravura): quarter, eighth and sixteenth
+    # (U+E4E5 to U+E4E7) carry their duration as a beam count, so a measure's
+    # rests time it. The half rest (U+E4E4) is not timed.
+    SMUFL_REST_BEAM_COUNTS = { "\uE4E5" => 0, "\uE4E6" => 1, "\uE4E7" => 2 }.freeze
+    # SMuFL time-signature digits: U+E080 is zero, one code point per digit.
+    SMUFL_TIME_DIGITS = (0xE080..0xE089).freeze
     # TablEdit lays a measure out on a grid of its smallest subdivision. Its
     # notation scale is fixed, so a 16th-note grid cell is under 15pt wide and
     # an 8th-note cell is wider. A measure whose events reach the closing
@@ -92,13 +103,14 @@ module Tef2
     SHARP_SIGN_WIDTHS = [ 211, 260 ].freeze
 
     class PageReceiver < PDF::Reader::PageTextReceiver
-      attr_reader :segments, :time_signature_symbols, :curve_boxes
+      attr_reader :segments, :time_signature_symbols, :smufl_time_symbols, :curve_boxes
 
       def initialize
         super
         @segments = []
         @flat_symbols = []
         @time_signature_symbols = []
+        @smufl_time_symbols = []
         @curve_boxes = []
         @pending = nil
         @subpath = nil
@@ -131,6 +143,12 @@ module Tef2
         guitar_pro = guitar_pro_font?
         first = @characters.length
         super
+        (first...@characters.length).each do |index|
+          run = @characters[index]
+          next unless run.text.length == 1 && SMUFL_TIME_DIGITS.cover?(run.text.ord)
+
+          @smufl_time_symbols << { x: run.x, y: run.y, digit: run.text.ord - SMUFL_TIME_DIGITS.first }
+        end
         return unless guitar_pro
 
         (first...@characters.length).each do |index|
@@ -167,6 +185,10 @@ module Tef2
       end
 
       def time_signature_markers
+        (tef_time_signature_markers + smufl_time_signature_markers).sort_by { |marker| [ -marker[:y], marker[:x] ] }
+      end
+
+      def tef_time_signature_markers
         time_signature_symbols.combination(2).filter_map do |first, second|
           next unless (second[:x] - first[:x]).abs <= 2
           next unless (second[:y] - first[:y]).abs.between?(8, 16)
@@ -176,9 +198,22 @@ module Tef2
           # The symbol decoder always returns a signature hash, with an
           # unknown numerator represented by nil inside it.
           signature.merge(x: (first[:x] + second[:x]) / 2.0, y: numerator[:y])
-        end.sort_by { |marker| [ -marker[:y], marker[:x] ] }
+        end
       rescue StandardError
         []
+      end
+
+      # A music-font signature (Bravura) prints each digit as its own SMuFL
+      # glyph, so a stacked pair gives both numbers.
+      def smufl_time_signature_markers
+        smufl_time_symbols.combination(2).filter_map do |first, second|
+          next unless (second[:x] - first[:x]).abs <= 2
+          next unless (second[:y] - first[:y]).abs.between?(8, 16)
+
+          numerator, denominator = [ first, second ].sort_by { |symbol| -symbol[:y] }
+          { numerator: numerator[:digit], denominator: denominator[:digit],
+            x: (first[:x] + second[:x]) / 2.0, y: numerator[:y] }
+        end
       end
 
       # The numerator digit cannot be read from the subset notation font: 2, 3
@@ -210,6 +245,17 @@ module Tef2
         @subpath << [ point.x, point.y ] if @subpath
       end
 
+      # A rectangle ('re') is a closed four-corner path, which is how Qt
+      # prints its barlines (a filled 're' followed by 'f'). Stroked boxes
+      # end with 'S' and never reach record_filled_barline.
+      def append_rectangle(x, y, width, height)
+        @pending = nil
+        @subpath = [ [ x, y ], [ x + width, y ], [ x + width, y + height ], [ x, y + height ] ].map do |px, py|
+          point = state.ctm_transform_point(px, py)
+          [ point.x, point.y ]
+        end
+      end
+
       def close_subpath(*); @pending = nil; end
       def close_and_stroke_path(*); @pending = nil; @subpath = nil; end
       def stroke_path(*); @pending = nil; @subpath = nil; end
@@ -236,6 +282,10 @@ module Tef2
           xs = @subpath.map(&:first)
           ys = @subpath.map(&:last)
           @segments << [ (xs.min + xs.max) / 2.0, ys.min, (xs.min + xs.max) / 2.0, ys.max ]
+        elsif @subpath && filled_rectangle_staff_line?(@subpath)
+          xs = @subpath.map(&:first)
+          ys = @subpath.map(&:last)
+          @segments << [ xs.min, (ys.min + ys.max) / 2.0, xs.max, (ys.min + ys.max) / 2.0 ]
         end
         @pending = nil
         @subpath = nil
@@ -249,6 +299,16 @@ module Tef2
         xs = points.map(&:first)
         ys = points.map(&:last)
         (xs.max - xs.min) <= BARLINE_MAX_WIDTH && (ys.max - ys.min) >= BARLINE_MIN_HEIGHT
+      end
+
+      # Qt and Ghostscript prints draw a staff line as a filled rectangle a
+      # tenth of a point thick. Beams are thicker, so only a hairline counts.
+      def filled_rectangle_staff_line?(points)
+        return false unless points.length.between?(4, 5)
+
+        xs = points.map(&:first)
+        ys = points.map(&:last)
+        (ys.max - ys.min) <= STAFF_LINE_MAX_THICKNESS && (xs.max - xs.min) >= MIN_STAFF_SEGMENT_LENGTH
       end
 
       def record_curve_box(args)
@@ -347,7 +407,8 @@ module Tef2
           system[:measure_ticks_by_measure] << measure_ticks
           events = system[:events].select { |event| left + 4 <= event[:x] && event[:x] < right - 2 }
           event_xs = events.map { |event| event[:x] }
-          rest_xs = printed_rest_xs(system, left, right)
+          rest_events = printed_rests(system, left, right)
+          rest_xs = rest_events.map { |rest| rest[:x] }
           timing_xs = (event_xs + rest_xs).sort
           step = position_step(left, right, timing_xs, measure_ticks: measure_ticks)
           dotted_indices = dotted_event_indices(system, events, left, right)
@@ -358,14 +419,23 @@ module Tef2
           system[:measure_layouts] << { step: step, layout: layout }
           rhythm_positions = beamed_dotted_rhythm_positions(events, measure_ticks, step, dotted_indices)
           rhythm_positions ||= dotted_rhythm_positions(left, right, events, measure_ticks, step, dotted_indices)
-          triplet_rhythm = triplet_rhythm_positions(events, measure_ticks, triplet_starts)
-          rhythm_positions ||= triplet_rhythm
-          timed_events = if rest_xs.any? && dotted_indices.empty? && triplet_starts.empty? &&
-                            events.all? { |event| event[:beam_count].nil? }
-            (events + rest_xs.map { |x| { x: x, notes: [], beam_count: nil } }).sort_by { |event| event[:x] }
+          # Rests with a known duration time the bar with the notes' beams; a
+          # bar of rests of unknown duration keeps the old quarter-note count.
+          rests_known = rest_events.all? { |rest| rest[:beam_count] }
+          timed_events = if rest_xs.any? && dotted_indices.empty? &&
+                            (triplet_starts.empty? ? (events.all? { |event| event[:beam_count].nil? } || rests_known) : rests_known)
+            rest_timing = rest_events.map { |rest| { x: rest[:x], notes: [], beam_count: rest[:beam_count] } }
+            (events + rest_timing).sort_by { |event| event[:x] }
           else
             events
           end
+          triplet_rhythm = if timed_events.equal?(events)
+            triplet_rhythm_positions(events, measure_ticks, triplet_starts)
+          else
+            triplet_rhythm_positions(timed_events, measure_ticks, triplet_starts.map { |start| timed_events.index(events[start]) },
+              known: rest_timing_ticks(timed_events))
+          end
+          rhythm_positions ||= triplet_rhythm
           rhythm_positions ||= if dotted_indices.empty? && triplet_starts.empty?
             beam_rhythm_positions(left, right, timed_events, measure_ticks)
           end
@@ -589,7 +659,13 @@ module Tef2
       page_systems = systems(note_texts, segments, curve_boxes, texts)
       markers = receiver.respond_to?(:time_signature_markers) ? receiver.time_signature_markers : []
       detected_time_signature = receiver.respond_to?(:time_signature) ? receiver.time_signature : nil
-      detected_time_signature = derive_time_signature_from_durations(detected_time_signature, page_systems)
+      # A printed music-font signature gives both numbers, so the durations do not decide it.
+      printed_signature = receiver.respond_to?(:smufl_time_signature_markers) ? receiver.smufl_time_signature_markers.first : nil
+      detected_time_signature = if printed_signature
+        printed_signature.slice(:numerator, :denominator)
+      else
+        derive_time_signature_from_durations(detected_time_signature, page_systems)
+      end
       assign_time_signature_markers(page_systems, markers, time_signature: detected_time_signature)
       { texts: texts, systems: page_systems, staff_groups: staff_group_count(segments, texts),
         six_line_staves: six_line_staff_count(pieced_staff_lines(segments, texts)),
@@ -628,14 +704,30 @@ module Tef2
       result
     end
 
+    # Ticks of each timed rest that has a known duration, by timed index.
+    def rest_timing_ticks(timed_events)
+      timed_events.each_with_index.filter_map do |event, index|
+        next if event[:notes].any? || event[:beam_count].nil?
+
+        [ index, QUARTER_TICKS / (2**event[:beam_count]) ]
+      end.to_h
+    end
+
     def printed_rest_xs(system, left, right)
+      printed_rests(system, left, right).map { |rest| rest[:x] }
+    end
+
+    # Printed rests in a bar with the beam count of each (nil when the glyph
+    # does not give the duration, so the rest counts as a quarter).
+    def printed_rests(system, left, right)
       system.fetch(:texts, []).filter_map do |item|
-        next unless PDF_REST_GLYPHS.include?(item[:text].to_s)
+        glyph = item[:text].to_s
+        next unless PDF_REST_GLYPHS.include?(glyph) || SMUFL_REST_BEAM_COUNTS.key?(glyph)
         next unless item[:x].between?(left + 4, right - 2)
         next unless item[:y].between?(system[:top] - 5, system[:bottom] + 5)
 
-        item[:x]
-      end.uniq
+        { x: item[:x], beam_count: SMUFL_REST_BEAM_COUNTS[glyph] }
+      end.uniq { |rest| rest[:x] }
     end
 
     def single_digit_fret?(item)
@@ -688,7 +780,7 @@ module Tef2
     # do not join into a staff. Each height keeps its longest run.
     def pieced_staff_lines(segments, texts = [])
       horizontal = segments.filter_map do |x1, y1, x2, y2|
-        next unless (y1 - y2).abs < 0.8 && (x2 - x1).abs >= MIN_STAFF_SEGMENT_LENGTH
+        next unless (y1 - y2).abs < 0.8 && (x2 - x1).abs >= MIN_STAFF_PIECE_LENGTH
 
         [ (y1 + y2) / 2.0, [ x1, x2 ].min, [ x1, x2 ].max ]
       end
@@ -1100,7 +1192,7 @@ module Tef2
     # spacing. The PDF uses a three-note eighth-note triplet to fill one
     # quarter-note span, so solve the remaining events against that fixed
     # duration pattern and retain the triplet metadata for MusicXML.
-    def triplet_rhythm_positions(events, measure_ticks, triplet_starts)
+    def triplet_rhythm_positions(events, measure_ticks, triplet_starts, known: {})
       return if triplet_starts.empty? || events.empty?
 
       quarter_ticks = MEASURE_TICKS / 4.0
@@ -1115,8 +1207,10 @@ module Tef2
 
       remaining = durations.each_index.select { |index| durations[index].nil? }
       candidates = [ quarter_ticks, quarter_ticks / 2.0, quarter_ticks / 4.0 ]
-      assignments = remaining.reduce([ [] ]) do |patterns, _index|
-        patterns.flat_map { |pattern| candidates.map { |candidate| pattern + [ candidate ] } }
+      # A printed rest with a known duration keeps that duration.
+      assignments = remaining.reduce([ [] ]) do |patterns, index|
+        choices = known.key?(index) ? [ known[index] ] : candidates
+        patterns.flat_map { |pattern| choices.map { |candidate| pattern + [ candidate ] } }
       end
       solutions = assignments.filter_map do |assignment|
         candidate_durations = durations.dup
