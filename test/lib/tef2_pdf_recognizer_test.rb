@@ -88,6 +88,44 @@ class Tef2PdfRecognizerTest < ActiveSupport::TestCase
     assert_equal 0, recognizer.send(:staff_group_count, five.first(4), [])
   end
 
+  test "a notation staff beside tablature is not a second staff, and a six-line staff is skipped" do
+    recognizer = Tef2::PdfRecognizer.new
+    lines = lambda do |top, spacing, count|
+      (0...count).map { |index| [ 42.0, top + index * spacing, 300.0, top + index * spacing ] }
+    end
+    tab = lines.call(100.0, 6.75, 5)
+    notation = lines.call(200.0, 4.5, 5)
+    banjo_with_notation = tab + notation
+    assert_equal 1, recognizer.send(:staff_group_count, banjo_with_notation, [])
+    refute recognizer.send(:short_staff?, 27.0, [ 18.0, 27.0 ])
+    assert recognizer.send(:short_staff?, 18.0, [ 18.0, 27.0 ])
+    refute recognizer.send(:short_staff?, 18.0, [ 18.0 ]), "a page with only short staves keeps them"
+
+    six = lines.call(300.0, 6.75, 6)
+    assert_equal 1, recognizer.send(:six_line_staff_count, recognizer.send(:pieced_staff_lines, tab + six, []))
+    assert_equal 1, recognizer.send(:staff_group_count, tab + six, [])
+  end
+
+  test "a small measure number under the staff does not hide a barline, but a fret-sized digit does" do
+    recognizer = Tef2::PdfRecognizer.new
+    top = 100.0
+    bottom = top + 4 * 6.75
+    segments = (0...5).map { |index| [ 42.0, top + index * 6.75, 300.0, top + index * 6.75 ] }
+    [ 42.0, 150.0, 300.0 ].each { |x| segments << [ x, top, x, bottom ] }
+    frets = [ { x: 60.0, y: bottom - 2, text: "0", size: 8.8 }, { x: 90.0, y: bottom - 2, text: "0", size: 8.8 } ]
+    number = frets + [ { x: 148.5, y: bottom + 1.85, text: "12", size: 7.3 } ]
+    bars = recognizer.send(:systems, number, segments, [], number).first[:bars]
+    assert_equal [ 42.0, 150.0, 300.0 ], bars
+
+    fret = frets + [ { x: 148.5, y: bottom + 1.85, text: "12", size: 8.8 } ]
+    bars = recognizer.send(:systems, fret, segments, [], fret).first[:bars]
+    assert_equal [ 42.0, 300.0 ], bars
+
+    segments << [ 158.0, top, 158.0, bottom ]
+    bars = recognizer.send(:systems, [], segments, [], []).first[:bars]
+    assert_equal [ 42.0, 150.0, 300.0 ], bars
+  end
+
   test "page text recovery rejects blank and out-of-page runs before applying flat symbols" do
     runs = [ FakeRun.new(10, 100, "  \n ", 10), FakeRun.new(1, 100, "3", 10),
              FakeRun.new(20, 100, "annotation", 10), FakeRun.new(20, 200, "G Maj", 10),
