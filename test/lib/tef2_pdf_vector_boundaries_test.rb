@@ -270,6 +270,9 @@ class Tef2PdfVectorBoundariesTest < ActiveSupport::TestCase
       { shape: 0, x: 20, y: 97.1 }, { shape: 0, x: 80, y: 97.1 }, { shape: 0, x: 120, y: 97.1 },
       { shape: 0, x: 130, y: 82.1 }, { shape: 1, x: 140, y: 97.1 }, { shape: 0, x: 205, y: 97.1 }
     ]
+    # Each digit has a stem below it; a stemless glyph of tab size is a rest.
+    stems = [ 20, 80, 120, 130, 140, 205 ].map { |x| { x: x.to_f, base: 60.0 } }
+    @recognizer.stub(:rhythm_marks, { stems: stems, beams: [], triplets: [] }) do
     @recognizer.stub(:cluster_glyphs, ->(_, band) { [ shapes, instances.select { |instance| band.call(instance[:x], instance[:y]) } ] }) do
       @recognizer.stub(:label_digit, ->(shape) { shape.equal?(shapes.first) ? 2 : nil }) do
         score = @recognizer.send(:build_score, [ receiver ], [ system ], "Song.pdf")
@@ -281,13 +284,17 @@ class Tef2PdfVectorBoundariesTest < ActiveSupport::TestCase
         instances.concat([ { shape: 0, x: 100, y: 120 }, { shape: 2, x: 85, y: 130 },
           { shape: 3, x: 82, y: 114 }, { shape: 4, x: 80, y: 30 } ])
         instances.concat([ 100, 90, 80, 70, 60 ].map { |y| { shape: 2, x: 0, y: y } })
-        score = @recognizer.send(:build_score, [ receiver ], [ system ], "Song.pdf")
+        # The capo fret is read from the notes' zone only under a printed "Capo" label.
+        score = @recognizer.stub(:header_metadata, { capo_marked: true }) do
+          @recognizer.send(:build_score, [ receiver ], [ system ], "Song.pdf")
+        end
         assert_equal 2, score[:capo]
         assert_equal "cCCCC", score[:tuning_label]
         assert_equal [ "C" ], score[:chords].map { |item| item[:name] }
         assert_equal [ "m" ], score[:fingerings].map { |item| item[:value] }
         assert score[:warnings].none? { |warning| warning.include?("not recognized") || warning.include?("confidently recognized") }
       end
+    end
     end
     error = assert_raises(Tef2::PdfVectorRecognizer::Error) { @recognizer.send(:build_score, [], [ system ], "Song.pdf") }
     assert_equal "Internal vector recognition error.", error.message

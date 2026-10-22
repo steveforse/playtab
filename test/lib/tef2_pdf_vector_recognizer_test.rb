@@ -295,11 +295,21 @@ class Tef2PdfVectorRecognizerTest < ActiveSupport::TestCase
     assert recognizer.send(:header_word_preferred?, { text: "Before", conf: 92 }, { text: "Berore", conf: 86 })
   end
 
-  test "rests, muted X marks and offset chord digits are told apart from frets" do
+  test "rest contours distinguish quarter, eighth and sixteenth values from frets" do
     recognizer = Tef2::PdfVectorRecognizer.new
-    tall = [ [ [ 0.0, 0.0 ], [ 5.0, 0.0 ], [ 5.0, 16.0 ], [ 0.0, 16.0 ] ] ]
-    assert recognizer.send(:rest_glyph?, tall)
+    contour = ->(count, width, height) { profile(count, width, height) }
+
+    assert_equal :quarter, recognizer.send(:rest_kind, contour.call(273, 4, 13))
+    assert_equal :eighth, recognizer.send(:rest_kind, contour.call(145, 4, 8))
+    assert_equal :sixteenth, recognizer.send(:rest_kind, contour.call(251, 5, 12))
+    refute recognizer.send(:rest_kind, contour.call(145, 2.5, 8)) # narrow fret 1
+    refute recognizer.send(:rest_glyph?, contour.call(145, 5.6, 8.4)) # an outlined zero
     refute recognizer.send(:rest_glyph?, [ [ [ 0.0, 0.0 ], [ 5.0, 0.0 ], [ 5.0, 8.0 ], [ 0.0, 8.0 ] ] ])
+
+    system = { lines: [ 170, 160, 150, 140, 130 ] }
+    short_bar = contour.call(17, 5, 3)
+    assert_equal :half, recognizer.send(:rest_kind, short_bar, y: 150, system: system)
+    assert_equal :whole, recognizer.send(:rest_kind, short_bar, y: 160, system: system)
 
     cross = [ [ [ 0.0, 0.0 ], [ 3.0, 0.0 ], [ 5.0, 4.0 ], [ 7.0, 0.0 ], [ 10.0, 0.0 ], [ 6.0, 5.0 ],
                 [ 10.0, 10.0 ], [ 7.0, 10.0 ], [ 5.0, 6.0 ], [ 3.0, 10.0 ], [ 0.0, 10.0 ], [ 4.0, 5.0 ], [ 0.0, 0.0 ] ] ]
@@ -308,6 +318,135 @@ class Tef2PdfVectorRecognizerTest < ActiveSupport::TestCase
 
     notes = [ { x: 81.2, string: 1, fret: 0 }, { x: 82.5, string: 0, fret: 2 }, { x: 90.0, string: 0, fret: 0 } ]
     assert_equal [ 2, 1 ], recognizer.send(:note_events, notes).map { |event| event[:notes].length }
+  end
+
+  test "short rests use staff-relative dimensions and a stem protects a fret one" do
+    recognizer = Tef2::PdfVectorRecognizer.new
+    system = { top: 100, bottom: 180, x0: 10, x1: 200, lines: [ 100, 120, 140, 160, 180 ] }
+    bar = [ [ 50.0, 118.0 ], [ 60.0, 118.0 ], [ 60.0, 124.0 ], [ 50.0, 124.0 ], [ 50.0, 118.0 ] ]
+    receiver = Receiver.new([], [], [ { start: bar.first, segments: bar.drop(1).map { |x, y| { kind: :line, x: x, y: y } } } ])
+    assert_equal [ { x: 55.0, kind: :whole } ], recognizer.send(:short_rest_instances, receiver, system)
+
+    narrow_one = profile(273, 4, 13)
+    instance = { x: 50.0, y: 115.0, shape: 0 }
+    receiver = Receiver.new([], [], [])
+    recognizer.stub(:cluster_glyphs, [ [ narrow_one ], [ instance ] ]) do
+      recognizer.stub(:prefetch_digit_reads, nil) do
+        recognizer.stub(:label_digit, 1) do
+          recognizer.stub(:merge_close_digit_instances, [ instance ]) do
+            recognizer.stub(:rhythm_marks, { stems: [ { x: 50.0, base: 140.0 } ], beams: [] }) do
+              recognizer.stub(:string_for_glyph, 120.0) do
+                notes, _marks, rests = recognizer.send(:system_events, receiver, system, [ 10.0, 100.0 ])
+                assert_equal 1, notes.fetch(0).first[:fret]
+                assert_empty rests.values.flatten
+              end
+            end
+          end
+        end
+      end
+    end
+
+    adjacent_fret = profile(347, 6, 12)
+    adjacent_instance = { x: 80.0, y: 115.0, shape: 0 }
+    assert_equal :eighth, recognizer.send(:rest_kind, adjacent_fret, y: adjacent_instance[:y], system: system)
+    recognizer.stub(:cluster_glyphs, [ [ adjacent_fret ], [ adjacent_instance ] ]) do
+      recognizer.stub(:prefetch_digit_reads, nil) do
+        recognizer.stub(:label_digit, 2) do
+          recognizer.stub(:merge_close_digit_instances, [ adjacent_instance ]) do
+            recognizer.stub(:rhythm_marks, { stems: [ { x: 88.0, base: 140.0 } ], beams: [] }) do
+              recognizer.stub(:string_for_glyph, 120.0) do
+                notes, _marks, rests = recognizer.send(:system_events, receiver, system, [ 10.0, 100.0 ])
+                assert_equal 2, notes.fetch(0).first[:fret]
+                assert_empty rests.values.flatten
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+
+  test "independently rendered Bravura outlines classify common rest durations" do
+    recognizer = Tef2::PdfVectorRecognizer.new
+    fixture = Rails.root.join("test/fixtures/files/vector-rests-bravura.pdf")
+    reader = PDF::Reader.new(StringIO.new(File.binread(fixture)))
+    receiver = Tef2::PdfVectorRecognizer::VectorPageReceiver.new
+    reader.pages.first.walk(receiver)
+    system = recognizer.send(:recover_staffs, receiver).first
+    _edges, boundaries = recognizer.send(:barlines, receiver, system)
+
+    _notes, _marks, rests = recognizer.send(:system_events, receiver, system, boundaries)
+    recognized = rests.values.flatten.sort_by { |rest| rest[:x] }.map { |rest| rest[:kind] }
+
+    assert_equal [ :whole, :half, :quarter, :eighth, :sixteenth ], recognized
+
+    recognizer.stub(:rhythm_marks, { stems: [ { x: 338.0, base: 140.0 } ], beams: [] }) do
+      _notes, _marks, rests_with_neighbor = recognizer.send(:system_events, receiver, system, boundaries)
+      recognized_with_neighbor = rests_with_neighbor.values.flatten.sort_by { |rest| rest[:x] }.map { |rest| rest[:kind] }
+      assert_equal [ :whole, :half, :quarter, :eighth, :sixteenth ], recognized_with_neighbor
+    end
+
+    # A stem inside the association radius makes a rest-shaped contour
+    # ambiguous with a tab note; leave that duration unknown for spacing-based
+    # timing rather than consuming the note as a rest.
+    recognizer.stub(:rhythm_marks, { stems: [ { x: 334.0, base: 140.0 } ], beams: [] }) do
+      _notes, _marks, ambiguous = recognizer.send(:system_events, receiver, system, boundaries)
+      ambiguous_kinds = ambiguous.values.flatten.map { |rest| rest[:kind] }
+      refute_includes ambiguous_kinds, :eighth
+    end
+  end
+
+  test "rest values contribute their durations to beam timing" do
+    recognizer = Tef2::PdfVectorRecognizer.new
+    notes = [ { x: 20, string: 0 }, { x: 30, string: 0 } ]
+    known_quarters = { stems: [ { x: 20, base: 0 }, { x: 30, base: 0 } ], beams: [], triplets: [] }
+
+    assert_equal :beams, recognizer.send(:assign_rhythm, notes, 10, 40, known_quarters, 1024, [ { x: 10, kind: :half } ])
+    assert_equal [ 512, 768 ], notes.map { |note| note[:position] }
+
+    overfull = [ { x: 20, string: 0 }, { x: 30, string: 0 } ]
+    known_quarters = { stems: [ { x: 20, base: 0 }, { x: 30, base: 0 } ], beams: [], triplets: [] }
+    assert_equal :spacing, recognizer.send(:assign_rhythm, overfull, 10, 40, known_quarters, 1024, [ { x: 10, kind: :whole } ])
+
+    # Unknown note durations must not be treated as quarter notes while
+    # deciding whether a fixed whole rest overfills the bar.
+    unknown_durations = [ { x: 20, string: 0 }, { x: 30, string: 0 } ]
+    assert_equal :spacing, recognizer.send(:assign_rhythm, unknown_durations, 10, 40, NO_MARKS, 1024, [ { x: 10, kind: :whole } ])
+  end
+
+  test "an overfull fixed rest bar falls back and reports inferred timing" do
+    recognizer = Tef2::PdfVectorRecognizer.new
+    receiver = Receiver.new([], [], [])
+    system = { top: 100, bottom: 140, x0: 10, x1: 100, lines: [ 100, 110, 120, 130, 140 ] }
+    notes = [ { x: 20, string: 0, fret: 0 }, { x: 30, string: 0, fret: 2 } ]
+    rests = { 0 => [ { x: 15, kind: :whole } ] }
+    known_quarters = { stems: [ { x: 20, base: 0 }, { x: 30, base: 0 } ], beams: [], triplets: [] }
+
+    recognizer.stub(:page_bar_ticks, 1024) do
+      recognizer.stub(:header_metadata, {}) do
+        recognizer.stub(:recover_staffs, [ system ]) do
+          recognizer.stub(:barlines, [ [], [ 10, 100 ] ]) do
+            recognizer.stub(:system_events, [ { 0 => notes }, known_quarters, rests ]) do
+              recognizer.stub(:tuning_label_for_system, "gDGBD") do
+                output = recognizer.send(:build_score, [ receiver ], [ system ], "synthetic.pdf")
+                assert_includes output[:warnings].join(" "), "timing is inferred from horizontal layout in 1 of 1 bars"
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+
+  test "a triplet group under a printed 3 takes two thirds of its written value" do
+    recognizer = Tef2::PdfVectorRecognizer.new
+    events = [ 0.0, 10.0, 20.0, 40.0, 50.0, 60.0 ].each_with_index.map do |x, index|
+      { x: x, notes: [ { string: index } ], beam_count: index < 3 ? 0 : 1 }
+    end
+
+    assert_equal [ 0, 256, 512, 768, 853, 938 ], recognizer.send(:triplet_positions, events, 1024, [ [ 38.0, 62.0 ] ])
+    assert_nil recognizer.send(:triplet_positions, events, 768, [ [ 38.0, 62.0 ] ])
+    assert_nil recognizer.send(:triplet_positions, events, 1024, [ [ 500.0, 600.0 ] ])
   end
 
   test "attaches ties and detects a capo marker" do
