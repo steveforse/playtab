@@ -66,7 +66,7 @@ module Tef2
     UNREAD_ZERO_HOLE_PX = 12
     UNREAD_RING_MIN_AREA = 150
     # How far a small ring's centre may sit from a string line (pixels).
-    UNREAD_ZERO_LINE_PX = 3
+    UNREAD_ZERO_LINE_PX = 5
     # Share of the glyph's width that its bottom rows must not fill to be a 1.
     UNREAD_ONE_BASE_RATIO = 0.7
     # Chord-diagram grids, in PDF points: fret bars 8-24 pt wide, string bars
