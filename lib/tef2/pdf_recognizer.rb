@@ -54,6 +54,7 @@ module Tef2
     STAFF_LINE_MAX_THICKNESS = 0.5
     BEAM_MAX_THICKNESS = 1.6
     FILLED_BEAM_LEVEL_GAP = 4.5
+    TRIPLET_ASSIGNMENT_LIMIT = 16_384
     BEAM_MIN_LENGTH = 6
     MAX_STAFF_LINE_GAP = 24
     MAX_SYSTEM_EDGE_VARIANCE = 8
@@ -446,6 +447,7 @@ module Tef2
         system[:measure_layouts] = []
         system[:measure_rhythm_positions] = []
         system[:bars].each_cons(2).with_index do |(left, right), measure_offset|
+          PdfCommand.check_deadline!
           current_time_signature = system.fetch(:time_signature_changes, {}).fetch(measure_offset, current_time_signature)
           measure_signatures << current_time_signature
           measure_ticks = pdf_measure_ticks(current_time_signature)
@@ -1410,10 +1412,21 @@ module Tef2
       remaining = durations.each_index.select { |index| durations[index].nil? }
       candidates = [ quarter_ticks, quarter_ticks / 2.0, quarter_ticks / 4.0 ]
       # A printed rest with a known duration keeps that duration.
-      assignments = remaining.reduce([ [] ]) do |patterns, index|
-        choices = known.key?(index) ? [ known[index] ] : candidates
-        patterns.flat_map { |pattern| choices.map { |candidate| pattern + [ candidate ] } }
+      # Patterns whose durations already exceed the bar are dropped as they
+      # are built. A bar that still has too many patterns is left to spacing.
+      choices_by_index = remaining.map { |index| known.key?(index) ? [ known[index] ] : candidates }
+      assignments = [ [ 0.0, [] ] ]
+      choices_by_index.each do |choices|
+        assignments = assignments.flat_map do |total, pattern|
+          choices.filter_map do |candidate|
+            next if total + candidate > measure_ticks + 0.5
+
+            [ total + candidate, pattern + [ candidate ] ]
+          end
+        end
+        return if assignments.length > TRIPLET_ASSIGNMENT_LIMIT
       end
+      assignments = assignments.map(&:last)
       solutions = assignments.filter_map do |assignment|
         candidate_durations = durations.dup
         remaining.each_with_index { |index, assignment_index| candidate_durations[index] = assignment[assignment_index] }
