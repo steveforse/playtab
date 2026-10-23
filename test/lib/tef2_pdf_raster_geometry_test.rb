@@ -121,9 +121,9 @@ class Tef2PdfRasterGeometryTest < ActiveSupport::TestCase
     large, small = call(:connected_components, binary, width, height).sort_by { |component| -component[:area] }
     assert_equal 250, large[:area]
     assert_equal 150, small[:area]
-    assert call(:unread_small_zero?, small, nil)
-    refute call(:unread_small_zero?, large, nil)
-    refute call(:unread_small_zero?, small, "0")
+    assert call(:unread_small_zero?, small, nil, binary, width, [])
+    refute call(:unread_small_zero?, large, nil, binary, width, [])
+    refute call(:unread_small_zero?, small, "0", binary, width, [])
   end
 
   test "a staff whose lines are broken by digit gaps and specks is found, and one pass keeps the other's staves" do
