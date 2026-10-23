@@ -62,6 +62,11 @@ module Tef2
     # Smallest ink area (pixels) of a glyph that OCR left unread and that is
     # still taken as a fret 0 (see unread_small_zero?).
     UNREAD_ZERO_MIN_AREA = 200
+    # Smallest hole (pixels) that counts in an unread glyph's ring test.
+    UNREAD_ZERO_HOLE_PX = 12
+    UNREAD_RING_MIN_AREA = 185
+    # Share of the glyph's width that its bottom rows must not fill to be a 1.
+    UNREAD_ONE_BASE_RATIO = 0.7
     # Chord-diagram grids, in PDF points: fret bars 8-24 pt wide, string bars
     # 18-30 pt tall, bars 3-8 pt apart, dots 1.5-6 pt across. The chord name is
     # read from the band 2-16 pt above the grid.
@@ -715,7 +720,7 @@ module Tef2
         value = gray_zero ? "0" : raster_component_value(raw_value, component, crop_y, line_pixels)
         # Small marks beside the staff (slurs, stems, scraps) read as 0 when
         # OCR leaves them unread, and each false 0 shifts its measure's grid.
-        if fallback_zero && unread_small_zero?(component, raw_value)
+        if fallback_zero && unread_small_zero?(component, raw_value, binary, crop_width, line_pixels.map { |line| line - crop_y })
           # A thin, hole-free mark of a 1 is too light to be a 0; a 1 is read as one.
           value = unread_one_shape?(component, binary, crop_width) ? "1" : nil
           fallback_zero = false
@@ -1017,7 +1022,10 @@ module Tef2
       notes.group_by { |note| note[:string] }.each_value do |string_notes|
         string_notes.sort_by { |note| note[:x] }.each_cons(2) do |source, target|
           next if source[:grace]
-          next unless source[:fallback_zero] && source[:fret].zero?
+          zero_origin = source[:fallback_zero] && source[:fret].zero?
+          # A 2 that OCR reads (not a fallback) is an origin when its slide stroke is drawn.
+          read_origin = !zero_origin && source[:fret] == 2 && !source[:fallback_zero]
+          next unless zero_origin || read_origin
           next unless target[:x] - source[:x] <= 24
           next unless target[:fret].positive? || target[:fallback_zero]
 
@@ -1025,7 +1033,7 @@ module Tef2
           target_x = (target[:x] / scale_x).round
           next unless raster_slide_stroke?(pixels, width, source_x, target_x, line_pixels[source[:string]])
 
-          source[:fret] = 2
+          source[:fret] = 2 if zero_origin
           source[:fallback_zero] = false
           source[:raster_slide] = true
         end
@@ -1183,7 +1191,7 @@ module Tef2
     # A 0 misread as 6, 8 or 9: one hole, tall and vertically centred (a 9's
     # hole sits high, a 6's low, and an 8 has two). Where a staff line
     # crosses the glyph, only strokes running straight through it count.
-    def ring_zero_shape?(component, binary, width, line_rows = [])
+    def ring_zero_shape?(component, binary, width, line_rows = [], min_hole_px: 1)
       grid = component[:height].times.map do |row|
         component[:width].times.map { |column| binary.getbyte((component[:y] + row) * width + component[:x] + column).zero? }
       end
@@ -1197,7 +1205,8 @@ module Tef2
           grid[row] = grid[row].each_index.map { |column| grid[above][column] && grid[below][column] }
         end
       end
-      holes = enclosed_regions(grid)
+      # A stray light pixel inside a stroke is a hole too small to be the zero's.
+      holes = enclosed_regions(grid).select { |hole| hole.length >= min_hole_px }
       return false unless holes.length == 1
 
       rows = holes.first.map(&:first)
@@ -1223,10 +1232,16 @@ module Tef2
       center < height * 0.4 && foot.all? { |row| row.rindex(true).nil? || row.rindex(true) < grid.first.length * 0.45 }
     end
 
-    # A glyph OCR left unread is taken as a 0 only when it has the ink of a
-    # full zero: about 260 pixels at 300 DPI, where small marks have far less.
-    def unread_small_zero?(component, raw_value)
-      raw_value.nil? && component[:area] < UNREAD_ZERO_MIN_AREA
+    # A glyph OCR left unread is taken as a 0 only when it has a zero's ring:
+    # a hole enclosed by its ink. Small marks (slurs, stems, scraps) have none;
+    # the ink area alone does not separate a small zero from them.
+    def unread_small_zero?(component, raw_value, binary, width, line_rows)
+      return false unless raw_value.nil? && component[:area] < UNREAD_ZERO_MIN_AREA
+
+      # Ink of a full zero, or a small glyph whose ring is a zero's (a lone
+      # ring of ink at least UNREAD_RING_MIN_AREA, so specks are not zeros).
+      !(component[:area] >= UNREAD_RING_MIN_AREA &&
+        ring_zero_shape?(component, binary, width, line_rows, min_hole_px: UNREAD_ZERO_HOLE_PX))
     end
 
     # The 1 of a fret that OCR leaves unread: narrow, with no hole in its ink.
@@ -1236,7 +1251,9 @@ module Tef2
       grid = component[:height].times.map do |row|
         component[:width].times.map { |column| binary.getbyte((component[:y] + row) * width + component[:x] + column).zero? }
       end
-      enclosed_regions(grid).empty?
+      # A 2 has no hole either, but its base is a stroke across the glyph.
+      base = grid.last(3).map { |row| row.count(true).fdiv(row.length) }.max
+      enclosed_regions(grid).empty? && base < UNREAD_ONE_BASE_RATIO
     end
 
     def zero_candidate?(component, crop_y, line_pixels)
@@ -1656,6 +1673,16 @@ module Tef2
           crop_x, crop_y, threshold)
       end
       unread.each_with_index { |index, position| values[index] = stacked[position] }
+      # Tesseract can miss a glyph inside a batch; a glyph still unread is read
+      # alone, so a neighbour in the batch does not decide its value.
+      unread.each do |index|
+        next unless values[index].nil?
+
+        alone = Array.new(1)
+        read_component_batch([ components[index] ], 0, alone, directory, original_pixels, original_width,
+          crop_x, crop_y, threshold)
+        values[index] = alone[0]
+      end
       values
     end
 
