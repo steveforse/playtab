@@ -306,8 +306,19 @@ module Tef2
                 xml.send("other-technical", "TEF right-hand fingering #{fingering}")
               elsif fingering.match?(/\A[A-Z]+\z/)
                 fingering.each_char { |value| xml.send("other-technical", "TEF fingering #{value}") }
-              else
+              elsif fingering.match?(/\A[1-4]\z/)
                 xml.fingering(fingering, enclosure: "circle")
+              else
+                # Several values on one note (a finger and a thumb, "34", "3T")
+                # are one fingering element each: the reader takes a single
+                # fretting finger 1-4 or the thumb "T" per element.
+                fingering.each_char do |value|
+                  if value.match?(/\A[1-4T]\z/)
+                    xml.fingering(value, enclosure: "circle")
+                  else
+                    xml.send("other-technical", "TEF fingering #{value}")
+                  end
+                end
               end
             end
             if source[:grace_note_technique] == "pull-off"

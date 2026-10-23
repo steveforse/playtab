@@ -82,6 +82,25 @@ class Tef2PdfMusicxmlBuilderTest < ActiveSupport::TestCase
       document.xpath("//measure[1]/note//other-technical").map(&:text)
   end
 
+  test "writes each finger of a stacked fingering as its own fingering element" do
+    xml = Tef2::PdfMusicxmlBuilder.build(
+      title: "Two fingers",
+      measures: 1,
+      notes: [ { measure: 0, position: 0, string: 0, fret: 0 }, { measure: 0, position: 256, string: 1, fret: 2 } ],
+      fingerings: [
+        { measure: 0, position: 0, string: 0, value: "3" },
+        { measure: 0, position: 0, string: 0, value: "4" },
+        { measure: 0, position: 256, string: 1, value: "3" },
+        { measure: 0, position: 256, string: 1, value: "M" }
+      ]
+    )
+    document = Nokogiri::XML(xml)
+
+    assert_equal [ "3", "4" ], document.xpath("//measure[1]/note[notations/technical/string='1']//technical/fingering").map(&:text)
+    assert_equal [ "3" ], document.xpath("//measure[1]/note[notations/technical/string='2']//technical/fingering").map(&:text)
+    assert_equal [ "TEF fingering M" ], document.xpath("//measure[1]/note[notations/technical/string='2']//other-technical").map(&:text)
+  end
+
   test "writes tuplet timing metadata on inferred silent triplet slots" do
     xml = Tef2::PdfMusicxmlBuilder.build(
       title: "Silent triplet",
