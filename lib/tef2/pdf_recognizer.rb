@@ -55,6 +55,7 @@ module Tef2
     BEAM_MAX_THICKNESS = 1.6
     FILLED_BEAM_LEVEL_GAP = 4.5
     TRIPLET_ASSIGNMENT_LIMIT = 16_384
+    PLAIN_TIME_DIGIT_SIZE = 14
     BEAM_MIN_LENGTH = 6
     MAX_STAFF_LINE_GAP = 24
     MAX_SYSTEM_EDGE_VARIANCE = 8
@@ -112,7 +113,7 @@ module Tef2
     SHARP_SIGN_WIDTHS = [ 211, 260 ].freeze
 
     class PageReceiver < PDF::Reader::PageTextReceiver
-      attr_reader :segments, :staff_rules, :barline_rects, :beam_rects, :time_signature_symbols, :smufl_time_symbols, :curve_boxes
+      attr_reader :segments, :staff_rules, :barline_rects, :beam_rects, :time_signature_symbols, :smufl_time_symbols, :plain_time_symbols, :curve_boxes
 
       def initialize
         super
@@ -129,6 +130,8 @@ module Tef2
         @flat_symbols = []
         @time_signature_symbols = []
         @smufl_time_symbols = []
+        # Guitar Pro prints the signature as two plain digits in a large size.
+        @plain_time_symbols = []
         @curve_boxes = []
         @pending = nil
         @subpath = nil
@@ -163,9 +166,11 @@ module Tef2
         super
         (first...@characters.length).each do |index|
           run = @characters[index]
-          next unless run.text.length == 1 && SMUFL_TIME_DIGITS.cover?(run.text.ord)
-
-          @smufl_time_symbols << { x: run.x, y: run.y, digit: run.text.ord - SMUFL_TIME_DIGITS.first }
+          if run.text.length == 1 && SMUFL_TIME_DIGITS.cover?(run.text.ord)
+            @smufl_time_symbols << { x: run.x, y: run.y, digit: run.text.ord - SMUFL_TIME_DIGITS.first }
+          elsif run.text.length == 1 && run.text.match?(/\A[2-9]\z/) && run.font_size.to_f >= PLAIN_TIME_DIGIT_SIZE
+            @plain_time_symbols << { x: run.x, y: run.y, digit: run.text.to_i }
+          end
         end
         return unless guitar_pro
 
@@ -223,6 +228,20 @@ module Tef2
 
       # A music-font signature (Bravura) prints each digit as its own SMuFL
       # glyph, so a stacked pair gives both numbers.
+      # A stacked pair of large plain digits (Guitar Pro's signature).
+      def plain_time_signature_markers
+        plain_time_symbols.combination(2).filter_map do |first, second|
+          next unless (second[:x] - first[:x]).abs <= 2
+          next unless (second[:y] - first[:y]).abs.between?(8, 16)
+
+          numerator, denominator = [ first, second ].sort_by { |symbol| -symbol[:y] }
+          next unless [ 2, 4, 8 ].include?(denominator[:digit])
+
+          { numerator: numerator[:digit], denominator: denominator[:digit],
+            x: (first[:x] + second[:x]) / 2.0, y: numerator[:y] }
+        end
+      end
+
       def smufl_time_signature_markers
         smufl_time_symbols.combination(2).filter_map do |first, second|
           next unless (second[:x] - first[:x]).abs <= 2
@@ -727,6 +746,7 @@ module Tef2
       detected_time_signature = receiver.respond_to?(:time_signature) ? receiver.time_signature : nil
       # A printed music-font signature gives both numbers, so the durations do not decide it.
       printed_signature = receiver.respond_to?(:smufl_time_signature_markers) ? receiver.smufl_time_signature_markers.first : nil
+      printed_signature ||= receiver.plain_time_signature_markers.first if receiver.respond_to?(:plain_time_signature_markers)
       detected_time_signature = if printed_signature
         printed_signature.slice(:numerator, :denominator)
       else
