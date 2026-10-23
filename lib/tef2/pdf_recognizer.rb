@@ -625,7 +625,7 @@ module Tef2
         endings: metadata[:endings],
         repeats: metadata[:repeats],
         lyrics: metadata[:lyrics],
-        techniques: metadata[:techniques],
+        techniques: slide_ins_on_notes(metadata[:techniques], notes),
         fingerings: metadata[:fingerings],
         ties: ties,
         warnings: warnings
@@ -747,6 +747,38 @@ module Tef2
     def segment_frame(page)
       box = page.rectangles[:CropBox]
       [ box.width - 5, box.height - 10 ]
+    end
+
+    # Compact slide notation "4/5" prints the target fret after a slash on the
+    # same string. The target is not a note of its own: it is the slide's end.
+    def slide_pairs(texts)
+      ordered = texts.sort_by { |item| [ item[:y], item[:x] ] }
+      ordered.each_cons(3).filter_map do |before, slash, target|
+        next unless single_digit_fret?(before) && slash[:text].strip.match?(%r{\A[/\\]\z}) && target[:text].match?(/\A\d{1,2}\z/)
+        next unless [ before, slash, target ].map { |item| item[:y] }.max - [ before, slash, target ].map { |item| item[:y] }.min <= 1.5
+
+        gap = target[:x] - before[:x]
+        [ before, target, slash[:text].strip ] if gap.between?(0, 12) && slash[:x] > before[:x] && slash[:x] < target[:x]
+      end
+    end
+
+    # A slide-in mark sits at the slot of its printed pair, and the rhythm pass
+    # can place the arrival note a step later. The arrival is the first note
+    # on that string at or after the mark, within one eighth, so the mark moves
+    # to that note; a mark with no such note is kept where it was printed.
+    def slide_ins_on_notes(techniques, notes)
+      techniques.map do |technique|
+        next technique unless technique[:type] == "slide-in"
+        next technique if notes.any? do |note|
+          note[:measure] == technique[:measure] && note[:string] == technique[:string] && note[:position] == technique[:position]
+        end
+
+        arrival = notes.select do |note|
+          note[:measure] == technique[:measure] && note[:string] == technique[:string] &&
+            note[:position].between?(technique[:position], technique[:position] + BeamRhythm::QUARTER_TICKS / 2)
+        end.min_by { |note| note[:position] }
+        arrival ? technique.merge(position: arrival[:position]) : technique
+      end
     end
 
     def merge_multi_digit_frets(texts)
@@ -1046,6 +1078,12 @@ module Tef2
         note_candidates = texts.select do |item|
           item[:x].between?(start + 10, finish - 2) && item[:y].between?(top - 5, bottom + 5)
         end
+        # A slide "4/5" is one note: the arrival fret 5 sits in the slot of 4.
+        slides = slide_pairs(texts).select { |before, _target, _slash| before[:x].between?(start + 10, finish - 2) }
+        slide_from = slides.map(&:first)
+        arrivals = slides.to_h { |before, target| [ target.object_id, before[:x] ] }
+        note_candidates = note_candidates.reject { |item| slide_from.any? { |from| from.equal?(item) } }
+          .map { |item| arrivals.key?(item.object_id) ? item.merge(x: arrivals[item.object_id]) : item }
         note_text = merge_multi_digit_frets(note_candidates).filter_map do |item|
           # The digit's centre is its baseline plus 3.6pt. Pick the string by
           # that centre: a producer that prints the digit above its line
@@ -2107,7 +2145,17 @@ module Tef2
     end
 
     def techniques_for_system(system, texts)
-      combined_marker_texts(texts).filter_map do |item|
+      slides = slide_pairs(texts).filter_map do |before, target, slash|
+        next unless near_system?(system, before[:x], before[:y], 42)
+
+        centre = target[:y] + 3.6
+        rows = 5.times.map { |index| system[:bottom] - index * (system[:bottom] - system[:top]) / 4.0 }
+        string = (0...5).min_by { |index| (centre - rows[index]).abs }
+        measure, position = measure_position(system, before[:x])
+        # A slide into the arrival note, as TEF's tef-slide marker: "/" from below, "\\" from above.
+        { measure: measure, position: position, string: string, type: "slide-in", label: slash, confidence: "high" }
+      end
+      slides + combined_marker_texts(texts).filter_map do |item|
         technique_items_for(item).filter_map do |label, x|
           technique = technique_type(label)
           next unless technique && near_system?(system, x, item[:y], 42)
