@@ -137,6 +137,24 @@ class Tef2PdfMusicxmlBuilderTest < ActiveSupport::TestCase
     assert_equal "0", document.at_xpath("//hammer-on[@type='start']/ancestor::note/notations/technical/fret").text
   end
 
+  test "a hammer-on whose next written note on its string is a grace note gets no stop" do
+    xml = Tef2::PdfMusicxmlBuilder.build(
+      title: "Grace stop",
+      tuning_label: "gDGBD",
+      measures: 1,
+      time_signature: { numerator: 4, denominator: 4 },
+      notes: [
+        { measure: 0, position: 0, string: 2, fret: 1 },
+        { measure: 0, position: 256, string: 2, fret: 3, grace_note_fret: 4, grace_note_technique: "pull-off" }
+      ],
+      techniques: [ { measure: 0, position: 0, string: 2, type: "hammer-on", label: "H" } ]
+    )
+    document = Nokogiri::XML(xml)
+
+    assert_equal 0, document.xpath("//hammer-on").length
+    assert_equal 3, document.xpath("//note[notations/technical/string='3']").length
+  end
+
   test "collapses duplicate same-kind technique marks on one note into a single span" do
     xml = Tef2::PdfMusicxmlBuilder.build(
       title: "Duplicate hammer marks",

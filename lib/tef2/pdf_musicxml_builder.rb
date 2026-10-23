@@ -399,6 +399,9 @@ module Tef2
         end
         next unless following
         next if following[:measure] - current[:measure] > MAX_TECHNIQUE_MEASURE_GAP
+        # A grace note on this string written before the stop would be the
+        # next written note there, so the stop could not end on its target.
+        next if grace_before_stop?(notes, current, following)
         next if technique[:type] == "hammer-on" && current[:fret] >= following[:fret]
         next if technique[:type] == "pull-off" && current[:fret] <= following[:fret]
 
@@ -414,6 +417,19 @@ module Tef2
         add_technique(result, note_key(following), xml_type: xml_type, marker_type: "stop", label: "")
       end
       result
+    end
+
+    # Whether a grace note on the start's string is written after the start
+    # and no later than the stop's event.
+    def grace_before_stop?(notes, current, following)
+      start = [ current[:measure], current[:position] ]
+      stop = [ following[:measure], following[:position] ]
+      notes.any? do |note|
+        next false unless note[:string] == current[:string] && note[:grace_note_fret]
+
+        at = [ note[:measure], note[:position] ]
+        (at <=> start) == 1 && (at <=> stop) != 1
+      end
     end
 
     def printed_markers_by_note(score, notes)
