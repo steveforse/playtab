@@ -469,7 +469,9 @@ end
     assert_equal "FOGGY MOUNTAIN BREAKDOWN", score[:title]
     assert_equal "gDGBD", score[:tuning_label]
     assert_equal({ numerator: 2, denominator: 4 }, score[:time_signature])
-    assert_equal 99, score[:measures]
+    # 100 printed bars: page 3's last system has a bar line under "Em" that a
+    # tie crosses (checked at 250 DPI); earlier passes missed it and counted 99.
+    assert_equal 100, score[:measures]
     assert_operator score[:notes].length, :>, 0
     notes_for = ->(measure) {
       score[:notes].select { |note| note[:measure] == measure }.map { |note| [ note[:string], note[:fret] ] }
