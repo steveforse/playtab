@@ -1314,7 +1314,8 @@ module Tef2
         next unless (x1 - x0).abs <= 1.0 && (high - low) >= 8
         next unless low.between?(system[:bottom] - 35, system[:bottom] - 8)
 
-        { x: (x0 + x1) / 2.0, base: low }
+        # A stem that does not reach the staff is a half note's stub.
+        { x: (x0 + x1) / 2.0, base: low, half: high <= system[:bottom] - 8 }
       end
 
       beams = receiver.subpaths.filter_map do |subpath|
@@ -1345,7 +1346,9 @@ module Tef2
 
         beam[:top]
       end
-      [ levels.sort.chunk_while { |a, b| b - a <= 1.0 }.count, 2 ].min
+      count = [ levels.sort.chunk_while { |a, b| b - a <= 1.0 }.count, 2 ].min
+      # A beamless stub that starts well below the staff is a half note (-1).
+      count.zero? && stem[:half] ? -1 : count
     end
 
     # Assigns onsets for one measure's notes. Beam counts give durations that

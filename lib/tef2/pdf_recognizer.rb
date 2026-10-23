@@ -1253,14 +1253,16 @@ module Tef2
         next unless (x1 - x2).abs <= 0.8
 
         low, high = [ y1, y2 ].minmax
-        next unless low.between?(top - 30, top - 6) && high >= top - 1
+        next unless low.between?(top - 30, top - 6) && (high >= top - 1 || high <= top - 6)
 
-        { x: (x1 + x2) / 2.0, low: low }
+        # A stem that does not reach the staff is a half note's stub.
+        { x: (x1 + x2) / 2.0, low: low, half: high <= top - 6 }
       end
     end
 
     # The stem nearest the event gives a count of 0 (a quarter), or 1 when a
-    # flag (a small curve at the stem's end) is printed. No stem gives nil.
+    # flag (a small curve at the stem's end) is printed; a stub that starts
+    # well below the staff is a half (-1). No stem gives nil.
     def stem_beam_count(x, stems, curve_boxes)
       stem = stems.select { |candidate| (candidate[:x] - x).abs <= 6 }.min_by { |candidate| (candidate[:x] - x).abs }
       return unless stem
@@ -1268,6 +1270,8 @@ module Tef2
       flag = curve_boxes.any? do |box|
         box[:width].to_f <= 8 && (box[:x] - stem[:x]).abs <= 6 && box[:y].between?(stem[:low] - 3, stem[:low] + 5)
       end
+      return -1 if stem[:half]
+
       flag ? 1 : 0
     end
 
