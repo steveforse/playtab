@@ -5,8 +5,16 @@ module Tef2
   # exports) and the vector route (Guitar Pro exports). A note with no beam is
   # a quarter, one beam an eighth, two beams a sixteenth; the caller supplies
   # each event's beam_count (nil when no stem was found).
+  #
+  # A bar with some known and some unknown (nil) counts keeps every known
+  # duration and infers only the unknown ones: they must fill the time left by
+  # the known onsets, and the x gaps choose among the assignments that do. A
+  # bar with nothing known, or one whose unknown counts cannot be placed,
+  # falls back as before (see beam_rhythm_positions).
   module BeamRhythm
     QUARTER_TICKS = 256
+    # Most assignments of unknown counts that inferred_beam_durations ranks.
+    INFERRED_BEAM_ASSIGNMENTS = 4096
 
     private
 
@@ -14,6 +22,14 @@ module Tef2
     # measure, so a caller can fall back to another rhythm source otherwise.
     def beam_rhythm_positions(left, right, events, measure_ticks, full_measure: false)
       return if events.empty?
+
+      if mixed_beam_counts?(events) && !late_start?(left, right, events)
+        known_ticks = known_beam_ticks(events)
+        if known_ticks < measure_ticks
+          durations = inferred_beam_durations(events, measure_ticks)
+          return positions_from_durations(durations) if durations
+        end
+      end
 
       # A missing beam is a quarter note in the tablature PDFs produced by
       # TablEdit. Keeping these events in the beam pass is important: mixed
@@ -47,6 +63,79 @@ module Tef2
         cursor += duration
       end
       positions
+    end
+
+    # Some events have a detected beam count and some do not (nil).
+    def mixed_beam_counts?(events)
+      events.any? { |event| event[:beam_count].nil? } && events.any? { |event| !event[:beam_count].nil? }
+    end
+
+    # Beams never start a bar late; a late first note keeps the leading-rest
+    # rule of the all-counts path.
+    def late_start?(left, right, events)
+      events.first[:x] - left > (right - left) * 0.35
+    end
+
+    def known_beam_ticks(events)
+      events.sum { |event| event[:beam_count].nil? ? 0 : QUARTER_TICKS / (2**event[:beam_count]) }
+    end
+
+    # Durations for every event of a bar with some counts unknown. Known
+    # counts are fixed; each unknown one is a quarter, eighth or sixteenth
+    # (count 0, 1, 2). The assignments that fill the measure are ranked by the
+    # x-gap pattern, and only a unique best one is used. Returns nil when there
+    # is none, or when it is not unique (symmetric gaps), so the bar is spaced.
+    def inferred_beam_durations(events, measure_ticks)
+      candidates = events.map { |event| event[:beam_count].nil? ? [ 0, 1, 2 ] : [ event[:beam_count] ] }
+      return if candidates.reduce(1) { |size, choices| size * choices.length } > INFERRED_BEAM_ASSIGNMENTS
+
+      assignments = candidates.reduce([ [] ]) do |acc, choices|
+        acc.flat_map { |partial| choices.map { |count| partial + [ count ] } }
+      end
+      solutions = assignments.filter_map do |counts|
+        durations = counts.map { |count| QUARTER_TICKS / (2**count) }
+        next unless durations.sum == measure_ticks
+
+        [ durations, gap_pattern_error(durations, events) ]
+      end
+      return if solutions.empty?
+
+      best_error = solutions.min_by(&:last).last
+      winners = solutions.select { |solution| solution.last == best_error }
+      winners.length == 1 ? winners.first.first : nil
+    end
+
+    # When the assignments cannot be ranked, the unknown events share the time
+    # the known onsets leave, in proportion to the x gap after each of them
+    # (an onset is printed in proportion to the duration before it). Shares
+    # are on the sixteenth grid; the last unknown event takes the remainder.
+    def proportional_beam_durations(events, measure_ticks)
+      durations = events.map { |event| event[:beam_count].nil? ? nil : QUARTER_TICKS / (2**event[:beam_count]) }
+      unknown = durations.each_index.select { |index| durations[index].nil? }
+      remaining = measure_ticks - durations.compact.sum
+      return if remaining <= 0 || unknown.empty?
+
+      gaps = events.each_cons(2).map { |first, second| second[:x] - first[:x] }
+      mean_gap = gaps.sum.fdiv(gaps.length)
+      weights = unknown.map { |index| index < gaps.length ? gaps[index] : mean_gap }
+      return unless weights.all?(&:positive?)
+
+      grid = QUARTER_TICKS / 8
+      shares = weights.map { |weight| ((weight / weights.sum) * remaining / grid).round * grid }
+      shares[-1] += remaining - shares.sum
+      return if shares.any? { |share| share < grid }
+
+      unknown.zip(shares) { |index, share| durations[index] = share }
+      durations
+    end
+
+    def positions_from_durations(durations)
+      cursor = 0
+      durations.map do |duration|
+        position = cursor
+        cursor += duration
+        position
+      end
     end
 
     # TablEdit's horizontal spacing is not perfectly linear. When a measure
