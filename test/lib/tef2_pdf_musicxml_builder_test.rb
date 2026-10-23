@@ -82,6 +82,25 @@ class Tef2PdfMusicxmlBuilderTest < ActiveSupport::TestCase
       document.xpath("//measure[1]/note//other-technical").map(&:text)
   end
 
+  test "writes each finger of a stacked fingering as its own fingering element" do
+    xml = Tef2::PdfMusicxmlBuilder.build(
+      title: "Two fingers",
+      measures: 1,
+      notes: [ { measure: 0, position: 0, string: 0, fret: 0 }, { measure: 0, position: 256, string: 1, fret: 2 } ],
+      fingerings: [
+        { measure: 0, position: 0, string: 0, value: "3" },
+        { measure: 0, position: 0, string: 0, value: "4" },
+        { measure: 0, position: 256, string: 1, value: "3" },
+        { measure: 0, position: 256, string: 1, value: "M" }
+      ]
+    )
+    document = Nokogiri::XML(xml)
+
+    assert_equal [ "3", "4" ], document.xpath("//measure[1]/note[notations/technical/string='1']//technical/fingering").map(&:text)
+    assert_equal [ "3" ], document.xpath("//measure[1]/note[notations/technical/string='2']//technical/fingering").map(&:text)
+    assert_equal [ "TEF fingering M" ], document.xpath("//measure[1]/note[notations/technical/string='2']//other-technical").map(&:text)
+  end
+
   test "writes tuplet timing metadata on inferred silent triplet slots" do
     xml = Tef2::PdfMusicxmlBuilder.build(
       title: "Silent triplet",
@@ -135,6 +154,24 @@ class Tef2PdfMusicxmlBuilderTest < ActiveSupport::TestCase
     assert_equal 1, document.xpath("//hammer-on[@type='start']").length
     assert_equal 1, document.xpath("//hammer-on[@type='stop']").length
     assert_equal "0", document.at_xpath("//hammer-on[@type='start']/ancestor::note/notations/technical/fret").text
+  end
+
+  test "a hammer-on whose next written note on its string is a grace note gets no stop" do
+    xml = Tef2::PdfMusicxmlBuilder.build(
+      title: "Grace stop",
+      tuning_label: "gDGBD",
+      measures: 1,
+      time_signature: { numerator: 4, denominator: 4 },
+      notes: [
+        { measure: 0, position: 0, string: 2, fret: 1 },
+        { measure: 0, position: 256, string: 2, fret: 3, grace_note_fret: 4, grace_note_technique: "pull-off" }
+      ],
+      techniques: [ { measure: 0, position: 0, string: 2, type: "hammer-on", label: "H" } ]
+    )
+    document = Nokogiri::XML(xml)
+
+    assert_equal 0, document.xpath("//hammer-on").length
+    assert_equal 3, document.xpath("//note[notations/technical/string='3']").length
   end
 
   test "collapses duplicate same-kind technique marks on one note into a single span" do

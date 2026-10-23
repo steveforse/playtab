@@ -260,6 +260,11 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
   - Done (2026-10-22, #415): preserve GP album/instructions in MusicXML miscellaneous fields, show imported drum lane names, and report directional TEF slide loss.
   - Editor parity survey: [Guitar Pro 8 feature comparison](docs/design/guitar-pro-8-parity-survey.md). First slice: pick direction on the tablature surface (it is already editable in Music Notation as Up bow / Down bow, Alt+U/Alt+D); import mapping and MusicXML/TEF export already exist. Follow with one tested feature family per slice.
 
+- [ ] **42. Glyph classifier trained on our paired PDFs** — `feature/pdf-glyph-model` (candidate, user 2026-10-23)
+  - Off-the-shelf optical music recognition (Audiveris, oemer, research transformers; commercial scanners) reads standard notation, not banjo tab, so it is at most a second opinion on the notation staves Guitar Pro prints above the tab.
+  - Our own labelled data is the asset: ~300 TablEdit and 129 Guitar Pro files paired with their PDFs give tens of thousands of glyphs with known answers (digits, zeros split by staff lines, rests, flags, stems and beam patterns). Train a small classifier on those to replace Tesseract on scans (the remaining misreads are zeros read as 8/4, 3 read as 1, rests read as 7) and to flag notes where the classifier and the rules disagree, like the red uncertain frets.
+  - Cost: a Python/ONNX runtime in the import path, strict train/score splits (never train on the tuning or held-out scoring files), and a labelling pipeline from the evaluator's note alignment. Start with a measured trial on scans, after the rule-based layout work (time signatures, notation staves, rhythm above the staff).
+
 ## Already completed
 
 - Native Ruby TEF2 and TablEdit TEF3 import with bounded validation and explicit unsupported-feature warnings.

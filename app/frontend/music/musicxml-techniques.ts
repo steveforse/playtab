@@ -283,15 +283,21 @@ export function markFifthStringNeckNotes(tab: model.Staff, staffIndex: number, m
   }
 }
 
-export function applyTechniques(score: model.Score, tab: model.Staff, staffIndex: number, markers: Marker[]) {
+// A mark that cannot be attached is skipped and described in the returned
+// diagnostics, so one malformed technique never refuses the whole import.
+export function applyTechniques(score: model.Score, tab: model.Staff, staffIndex: number, markers: Marker[]): string[] {
+  const diagnostics: string[] = [];
+  const reject = (marker: Marker, reason: string) => {
+    diagnostics.push(`${marker.kind} could not be attached (bar ${marker.bar + 1}, string ${marker.string}, fret ${marker.fret}): ${reason}`);
+  };
   // MusicXML assigns string/fret after Beat.addNote; its lookup remains empty.
   for (const bar of tab.bars) for (const voice of bar.voices) for (const beat of voice.beats) {
     beat.noteStringLookup.clear();
     for (const note of beat.notes) if (note.isStringed) beat.noteStringLookup.set(note.string, note);
   }
-  const pending = new Map<string, model.Note>();
+  const pending = new Map<string, { from: model.Note; marker: Marker }>();
   const silent: model.Note[] = [];
-  const spans: { from: model.Note; to: model.Note; label: string }[] = [];
+  const spans: { from: model.Note; to: model.Note; label: string; marker: Marker }[] = [];
   const targetKey = (marker: Marker) => [marker.part, marker.bar, marker.tick, marker.staff, marker.voice,
     marker.string, marker.fret, marker.ghost, marker.grace].join(':');
   const handOrder = (marker: Marker) => marker.kind === 'fingering' ? 0
@@ -338,7 +344,8 @@ export function applyTechniques(score: model.Score, tab: model.Staff, staffIndex
       continue;
     }
     if (notes.length !== 1) {
-      throw new Error(`Cannot uniquely locate a MusicXML technique note (bar ${marker.bar + 1}, tick ${marker.tick}, string ${marker.string}, fret ${marker.fret}, matches ${notes.length}).`);
+      reject(marker, notes.length ? `${notes.length} notes match, so none is chosen` : 'no note matches');
+      continue;
     }
     const note = notes[0];
     if (marker.kind === 'playtab-bend') {
@@ -360,7 +367,10 @@ export function applyTechniques(score: model.Score, tab: model.Staff, staffIndex
     if (marker.kind === 'fingering') {
       // MusicXML's numeric fretting-hand fingers are not piano finger numbers.
       const finger = Number(marker.number);
-      if (!Number.isInteger(finger) || finger < 1 || finger > 4) throw new Error('Preview supports fretting-hand fingers 1–4.');
+      if (!Number.isInteger(finger) || finger < 1 || finger > 4) {
+        reject(marker, 'the preview supports fretting-hand fingers 1–4');
+        continue;
+      }
       note.leftHandFinger = finger;
       const annotation = ['①', '②', '③', '④'][finger - 1];
       note.beat.text = [note.beat.text, annotation].filter(Boolean).join(' ');
@@ -424,31 +434,46 @@ export function applyTechniques(score: model.Score, tab: model.Staff, staffIndex
     }
     const key = `${marker.voice}:${marker.string}:${marker.kind}:${marker.number}`;
     if (marker.type === 'start') {
-      if (pending.has(key)) throw new Error('Overlapping MusicXML technique starts.');
-      pending.set(key, note);
+      if (pending.has(key)) {
+        reject(marker, 'it starts while an earlier one on this string is still open');
+        continue;
+      }
+      pending.set(key, { from: note, marker });
     } else if (marker.type === 'stop') {
-      const from = pending.get(key);
-      if (!from) throw new Error('Unpaired MusicXML technique stop.');
+      const open = pending.get(key);
+      if (!open) {
+        reject(marker, 'it has no start');
+        continue;
+      }
       pending.delete(key);
+      const from = open.from;
       let next = from.beat.nextBeat;
       while (next && !next.notes.some(n => n.string === from.string)) next = next.nextBeat;
-      if (!next?.notes.includes(note)) throw new Error('Technique must end on the next note on the same string.');
-      if (marker.kind === 'pull-off' ? from.fret <= note.fret : from.fret >= note.fret) throw new Error('Technique direction disagrees with the frets.');
+      if (!next?.notes.includes(note)) {
+        reject(open.marker, 'it does not end on the next note on its string');
+        continue;
+      }
+      if (marker.kind === 'pull-off' ? from.fret <= note.fret : from.fret >= note.fret) {
+        reject(open.marker, 'its frets run the wrong way');
+        continue;
+      }
       from.isHammerPullOrigin = true;
       from.beat.noteStringLookup.set(from.string, from);
       note.beat.noteStringLookup.set(note.string, note);
-      spans.push({ from, to: note, label: marker.kind === 'pull-off' ? 'PO' : 'H' });
-    } else throw new Error('Unsupported MusicXML technique marker.');
+      spans.push({ from, to: note, label: marker.kind === 'pull-off' ? 'PO' : 'H', marker: open.marker });
+    } else reject(marker, 'the marker type is not supported');
   }
-  if (pending.size) throw new Error('Unpaired MusicXML technique start.');
+  for (const { marker } of pending.values()) reject(marker, 'it has no stop');
   // Marked last so the notes are still found by their written noteheads.
   for (const note of silent) {
     note.isGhost = true;
     (note as SilentNote).playtabSilent = true;
   }
   score.finish(new Settings());
-  for (const { from, to } of spans) {
-    if (from.hammerPullDestination !== to) throw new Error('Technique connection could not be preserved.');
+  for (const span of [...spans]) {
+    if (span.from.hammerPullDestination === span.to) continue;
+    reject(span.marker, 'the score does not keep the connection');
+    spans.splice(spans.indexOf(span), 1);
   }
   // Version-pinned renderer bridge: custom slur text is internal in 1.8.4.
   // Main-thread rendering preserves it; workers do not serialize this field.
@@ -466,6 +491,7 @@ export function applyTechniques(score: model.Score, tab: model.Staff, staffIndex
       .sort((a, b) => b.fromNote.string - a.fromNote.string);
     for (const segment of slides.slice(1)) segment.text = '';
   }
+  return diagnostics;
 }
 
 // alphaTab 1.8.4's internal SlurSegmentKind.LegatoSlide.

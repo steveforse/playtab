@@ -1,4 +1,4 @@
-import { importer, model, Settings } from '@coderline/alphatab';
+import { importer, model } from '@coderline/alphatab';
 import { extractTechniques, applyTechniques, markFifthStringNeckNotes, applyPaletteMarks, applyGradualTempos } from './musicxml-techniques';
 import { MAX_MEASURES, MAX_MUSICXML_BYTES, normalizeScore, pitch as notePitch, type ImportedScoreDocument, type Score } from './score';
 import { createSourceIdentityMap, reconcileSourceIdentityMap, sourceBeatIdsByAddress, type IdentityCarry, type SourceIdentityMap } from './source-identity';
@@ -19,6 +19,8 @@ export type TimedLyric = { measure: number; beat: number; text: string };
 export type ChordDiagramPreview = { name: string; strings: number[]; firstFret: number; barreFrets: number[] };
 export type MusicXmlPreview = {
   id: string;
+  // Marks that could not be attached and were skipped, one line each.
+  importDiagnostics?: string[];
   // Why the score cannot be edited (it has no five-string banjo part).
   readOnlyReason?: string;
   // The MusicXML part id of each track (the main part first).
@@ -265,9 +267,9 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
   if (tab.tuning.length === 5 && !drums(track) && !chosenSounds.includes(sourcePartIds[parts.get(track)!] ?? '')) configureImportedPlayback(track);
   configureJumps(score);
   score.title = (score.title.trim() || filename.replace(/\.(musicxml|xml)$/i, '')).slice(0, 160);
-  applyTechniques(score, tab, originalStaffIndex, partMarkers(track));
-  // Other instruments are shown and played as they are; one whose marks
-  // cannot be placed keeps its notes without them.
+  const importDiagnostics = applyTechniques(score, tab, originalStaffIndex, partMarkers(track));
+  // Other instruments are shown and played as they are; a mark that cannot
+  // be placed is skipped with a diagnostic, as on the main part.
   for (const other of score.tracks.slice(1)) {
     const otherTab = other.staves.find(s => s.tuning.length > 0);
     if (!otherTab) continue;
@@ -281,11 +283,7 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
     tabOnly(otherTab);
     labelDrumLanes(other, otherTab);
     attachClefs(other, otherTab);
-    try {
-      applyTechniques(score, otherTab, staffIndex, partMarkers(other));
-    } catch {
-      score.finish(new Settings());
-    }
+    importDiagnostics.push(...applyTechniques(score, otherTab, staffIndex, partMarkers(other)));
   }
   applyPaletteMarks(tab, techniques.paletteMarks);
   applyGradualTempos(score, techniques.gradualTempos);
@@ -315,7 +313,7 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
   // A drum part's notation staff, derived from its lanes; last, so nothing above sees it.
   addPercussionStaves(score);
   return {
-    id: previewId(), source, filename, sourceFormat, score, tuningLabel, readOnlyReason,
+    id: previewId(), source, filename, sourceFormat, score, tuningLabel, readOnlyReason, importDiagnostics,
     partIds: score.tracks.map(candidate => sourcePartIds[parts.get(candidate)!] ?? ''),
     partOrder: score.tracks.map(candidate => parts.get(candidate)!),
     lyricsSection: techniques.lyricsSection, timedLyrics: timedLyricEntries, chordDiagrams: diagramEntries,
@@ -331,7 +329,7 @@ export function toImportedScoreDocument(preview: MusicXmlPreview, warnings: stri
     sourceName: preview.filename.slice(0, 160),
     sourceFormat: preview.sourceFormat,
     source: preview.source,
-    warnings,
+    warnings: [...warnings, ...(preview.importDiagnostics ?? [])],
   };
 }
 
