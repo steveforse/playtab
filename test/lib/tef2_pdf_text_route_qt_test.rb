@@ -6,7 +6,8 @@ require "tef2/pdf_recognizer"
 class Tef2PdfTextRouteQtTest < ActiveSupport::TestCase
   Point = Struct.new(:x, :y)
   IdentityState = Struct.new(:matrix) do
-    def ctm_transform_point(x, y)
+    def ctm_transform_point(x, y = nil)
+      x, y = x.x, x.y if y.nil?
       Point.new(x, y)
     end
   end

@@ -995,7 +995,7 @@ class Tef2PdfRecognizerTest < ActiveSupport::TestCase
   test "page receiver records transformed line pairs" do
     receiver = Tef2::PdfRecognizer::PageReceiver.new
     state = Object.new
-    state.define_singleton_method(:ctm_transform_point) { |x, y| Struct.new(:x, :y).new(x + 2, y + 3) }
+    state.define_singleton_method(:ctm_transform_point) { |x, y = nil| x, y = x.x, x.y if y.nil?; Struct.new(:x, :y).new(x + 2, y + 3) }
     state.define_singleton_method(:trm_transform_point) do |point, y = nil|
       x = point.respond_to?(:x) ? point.x : point
       y = point.respond_to?(:y) ? point.y : y
