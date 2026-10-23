@@ -64,7 +64,9 @@ module Tef2
     UNREAD_ZERO_MIN_AREA = 200
     # Smallest hole (pixels) that counts in an unread glyph's ring test.
     UNREAD_ZERO_HOLE_PX = 12
-    UNREAD_RING_MIN_AREA = 185
+    UNREAD_RING_MIN_AREA = 150
+    # How far a small ring's centre may sit from a string line (pixels).
+    UNREAD_ZERO_LINE_PX = 3
     # Share of the glyph's width that its bottom rows must not fill to be a 1.
     UNREAD_ONE_BASE_RATIO = 0.7
     # Chord-diagram grids, in PDF points: fret bars 8-24 pt wide, string bars
@@ -1238,9 +1240,11 @@ module Tef2
     def unread_small_zero?(component, raw_value, binary, width, line_rows)
       return false unless raw_value.nil? && component[:area] < UNREAD_ZERO_MIN_AREA
 
-      # Ink of a full zero, or a small glyph whose ring is a zero's (a lone
-      # ring of ink at least UNREAD_RING_MIN_AREA, so specks are not zeros).
-      !(component[:area] >= UNREAD_RING_MIN_AREA &&
+      # Ink of a full zero, or a small glyph whose ring is a zero's: a ring of
+      # at least UNREAD_RING_MIN_AREA, centred on a string line, as a fret is.
+      center = component[:y] + component[:height] / 2.0
+      on_line = line_rows.any? { |line| (center - line).abs <= UNREAD_ZERO_LINE_PX }
+      !(component[:area] >= UNREAD_RING_MIN_AREA && on_line &&
         ring_zero_shape?(component, binary, width, line_rows, min_hole_px: UNREAD_ZERO_HOLE_PX))
     end
 
