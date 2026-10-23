@@ -424,29 +424,40 @@ module Tef2
       # therefore top-to-bottom within each page.
       systems.sort_by! { |system| [ system[:page], -system[:top] ] }
       partial = pages.any? { |page| page[:systems].length < page[:staff_groups].to_i }
-      if systems.empty? || partial
-        vector_page = pages.any? { |page| page[:segments].any? }
-        if vector_page
-          # A page can contain a selectable title or footer while the staff
-          # itself is drawn as paths. Fall back whenever vector geometry is
-          # present, not only when the whole page has no text layer.
-          require "tef2/pdf_vector_recognizer"
-          begin
-            return PdfVectorRecognizer.recognize(data, filename: filename)
-          rescue Error
-            # Image-only PDFs can expose incidental path data (for example
-            # image masks) without exposing vector staff geometry. Let the
-            # raster recognizer handle those pages after this probe fails.
-          end
-        end
-        require "tef2/pdf_raster_recognizer"
-        return PdfRasterRecognizer.recognize(data, filename: filename)
-      end
+      return recognize_without_text_systems(data, filename, pages) if systems.empty? || partial
 
-      build_score(pages, systems, filename, time_signature: time_signature)
+      begin
+        build_score(pages, systems, filename, time_signature: time_signature)
+      rescue Error => e
+        # Staff lines found on the text layer with no note digits on them
+        # (a drawn staff with its frets as paths) are read by the other routes.
+        raise unless e.message == "No tablature notes were recognized."
+
+        recognize_without_text_systems(data, filename, pages)
+      end
     end
 
     private
+
+    # The vector route for a page with drawn staff geometry, then the raster route.
+    def recognize_without_text_systems(data, filename, pages)
+      vector_page = pages.any? { |page| page[:segments].any? }
+      if vector_page
+        # A page can contain a selectable title or footer while the staff
+        # itself is drawn as paths. Fall back whenever vector geometry is
+        # present, not only when the whole page has no text layer.
+        require "tef2/pdf_vector_recognizer"
+        begin
+          return PdfVectorRecognizer.recognize(data, filename: filename)
+        rescue Error
+          # Image-only PDFs can expose incidental path data (for example
+          # image masks) without exposing vector staff geometry. Let the
+          # raster recognizer handle those pages after this probe fails.
+        end
+      end
+      require "tef2/pdf_raster_recognizer"
+      PdfRasterRecognizer.recognize(data, filename: filename)
+    end
 
     def build_score(pages, systems, filename, time_signature:, raster: false)
       notes = []
@@ -1064,9 +1075,12 @@ module Tef2
 
         top = candidate.first[0]
         bottom = candidate.last[0]
-        collect_bars = lambda do |source|
+        # A filled barline (a Quartz rectangle) can stop a little short of the
+        # staff's outer lines; the tolerance scales with the line spacing.
+        spacing = (bottom - top) / 4.0
+        collect_bars = lambda do |source, tolerance = 1|
           source.filter_map do |x1, y1, x2, y2|
-            next unless (x1 - x2).abs < 0.8 && [ y1, y2 ].min <= top + 1 && [ y1, y2 ].max >= bottom - 1
+            next unless (x1 - x2).abs < 0.8 && [ y1, y2 ].min <= top + tolerance && [ y1, y2 ].max >= bottom - tolerance
 
             x = (x1 + x2) / 2.0
             next if !x.between?(start - 2, start + 6) && run_texts.any? do |item|
@@ -1079,7 +1093,7 @@ module Tef2
         # A filled rectangle beside a stroke is the same barline; a repeat
         # pair at the system edge is still two real bars.
         stroke_bars = collect_bars.call(segments)
-        rect_bars = unmatched_barline_rects(collect_bars.call(barline_rects), stroke_bars)
+        rect_bars = unmatched_barline_rects(collect_bars.call(barline_rects, [ 1, spacing * 0.15 ].max), stroke_bars)
         raw_bars = (stroke_bars + rect_bars).sort
         repeat_barlines = repeat_barlines(raw_bars, curve_boxes, top, bottom, start, finish)
         # A printed barline can be two (TablEdit) or three (thick-thin
