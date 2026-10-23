@@ -61,7 +61,20 @@ describe('MusicXML annotation boundaries', () => {
     const marker = { part: 0, bar: 99, tick: 0, staff: 0, voice: '1', string: 5, fret: 0, kind: 'fifth-neck', type: '', number: '' };
     markFifthStringNeckNotes(staff, 0, [marker]);
     expect(staff.bars).toEqual([]);
-    expect(() => applyTechniques(score, staff, 0, [{ ...marker, kind: 'fingering', number: '1' }])).toThrow('Cannot uniquely locate a MusicXML technique note');
+    expect(applyTechniques(score, staff, 0, [{ ...marker, kind: 'fingering', number: '1' }])).toEqual([expect.stringContaining('no note matches')]);
+  });
+
+  it('skips a technique that matches two notes, without choosing one', () => {
+    const twin = { string: 4, fret: 0, isStringed: true, isGhost: false, beat: null as unknown };
+    const beat: any = { playbackStart: 0, notes: [twin, { ...twin }], nextBeat: null, noteStringLookup: new Map() };
+    twin.beat = beat;
+    const tab: any = { tuning: [62, 59, 55, 50, 67], bars: [{ voices: [{ beats: [beat] }] }] };
+    const score: any = { finish: () => {} };
+    const diagnostics = applyTechniques(score, tab, 0, [
+      { bar: 0, tick: 0, staff: 0, voice: '1', string: 2, fret: 0, kind: 'fingering', type: '', number: '1' } as any,
+    ]);
+    expect(diagnostics).toEqual([expect.stringContaining('2 notes match, so none is chosen')]);
+    expect(beat.notes).toHaveLength(2);
   });
 });
 

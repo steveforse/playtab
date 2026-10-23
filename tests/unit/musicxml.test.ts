@@ -351,15 +351,21 @@ describe('MusicXML preview', () => {
     expect(origin?.hammerPullDestination?.fret).toBe(3);
     expect(notes.find(note => note.isGhost)?.isHammerPullOrigin).not.toBe(true);
   });
-  it('rejects unpaired and wrong-direction techniques', () => {
-    expect(() => readMusicXml(techniques.replace('<pull-off type="stop"/>', ''), 'bad.xml')).toThrow('Unpaired');
-    expect(() => readMusicXml(techniques.replaceAll('pull-off', 'hammer-on'), 'bad.xml')).toThrow('direction');
-    expect(() => readMusicXml(techniques.replace('<hammer-on type="start">H</hammer-on>', ''), 'bad.xml')).toThrow('Unpaired');
-    expect(() => readMusicXml(techniques.replace('<hammer-on type="stop"/>', '<hammer-on type="start"/>'), 'bad.xml')).toThrow('Overlapping');
-    const delayedStop = techniques
-      .replace('<hammer-on type="stop"/>', '')
-      .replace('<pull-off type="stop"/>', '<hammer-on type="stop"/><pull-off type="stop"/>');
-    expect(() => readMusicXml(delayedStop, 'bad.xml')).toThrow('next note');
+  it('skips unpaired, overlapping, wrong-direction and misplaced techniques, keeping the notes', () => {
+    const cases: [string, string][] = [
+      [techniques.replace('<pull-off type="stop"/>', ''), 'no stop'],
+      [techniques.replaceAll('pull-off', 'hammer-on'), 'wrong way'],
+      [techniques.replace('<hammer-on type="start">H</hammer-on>', ''), 'no start'],
+      [techniques.replace('<hammer-on type="stop"/>', '<hammer-on type="start"/>'), 'still open'],
+      [techniques
+        .replace('<hammer-on type="stop"/>', '')
+        .replace('<pull-off type="stop"/>', '<hammer-on type="stop"/><pull-off type="stop"/>'), 'next note'],
+    ];
+    for (const [source, reason] of cases) {
+      const preview = readMusicXml(source, 'bad.xml');
+      expect(preview.importDiagnostics?.join('\n')).toContain(reason);
+      expect(preview.score.tracks[0].staves[0].bars[0].voices[0].beats.flatMap(beat => beat.notes).length).toBeGreaterThan(0);
+    }
   });
 
 
@@ -383,14 +389,16 @@ describe('MusicXML preview', () => {
       return { score, tab, from };
     };
     const disconnected = makeModel(false);
-    expect(() => applyTechniques(disconnected.score, disconnected.tab, 0, [marker, stop] as any)).toThrow('connection could not');
+    expect(applyTechniques(disconnected.score, disconnected.tab, 0, [marker, stop] as any))
+      .toEqual([expect.stringContaining('does not keep the connection')]);
     const connected = makeModel(true, true);
-    applyTechniques(connected.score, connected.tab, 0, [marker, stop] as any);
+    expect(applyTechniques(connected.score, connected.tab, 0, [marker, stop] as any)).toEqual([]);
     expect(connected.from.effectSlur.segments[0].text).toBe('H');
     const missing = makeModel(false);
-    expect(() => applyTechniques(missing.score, missing.tab, 0, [{ ...marker, fret: 9 }] as any)).toThrow('uniquely');
+    expect(applyTechniques(missing.score, missing.tab, 0, [{ ...marker, fret: 9 }] as any)).toEqual([expect.stringContaining('no note matches')]);
     const invalidFinger = makeModel(false);
-    expect(() => applyTechniques(invalidFinger.score, invalidFinger.tab, 0, [{ ...marker, kind: 'fingering', type: '', number: '5' }] as any)).toThrow('fingers 1–4');
+    expect(applyTechniques(invalidFinger.score, invalidFinger.tab, 0, [{ ...marker, kind: 'fingering', type: '', number: '5' }] as any))
+      .toEqual([expect.stringContaining('fingers 1–4')]);
     const tefFinger = makeModel(false);
     applyTechniques(tefFinger.score, tefFinger.tab, 0, [{ ...marker, kind: 'tef-fingering', type: '', number: '9' }] as any);
     expect(tefFinger.from.beat.text).toBe('TEF 9');
@@ -443,7 +451,8 @@ describe('MusicXML preview', () => {
     const document = toImportedScoreDocument({ score: { title: 'A'.repeat(200) }, filename: 'B'.repeat(200), sourceFormat: 'tef', source: '<score-partwise/> ' } as any, ['warning']);
     expect(document).toMatchObject({ version: 2, kind: 'musicxml', title: 'A'.repeat(160), sourceName: 'B'.repeat(160), sourceFormat: 'tef', warnings: ['warning'] });
   });
-  it('rejects technique markers with unsupported types', () => {
-    expect(() => readMusicXml(techniques.replace('<hammer-on type="start">H</hammer-on>', '<hammer-on type="continue">H</hammer-on>'), 'bad-type.xml')).toThrow('Unsupported');
+  it('skips technique markers with unsupported types', () => {
+    const preview = readMusicXml(techniques.replace('<hammer-on type="start">H</hammer-on>', '<hammer-on type="continue">H</hammer-on>'), 'bad-type.xml');
+    expect(preview.importDiagnostics?.join('\n')).toContain('not supported');
   });
 });
