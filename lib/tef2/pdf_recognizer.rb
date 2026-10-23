@@ -625,7 +625,7 @@ module Tef2
         endings: metadata[:endings],
         repeats: metadata[:repeats],
         lyrics: metadata[:lyrics],
-        techniques: metadata[:techniques],
+        techniques: slide_ins_on_notes(metadata[:techniques], notes),
         fingerings: metadata[:fingerings],
         ties: ties,
         warnings: warnings
@@ -759,6 +759,25 @@ module Tef2
 
         gap = target[:x] - before[:x]
         [ before, target, slash[:text].strip ] if gap.between?(0, 12) && slash[:x] > before[:x] && slash[:x] < target[:x]
+      end
+    end
+
+    # A slide-in mark sits at the slot of its printed pair, and the rhythm pass
+    # can place the arrival note a step later. The arrival is the first note
+    # on that string at or after the mark, within one eighth, so the mark moves
+    # to that note; a mark with no such note is kept where it was printed.
+    def slide_ins_on_notes(techniques, notes)
+      techniques.map do |technique|
+        next technique unless technique[:type] == "slide-in"
+        next technique if notes.any? do |note|
+          note[:measure] == technique[:measure] && note[:string] == technique[:string] && note[:position] == technique[:position]
+        end
+
+        arrival = notes.select do |note|
+          note[:measure] == technique[:measure] && note[:string] == technique[:string] &&
+            note[:position].between?(technique[:position], technique[:position] + BeamRhythm::QUARTER_TICKS / 2)
+        end.min_by { |note| note[:position] }
+        arrival ? technique.merge(position: arrival[:position]) : technique
       end
     end
 
