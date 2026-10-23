@@ -246,6 +246,13 @@ module Tef2
         { numerator: numerator_value, denominator: denominator_value }
       end
 
+      # PageState#ctm_transform_point(x, y) truncates both coordinates to
+      # integers, which flattens a thin rectangle (a 0.5 pt beam) to zero
+      # height. A Point argument keeps the fractions.
+      def ctm_point(x, y)
+        state.ctm_transform_point(PDF::Reader::Point.new(x.to_f, y.to_f))
+      end
+
       def begin_new_subpath(x, y)
         point = state.ctm_transform_point(x, y)
         @pending = [ point.x, point.y ]
@@ -268,7 +275,7 @@ module Tef2
       def append_rectangle(x, y, width, height)
         @pending = nil
         @subpath = [ [ x, y ], [ x + width, y ], [ x + width, y + height ], [ x, y + height ] ].map do |px, py|
-          point = state.ctm_transform_point(px, py)
+          point = ctm_point(px, py)
           [ point.x, point.y ]
         end
       end
