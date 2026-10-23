@@ -1,4 +1,4 @@
-import { importer, model, Settings } from '@coderline/alphatab';
+import { importer, model } from '@coderline/alphatab';
 import { extractTechniques, applyTechniques, markFifthStringNeckNotes, applyPaletteMarks, applyGradualTempos } from './musicxml-techniques';
 import { MAX_MEASURES, MAX_MUSICXML_BYTES, normalizeScore, pitch as notePitch, type ImportedScoreDocument, type Score } from './score';
 import { createSourceIdentityMap, reconcileSourceIdentityMap, sourceBeatIdsByAddress, type IdentityCarry, type SourceIdentityMap } from './source-identity';
@@ -268,8 +268,8 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
   configureJumps(score);
   score.title = (score.title.trim() || filename.replace(/\.(musicxml|xml)$/i, '')).slice(0, 160);
   const importDiagnostics = applyTechniques(score, tab, originalStaffIndex, partMarkers(track));
-  // Other instruments are shown and played as they are; one whose marks
-  // cannot be placed keeps its notes without them.
+  // Other instruments are shown and played as they are; a mark that cannot
+  // be placed is skipped with a diagnostic, as on the main part.
   for (const other of score.tracks.slice(1)) {
     const otherTab = other.staves.find(s => s.tuning.length > 0);
     if (!otherTab) continue;
@@ -283,11 +283,7 @@ export function readMusicXml(source: string, filename: string, sourceFormat: Mus
     tabOnly(otherTab);
     labelDrumLanes(other, otherTab);
     attachClefs(other, otherTab);
-    try {
-      importDiagnostics.push(...applyTechniques(score, otherTab, staffIndex, partMarkers(other)));
-    } catch {
-      score.finish(new Settings());
-    }
+    importDiagnostics.push(...applyTechniques(score, otherTab, staffIndex, partMarkers(other)));
   }
   applyPaletteMarks(tab, techniques.paletteMarks);
   applyGradualTempos(score, techniques.gradualTempos);
