@@ -1684,7 +1684,7 @@ module Tef2
 
         alone = Array.new(1)
         read_component_batch([ components[index] ], 0, alone, directory, original_pixels, original_width,
-          crop_x, crop_y, threshold)
+          crop_x, crop_y, threshold, psm: "10")
         values[index] = alone[0]
       end
       values
@@ -1748,7 +1748,7 @@ module Tef2
     end
 
     def read_component_batch(batch, first_index, values, directory, original_pixels, original_width, crop_x, crop_y,
-                             threshold)
+                             threshold, psm: "6")
       tile_width = 80
       tile_height = 80
       atlas_width = tile_width
@@ -1772,7 +1772,7 @@ module Tef2
         .resize(2.0, kernel: :nearest)
         .write_to_file(image_path)
       output, _error, status = PdfCommand.capture3(
-        "tesseract", image_path, "stdout", "--psm", "6", "tsv"
+        "tesseract", image_path, "stdout", "--psm", psm, "tsv"
       )
       return unless status.success?
 
