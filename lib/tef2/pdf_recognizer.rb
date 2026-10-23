@@ -1067,10 +1067,14 @@ module Tef2
         # staff line.
         staff_ys = (0..4).map { |line| top - (top - bottom) * line / 4.0 }
         filled_beams = beam_rects.reject { |_x1, y, _x2, _y2| staff_ys.any? { |staff_y| (y - staff_y).abs <= 0.6 } }
+        stems = stem_marks(segments, top)
         events.each do |event|
           stroke_count = beam_count_for_event(event[:x], segments, top)
+          filled = stroke_count.nil? ? filled_beam_count(event[:x], filled_beams, top) : nil
           event[:stroke_beam_count] = stroke_count
-          event[:beam_count] = stroke_count || filled_beam_count(event[:x], filled_beams, top)
+          event[:filled_beam] = !filled.nil?
+          # A stem with no beam is a quarter, or an eighth with a flag.
+          event[:beam_count] = stroke_count || filled || stem_beam_count(event[:x], stems, curve_boxes)
         end
         events.each { |event| event[:dotted] = event[:notes].any? { |note| note[:dotted] } }
         silent_stems = silent_stem_positions(segments, top, start, finish, events)
@@ -1241,6 +1245,32 @@ module Tef2
       [ unique_sorted(lines, 1.5).length, 2 ].min
     end
 
+    # A stem runs from the rhythm band up into the staff: a vertical stroke
+    # that ends a few points below the staff's lowest line and reaches into
+    # the staff. A barline runs the full staff height, so it is not a stem.
+    def stem_marks(segments, top)
+      segments.filter_map do |x1, y1, x2, y2|
+        next unless (x1 - x2).abs <= 0.8
+
+        low, high = [ y1, y2 ].minmax
+        next unless low.between?(top - 30, top - 6) && high >= top - 1
+
+        { x: (x1 + x2) / 2.0, low: low }
+      end
+    end
+
+    # The stem nearest the event gives a count of 0 (a quarter), or 1 when a
+    # flag (a small curve at the stem's end) is printed. No stem gives nil.
+    def stem_beam_count(x, stems, curve_boxes)
+      stem = stems.select { |candidate| (candidate[:x] - x).abs <= 6 }.min_by { |candidate| (candidate[:x] - x).abs }
+      return unless stem
+
+      flag = curve_boxes.any? do |box|
+        box[:width].to_f <= 8 && (box[:x] - stem[:x]).abs <= 6 && box[:y].between?(stem[:low] - 3, stem[:low] + 5)
+      end
+      flag ? 1 : 0
+    end
+
     # Filled beams are flat bars one level per beam, the levels a few points
     # apart. The closest group of levels to the staff is the event's beam; a
     # bar further off is a stub or a flag, not a beam.
@@ -1304,7 +1334,7 @@ module Tef2
     # duration pattern and retain the triplet metadata for MusicXML.
     # Events read a filled beam where no stroke gave a count.
     def filled_beam_used?(events)
-      events.any? { |event| event.key?(:stroke_beam_count) && event[:stroke_beam_count].nil? && event[:beam_count] }
+      events.any? { |event| event[:filled_beam] }
     end
 
     # A raster bar is beam-timed only when every note has a stem reading and
