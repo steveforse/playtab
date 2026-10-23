@@ -36,6 +36,15 @@ module Tef2
     # longest unbroken stretch can be short. Used when it finds more staves;
     # five evenly spaced rows are still required.
     RELAXED_LINE_RUN_RATIO = 0.05
+    # Stems and beams at 300 DPI: a stem hangs at least RASTER_STEM_MIN_PX
+    # below the staff, a beam row spans RASTER_BEAM_EXTENT_PX across it.
+    RASTER_STEM_MIN_PX = 20
+    RASTER_BEAM_EXTENT_PX = 10
+    RASTER_RUN_LIMIT_PX = 40
+    RASTER_STEM_START_PX = 30
+    RASTER_BEAM_GAP_PX = 3
+    RASTER_STAFF_EDGE_PX = 3
+    RASTER_HALF_STUB_PX = 20
     MAX_COMPONENT_WIDTH = 35
     MIN_COMPONENT_HEIGHT = 7
     MAX_COMPONENT_HEIGHT = 42
@@ -450,6 +459,7 @@ module Tef2
         line_pixels, bars, page, scale_x, scale_y, directory, texts: texts, technique_read: technique_read,
         ocr_threshold: ocr_threshold
       )
+      raster_beam_counts!(system[:events], pixels, width, height, pixel_bottom, scale_x)
       raster_technique_texts = technique_read.value
       raster_fingering_texts = raster_fingering_texts(
         pixels, width, height, x0, pixel_bottom, page, scale_x, scale_y
@@ -774,6 +784,71 @@ module Tef2
         end
       end
       events
+    end
+
+    # Each event's beam count, read from the stem that hangs below the bottom
+    # staff line (see raster_beam_count). Nil where no stem is found.
+    def raster_beam_counts!(events, pixels, width, height, pixel_bottom, scale_x)
+      events.each do |event|
+        event[:beam_count] = raster_beam_count(pixels, width, height, (event[:x] / scale_x).round, pixel_bottom)
+      end
+    end
+
+    # The beams that cross a stem's tail give the note value: none is a
+    # quarter, one an eighth, two a sixteenth (the vector route's reading).
+    def raster_beam_count(pixels, width, height, x_px, pixel_bottom)
+      stem = raster_stem(pixels, width, height, x_px, pixel_bottom)
+      return unless stem
+
+      column, top, tail = stem
+      # The staff line's anti-aliased edge spans the stem's width and is no beam.
+      beam_rows = ([ top, pixel_bottom + RASTER_STAFF_EDGE_PX ].max..tail).select do |y|
+        raster_run_length(pixels, width, column, y, -1) + raster_run_length(pixels, width, column, y, 1) >= RASTER_BEAM_EXTENT_PX
+      end
+      # A beam's rows can fade within its thickness; rows this close are one beam.
+      levels = beam_rows.chunk_while { |a, b| b - a <= RASTER_BEAM_GAP_PX + 1 }.count
+      # A half note's stem is a short stub that starts well below the staff; a
+      # quarter's runs up through the staff, so a stub with no beam is a half.
+      return -1 if levels.zero? && top - pixel_bottom >= RASTER_HALF_STUB_PX
+      [ levels, 2 ].min
+    end
+
+    # The stem nearest a note's expected stem column: a dark run that starts
+    # below the bottom staff line (a stem can start a few rows under its
+    # fret digit) and is at least RASTER_STEM_MIN_PX long.
+    def raster_stem(pixels, width, height, x_px, pixel_bottom)
+      stems = ((x_px - 2)..(x_px + 30)).filter_map do |column|
+        next unless column.between?(0, width - 1)
+
+        top = ((pixel_bottom + 1)..(pixel_bottom + RASTER_STEM_START_PX)).find do |y|
+          raster_dark?(pixels, width, column, y) && raster_column_run(pixels, width, column, y, height) >= RASTER_STEM_MIN_PX
+        end
+        next unless top
+
+        [ column, top, top + raster_column_run(pixels, width, column, top, height) - 1 ]
+      end
+      stems.min_by { |column, _top, _tail| (column - (x_px + 6)).abs }
+    end
+
+    # The dark rows running down from y in one column.
+    def raster_column_run(pixels, width, column, y, height)
+      length = 0
+      length += 1 while y + length < height && raster_dark?(pixels, width, column, y + length)
+      length
+    end
+
+    def raster_dark?(pixels, width, x, y)
+      pixels.getbyte(y * width + x) < DARK_PIXEL
+    end
+
+    def raster_run_length(pixels, width, x, y, step)
+      length = 0
+      x += step
+      while x.between?(0, width - 1) && length < RASTER_RUN_LIMIT_PX && raster_dark?(pixels, width, x, y)
+        length += 1
+        x += step
+      end
+      length
     end
 
     def gray_grace_items(components, values, glyph_groups, glyph_values, crop_x, crop_y, line_pixels, scale_x, scale_y, page,
