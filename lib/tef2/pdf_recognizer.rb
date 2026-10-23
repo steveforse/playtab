@@ -484,10 +484,12 @@ module Tef2
           rhythm_positions ||= if dotted_indices.empty? && triplet_starts.empty?
             # Filled beams are used only when every note of the bar has a count
             # from them, and only when they time the bar; otherwise the
-            # stroke-only reading stands. A raster bar keeps horizontal spacing
-            # unless its stems fit the bar (see raster_beams_unfit?).
+            # stroke-only reading stands. A raster bar with a stem-less note
+            # keeps horizontal spacing: the shared pass would read that note's
+            # unknown duration as a quarter. Other bars use the shared partial
+            # inference (BeamRhythm) for their unknown counts.
             filled_bar = filled_beam_used?(timed_events) && events.all? { |event| event[:beam_count] }
-            unless raster && raster_beams_unfit?(timed_events, measure_ticks)
+            unless raster && timed_events.any? { |event| event[:notes].any? && event[:beam_count].nil? }
               beam_rhythm_positions(left, right, filled_bar ? timed_events : stroke_only_events(timed_events), measure_ticks,
                 full_measure: raster) ||
                 (filled_bar && beam_rhythm_positions(left, right, stroke_only_events(timed_events), measure_ticks))
@@ -1346,13 +1348,6 @@ module Tef2
     # Events read a filled beam where no stroke gave a count.
     def filled_beam_used?(events)
       events.any? { |event| event[:filled_beam] }
-    end
-
-    # A raster bar is beam-timed only when every note has a stem reading and
-    # the known durations fill the bar exactly; otherwise spacing times it.
-    def raster_beams_unfit?(events, measure_ticks)
-      events.any? { |event| event[:notes].any? && event[:beam_count].nil? } ||
-        events.sum { |event| QUARTER_TICKS / (2**event[:beam_count].to_i) } != measure_ticks
     end
 
     def stroke_only_events(events)
