@@ -983,6 +983,9 @@ module Tef2
       system[:gp_rests] = texts.select { |item| band.call(item) && item[:size].to_f.between?(19.5, 20.5) && %w[Q P R].include?(item[:text]) }
                                .map { |item| { x: item[:x], beam_count: { "Q" => 1, "P" => 0, "R" => 2 }[item[:text]] } }
       flags = texts.select { |item| band.call(item) && item[:size].to_f.between?(18.5, 19.5) && item[:text] == "L" }.map { |item| item[:x] }
+      # Hollow noteheads: A (size 23) is a half, = (size 23) a whole.
+      hollow = texts.select { |item| band.call(item) && item[:size].to_f.between?(22.5, 23.5) && %w[A =].include?(item[:text]) }
+                    .map { |item| { x: item[:x], beam_count: item[:text] == "A" ? -1 : -2 } }
       counts = system[:events].to_h do |event|
         count = beam_count_for_event(event[:x], segments, partner[:top]) ||
                 beam_count_for_event(event[:x], segments, partner[:bottom] + ABOVE_STAFF_TOP_OFFSET) ||
@@ -990,7 +993,11 @@ module Tef2
                 filled_or_nil(event[:x], filled, partner[:bottom] + ABOVE_STAFF_TOP_OFFSET) ||
                 stem_beam_count(event[:x], below_stems, curve_boxes) ||
                 stem_beam_count(event[:x], above_stems, curve_boxes)
-        count = 1 if count == 0 && flags.any? { |x| (x - event[:x]).abs <= 4 }
+        # A flag on a stem with no beam: one flag is one level, two flags two.
+        flag_count = flags.count { |x| (x - event[:x]).abs <= 4 }
+        count = [ flag_count, 2 ].min if count == 0 && flag_count.positive?
+        head = hollow.find { |item| (item[:x] - event[:x]).abs <= 4 }
+        count = head[:beam_count] if head
         [ event.object_id, count ]
       end
       system[:bars].each_cons(2) do |left, right|
