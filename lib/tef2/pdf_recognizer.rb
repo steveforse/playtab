@@ -25,6 +25,12 @@ module Tef2
     POSITION_LEFT_MARGIN_RATIO = 0.08
     POSITION_RIGHT_MARGIN_RATIO = 0.02
     STAFF_LINE_LENGTH = 60
+    # A fallback route's reading must have this many notes per staff system the
+    # text route found, or it is not taken as the page's tablature.
+    MIN_NOTES_PER_FALLBACK_SYSTEM = 8
+    # The text route's own reading needs this many notes per staff system (on
+    # pages with more than one system).
+    MIN_NOTES_PER_TEXT_SYSTEM = 3
     # A filled rectangle this narrow and this tall is read as a barline.
     BARLINE_MAX_WIDTH = 3.0
     BARLINE_MIN_HEIGHT = 20.0
@@ -424,29 +430,55 @@ module Tef2
       # therefore top-to-bottom within each page.
       systems.sort_by! { |system| [ system[:page], -system[:top] ] }
       partial = pages.any? { |page| page[:systems].length < page[:staff_groups].to_i }
-      if systems.empty? || partial
-        vector_page = pages.any? { |page| page[:segments].any? }
-        if vector_page
-          # A page can contain a selectable title or footer while the staff
-          # itself is drawn as paths. Fall back whenever vector geometry is
-          # present, not only when the whole page has no text layer.
-          require "tef2/pdf_vector_recognizer"
-          begin
-            return PdfVectorRecognizer.recognize(data, filename: filename)
-          rescue Error
-            # Image-only PDFs can expose incidental path data (for example
-            # image masks) without exposing vector staff geometry. Let the
-            # raster recognizer handle those pages after this probe fails.
-          end
-        end
-        require "tef2/pdf_raster_recognizer"
-        return PdfRasterRecognizer.recognize(data, filename: filename)
-      end
+      return checked_fallback(data, filename, pages, systems) if systems.empty? || partial
 
-      build_score(pages, systems, filename, time_signature: time_signature)
+      begin
+        score = build_score(pages, systems, filename, time_signature: time_signature)
+        # Staves read with a handful of notes are not tablature: refuse them,
+        # as with none.
+        raise Error, "No tablature notes were recognized." if systems.length > 1 && score[:notes].length < systems.length * MIN_NOTES_PER_TEXT_SYSTEM
+
+        score
+      rescue Error => e
+        # Staff lines found on the text layer with no note digits on them
+        # (a drawn staff with its frets as paths) are read by the other routes.
+        raise unless e.message == "No tablature notes were recognized."
+
+        checked_fallback(data, filename, pages, systems)
+      end
     end
 
     private
+
+    # A fallback reading with a handful of notes is an empty import, not a
+    # reading of the page's tablature: it is refused with the text route's error.
+    def checked_fallback(data, filename, pages, systems)
+      fallback = recognize_without_text_systems(data, filename, pages)
+      required = MIN_NOTES_PER_FALLBACK_SYSTEM * [ systems.length, 1 ].max
+      raise Error, "No tablature notes were recognized." if fallback[:notes].length < required
+
+      fallback
+    end
+
+    # The vector route for a page with drawn staff geometry, then the raster route.
+    def recognize_without_text_systems(data, filename, pages)
+      vector_page = pages.any? { |page| page[:segments].any? }
+      if vector_page
+        # A page can contain a selectable title or footer while the staff
+        # itself is drawn as paths. Fall back whenever vector geometry is
+        # present, not only when the whole page has no text layer.
+        require "tef2/pdf_vector_recognizer"
+        begin
+          return PdfVectorRecognizer.recognize(data, filename: filename)
+        rescue Error
+          # Image-only PDFs can expose incidental path data (for example
+          # image masks) without exposing vector staff geometry. Let the
+          # raster recognizer handle those pages after this probe fails.
+        end
+      end
+      require "tef2/pdf_raster_recognizer"
+      PdfRasterRecognizer.recognize(data, filename: filename)
+    end
 
     def build_score(pages, systems, filename, time_signature:, raster: false)
       notes = []
@@ -1064,9 +1096,12 @@ module Tef2
 
         top = candidate.first[0]
         bottom = candidate.last[0]
-        collect_bars = lambda do |source|
+        # A filled barline (a Quartz rectangle) can stop a little short of the
+        # staff's outer lines; the tolerance scales with the line spacing.
+        spacing = (bottom - top) / 4.0
+        collect_bars = lambda do |source, tolerance = 1|
           source.filter_map do |x1, y1, x2, y2|
-            next unless (x1 - x2).abs < 0.8 && [ y1, y2 ].min <= top + 1 && [ y1, y2 ].max >= bottom - 1
+            next unless (x1 - x2).abs < 0.8 && [ y1, y2 ].min <= top + tolerance && [ y1, y2 ].max >= bottom - tolerance
 
             x = (x1 + x2) / 2.0
             next if !x.between?(start - 2, start + 6) && run_texts.any? do |item|
@@ -1079,7 +1114,7 @@ module Tef2
         # A filled rectangle beside a stroke is the same barline; a repeat
         # pair at the system edge is still two real bars.
         stroke_bars = collect_bars.call(segments)
-        rect_bars = unmatched_barline_rects(collect_bars.call(barline_rects), stroke_bars)
+        rect_bars = unmatched_barline_rects(collect_bars.call(barline_rects, [ 1, spacing * 0.15 ].max), stroke_bars)
         raw_bars = (stroke_bars + rect_bars).sort
         repeat_barlines = repeat_barlines(raw_bars, curve_boxes, top, bottom, start, finish)
         # A printed barline can be two (TablEdit) or three (thick-thin
@@ -1091,6 +1126,14 @@ module Tef2
         # stub between its strokes is no measure: no measure is that narrow.
         bars = chained_unique_sorted(raw_bars, BARLINE_CLUSTER_GAP)
         bars = without_closing_double_bar_strokes(bars)
+        # The clef and time signature come before a forward repeat sign: the
+        # stretch from the staff's left edge to that sign is no measure when no
+        # fret digit is printed in it.
+        if bars.length >= 3 && repeat_barlines(raw_bars, curve_boxes, top, bottom, start, finish).any? do |repeat|
+          repeat[:direction] == "forward" && (repeat[:boundary] - bars[1]).abs < 3
+        end && texts.none? { |item| item[:x].between?(bars[0] + 2, bars[1] - 2) && item[:y].between?(top - 5, bottom + 5) && item[:text].match?(/\A\(?\d{1,2}\)?\z/) && item[:size].to_f <= fret_size.to_f * 1.2 }
+          bars = bars.drop(1)
+        end
         if bars.length < 2
           cursor += 5
           next
@@ -1247,7 +1290,7 @@ module Tef2
       circles = circle_centers_for(curve_boxes).select do |x, y|
         x.between?(start - 20, finish + 20) && y.between?(top - 2, bottom + 2)
       end
-      bars.each_cons(2).filter_map do |left, right|
+      pairs = bars.each_cons(2).filter_map do |left, right|
         next unless (right - left).between?(1.0, 4.5)
 
         pair = [ left, right ]
@@ -1259,7 +1302,20 @@ module Tef2
         next unless direction
 
         { boundary: pair.sum / 2.0, direction: direction }
-      end.uniq
+      end
+      # A repeat sign whose bar and thin stroke merged into one stroke has no
+      # pair; its dots are read against that single stroke.
+      singles = bars.filter_map do |bar|
+        next if pairs.any? { |found| (found[:boundary] - bar).abs < 6 }
+
+        direction = if repeat_dots?(circles, [ bar, bar ], side: :right)
+          "forward"
+        elsif repeat_dots?(circles, [ bar, bar ], side: :left)
+          "backward"
+        end
+        { boundary: bar, direction: direction } if direction
+      end
+      (pairs + singles).uniq.sort_by { |found| found[:boundary] }
     end
 
     # Every system of a page asks for the same page's circles, so the centers
