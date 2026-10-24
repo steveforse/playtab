@@ -1434,7 +1434,8 @@ module Tef2
 
         result << {
           page: 0, top: top, bottom: bottom, bars: bars, repeat_barlines: repeat_barlines,
-          events: events, silent_stems: silent_stems, segments: segments, curve_boxes: curve_boxes, texts: texts
+          events: events, silent_stems: silent_stems, segments: segments, curve_boxes: curve_boxes, texts: texts,
+          beam_rects: beam_rects
         }
         cursor += 5
       end
@@ -1955,8 +1956,17 @@ module Tef2
       end.uniq
     end
 
+    def cover?(x1, x2, y, item)
+      (y - item[:y]).abs <= 14 && [ x1, x2 ].min <= item[:x] + 3 && [ x1, x2 ].max >= item[:x] - 3
+    end
+
     def triplet_marker_label?(system, item, events, left, right)
       return false unless item[:text].to_s.strip == "3" && item[:x].between?(left - 8, right + 8)
+      # A triplet's "3" sits on its beam (a stroke or a filled bar that covers it):
+      # a fingering "3" has none.
+      beam = Array(system[:segments]).any? { |x1, y1, x2, y2| (y1 - y2).abs < 0.8 && (x2 - x1).abs >= 6 && cover?(x1, x2, y1, item) } ||
+             Array(system[:beam_rects]).any? { |x1, y1, x2, _y2| (x2 - x1).abs >= 6 && cover?(x1, x2, y1, item) }
+      return false unless beam
 
       top = system[:top].to_f
       bottom = system.fetch(:bottom, top).to_f

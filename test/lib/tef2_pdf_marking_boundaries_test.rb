@@ -37,7 +37,9 @@ class Tef2PdfMarkingBoundariesTest < ActiveSupport::TestCase
   end
 
   test "fingerings reject triplet numerals remote rows distant columns and missing notes" do
-    score_system = system(events: [ 10, 35, 60 ].map { |x| { x: x, notes: [ { x: x, y: 120, string: 0, fret: 2 } ] } })
+    # The triplet's beam lies under the "3" (x 35) and spans its group.
+    score_system = system(events: [ 10, 35, 60 ].map { |x| { x: x, notes: [ { x: x, y: 120, string: 0, fret: 2 } ] } },
+                          segments: [ [ 25, 84, 45, 84 ] ])
     labels = [ { text: "3", x: 35, y: 80 }, { text: "T", x: 10, y: 50 },
                { text: "T", x: 200, y: 80 }, { text: "T", x: 90, y: 80 }, { text: "I", x: 10, y: 80 } ]
     marks = call(:fingerings_for_system, score_system, labels)

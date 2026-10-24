@@ -755,18 +755,19 @@ class Tef2PdfRecognizerTest < ActiveSupport::TestCase
     assert_equal [ { x: 22.75, y: 90.625 } ], recognizer.send(:curve_dot_centers, dot_boxes)
     assert_empty recognizer.send(:curve_dot_centers, [ { x: 1, y: 1, width: 2, height: 2 } ])
 
-    triplet_system = { top: 100, texts: [ { x: 30, y: 70, text: "3" } ] }
+    triplet_system = { top: 100, texts: [ { x: 30, y: 70, text: "3" } ], segments: [ [ 15, 78, 50, 78 ] ] }
     triplet_events = [
       { x: 20, notes: [ { string: 0 } ] }, { x: 30, notes: [ { string: 0 } ] },
       { x: 40, notes: [ { string: 1 } ] }, { x: 60, notes: [ { string: 2 } ] }
     ]
     assert_equal [ 0 ], recognizer.send(:triplet_event_starts, triplet_system, triplet_events, 0, 100)
     assert_empty recognizer.send(:triplet_event_starts, { top: 100, texts: [] }, triplet_events, 0, 100)
+    assert_empty recognizer.send(:triplet_event_starts, { top: 100, texts: triplet_system[:texts] }, triplet_events, 0, 100)
     assert_equal [ 0, 256, 341, 427, 512, 768 ], recognizer.send(
       :triplet_rhythm_positions,
       [ 10, 20, 30, 40, 50, 60 ].map { |x| { x: x } }, 1024, [ 1 ]
     )
-    tail_system = { top: 100, bottom: 130, texts: [ { x: 95, y: 155, text: "3" } ] }
+    tail_system = { top: 100, bottom: 130, texts: [ { x: 95, y: 155, text: "3" } ], segments: [ [ 85, 146, 105, 146 ] ] }
     tail_events = [
       { x: 20, notes: [ { string: 0 } ] }, { x: 40, notes: [ { string: 0 } ] },
       { x: 60, notes: [ { string: 1 } ] }, { x: 80, notes: [ { string: 2 } ] }

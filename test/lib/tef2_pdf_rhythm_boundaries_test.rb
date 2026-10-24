@@ -90,11 +90,13 @@ class Tef2PdfRhythmBoundariesTest < ActiveSupport::TestCase
   test "printed durations keep a trailing triplet marker within the available events" do
     score_system = { bars: [ 0, 100 ], top: 90, bottom: 130, events: events([ 10, 20, 30 ]),
                      texts: [ { text: "3", x: 40, y: 70 } ] }
-    assert_in_delta 512 + 256 / 3.0, call(:printed_duration, score_system, 0, 100), 0.001
-    assert_equal [ 0 ], call(:triplet_event_starts, score_system.merge(texts: [ { text: "3", x: 20, y: 70 } ]), score_system[:events], 0, 100)
-    assert_empty call(:triplet_event_starts, score_system.merge(texts: [ { text: "3", x: 0, y: 70 } ]), score_system[:events], 0, 100)
+    beamed = score_system.merge(segments: [ [ 0, 78, 60, 78 ] ])
+    assert_in_delta 512 + 256 / 3.0, call(:printed_duration, beamed, 0, 100), 0.001
+    assert_equal [ 0 ], call(:triplet_event_starts, beamed.merge(texts: [ { text: "3", x: 20, y: 70 } ]), score_system[:events], 0, 100)
+    assert_empty call(:triplet_event_starts, beamed.merge(texts: [ { text: "3", x: 0, y: 70 } ]), score_system[:events], 0, 100)
     missing_notes = score_system[:events].map { |event| event.merge(notes: []) }
-    assert_empty call(:triplet_event_starts, score_system.merge(texts: [ { text: "3", x: 20, y: 70 } ]), missing_notes, 0, 100)
+    assert_empty call(:triplet_event_starts, beamed.merge(texts: [ { text: "3", x: 20, y: 70 } ]), missing_notes, 0, 100)
+    assert_empty call(:triplet_event_starts, score_system.merge(texts: [ { text: "3", x: 20, y: 70 } ]), score_system[:events], 0, 100)
   end
 
   test "rhythm fallback rejects equal triplet solutions and dotted patterns without a usable pair" do
