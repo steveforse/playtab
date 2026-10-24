@@ -60,6 +60,11 @@ module Tef2
     STAFF_LINE_MAX_THICKNESS = 0.5
     BEAM_MAX_THICKNESS = 1.6
     FILLED_BEAM_LEVEL_GAP = 4.5
+    # Guitar Pro notation: a notation staff within this gap above a tab staff is its partner.
+    NOTATION_PARTNER_GAP = 40
+    # Beam windows read below a staff's top line; this offset reads above its bottom line.
+    ABOVE_STAFF_TOP_OFFSET = 32
+    QUARTER_TICKS_FOR_NOTATION = 256
     TRIPLET_ASSIGNMENT_LIMIT = 16_384
     PLAIN_TIME_DIGIT_SIZE = 14
     BEAM_MIN_LENGTH = 6
@@ -119,7 +124,7 @@ module Tef2
     SHARP_SIGN_WIDTHS = [ 211, 260 ].freeze
 
     class PageReceiver < PDF::Reader::PageTextReceiver
-      attr_reader :segments, :staff_rules, :barline_rects, :beam_rects, :time_signature_symbols, :smufl_time_symbols, :plain_time_symbols, :curve_boxes
+      attr_reader :segments, :staff_rules, :barline_rects, :beam_rects, :stem_rects, :time_signature_symbols, :smufl_time_symbols, :plain_time_symbols, :curve_boxes
 
       def initialize
         super
@@ -133,6 +138,8 @@ module Tef2
         # Filled horizontal bars (beams, and staff-line pieces too): their
         # stems and beams are the rhythm evidence TablEdit prints as fills.
         @beam_rects = []
+        # Thin filled vertical bars: stems drawn as fills (Guitar Pro prints).
+        @stem_rects = []
         @flat_symbols = []
         @time_signature_symbols = []
         @smufl_time_symbols = []
@@ -328,7 +335,12 @@ module Tef2
       # BARLINE_MAX_WIDTH and at least BARLINE_MIN_HEIGHT tall is recorded as
       # one vertical segment at its centre, the same shape a stroked barline has.
       def record_filled_barline
-        record_filled_beam if @subpath && filled_beam_rectangle?(@subpath)
+        if @subpath && filled_beam_rectangle?(@subpath)
+          record_filled_beam
+        elsif @subpath && sloped_beam_rectangle?(@subpath)
+          record_sloped_beam
+        end
+        record_filled_stem if @subpath && filled_stem_rectangle?(@subpath)
         if @subpath && filled_rectangle_barline?(@subpath)
           xs = @subpath.map(&:first)
           ys = @subpath.map(&:last)
@@ -340,6 +352,42 @@ module Tef2
         end
         @pending = nil
         @subpath = nil
+      end
+
+      def record_filled_stem
+        xs = @subpath.map(&:first)
+        ys = @subpath.map(&:last)
+        @stem_rects << [ (xs.min + xs.max) / 2.0, ys.min, (xs.min + xs.max) / 2.0, ys.max ]
+      end
+
+      # A stem is a thin filled bar, 1.2 pt or less wide and at least 6 pt tall.
+      def filled_stem_rectangle?(points)
+        return false unless points.length.between?(4, 5)
+
+        xs = points.map(&:first)
+        ys = points.map(&:last)
+        (xs.max - xs.min) <= 1.2 && (ys.max - ys.min) >= 6
+      end
+
+      # A sloped beam: a quad whose two ends are each about one beam thick.
+      def sloped_beam_rectangle?(points)
+        return false unless points.length.between?(4, 5)
+
+        xs = points.map(&:first)
+        return false unless xs.max - xs.min >= BEAM_MIN_LENGTH
+
+        ends = [ xs.min, xs.max ].map do |edge|
+          ys = points.select { |x, _y| (x - edge).abs < 0.5 }.map(&:last)
+          ys.empty? ? nil : ys.max - ys.min
+        end
+        ends.none?(&:nil?) && ends.all? { |span| span <= BEAM_MAX_THICKNESS }
+      end
+
+      def record_sloped_beam
+        xs = @subpath.map(&:first)
+        left = @subpath.select { |x, _y| (x - xs.min).abs < 0.5 }.map(&:last)
+        y = left.sum / left.length
+        @beam_rects << [ xs.min, y, xs.max, y ]
       end
 
       def record_filled_beam
@@ -772,8 +820,9 @@ module Tef2
       staff_rules = receiver.respond_to?(:staff_rules) ? receiver.staff_rules.select { |rule| inside_frame.call(*rule) } : []
       barline_rects = receiver.respond_to?(:barline_rects) ? receiver.barline_rects.select { |barline| inside_frame.call(*barline) } : []
       beam_rects = receiver.respond_to?(:beam_rects) ? receiver.beam_rects.select { |beam| inside_frame.call(*beam) } : []
+      stem_rects = receiver.respond_to?(:stem_rects) ? receiver.stem_rects.select { |stem| inside_frame.call(*stem) } : []
       curve_boxes = receiver.curve_boxes
-      page_systems = systems(note_texts, segments, curve_boxes, texts, staff_rules, barline_rects, beam_rects)
+      page_systems = systems(note_texts, segments, curve_boxes, texts, staff_rules, barline_rects, beam_rects, stem_rects: stem_rects)
       markers = receiver.respond_to?(:time_signature_markers) ? receiver.time_signature_markers : []
       detected_time_signature = receiver.respond_to?(:time_signature) ? receiver.time_signature : nil
       # A printed music-font signature gives both numbers, so the durations do not decide it.
@@ -871,21 +920,23 @@ module Tef2
     # Printed rests in a bar with each duration's power-of-two beam count
     # (nil when the glyph does not give the duration).
     def printed_rests(system, left, right)
-      system.fetch(:texts, []).filter_map do |item|
+      glyph_rests = system.fetch(:gp_rests, []).select { |rest| rest[:x].between?(left + 4, right - 2) }.map(&:dup)
+      text_rests = system.fetch(:texts, []).filter_map do |item|
         glyph = item[:text].to_s
         next unless PDF_REST_GLYPHS.include?(glyph) || SMUFL_REST_BEAM_COUNTS.key?(glyph)
         next unless item[:x].between?(left + 4, right - 2)
         next unless item[:y].between?(system[:top] - 5, system[:bottom] + 5)
 
         { x: item[:x], beam_count: SMUFL_REST_BEAM_COUNTS[glyph] }
-      end.uniq { |rest| rest[:x] }
+      end
+      (glyph_rests + text_rests).uniq { |rest| rest[:x] }
     end
 
     def single_digit_fret?(item)
       item[:text].match?(/\A\d\z/)
     end
 
-    def systems(texts, segments, curve_boxes = [], run_texts = texts, staff_rules = [], barline_rects = [], beam_rects = [])
+    def systems(texts, segments, curve_boxes = [], run_texts = texts, staff_rules = [], barline_rects = [], beam_rects = [], stem_rects: [])
       staff_segments = segments + staff_rules
       primary = staff_systems(texts, segments, curve_boxes, whole_staff_lines(staff_segments), STAFF_LINE_LENGTH,
         texts, barline_rects, beam_rects)
@@ -896,7 +947,90 @@ module Tef2
         run_texts, barline_rects)
       extra.reject! { |system| primary.any? { |other| system[:top] <= other[:bottom] + 2 && system[:bottom] >= other[:top] - 2 } }
       combined = (primary + extra).sort_by { |system| system[:top] }
-      combined.reject { |system| notation_staff_system?(system, combined) }
+      kept = combined.reject { |system| notation_staff_system?(system, combined) }
+      notation = combined - kept
+      kept.each { |system| read_notation_rhythm(system, notation, segments + stem_rects, curve_boxes, beam_rects, texts) }
+      kept
+    end
+
+    # A Guitar Pro print pairs a notation staff with the tablature staff below
+    # it. Its rhythm is drawn on the notation staff: stems, beams and flags as
+    # strokes or fills, and rests and noteheads as glyphs. Each tab event
+    # takes the notation count at its x. A bar takes the counts only when every
+    # note has one and its notes and rests fill a 3/4 or 4/4 bar exactly.
+    def read_notation_rhythm(system, notation, segments, curve_boxes, beam_rects, texts = [])
+      partner = notation.select do |staff|
+        staff[:top] >= system[:bottom] - 2 && staff[:top] - system[:bottom] <= NOTATION_PARTNER_GAP &&
+          staff[:bars].to_a.any? && system[:bars].to_a.any?
+      end.min_by { |staff| staff[:top] - system[:bottom] }
+      return unless partner
+
+      system[:notation] = partner
+      # The tablature's own lines lie in the notation's beam windows; they are not beams.
+      tab_ys = (0..4).map { |line| system[:bottom] - (system[:bottom] - system[:top]) * line / 4.0 }
+      segments = segments.reject do |x1, y1, x2, y2|
+        (y1 - y2).abs < 0.8 && tab_ys.any? { |tab_y| (y1 - tab_y).abs <= 0.6 }
+      end
+      staff_ys = (0..4).map { |line| partner[:top] - (partner[:top] - partner[:bottom]) * line / 4.0 }
+      filled = beam_rects.reject { |_x1, y, _x2, _y2| staff_ys.any? { |staff_y| (y - staff_y).abs <= 0.6 } }
+      below_stems = notation_stem_marks(segments, partner[:top], partner[:bottom], above: false)
+      above_stems = notation_stem_marks(segments, partner[:top], partner[:bottom], above: true)
+      # Guitar Pro glyphs in the notation band: Q (size 20) is an eighth rest,
+      # P (size 20) a quarter rest, R (size 20) a sixteenth rest, and L (size 19)
+      # a flag on a stem.
+      band = ->(item) { item[:y].between?(partner[:top] - 6, partner[:bottom] + 6) }
+      system[:gp_rests] = texts.select { |item| band.call(item) && item[:size].to_f.between?(19.5, 20.5) && %w[Q P R].include?(item[:text]) }
+                               .map { |item| { x: item[:x], beam_count: { "Q" => 1, "P" => 0, "R" => 2 }[item[:text]] } }
+      flags = texts.select { |item| band.call(item) && item[:size].to_f.between?(18.5, 19.5) && item[:text] == "L" }.map { |item| item[:x] }
+      counts = system[:events].to_h do |event|
+        count = beam_count_for_event(event[:x], segments, partner[:top]) ||
+                beam_count_for_event(event[:x], segments, partner[:bottom] + ABOVE_STAFF_TOP_OFFSET) ||
+                filled_or_nil(event[:x], filled, partner[:top]) ||
+                filled_or_nil(event[:x], filled, partner[:bottom] + ABOVE_STAFF_TOP_OFFSET) ||
+                stem_beam_count(event[:x], below_stems, curve_boxes) ||
+                stem_beam_count(event[:x], above_stems, curve_boxes)
+        count = 1 if count == 0 && flags.any? { |x| (x - event[:x]).abs <= 4 }
+        [ event.object_id, count ]
+      end
+      system[:bars].each_cons(2) do |left, right|
+        bar_events = system[:events].select { |event| left + 4 <= event[:x] && event[:x] < right - 2 }
+        next if bar_events.empty? || bar_events.any? { |event| counts[event.object_id].nil? }
+
+        bar_rests = system[:gp_rests].select { |rest| left + 4 <= rest[:x] && rest[:x] < right - 2 }
+        filled_ticks = (bar_events.map { |event| counts[event.object_id] } + bar_rests.map { |rest| rest[:beam_count] })
+                       .sum { |count| QUARTER_TICKS_FOR_NOTATION / (2**count) }
+        next unless [ 768, 1024 ].include?(filled_ticks)
+
+        bar_events.each do |event|
+          event[:beam_count] = counts[event.object_id]
+          event[:stroke_beam_count] = counts[event.object_id]
+        end
+      end
+    end
+
+    def filled_or_nil(x, bars, top)
+      return if bars.empty?
+
+      filled_beam_count(x, bars, top)
+    end
+
+    # Notation stems: below the staff (far end :low is the lower end), or above it
+    # (far end is the upper end).
+    def notation_stem_marks(segments, top, bottom, above:)
+      segments.filter_map do |x1, y1, x2, y2|
+        next unless (x1 - x2).abs <= 0.8
+
+        low, high = [ y1, y2 ].minmax
+        if above
+          next unless low.between?(top - 6, bottom + 1) && high.between?(bottom + 6, bottom + 35)
+
+          { x: (x1 + x2) / 2.0, low: high, half: false }
+        else
+          next unless low.between?(top - 30, top - 6) && high >= top - 1
+
+          { x: (x1 + x2) / 2.0, low: low, half: false }
+        end
+      end
     end
 
     # A printed notation staff sits over or under the tablature with tighter
