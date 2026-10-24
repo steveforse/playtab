@@ -950,6 +950,7 @@ module Tef2
       kept = combined.reject { |system| notation_staff_system?(system, combined) }
       notation = combined - kept
       kept.each { |system| read_notation_rhythm(system, notation, segments + stem_rects, curve_boxes, beam_rects, texts) }
+      kept.each { |system| read_rhythm_on_bottom_side(system, segments, beam_rects) }
       kept
     end
 
@@ -999,6 +1000,60 @@ module Tef2
         bar_rests = system[:gp_rests].select { |rest| left + 4 <= rest[:x] && rest[:x] < right - 2 }
         filled_ticks = (bar_events.map { |event| counts[event.object_id] } + bar_rests.map { |rest| rest[:beam_count] })
                        .sum { |count| QUARTER_TICKS_FOR_NOTATION / (2**count) }
+        next unless [ 768, 1024 ].include?(filled_ticks)
+
+        bar_events.each do |event|
+          event[:beam_count] = counts[event.object_id]
+          event[:stroke_beam_count] = counts[event.object_id]
+        end
+      end
+    end
+
+    # Some TablEdit layouts draw the stems inside the tablature, from each digit
+    # up to the staff's highest line, with the beams lying on that line. Such a
+    # system's events take their count from those stems and beams, only where
+    # the staff gives no count of its own. A bar takes the counts only when every
+    # note has one and the notes fill a 3/4 or 4/4 bar exactly.
+    def read_rhythm_on_bottom_side(system, segments, beam_rects)
+      return unless system[:events].any?
+
+      top = system[:top]
+      bottom = system[:bottom]
+      stems = segments.filter_map do |x1, y1, x2, y2|
+        next unless (x1 - x2).abs <= 0.8
+
+        low, high = [ y1, y2 ].minmax
+        next unless (high - low) >= 4 && (high - bottom).abs <= 1.2 && low >= top - 1 && low <= bottom - 4
+
+        (x1 + x2) / 2.0
+      end
+      return if stems.empty?
+
+      beams = segments.filter_map do |x1, y1, x2, y2|
+        next unless (y1 - y2).abs < 0.8 && (x1 - x2).abs.between?(6, 30)
+
+        [ [ x1, x2 ].min, [ x1, x2 ].max, (y1 + y2) / 2.0 ]
+      end
+      beams += beam_rects.filter_map do |x1, y1, x2, _y2|
+        [ x1, x2, y1 ] if (x2 - x1).between?(6, 30)
+      end
+      beams = beams.select { |_x1, _x2, y| (y - bottom).abs <= 1.6 }
+      counts = system[:events].to_h do |event|
+        stem = stems.select { |x| (x - event[:x]).abs <= 6 }.min_by { |x| (x - event[:x]).abs }
+        count = if stem.nil?
+          nil
+        else
+          levels = beams.select { |x1, x2, _y| x1 - 0.5 <= stem && stem <= x2 + 0.5 }.map(&:last)
+          [ levels.sort.chunk_while { |a, b| b - a <= 1.5 }.count, 2 ].min
+        end
+        [ event.object_id, count ]
+      end
+      system[:bars].each_cons(2) do |left, right|
+        bar_events = system[:events].select { |event| left + 4 <= event[:x] && event[:x] < right - 2 }
+        next if bar_events.empty? || bar_events.any? { |event| counts[event.object_id].nil? }
+        next if bar_events.any? { |event| !event[:beam_count].nil? }
+
+        filled_ticks = bar_events.sum { |event| QUARTER_TICKS_FOR_NOTATION / (2**counts[event.object_id]) }
         next unless [ 768, 1024 ].include?(filled_ticks)
 
         bar_events.each do |event|
@@ -1314,8 +1369,14 @@ module Tef2
         staff_ys = (0..4).map { |line| top - (top - bottom) * line / 4.0 }
         filled_beams = beam_rects.reject { |_x1, y, _x2, _y2| staff_ys.any? { |staff_y| (y - staff_y).abs <= 0.6 } }
         stems = stem_marks(segments, top)
+        # The staff lines of the other systems lie in this staff's beam window
+        # (a neighbour's bottom line reads as a beam); they are not beams.
+        other_ys = lines.map(&:first).reject { |y| y.between?(top - 0.6, bottom + 0.6) }
+        beam_segments = segments.reject do |x1, y1, x2, y2|
+          (y1 - y2).abs < 0.8 && (x2 - x1).abs >= 60 && other_ys.any? { |other_y| (y1 - other_y).abs <= 0.6 }
+        end
         events.each do |event|
-          stroke_count = beam_count_for_event(event[:x], segments, top)
+          stroke_count = beam_count_for_event(event[:x], beam_segments, top)
           filled = stroke_count.nil? ? filled_beam_count(event[:x], filled_beams, top) : nil
           event[:stroke_beam_count] = stroke_count
           event[:filled_beam] = !filled.nil?
