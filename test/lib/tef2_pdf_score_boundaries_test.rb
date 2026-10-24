@@ -8,9 +8,9 @@ class Tef2PdfScoreBoundariesTest < ActiveSupport::TestCase
     { x: x, notes: [ { x: x, y: 120, string: 0, fret: 2 }.merge(changes) ] }
   end
 
-  def system(events, texts = [])
+  def system(events, texts = [], segments: [])
     { page: 0, bars: [ 0, 100 ], top: 100, bottom: 140,
-      events: events, texts: texts, segments: [], curve_boxes: [] }
+      events: events, texts: texts, segments: segments, curve_boxes: [] }
   end
 
   def build(systems)
@@ -35,11 +35,15 @@ class Tef2PdfScoreBoundariesTest < ActiveSupport::TestCase
   end
 
   test "triplet labels mark all three events in a complete group" do
-    result = build([ system([ event(10), event(35), event(60) ], [ { x: 35, y: 80, text: "3" } ]) ])
+    # The beam under the "3" covers the group; a lone "3" with no beam is not a triplet (see below).
+    beam = [ [ 25, 84, 70, 84 ] ]
+    result = build([ system([ event(10), event(35), event(60) ], [ { x: 35, y: 80, text: "3" } ], segments: beam) ])
     assert_equal [ true, true, true ], result[:notes].map { |note| note[:tuplet] }
-    last = build([ system([ event(76) ], [ { x: 90, y: 80, text: "3" } ]) ])
+    last = build([ system([ event(76) ], [ { x: 90, y: 80, text: "3" } ], segments: [ [ 80, 84, 100, 84 ] ]) ])
     assert last[:notes].first[:tuplet]
     assert_equal [ 853, 939 ], last[:rests].select { |rest| rest[:tuplet] }.map { |rest| rest[:position] }
+    lone = build([ system([ event(10), event(35), event(60) ], [ { x: 35, y: 80, text: "3" } ]) ])
+    assert_equal [ false, false, false ], lone[:notes].map { |note| note[:tuplet] }
   end
 
   test "a dotted pattern refines the inferred rhythmic grid" do
