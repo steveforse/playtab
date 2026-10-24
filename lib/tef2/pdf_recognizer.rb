@@ -175,6 +175,7 @@ module Tef2
       # subset fonts carry no glyph names, so the code is the only key.
       private def internal_show_text(string)
         guitar_pro = guitar_pro_font?
+        @guitar_pro_print = true if guitar_pro
         first = @characters.length
         super
         (first...@characters.length).each do |index|
@@ -197,6 +198,12 @@ module Tef2
         text.each_char.map do |char|
           GUITAR_PRO_DIGIT_CODES.cover?(char.ord) ? (char.ord - GUITAR_PRO_DIGIT_CODES.first).to_s : char
         end.join
+      end
+
+      # A Guitar Pro print's signatures are its stacked plain digits; TablEdit's
+      # symbol decoder reads other glyphs there as signatures.
+      def guitar_pro_print?
+        @guitar_pro_print == true
       end
 
       def guitar_pro_font?
@@ -823,15 +830,20 @@ module Tef2
       stem_rects = receiver.respond_to?(:stem_rects) ? receiver.stem_rects.select { |stem| inside_frame.call(*stem) } : []
       curve_boxes = receiver.curve_boxes
       page_systems = systems(note_texts, segments, curve_boxes, texts, staff_rules, barline_rects, beam_rects, stem_rects: stem_rects)
-      markers = receiver.respond_to?(:time_signature_markers) ? receiver.time_signature_markers : []
+      guitar_pro = receiver.respond_to?(:guitar_pro_print?) && receiver.guitar_pro_print?
+      markers = if guitar_pro
+        receiver.plain_time_signature_markers
+      else
+        receiver.respond_to?(:time_signature_markers) ? receiver.time_signature_markers : []
+      end
       # Guitar Pro's plain stacked digits give changes in later systems too.
-      markers += receiver.plain_time_signature_markers if receiver.respond_to?(:plain_time_signature_markers)
+      markers += receiver.plain_time_signature_markers if !guitar_pro && receiver.respond_to?(:plain_time_signature_markers)
       detected_time_signature = receiver.respond_to?(:time_signature) ? receiver.time_signature : nil
       # A printed music-font signature gives both numbers, so the durations do not decide it.
       printed_signature = receiver.respond_to?(:smufl_time_signature_markers) ? receiver.smufl_time_signature_markers.first : nil
       printed_signature ||= receiver.plain_time_signature_markers.first if receiver.respond_to?(:plain_time_signature_markers)
       # A TablEdit signature whose two numbers decode to 4/4 (or 6/8) is printed too.
-      tef_markers = receiver.respond_to?(:time_signature_markers) ? receiver.time_signature_markers : []
+      tef_markers = guitar_pro || !receiver.respond_to?(:time_signature_markers) ? [] : receiver.time_signature_markers
       tef_signature = tef_markers.find do |marker|
         marker[:numerator] && marker[:denominator] == 4 || marker[:numerator] == 6 && marker[:denominator] == 8
       end
