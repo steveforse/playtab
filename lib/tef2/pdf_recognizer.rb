@@ -66,7 +66,7 @@ module Tef2
     ABOVE_STAFF_TOP_OFFSET = 32
     QUARTER_TICKS_FOR_NOTATION = 256
     TRIPLET_ASSIGNMENT_LIMIT = 16_384
-    PLAIN_TIME_DIGIT_SIZE = 14
+    PLAIN_TIME_DIGIT_SIZE = 12
     BEAM_MIN_LENGTH = 6
     MAX_STAFF_LINE_GAP = 24
     MAX_SYSTEM_EDGE_VARIANCE = 8
@@ -181,7 +181,7 @@ module Tef2
           run = @characters[index]
           if run.text.length == 1 && SMUFL_TIME_DIGITS.cover?(run.text.ord)
             @smufl_time_symbols << { x: run.x, y: run.y, digit: run.text.ord - SMUFL_TIME_DIGITS.first }
-          elsif run.text.length == 1 && run.text.match?(/\A[2-9]\z/) && run.font_size.to_f >= PLAIN_TIME_DIGIT_SIZE
+          elsif run.text.length == 1 && run.text.match?(/\A[2-9]\z/) && (run.font_size.to_f >= 14 || (guitar_pro && run.font_size.to_f >= PLAIN_TIME_DIGIT_SIZE))
             @plain_time_symbols << { x: run.x, y: run.y, digit: run.text.to_i }
           end
         end
@@ -824,6 +824,8 @@ module Tef2
       curve_boxes = receiver.curve_boxes
       page_systems = systems(note_texts, segments, curve_boxes, texts, staff_rules, barline_rects, beam_rects, stem_rects: stem_rects)
       markers = receiver.respond_to?(:time_signature_markers) ? receiver.time_signature_markers : []
+      # Guitar Pro's plain stacked digits give changes in later systems too.
+      markers += receiver.plain_time_signature_markers if receiver.respond_to?(:plain_time_signature_markers)
       detected_time_signature = receiver.respond_to?(:time_signature) ? receiver.time_signature : nil
       # A printed music-font signature gives both numbers, so the durations do not decide it.
       printed_signature = receiver.respond_to?(:smufl_time_signature_markers) ? receiver.smufl_time_signature_markers.first : nil
