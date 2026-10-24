@@ -830,6 +830,12 @@ module Tef2
       # A printed music-font signature gives both numbers, so the durations do not decide it.
       printed_signature = receiver.respond_to?(:smufl_time_signature_markers) ? receiver.smufl_time_signature_markers.first : nil
       printed_signature ||= receiver.plain_time_signature_markers.first if receiver.respond_to?(:plain_time_signature_markers)
+      # A TablEdit signature whose two numbers decode to 4/4 (or 6/8) is printed too.
+      tef_markers = receiver.respond_to?(:time_signature_markers) ? receiver.time_signature_markers : []
+      tef_signature = tef_markers.find do |marker|
+        marker[:numerator] && marker[:denominator] == 4 || marker[:numerator] == 6 && marker[:denominator] == 8
+      end
+      printed_signature ||= tef_signature&.slice(:numerator, :denominator)
       detected_time_signature = if printed_signature
         printed_signature.slice(:numerator, :denominator)
       else
