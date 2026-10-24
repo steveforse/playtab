@@ -13,6 +13,14 @@ class Tef2PdfMarkingBoundariesTest < ActiveSupport::TestCase
       events: [ { x: 10, notes: [ { x: 10, y: 120, string: 0, fret: 2 } ] } ] }.merge(changes)
   end
 
+  test "a page number's 3 is never a triplet label, even under a beam" do
+    item = { x: 26, y: 80, text: "3" }
+    beam = [ [ 5, 76, 40, 76 ] ]
+    page = %w[P a g e 1 /].each_with_index.map { |char, index| { x: index * 4, y: 80, text: char } }
+    assert call(:triplet_marker_label?, system(segments: beam), item, [], 0, 100)
+    refute call(:triplet_marker_label?, system(segments: beam, texts: page + [ item ]), item, [], 0, 100)
+  end
+
   test "OCR substitutes become fingering letters only on the raster path" do
     %w[1 | l].each { |label| assert_equal "I", call(:normalize_fingering_label, label, raster: true) }
     assert_equal "T", call(:normalize_fingering_label, "Hi", raster: true)

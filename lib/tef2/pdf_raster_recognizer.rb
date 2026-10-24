@@ -15,6 +15,8 @@ module Tef2
     Error = PdfRecognizer::Error
 
     DPI = 300
+    LETTER_WIDTH_POINTS = 612.0
+    OVERSIZED_PAGE_RATIO = 1.3
     # Scans are straightened when their staff lines lean by more than this
     # (degrees); a larger lean than MAX_SKEW is not a skewed scan.
     SKEW_TOLERANCE = 0.2
@@ -171,12 +173,24 @@ module Tef2
         system("which tesseract > /dev/null 2>&1", exception: false)
     end
 
+    # The resolution that gives a page the pixel scale of a letter sheet at
+    # DPI. The sheet's width is its shorter side: a rotated page reports its
+    # long side first. Only clearly oversized pages (Qt and macOS exports of
+    # 26898, 26899 and 27009 are about 2480 pt wide) are rescaled, so a page a
+    # little over letter size keeps DPI.
+    def render_dpi(sheet_points)
+      sheet = [ sheet_points.to_f, 0.0 ].max
+      return DPI if sheet_points.nil? || sheet <= LETTER_WIDTH_POINTS * OVERSIZED_PAGE_RATIO
+
+      (DPI * LETTER_WIDTH_POINTS / sheet_points.to_f).round
+    end
+
     # Renders one page to a PNG, straightened, and returns its path. Each page
     # is rendered by its own worker, so the renders overlap as well.
-    def render_page(pdf_path, directory, page_number)
+    def render_page(pdf_path, directory, page_number, sheet_points = nil)
       prefix = File.join(directory, "page-#{page_number}")
       _output, error, status = PdfCommand.capture3(
-        "pdftoppm", "-png", "-r", DPI.to_s, "-f", page_number.to_s, "-l", page_number.to_s, pdf_path, prefix
+        "pdftoppm", "-png", "-r", render_dpi(sheet_points).to_s, "-f", page_number.to_s, "-l", page_number.to_s, pdf_path, prefix
       )
       # pdftoppm zero-pads the page number to the document's page count
       # ("-01" in an 11-page PDF), so the written name is not predictable.
@@ -248,7 +262,7 @@ module Tef2
     def read_pages(reader, pdf_path, directory)
       scans = PdfCommand.parallel_map(reader.pages.to_a) do |page, page_index|
         PdfCommand.check_deadline!
-        image_path = render_page(pdf_path, directory, page_index + 1)
+        image_path = render_page(pdf_path, directory, page_index + 1, [ page.width, page.height ].min)
         size = PageSize.new(page.width, page.height)
         work = File.join(directory, "page-#{page_index + 1}-work")
         FileUtils.mkdir_p(work)

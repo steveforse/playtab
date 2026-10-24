@@ -14,6 +14,13 @@ class Tef2PdfRasterPipelineTest < ActiveSupport::TestCase
     { x: 4, y: 4, width: 12, height: 20, area: 100 }.merge(overrides)
   end
 
+  test "pages wider than a letter sheet render at the letter pixel scale" do
+    assert_equal 300, @recognizer.send(:render_dpi, 612)
+    assert_equal 300, @recognizer.send(:render_dpi, nil)
+    assert_equal 74, @recognizer.send(:render_dpi, 2480)
+    assert_equal 300, @recognizer.send(:render_dpi, 612 * 1.25)
+  end
+
   test "raster rendering requires the page and reports the converter error" do
     Dir.mktmpdir do |directory|
       # pdftoppm pads the page number to the document's page count (11 pages here).
