@@ -25,6 +25,12 @@ module Tef2
     POSITION_LEFT_MARGIN_RATIO = 0.08
     POSITION_RIGHT_MARGIN_RATIO = 0.02
     STAFF_LINE_LENGTH = 60
+    # A fallback route's reading must have this many notes per staff system the
+    # text route found, or it is not taken as the page's tablature.
+    MIN_NOTES_PER_FALLBACK_SYSTEM = 8
+    # The text route's own reading needs this many notes per staff system (on
+    # pages with more than one system).
+    MIN_NOTES_PER_TEXT_SYSTEM = 3
     # A filled rectangle this narrow and this tall is read as a barline.
     BARLINE_MAX_WIDTH = 3.0
     BARLINE_MIN_HEIGHT = 20.0
@@ -424,20 +430,35 @@ module Tef2
       # therefore top-to-bottom within each page.
       systems.sort_by! { |system| [ system[:page], -system[:top] ] }
       partial = pages.any? { |page| page[:systems].length < page[:staff_groups].to_i }
-      return recognize_without_text_systems(data, filename, pages) if systems.empty? || partial
+      return checked_fallback(data, filename, pages, systems) if systems.empty? || partial
 
       begin
-        build_score(pages, systems, filename, time_signature: time_signature)
+        score = build_score(pages, systems, filename, time_signature: time_signature)
+        # Staves read with a handful of notes are not tablature: refuse them,
+        # as with none.
+        raise Error, "No tablature notes were recognized." if systems.length > 1 && score[:notes].length < systems.length * MIN_NOTES_PER_TEXT_SYSTEM
+
+        score
       rescue Error => e
         # Staff lines found on the text layer with no note digits on them
         # (a drawn staff with its frets as paths) are read by the other routes.
         raise unless e.message == "No tablature notes were recognized."
 
-        recognize_without_text_systems(data, filename, pages)
+        checked_fallback(data, filename, pages, systems)
       end
     end
 
     private
+
+    # A fallback reading with a handful of notes is an empty import, not a
+    # reading of the page's tablature: it is refused with the text route's error.
+    def checked_fallback(data, filename, pages, systems)
+      fallback = recognize_without_text_systems(data, filename, pages)
+      required = MIN_NOTES_PER_FALLBACK_SYSTEM * [ systems.length, 1 ].max
+      raise Error, "No tablature notes were recognized." if fallback[:notes].length < required
+
+      fallback
+    end
 
     # The vector route for a page with drawn staff geometry, then the raster route.
     def recognize_without_text_systems(data, filename, pages)
@@ -1105,6 +1126,14 @@ module Tef2
         # stub between its strokes is no measure: no measure is that narrow.
         bars = chained_unique_sorted(raw_bars, BARLINE_CLUSTER_GAP)
         bars = without_closing_double_bar_strokes(bars)
+        # The clef and time signature come before a forward repeat sign: the
+        # stretch from the staff's left edge to that sign is no measure when no
+        # fret digit is printed in it.
+        if bars.length >= 3 && repeat_barlines(raw_bars, curve_boxes, top, bottom, start, finish).any? do |repeat|
+          repeat[:direction] == "forward" && (repeat[:boundary] - bars[1]).abs < 3
+        end && texts.none? { |item| item[:x].between?(bars[0] + 2, bars[1] - 2) && item[:y].between?(top - 5, bottom + 5) && item[:text].match?(/\A\(?\d{1,2}\)?\z/) && item[:size].to_f <= fret_size.to_f * 1.2 }
+          bars = bars.drop(1)
+        end
         if bars.length < 2
           cursor += 5
           next
@@ -1261,7 +1290,7 @@ module Tef2
       circles = circle_centers_for(curve_boxes).select do |x, y|
         x.between?(start - 20, finish + 20) && y.between?(top - 2, bottom + 2)
       end
-      bars.each_cons(2).filter_map do |left, right|
+      pairs = bars.each_cons(2).filter_map do |left, right|
         next unless (right - left).between?(1.0, 4.5)
 
         pair = [ left, right ]
@@ -1273,7 +1302,20 @@ module Tef2
         next unless direction
 
         { boundary: pair.sum / 2.0, direction: direction }
-      end.uniq
+      end
+      # A repeat sign whose bar and thin stroke merged into one stroke has no
+      # pair; its dots are read against that single stroke.
+      singles = bars.filter_map do |bar|
+        next if pairs.any? { |found| (found[:boundary] - bar).abs < 6 }
+
+        direction = if repeat_dots?(circles, [ bar, bar ], side: :right)
+          "forward"
+        elsif repeat_dots?(circles, [ bar, bar ], side: :left)
+          "backward"
+        end
+        { boundary: bar, direction: direction } if direction
+      end
+      (pairs + singles).uniq.sort_by { |found| found[:boundary] }
     end
 
     # Every system of a page asks for the same page's circles, so the centers
