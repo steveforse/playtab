@@ -1372,8 +1372,27 @@ module Tef2
         # The staff lines of the other systems lie in this staff's beam window
         # (a neighbour's bottom line reads as a beam); they are not beams.
         other_ys = lines.map(&:first).reject { |y| y.between?(top - 0.6, bottom + 0.6) }
-        beam_segments = segments.reject do |x1, y1, x2, y2|
-          (y1 - y2).abs < 0.8 && (x2 - x1).abs >= 60 && other_ys.any? { |other_y| (y1 - other_y).abs <= 0.6 }
+        # Only a staff whose stems run up to its bottom line (TablEdit's layout
+        # with the rhythm inside the tablature) takes this exclusion.
+        bottom_side = segments.any? do |x1, y1, x2, y2|
+          (x1 - x2).abs <= 0.8 && [ y1, y2 ].max.between?(bottom - 1.2, bottom + 1.2) && [ y1, y2 ].min >= top - 1 &&
+            [ y1, y2 ].min <= bottom - 4
+        end
+        # A staff whose stems hang below it (the usual layout) keeps every segment.
+        bottom_stem_xs = segments.filter_map do |x1, y1, x2, y2|
+          next unless (x1 - x2).abs <= 0.8 && [ y1, y2 ].max.between?(bottom - 1.2, bottom + 1.2) &&
+            [ y1, y2 ].min >= top - 1 && [ y1, y2 ].min <= bottom - 4
+
+          (x1 + x2) / 2.0
+        end
+        # The rule applies where nearly every event has a stem on the bottom side.
+        covered = !events.empty? && events.count { |event| bottom_stem_xs.any? { |x| (x - event[:x]).abs <= 6 } } >= 0.8 * events.length
+        beam_segments = if bottom_side && bottom_stem_xs.size >= 5 && !stem_marks(segments, top).empty?
+          segments.reject do |x1, y1, x2, y2|
+            (y1 - y2).abs < 0.8 && (x2 - x1).abs >= 60 && other_ys.any? { |other_y| (y1 - other_y).abs <= 0.6 }
+          end
+        else
+          segments
         end
         events.each do |event|
           stroke_count = beam_count_for_event(event[:x], beam_segments, top)
