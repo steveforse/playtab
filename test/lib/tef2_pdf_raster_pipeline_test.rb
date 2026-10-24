@@ -16,12 +16,13 @@ class Tef2PdfRasterPipelineTest < ActiveSupport::TestCase
 
   test "raster rendering requires the page and reports the converter error" do
     Dir.mktmpdir do |directory|
-      File.binwrite(File.join(directory, "page-1.png"), "image")
+      # pdftoppm pads the page number to the document's page count (11 pages here).
+      File.binwrite(File.join(directory, "page-1-01.png"), "image")
       calls = []
       @recognizer.stub(:deskew_page, ->(path) { calls << File.basename(path) }) do
         Tef2::PdfCommand.stub(:capture3, [ "", "", Status.new(true) ]) do
-          assert_equal "page-1.png", File.basename(@recognizer.send(:render_page, "input.pdf", directory, 1))
-          assert_equal [ "page-1.png" ], calls
+          assert_equal "page-1-01.png", File.basename(@recognizer.send(:render_page, "input.pdf", directory, 1))
+          assert_equal [ "page-1-01.png" ], calls
           error = assert_raises(Tef2::PdfRasterRecognizer::Error) { @recognizer.send(:render_page, "input.pdf", directory, 2) }
           assert_equal "The PDF pages could not be rasterized.", error.message
         end
