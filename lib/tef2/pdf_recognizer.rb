@@ -1956,12 +1956,25 @@ module Tef2
       end.uniq
     end
 
+    PAGE_NUMBER_RUN = %r{\bPage\s*\d+\s*/\s*\d+\b}i
+
+    # Characters on the item's text line near it, read left to right, make a
+    # page number ("Page 1 / 3") when they match: the item is then page furniture.
+    def page_number_run?(system, item)
+      line = Array(system[:texts]).select do |text|
+        (text[:y] - item[:y]).abs <= 3 && (text[:x] - item[:x]).abs <= 80
+      end
+      line.sort_by { |text| text[:x] }.map { |text| text[:text].to_s }.join.match?(PAGE_NUMBER_RUN)
+    end
+
     def cover?(x1, x2, y, item)
       (y - item[:y]).abs <= 14 && [ x1, x2 ].min <= item[:x] + 3 && [ x1, x2 ].max >= item[:x] - 3
     end
 
     def triplet_marker_label?(system, item, events, left, right)
       return false unless item[:text].to_s.strip == "3" && item[:x].between?(left - 8, right + 8)
+      # The "3" of a page number ("Page 1 / 3") is page furniture, not a triplet.
+      return false if page_number_run?(system, item)
       # A triplet's "3" sits on its beam (a stroke or a filled bar that covers it):
       # a fingering "3" has none.
       beam = Array(system[:segments]).any? { |x1, y1, x2, y2| (y1 - y2).abs < 0.8 && (x2 - x1).abs >= 6 && cover?(x1, x2, y1, item) } ||
