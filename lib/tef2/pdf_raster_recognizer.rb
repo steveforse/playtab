@@ -174,12 +174,14 @@ module Tef2
     # Renders one page to a PNG, straightened, and returns its path. Each page
     # is rendered by its own worker, so the renders overlap as well.
     def render_page(pdf_path, directory, page_number)
-      prefix = File.join(directory, "page")
+      prefix = File.join(directory, "page-#{page_number}")
       _output, error, status = PdfCommand.capture3(
         "pdftoppm", "-png", "-r", DPI.to_s, "-f", page_number.to_s, "-l", page_number.to_s, pdf_path, prefix
       )
-      path = "#{prefix}-#{page_number}.png"
-      unless status.success? && File.file?(path)
+      # pdftoppm zero-pads the page number to the document's page count
+      # ("-01" in an 11-page PDF), so the written name is not predictable.
+      path = Dir.glob("#{prefix}-*.png").first
+      unless status.success? && path && File.file?(path)
         raise Error, "The PDF pages could not be rasterized#{": #{error.strip}" unless error.to_s.strip.empty?}."
       end
 
