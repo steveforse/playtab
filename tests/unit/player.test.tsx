@@ -58,7 +58,8 @@ const alphaTab = vi.hoisted(() => {
     clearPlaybackRangeHighlight = vi.fn();
     applyPlaybackRangeFromHighlight = vi.fn();
     constructor(_element: unknown, settings: unknown) {
-      const built: Record<string, unknown> = { notation: { elements: new Map() }, ...(settings as object) };
+      const given = (settings ?? {}) as { notation?: object };
+      const built: Record<string, unknown> = { ...given, notation: { elements: new Map(), ...given.notation } };
       const display = (built.display ?? {}) as Record<string, unknown>;
       const resources = (display.resources ?? {}) as Record<string, { families: string[]; size: number } | { raw: number; rgba: string; updateRgba(): void }>;
       const defaults: Record<string, number> = { fingeringFont: 12, inlineFingeringFont: 12, effectFont: 12, numberedNotationFont: 16, numberedNotationGraceFont: 14, tablatureFont: 14, graceFont: 12 };
@@ -88,6 +89,7 @@ const alphaTab = vi.hoisted(() => {
 vi.mock('@coderline/alphatab', () => ({
   AlphaTabApi: alphaTab.FakeAlphaTabApi,
   PlayerOutputMode: { WebAudioAudioWorklets: 0, WebAudioScriptProcessor: 1 },
+  TabRhythmMode: { Hidden: 0, ShowWithBeams: 1, ShowWithBars: 2, Automatic: 3 },
   NotationElement: { ScoreTitle: 0, ScoreSubTitle: 1, ScoreArtist: 2, ScoreAlbum: 3, ScoreWords: 4, ScoreMusic: 5, ScoreWordsAndMusic: 6, ScoreCopyright: 7, GuitarTuning: 8 },
   model: { Clef: { Neutral: 0, F4: 3, G2: 4 }, Ottavia: { _15ma: 0, _8va: 1, Regular: 2, _8vb: 3, _15mb: 4 },
     NoteAccidentalMode: { Default: 0, SwapAccidentals: 1, ForceNatural: 2, ForceSharp: 3, ForceDoubleSharp: 4, ForceFlat: 5, ForceDoubleFlat: 6 } },
@@ -2266,6 +2268,7 @@ describe('notation player', () => {
     expect(alphaTab.toAlphaTab).toHaveBeenCalledWith(demo);
     expect((api.settings as any).player.soundFont).toBe(`/notation/soundfont/${availableSoundFonts[0].filename}`);
     expect((api.settings as any).display.barsPerRow).toBe(4);
+    expect((api.settings as any).notation.rhythmMode).toBe(2);
     if (availableSoundFonts.length > 1) expect(screen.getByLabelText('Sound bank')).toBeTruthy();
     expect(screen.queryByRole('tab', { name: 'Lyrics & chords' })).toBeNull();
     expect(screen.queryByText('5 strings')).toBeNull();

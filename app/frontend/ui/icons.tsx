@@ -4,17 +4,10 @@ import type { ReactNode } from 'react';
 // `currentColor`, so icons follow the button's text colour and need no
 // network fetch. Icons are decorative; the button carries the name.
 
-const note = (flags: number, filled = true, stem = true, x = 0): ReactNode => {
-  const stemX = 12.6 + x;
-  return <>
-    <ellipse cx={9 + x} cy={17.5} rx={3.6} ry={2.6} transform={`rotate(-20 ${9 + x} 17.5)`} fill={filled ? 'currentColor' : 'none'} />
-    {stem && <path d={`M${stemX} 16.6V3.5`} />}
-    {Array.from({ length: flags }, (_, index) => {
-      const y = 3.5 + index * (flags > 2 ? 2.6 : 3.4);
-      return <path key={index} d={`M${stemX} ${y}c.6 2.2 4.4 3 4.4 6.2`} />;
-    })}
-  </>;
-};
+const note = (x = 0): ReactNode => <>
+  <ellipse cx={9 + x} cy={17.5} rx={3.6} ry={2.6} transform={`rotate(-20 ${9 + x} 17.5)`} fill="currentColor" />
+  <path d={`M${12.6 + x} 16.6V3.5`} />
+</>;
 
 // Duration glyphs use their own filled contours: the slim stem and the air
 // between flags stay consistent even when a selected button increases stroke.
@@ -64,7 +57,7 @@ const ICONS = {
   move: <><path d="M12 3v18" /><path d="m8 7 4-4 4 4" /><path d="m8 17 4 4 4-4" /></>,
   'remove-note': <><path d="M4 7h16" /><path d="M10 11v6M14 11v6" /><path d="m6 7 1 13h10l1-13" /><path d="M9 7V4h6v3" /></>,
   'insert-beat': <><circle cx={12} cy={12} r={9} /><path d="M12 8v8M8 12h8" /></>,
-  tempo: <>{note(0, true, true, -3)}<path d="M14.5 10h6M14.5 14h6" /></>,
+  tempo: <>{note(-3)}<path d="M14.5 10h6M14.5 14h6" /></>,
   'select-measure': <><path d="M4 5h16v14H4z" strokeDasharray="3 2" /><path d="M9 5v14" /></>,
   'insert-measure-before': <><path d="M11 5h9v14h-9z" /><path d="M6 9v6M3 12h6" /></>,
   'insert-measure-after': <><path d="M4 5h9v14H4z" /><path d="M18 9v6M15 12h6" /></>,
@@ -72,7 +65,7 @@ const ICONS = {
   'delete-measure': <><path d="M4 5h16v14H4z" /><path d="m9 9 6 6m0-6-6 6" /></>,
   repeat: <><path d="M5 4v16" strokeWidth={3} /><path d="M9.5 4v16" /><circle cx={14} cy={9.5} r={1.4} fill="currentColor" stroke="none" /><circle cx={14} cy={14.5} r={1.4} fill="currentColor" stroke="none" /></>,
   'time-signature': <>{text('4', 12, 11.5, 11)}{text('4', 12, 21.5, 11)}</>,
-  pickup: <><path d="M17 4v16" />{note(0, true, true, -1)}</>,
+  pickup: <><path d="M17 4v16" />{note(-1)}</>,
   chord: <><path d="M6 4h12v16H6z" /><path d="M10 4v16M14 4v16M6 9h12M6 14h12" /><circle cx={10} cy={11.5} r={1.6} fill="currentColor" stroke="none" /></>,
   section: <><path d="M4 4h16v16H4z" />{text('A', 12, 16.5, 11)}</>,
   words: <><path d="M4 6h16" /><path d="M4 12h11" /><path d="M4 18h14" /></>,
@@ -111,7 +104,7 @@ const ICONS = {
   'instrument-fiddle': <><path d="M8 7C5 6 4 8.5 5.4 10.4c1.2 1.6 1.1 2.6-.6 4C2.5 16.4 4.7 20.5 9 20.5s6.5-4.1 4.2-6.1c-1.7-1.4-1.8-2.4-.6-4C14 8.5 13 6 10 7" strokeWidth={1.5} /><path d="M9 2v12M7.5 15.5h3M9 19v1M17 21 21 3" /><circle cx={9} cy={2.5} r={1} fill="currentColor" stroke="none" /><path d="M6.6 12.5v1M11.4 12.5v1" strokeWidth={1} /></>,
   'instrument-bass': <><path d="M10 7c-3.2 1.4-5.1 2.3-4.2 5 .6 1.6 1.1 2.3-.2 3.6C2.3 19 5.6 21 11 21s8.7-2 5.4-5.4c-1.3-1.3-.8-2-.2-3.6.9-2.7-1-3.6-4.2-5" strokeWidth={1.5} /><path d="M11 2v14M10 2h3M11 21v1.5M8.5 17h5" /><path d="m7.5 12-.5 2m7.5-2 .5 2" strokeWidth={1.1} /></>,
   'instrument-drums': <><circle cx={12} cy={16} r={5} strokeWidth={1.5} /><circle cx={12} cy={16} r={2.7} strokeWidth={1} /><path d="M7 8h4v4H7zM13 8h4v4h-4zM3 7v12M21 10v9M1.5 20 3 18l2 2M19 20l2-2 1.5 2M8 20l-1 2M16 20l1 2" strokeWidth={1.3} /><ellipse cx={4.5} cy={6} rx={3} ry={1} strokeWidth={1.3} /><ellipse cx={20} cy={9} rx={2.5} ry={1} strokeWidth={1.3} /></>,
-  'instrument-other': <>{note(0, true, true, -2)}<path d="M10.6 3.5 18 2v12" /><ellipse cx={15} cy={15} rx={3} ry={2.2} transform="rotate(-20 15 15)" fill="currentColor" /></>,
+  'instrument-other': <>{note(-2)}<path d="M10.6 3.5 18 2v12" /><ellipse cx={15} cy={15} rx={3} ry={2.2} transform="rotate(-20 15 15)" fill="currentColor" /></>,
   'instrument-piano': <><path d="M3 13V5c5-3 6 3 10 3h5c2 0 3 2 3 5v4H3zM3 13h18M5 17v4M18 17v4" strokeWidth={1.5} /><path d="M6 13v4M9 13v4M12 13v4M15 13v4M18 13v4" strokeWidth={1} /><path d="M7.5 13v1.5M10.5 13v1.5M16.5 13v1.5" strokeWidth={1.8} /></>,
   'instrument-bell': <><path d="M10 5V3a2 2 0 0 1 4 0v2M5 17c2-2 2-5 2-7a5 5 0 0 1 10 0c0 2 0 5 2 7z" strokeWidth={1.5} /><ellipse cx={12} cy={17} rx={7} ry={2} strokeWidth={1.5} /><path d="M10 19a2 2 0 0 0 4 0" /></>,
   'instrument-music-box': <><path d="M3 11 5 4h13l2 7M3 11h17v9H3zM20 15h2v-3M7 20v1M16 20v1" strokeWidth={1.5} /><rect x={6} y={13} width={8} height={4} rx={1.5} strokeWidth={1.3} /><path d="M8 13v4M11 13v4M14 14h3M14 16h3M7 7h9" strokeWidth={1} /></>,
