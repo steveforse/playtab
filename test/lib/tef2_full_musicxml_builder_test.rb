@@ -75,7 +75,8 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
       time_signature: { numerator: 4, denominator: 4 },
       tempo: 120,
       strings: 5,
-      tuning: [ 62, 59, 55, 50, 67 ]
+      # Open G as TablEdit stores it under capo 4: sounding, a major third up.
+      tuning: [ 66, 63, 59, 54, 71 ]
     }
 
     document = Nokogiri::XML(Tef2::FullMusicxmlBuilder.build(parsed))
@@ -97,6 +98,32 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
     assert_equal "3", Tef2::FullMusicxmlBuilder.placed_fingering(164)
     assert_nil Tef2::FullMusicxmlBuilder.placed_fingering(4)
     assert_nil Tef2::FullMusicxmlBuilder.placed_fingering(0x80 | 7)
+  end
+
+  test "writes the open tuning under the capo, as Playtab's capo setting does" do
+    # TablEdit stores open G under capo 2 as it sounds: a E A C# E.
+    parsed = {
+      measures: 1,
+      notes: [ { index: 0, component_index: 0, measure: 0, position: 0, string: 1, fret: 2, tef2_duration: 512, is_chord: false, voice: 1 } ],
+      annotations: {}, texts: [], chords: [], track_data: [ { capo: 2, banjo5: 2 } ],
+      time_signature: { numerator: 4, denominator: 4 }, tempo: 120, strings: 5,
+      tuning: [ 64, 61, 57, 52, 69 ],
+      other_parts: [ { name: "Guitar", strings: 6, tuning: [ 66, 61, 57, 52, 47, 42 ], capo: 2, midi_voice: 25,
+                       notes: [ { index: 0, component_index: 0, measure: 0, position: 0, string: 0, fret: 0, tef2_duration: 512, is_chord: false, voice: 1 } ] } ]
+    }
+
+    document = Nokogiri::XML(Tef2::FullMusicxmlBuilder.build(parsed))
+    tunings = document.xpath("//staff-details[@number='2']").map do |details|
+      details.xpath("staff-tuning").map { |node| "#{node.at_xpath('tuning-step').text}#{node.at_xpath('tuning-alter').text}#{node.at_xpath('tuning-octave').text}" }
+    end
+
+    # Open G and standard tuning (low to high), each with capo 2.
+    assert_equal [ %w[G04 D03 G03 B03 D04], %w[E02 A02 D03 G03 B03 E04] ], tunings
+    assert_equal %w[2 2], document.xpath("//staff-details[@number='2']/capo").map(&:text)
+    # Pitches are written from the open strings, as the capo'd shape reads:
+    # the 2nd string's 2nd fret is Db4 (it sounds Eb4 with the capo on).
+    pitch = document.at_xpath("//part[1]//note[./staff='2']/pitch")
+    assert_equal [ "D", "-1", "4" ], [ pitch.at_xpath("step").text, pitch.at_xpath("alter")&.text, pitch.at_xpath("octave").text ]
   end
 
   test "omits the capo direction when no capo is stored" do
@@ -231,8 +258,9 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
       measures: 1, annotations: {}, texts: [], chords: [], lyrics_text: "", strings: 5, tempo: 120,
       time_signature: { numerator: 4, denominator: 4 }, tuning: [ 62, 59, 55, 50, 67 ], notes: [ banjo_note ],
       # Two drum lines, tuned an octave below TablEdit's values (61, 49): the
-      # hit at fret 6 on the second line plays key 43.
-      other_parts: [ { name: "", percussion: true, strings: 2, tuning: [ 49, 37 ], capo: 0, instrument: 25, notes: [ hit ] } ]
+      # hit at fret 6 on the second line plays key 43. A capo TablEdit keeps
+      # on a drum kit changes nothing.
+      other_parts: [ { name: "", percussion: true, strings: 2, tuning: [ 49, 37 ], capo: 2, instrument: 25, notes: [ hit ] } ]
     }
 
     musicxml = Tef2::FullMusicxmlBuilder.build(parsed)
@@ -240,6 +268,7 @@ class Tef2FullMusicxmlBuilderTest < ActiveSupport::TestCase
     assert_equal [ "Percussion", "10" ], [ document.at_xpath("//score-part[@id='P2']/part-name").text, document.at_xpath("//score-part[@id='P2']//midi-channel").text ]
     drum = document.at_xpath("//part[@id='P2']//note[staff='2' and not(rest)]")
     assert_equal %w[G 2], [ drum.at_xpath("pitch/step").text, drum.at_xpath("pitch/octave").text ]
+    assert_nil document.at_xpath("//part[@id='P2']//capo")
 
     exported = Tef2::Exporter.export({ "version" => 2, "title" => "Drums", "source" => musicxml }, version: "tef3")
     drums = Tef2::TableditV3Parser.parse(exported[:bytes])[:other_parts]

@@ -51,6 +51,13 @@ module Tef2
       tuning = parsed[:tuning] || DEFAULT_TUNING
       measure_signatures = parsed[:measure_signatures]
       capo = (parsed[:track_data] || []).map { |track| track[:capo].to_i }.max.to_i
+      # TablEdit stores the tuning as it sounds with the capo on (open G
+      # under capo 2 is aEAC#E). Playtab keeps the open strings and the capo,
+      # as its capo setting does: the tab and notation read as the capo'd
+      # shapes, and the capo is added on playback. Against the other parts
+      # of the Banjo Hangout capo files, the stored tuning is the sounding
+      # one in 601 of 624 parts.
+      tuning = open_tuning(tuning, capo)
       # TablEdit writes 5th-string frets from that string's own nut and keeps
       # its capo (as "capo - 5", in the low nibble of the banjo5 byte; equal
       # to the main capo when the two are aligned). Playtab writes them from
@@ -134,10 +141,13 @@ module Tef2
           other_parts.each_with_index do |other, index|
             xml.part(id: "P#{index + 2}") do
               other_pairs = note_pairs(other[:notes])
+              # A drum kit has no capo: its lines are drum sounds.
+              other_capo = other[:percussion] ? 0 : other[:capo].to_i
+              other_tuning = open_tuning(other[:tuning], other_capo)
               measures.times do |m|
                 xml.measure(number: m + 1) do
                   measure_time_sig = measure_signatures&.fetch(m, time_sig) || time_sig
-                  write_measure_attributes(xml, m, measure_time_sig, tempo, other[:strings], other[:tuning], key: keys[0].to_i, capo: other[:capo].to_i) if m == 0
+                  write_measure_attributes(xml, m, measure_time_sig, tempo, other[:strings], other_tuning, key: keys[0].to_i, capo: other_capo) if m == 0
                   if m.positive?
                     key_change = keys[m] != keys[m - 1] ? keys[m].to_i : nil
                     time_change = measure_signatures && measure_time_sig != measure_signatures[m - 1] ? measure_time_sig : nil
@@ -145,7 +155,7 @@ module Tef2
                   end
                   guides ? write_reading_guides(xml, guides, m, location: "left") : write_measure_barlines(xml, m, endings, location: "left")
                   if [ other[:notes], other[:texts].to_a, other[:chords].to_a ].any? { |items| items.any? { |item| item[:measure] == m } }
-                    write_measure_notes(xml, m, other[:notes], annotations, other[:texts].to_a, other[:chords].to_a, other[:strings], other[:tuning], measure_time_sig, capo: other_fifth_offset(other), pairs: other_pairs)
+                    write_measure_notes(xml, m, other[:notes], annotations, other[:texts].to_a, other[:chords].to_a, other[:strings], other_tuning, measure_time_sig, capo: other_fifth_offset(other), pairs: other_pairs)
                   else
                     write_empty_measure(xml, measure_time_sig)
                   end
@@ -186,6 +196,11 @@ module Tef2
       end
     end
 
+    # The open strings under a capo, from TablEdit's sounding tuning.
+    def self.open_tuning(tuning, capo)
+      tuning.map { |pitch| pitch - capo }
+    end
+
     # Another five-string part (a second banjo) is written as the banjo is:
     # 5th-string frets from its 5th-string capo, at the neck without one.
     # Other instruments have no banjo 5th string (nil).
@@ -222,8 +237,8 @@ module Tef2
           tuning.reverse.each_with_index do |pitch, index|
             xml.send("staff-tuning", line: index + 1) do
               xml.send("tuning-step", pitch_step(pitch))
-              xml.send("tuning-octave", pitch_octave(pitch))
               xml.send("tuning-alter", pitch_alter(pitch))
+              xml.send("tuning-octave", pitch_octave(pitch))
             end
           end
           # Frets are relative to the capo (the 5th string's too, see
