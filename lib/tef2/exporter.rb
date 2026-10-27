@@ -300,7 +300,8 @@ module Tef2
         new(
           title: document["title"].to_s,
           tempo: tempo.clamp(30, 240),
-          tuning: tuning,
+          # TablEdit stores the tuning as it sounds with the capo on.
+          tuning: tuning.map { |pitch| pitch + capo },
           measures: measures,
           notes: notes.each_with_index { |note, index| note[:index] = index },
           texts: texts,
@@ -411,8 +412,9 @@ module Tef2
           # or "Percussion" for a drum kit.
           name: name == "#{strings}-string instrument" || (percussion && name == "Percussion") ? "" : name,
           strings: strings,
-          # TablEdit plays a drum an octave below its line's tuning.
-          tuning: percussion ? tuning.map { |pitch| pitch + 12 } : tuning,
+          # TablEdit plays a drum an octave below its line's tuning, and
+          # stores a fretted instrument's tuning as it sounds with the capo on.
+          tuning: percussion ? tuning.map { |pitch| pitch + 12 } : tuning.map { |pitch| pitch + capo },
           capo: capo,
           percussion: percussion,
           midi_voice: program.nil? ? (percussion ? 0 : 25) : (program - 1).clamp(0, 127),

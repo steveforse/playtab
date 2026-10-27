@@ -670,6 +670,11 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     instrument = %i[midi_voice midi_bank capo banjo5 clef middle_c output]
     assert_equal original[:track_data].first.slice(*instrument), exported[:track_data].first.slice(*instrument)
     assert_equal({ midi_voice: 25, midi_bank: 1, capo: 2, banjo5: 18, clef: 1, middle_c: 3, output: 0x0710 }, exported[:track_data].first.slice(*instrument))
+    # TablEdit's tuning sounds with the capo on; the MusicXML has the open
+    # strings under the capo, and the export puts the capo back.
+    staff_tuning = Nokogiri::XML(imported[:musicxml]).xpath("//staff-details[@number='2']/staff-tuning").map { |node| node.at_xpath("tuning-step").text + node.at_xpath("tuning-alter").text }
+    assert_equal %w[F0 C0 F0 A0 C0], staff_tuning
+    assert_equal original[:tuning], exported[:tuning]
     assert_equal [ 5, 6, 4 ], original[:notes].first.values_at(:dynamic, :stroke, :effect2)
     assert_equal [ [ 2, "I" ], [ "M" ], [ 4, "T" ], [ 0, "R" ] ], original[:notes].last(6).map { |note| note[:fingerings] }.values_at(0, 2, 3, 4)
     assert_equal original[:fingering_marks].map { |mark| mark.slice(:measure, :position, :string, :combo) }, exported[:fingering_marks].map { |mark| mark.slice(:measure, :position, :string, :combo) }
@@ -718,6 +723,8 @@ class Tef2ExporterTest < ActiveSupport::TestCase
     result = Tef2::Exporter.export({ "version" => 2, "title" => "Other", "source" => source }, version: "tef3")
     parsed = Tef2::TableditV3Parser.parse(result[:bytes])
     assert_equal [ 3, 25 ], parsed[:track_data].first.values_at(:capo, :midi_voice)
+    # Open G under capo 3 is stored as TablEdit keeps it: sounding, a minor third up.
+    assert_equal [ 65, 62, 58, 53, 70 ], parsed[:tuning]
     assert_equal [ [ 2, 4, true, 2, 0, 2 ], [ 4, 3, false, 0, 4, 2 ], [ 0, 0, false, 0, 0, 2 ], [ 1, 1, false, 0, 0, 2 ] ],
       parsed[:notes].map { |note| [ note[:string], note[:fret], note[:grace], note[:grace] ? note[:grace_note_fret] : 0, note[:effect2], note[:dynamic] ] }
     assert_includes result[:warnings], "Some grace notes are not represented: TablEdit keeps one grace note before a note on the same string."
