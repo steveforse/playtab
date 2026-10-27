@@ -42,6 +42,7 @@ test('filters the toolbox by editing surface and remembers each part surface', a
   await expect(tools).toContainText('TOOLBOX — Tablature');
   await expect(tools).toContainText('String techniques');
   await expect(tools).not.toContainText('Pitch spelling');
+  await expect(tools.getByRole('button', { name: 'Sharp (♯)' })).toHaveCount(0);
   await expect(tools).toContainText('Dynamics');
 
   // The active editing context is remembered for each part even when both staves are visible.

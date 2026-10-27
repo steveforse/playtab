@@ -4,17 +4,23 @@ import type { ReactNode } from 'react';
 // `currentColor`, so icons follow the button's text colour and need no
 // network fetch. Icons are decorative; the button carries the name.
 
-const note = (flags: number, filled = true, stem = true, x = 0): ReactNode => {
-  const stemX = 12.6 + x;
-  return <>
-    <ellipse cx={9 + x} cy={17.5} rx={3.6} ry={2.6} transform={`rotate(-20 ${9 + x} 17.5)`} fill={filled ? 'currentColor' : 'none'} />
-    {stem && <path d={`M${stemX} 16.6V3.5`} />}
-    {Array.from({ length: flags }, (_, index) => {
-      const y = 3.5 + index * (flags > 2 ? 2.6 : 3.4);
-      return <path key={index} d={`M${stemX} ${y}c.6 2.2 4.4 3 4.4 6.2`} />;
-    })}
-  </>;
-};
+const note = (x = 0): ReactNode => <>
+  <ellipse cx={9 + x} cy={17.5} rx={3.6} ry={2.6} transform={`rotate(-20 ${9 + x} 17.5)`} fill="currentColor" />
+  <path d={`M${12.6 + x} 16.6V3.5`} />
+</>;
+
+// Duration glyphs use their own filled contours: the slim stem and the air
+// between flags stay consistent even when a selected button increases stroke.
+const durationHead = 'M5.7 19.3C5.2 17.9 6.6 16.3 8.8 15.7C11 15.1 12.9 15.6 13.3 17C13.7 18.4 12.3 20 10.1 20.6C7.9 21.2 6.1 20.7 5.7 19.3Z';
+const durationCounter = 'M7.2 18.9C7 18.3 8 17.4 9.3 17C10.6 16.6 11.7 16.7 11.9 17.3C12.1 17.9 11.1 18.8 9.8 19.2C8.5 19.6 7.4 19.5 7.2 18.9Z';
+const durationNote = (flags = 0, hollow = false): ReactNode => <g fill="currentColor" stroke="none">
+  <path d={hollow ? `${durationHead}${durationCounter}` : durationHead} fillRule="evenodd" />
+  <path d="M12.1 2.5H13.4V17.5H12.1Z" />
+  {Array.from({ length: flags }, (_, index) => <path key={index}
+    transform={`translate(0 ${index * 3.2})`}
+    d="M13.3 2.5C14.8 3.9 18.1 3.9 18.6 7.4C17.1 5.5 14.9 5.9 13.3 4.3Z" />)}
+</g>;
+
 const text = (value: string, x = 12, y = 16.5, size = 12) =>
   <text x={x} y={y} fontSize={size} fontWeight={700} textAnchor="middle" fill="currentColor" stroke="none" fontFamily="IBM Plex Sans, sans-serif">{value}</text>;
 
@@ -28,15 +34,15 @@ const ICONS = {
   restart: <><path d="M6 5v14" /><path d="M19 5.5v13L9 12z" fill="currentColor" /></>,
   loop: <><path d="m17 2 4 4-4 4" /><path d="M3 11v-1a4 4 0 0 1 4-4h14" /><path d="m7 22-4-4 4-4" /><path d="M21 13v1a4 4 0 0 1-4 4H3" /></>,
   metronome: <><path d="M8.5 3h7L19 21H5z" /><path d="m12 16 5-9" /><path d="M7 17h10" /></>,
-  'duration-1': note(0, false, false),
-  'duration-2': note(0, false),
-  'duration-4': note(0),
-  'duration-8': note(1),
-  'duration-16': note(2),
-  'duration-32': note(3),
-  'duration-64': note(4),
-  dotted: <>{note(0, true, true, -2)}<circle cx={17.5} cy={17} r={1.6} fill="currentColor" stroke="none" /></>,
-  triplet: <><path d="M4 9V6c0-2.8 3.6-4.5 8-4.5S20 3.2 20 6v3" />{text('3', 12, 20, 11)}</>,
+  'duration-1': <path d="M6.6 18.3C6.6 16.65 8.85 15.6 12 15.6C15.15 15.6 17.4 16.65 17.4 18.3C17.4 19.95 15.15 21 12 21C8.85 21 6.6 19.95 6.6 18.3ZM9.3 17.3C9.55 16.55 10.9 16.5 12.4 17C13.9 17.5 14.95 18.55 14.7 19.3C14.45 20.05 13.1 20.1 11.6 19.6C10.1 19.1 9.05 18.05 9.3 17.3Z" fill="currentColor" fillRule="evenodd" stroke="none" />,
+  'duration-2': durationNote(0, true),
+  'duration-4': durationNote(),
+  'duration-8': durationNote(1),
+  'duration-16': durationNote(2),
+  'duration-32': durationNote(3),
+  'duration-64': durationNote(4),
+  dotted: <><g transform="translate(-2 0)">{durationNote()}</g><circle cx={17.5} cy={18.3} r={1.35} fill="currentColor" stroke="none" /></>,
+  triplet: <><path d="M4 3V9H20V3" strokeLinecap="butt" strokeLinejoin="miter" />{text('3', 12, 20, 11)}</>,
   rest: <path d="m10 3 4.5 5-4 4 4.5 5c-2.5-1.2-5-.2-3.5 3.5" />,
   'make-rest': <path d="m10 3 4.5 5-4 4 4.5 5c-2.5-1.2-5-.2-3.5 3.5" />,
   'split-rest': <><path d="m6 4 3 3.5-2.5 3 3 3.5c-1.5-.8-3.2 0-2.2 2.5" /><path d="m15 4 3 3.5-2.5 3 3 3.5c-1.5-.8-3.2 0-2.2 2.5" /><path d="M12 3v18" strokeDasharray="2 2" /></>,
@@ -45,13 +51,13 @@ const ICONS = {
   'pull-off': <><path d="M4 9c4-5 12-5 16 0" />{text('P', 12, 21)}</>,
   slide: <><circle cx={5} cy={18} r={2.2} fill="currentColor" /><circle cx={19} cy={6} r={2.2} fill="currentColor" /><path d="M7.5 16 16.5 8" /></>,
   bend: <><path d="M4 20h5c4 0 7-5 7-14" /><path d="m12.5 9.5 3.5-3.5 3.5 3.5" /></>,
-  grace: <><ellipse cx={10} cy={17} rx={2.8} ry={2} transform="rotate(-20 10 17)" fill="currentColor" /><path d="M12.6 16.3V5c.5 1.8 3.4 2.4 3.4 5" /><path d="m8.5 13 7.5-5" /></>,
+  grace: <><g transform="translate(2.4 2.9) scale(.78)">{durationNote(1)}</g><path d="M8.3 14.4 16.7 9 17.35 10.01 8.95 15.41Z" fill="currentColor" stroke="none" /></>,
   'add-note': <><path d="M12 5v14" /><path d="M5 12h14" /></>,
   apply: <path d="m5 12.5 4.5 4.5L19 7.5" />,
   move: <><path d="M12 3v18" /><path d="m8 7 4-4 4 4" /><path d="m8 17 4 4 4-4" /></>,
   'remove-note': <><path d="M4 7h16" /><path d="M10 11v6M14 11v6" /><path d="m6 7 1 13h10l1-13" /><path d="M9 7V4h6v3" /></>,
   'insert-beat': <><circle cx={12} cy={12} r={9} /><path d="M12 8v8M8 12h8" /></>,
-  tempo: <>{note(0, true, true, -3)}<path d="M14.5 10h6M14.5 14h6" /></>,
+  tempo: <>{note(-3)}<path d="M14.5 10h6M14.5 14h6" /></>,
   'select-measure': <><path d="M4 5h16v14H4z" strokeDasharray="3 2" /><path d="M9 5v14" /></>,
   'insert-measure-before': <><path d="M11 5h9v14h-9z" /><path d="M6 9v6M3 12h6" /></>,
   'insert-measure-after': <><path d="M4 5h9v14H4z" /><path d="M18 9v6M15 12h6" /></>,
@@ -59,7 +65,7 @@ const ICONS = {
   'delete-measure': <><path d="M4 5h16v14H4z" /><path d="m9 9 6 6m0-6-6 6" /></>,
   repeat: <><path d="M5 4v16" strokeWidth={3} /><path d="M9.5 4v16" /><circle cx={14} cy={9.5} r={1.4} fill="currentColor" stroke="none" /><circle cx={14} cy={14.5} r={1.4} fill="currentColor" stroke="none" /></>,
   'time-signature': <>{text('4', 12, 11.5, 11)}{text('4', 12, 21.5, 11)}</>,
-  pickup: <><path d="M17 4v16" />{note(0, true, true, -1)}</>,
+  pickup: <><path d="M17 4v16" />{note(-1)}</>,
   chord: <><path d="M6 4h12v16H6z" /><path d="M10 4v16M14 4v16M6 9h12M6 14h12" /><circle cx={10} cy={11.5} r={1.6} fill="currentColor" stroke="none" /></>,
   section: <><path d="M4 4h16v16H4z" />{text('A', 12, 16.5, 11)}</>,
   words: <><path d="M4 6h16" /><path d="M4 12h11" /><path d="M4 18h14" /></>,
@@ -98,7 +104,7 @@ const ICONS = {
   'instrument-fiddle': <><path d="M8 7C5 6 4 8.5 5.4 10.4c1.2 1.6 1.1 2.6-.6 4C2.5 16.4 4.7 20.5 9 20.5s6.5-4.1 4.2-6.1c-1.7-1.4-1.8-2.4-.6-4C14 8.5 13 6 10 7" strokeWidth={1.5} /><path d="M9 2v12M7.5 15.5h3M9 19v1M17 21 21 3" /><circle cx={9} cy={2.5} r={1} fill="currentColor" stroke="none" /><path d="M6.6 12.5v1M11.4 12.5v1" strokeWidth={1} /></>,
   'instrument-bass': <><path d="M10 7c-3.2 1.4-5.1 2.3-4.2 5 .6 1.6 1.1 2.3-.2 3.6C2.3 19 5.6 21 11 21s8.7-2 5.4-5.4c-1.3-1.3-.8-2-.2-3.6.9-2.7-1-3.6-4.2-5" strokeWidth={1.5} /><path d="M11 2v14M10 2h3M11 21v1.5M8.5 17h5" /><path d="m7.5 12-.5 2m7.5-2 .5 2" strokeWidth={1.1} /></>,
   'instrument-drums': <><circle cx={12} cy={16} r={5} strokeWidth={1.5} /><circle cx={12} cy={16} r={2.7} strokeWidth={1} /><path d="M7 8h4v4H7zM13 8h4v4h-4zM3 7v12M21 10v9M1.5 20 3 18l2 2M19 20l2-2 1.5 2M8 20l-1 2M16 20l1 2" strokeWidth={1.3} /><ellipse cx={4.5} cy={6} rx={3} ry={1} strokeWidth={1.3} /><ellipse cx={20} cy={9} rx={2.5} ry={1} strokeWidth={1.3} /></>,
-  'instrument-other': <>{note(0, true, true, -2)}<path d="M10.6 3.5 18 2v12" /><ellipse cx={15} cy={15} rx={3} ry={2.2} transform="rotate(-20 15 15)" fill="currentColor" /></>,
+  'instrument-other': <>{note(-2)}<path d="M10.6 3.5 18 2v12" /><ellipse cx={15} cy={15} rx={3} ry={2.2} transform="rotate(-20 15 15)" fill="currentColor" /></>,
   'instrument-piano': <><path d="M3 13V5c5-3 6 3 10 3h5c2 0 3 2 3 5v4H3zM3 13h18M5 17v4M18 17v4" strokeWidth={1.5} /><path d="M6 13v4M9 13v4M12 13v4M15 13v4M18 13v4" strokeWidth={1} /><path d="M7.5 13v1.5M10.5 13v1.5M16.5 13v1.5" strokeWidth={1.8} /></>,
   'instrument-bell': <><path d="M10 5V3a2 2 0 0 1 4 0v2M5 17c2-2 2-5 2-7a5 5 0 0 1 10 0c0 2 0 5 2 7z" strokeWidth={1.5} /><ellipse cx={12} cy={17} rx={7} ry={2} strokeWidth={1.5} /><path d="M10 19a2 2 0 0 0 4 0" /></>,
   'instrument-music-box': <><path d="M3 11 5 4h13l2 7M3 11h17v9H3zM20 15h2v-3M7 20v1M16 20v1" strokeWidth={1.5} /><rect x={6} y={13} width={8} height={4} rx={1.5} strokeWidth={1.3} /><path d="M8 13v4M11 13v4M14 14h3M14 16h3M7 7h9" strokeWidth={1} /></>,

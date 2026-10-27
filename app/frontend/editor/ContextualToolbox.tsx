@@ -50,8 +50,8 @@ const ARTICULATION_SECTIONS: readonly ToolboxSection[] = [
   { label: 'Jazz inflections', ids: [MARK_ID('scoop'), MARK_ID('plop'), MARK_ID('doit'), MARK_ID('falloff')] },
 ];
 const STRING_MARK_IDS = [MARK_ID('snap-pizzicato'), MARK_ID('open'), MARK_ID('stopped')] as const;
-const HAND_SEARCH_TERMS = ['hand', 'fingering', 'picking', 'fretting', 'timrp', 'pimace', 'thumb', 'index', 'middle', 'ring', 'annular', 'pinky', 'little', 'clear', 'a', 'c', 'e', 't', 'i', 'm', 'r', 'p', '1', '2', '3', '4'];
-const PICKING_HAND_SYSTEMS: { name: 'TIMRP' | 'PIMACE'; options: { value: Exclude<PickingHand, 'none'>; glyph: string; name: string; title: string }[] }[] = [
+const HAND_SEARCH_TERMS = ['hand', 'fingering', 'picking', 'fretting', 'timrp', 'pima', 'pimace', 'thumb', 'index', 'middle', 'ring', 'annular', 'pinky', 'little', 'clear', 'a', 'c', 'e', 't', 'i', 'm', 'r', 'p', '1', '2', '3', '4'];
+const PICKING_HAND_SYSTEMS: { name: 'TIMRP' | 'PIMA'; options: { value: Exclude<PickingHand, 'none'>; glyph: string; name: string; title: string }[] }[] = [
   { name: 'TIMRP', options: [
     { value: 'T', glyph: 'T', name: 'T — thumb', title: 'Thumb' },
     { value: 'I', glyph: 'I', name: 'I — index finger', title: 'Index finger' },
@@ -59,7 +59,7 @@ const PICKING_HAND_SYSTEMS: { name: 'TIMRP' | 'PIMACE'; options: { value: Exclud
     { value: 'R', glyph: 'R', name: 'R — ring finger', title: 'Ring finger' },
     { value: 'P', glyph: 'P', name: 'P — pinky', title: 'Pinky' },
   ] },
-  { name: 'PIMACE', options: [
+  { name: 'PIMA', options: [
     { value: 'p', glyph: 'p', name: 'p — thumb', title: 'Thumb' },
     { value: 'i', glyph: 'i', name: 'i — index finger', title: 'Index finger' },
     { value: 'm', glyph: 'm', name: 'm — middle finger', title: 'Middle finger' },

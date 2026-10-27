@@ -3,7 +3,7 @@ import { isPercussionStaff, percussionTwins, tabBeatOf, tabNoteOf, tabStaffOf } 
 import { bindingOf } from './editor/keymap';
 import { keysAt } from './music/percussionMap';
 import { createPortal } from 'react-dom';
-import { AlphaTabApi, NotationElement, PlayerOutputMode, model } from '@coderline/alphatab';
+import { AlphaTabApi, NotationElement, PlayerOutputMode, TabRhythmMode, model } from '@coderline/alphatab';
 import { toAlphaTab } from './music/alphatab';
 import type { ClefId, ClefStaff } from './music/clefChanges';
 import { pitchOfStep, stepAtHeight, stepOf, writtenShift, type StaffSample } from './editor/staffPitch';
@@ -1300,6 +1300,9 @@ export function Player({ score, preview, preferences, appearance = defaultAppear
     const layoutMode = scoreView !== 'continuous' || scrollDirection !== 'horizontal' ? 'page' : 'horizontal';
     const instance = new AlphaTabApi(element.current!, {
       core: { fontDirectory: `${base}font/`, includeNoteBounds: true, useWorkers: !previewMode && !hideTabClef, enableLazyLoading: !previewMode && !hideTabClef },
+      // Keep TAB duration marks visible alongside standard notation. alphaTab's
+      // automatic mode hides them whenever a standard staff is also displayed.
+      notation: { rhythmMode: TabRhythmMode.ShowWithBars },
       // 1.0 puts the staff at 13 px; TablEdit prints 9.35 pt (12.5 px). 1.1 was 14 px.
       // A little extra band padding keeps one-line annotations clear of beams
       // by the same margin that stacked labels get naturally.

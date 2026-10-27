@@ -252,24 +252,24 @@ test('renders duration dots between the tablature staff and rhythm beams in scor
   const readPositions = (container: Locator) => container.locator('svg').evaluateAll(svgs => {
     const dots = svgs.flatMap(svg => [...svg.querySelectorAll('text')]
       .filter(text => text.textContent?.length === 1 && text.textContent.codePointAt(0) === 57831)
-      .map(dot => ({ svg, dot })));
-    const dot = dots[0]?.dot;
-    const transform = dot?.parentElement?.getAttribute('transform');
-    const dotY = Number(transform?.match(/translate\([^ ]+ ([^)]+)\)/)?.[1]);
-    const svg = dots[0]?.svg;
-    const staffLineYs = [...(svg?.querySelectorAll('rect') ?? [])]
-      .filter(rect => rect.getAttribute('fill') === '#A5A5A5' && Number(rect.getAttribute('height')) < 2)
-      .map(rect => Number(rect.getAttribute('y')))
-      .filter(Number.isFinite);
-    const beamTopYs = [...(svg?.querySelectorAll('path') ?? [])]
+      .map(dot => {
+        const transform = dot.parentElement?.getAttribute('transform');
+        return Number(transform?.match(/translate\([^ ]+ ([^)]+)\)/)?.[1]);
+      }));
+    const staffLineYs = svgs.flatMap(svg => [...svg.querySelectorAll('rect')])
+      .filter(rect => rect.getAttribute('fill') === '#A5A5A5' && Number(rect.getAttribute('height')) < 2);
+    const staffBottomY = Math.max(...staffLineYs.map(rect => Number(rect.getAttribute('y'))).filter(Number.isFinite));
+    const tabDotYs = dots.filter(y => Number.isFinite(y) && y > staffBottomY);
+    const beamTopYs = svgs.flatMap(svg => [...svg.querySelectorAll('path')]
       .map(path => {
         const box = (path as SVGGraphicsElement).getBBox();
         return { y: box.y, height: box.height, width: box.width };
       })
-      .filter(box => box.width > 10 && box.height > 3 && box.height < 6)
-      .map(box => box.y)
-      .filter(Number.isFinite);
-    return dots.length && staffLineYs.length && beamTopYs.length ? { dotY, staffBottomY: Math.max(...staffLineYs), beamTopY: Math.min(...beamTopYs) } : null;
+      .filter(box => box.width > 10 && box.height > 3 && box.height < 6 && box.y > staffBottomY)
+      .map(box => box.y));
+    return staffLineYs.length && tabDotYs.length && beamTopYs.length
+      ? { dotY: Math.min(...tabDotYs), staffBottomY, beamTopY: Math.min(...beamTopYs) }
+      : null;
   });
 
   await page.goto('/');
@@ -282,6 +282,16 @@ test('renders duration dots between the tablature staff and rhythm beams in scor
   expect(position).not.toBeNull();
   expect(position!.dotY).toBeGreaterThan(position!.staffBottomY);
   expect(position!.dotY).toBeLessThan(position!.beamTopY);
+
+  await page.getByRole('button', { name: 'View', exact: true }).click();
+  const viewOptions = page.getByRole('dialog', { name: 'View options' });
+  await viewOptions.getByRole('checkbox', { name: 'Show sheet music' }).check();
+  await expect.poll(async () => (await readPositions(notation))?.dotY ?? -1).toBeGreaterThan(0);
+  const combinedPosition = await readPositions(notation);
+  expect(combinedPosition).not.toBeNull();
+  expect(combinedPosition!.dotY).toBeGreaterThan(combinedPosition!.staffBottomY);
+  expect(combinedPosition!.dotY).toBeLessThan(combinedPosition!.beamTopY);
+  await page.getByRole('button', { name: 'View', exact: true }).click();
 
   await context.addInitScript(() => { window.print = () => {}; });
   const popup = page.waitForEvent('popup');
