@@ -69,7 +69,7 @@ Grouped by what they attach to.
 8. **Text** — expression, chord symbols (exist), lyrics (exist), tempo (exist).
 9. **Entry** — click a staff position to add a note at that pitch; step-time
    entry from the keyboard (letter names); piano keyboard (exists).
-10. **Already done, kept**: durations, dots, tuplets, rests, ties, grace notes,
+10. **Already done, kept**: durations, single-dot values, tuplets, rests, ties, grace notes,
     voices, repeats/endings, time signatures, chord symbols, lyrics, sections.
 11. **Out of scope** (no tablature-relevant use or no alphaTab rendering):
     figured bass, multi-measure rests, cross-staff beaming, orchestral
@@ -412,6 +412,7 @@ The alphaTab patch (`patches/@coderline+alphatab+1.8.4.patch`) draws E4CE, E4D1,
 
 ## Not done, and where to pick it up
 
+- Multiple augmentation dots: note entry and editing currently support only undotted or single-dotted values. MusicXML imports preserve multi-dot durations but do not allow editing them yet; the note-entry backlog is tracked under item 34 in `TODO.md`.
 - Courtesy accidentals: the parentheses are drawn with an estimated width (half a staff space each) because alphaTab's loaded font metrics omit those two glyphs. Looked at in a browser (2026-10-11, with the patch applied to the served bundle): "(♯)" reads correctly beside its note; refine the width from Bravura's metadata if it ever looks tight.
 - Cue notes: the head, accidental and silence are done and the small head was looked at in a browser (2026-10-11, patch applied to the served bundle); the stem offset and flag now follow the cue scale too (checked inside beamed pairs, where nothing broke; a lone flagged cue was not looked at). The dev container was restarted (its `npm ci` reapplies `patches/`) and `tests/browser/editor-notation.spec.ts` now checks the cue note, courtesy accidental, staccatissimo, breath mark, caesura and harmonic in the normal app.
 - Beams on a grace note are allowed too (alphaTab reads a grace note's `<beam>` as its beaming: tested at the model level; how the grace beam draws is alphaTab's). Stems and noteheads are allowed on a grace note; clef and key changes are per measure, so they never needed the grace note. Dynamics, hairpins and octave lines set on a grace note go on the note it leads to (decision 24).

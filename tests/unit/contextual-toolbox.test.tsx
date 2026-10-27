@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ContextualToolbox, TOOLBOX_TOOLTIP_DELAY_MS, toolboxInstrumentKind, type ToolboxInstrumentCapability } from '../../app/frontend/editor/ContextualToolbox';
-import { NOTATION_GROUPS } from '../../app/frontend/editor/notationEntries';
+import { NOTATION_GROUPS, SPELLING_NAMES } from '../../app/frontend/editor/notationEntries';
 import { DURATION_COMMANDS } from '../../app/frontend/editor/sidebar/RhythmTools';
 import type { EditorCommands } from '../../app/frontend/editor/commands';
 
@@ -21,7 +21,8 @@ const commandLabels: Record<string, string> = {
 };
 const commands = (hidden: string[] = [], disabled: string[] = []): EditorCommands => Object.fromEntries(ids.map(id => {
   const glyph = NOTATION_GROUPS.flatMap(group => group.commands).find(item => item.id === id);
-  return [id, { label: commandLabels[id] ?? (id === staccatoId ? 'Staccato' : glyph?.label ?? id.replaceAll('-', ' ')), ariaLabel: glyph?.ariaLabel, title: glyph?.title, hidden: hidden.includes(id), disabled: disabled.includes(id), pressed: id === staccatoId, run: vi.fn() }];
+  const spelling = id.startsWith('spell-') ? SPELLING_NAMES[id.slice('spell-'.length) as keyof typeof SPELLING_NAMES] : undefined;
+  return [id, { label: commandLabels[id] ?? spelling ?? (id === staccatoId ? 'Staccato' : glyph?.label ?? id.replaceAll('-', ' ')), ariaLabel: glyph?.ariaLabel, title: glyph?.title, hidden: hidden.includes(id), disabled: disabled.includes(id), pressed: id === staccatoId, run: vi.fn() }];
 })) as EditorCommands;
 const cap = (kind: ToolboxInstrumentCapability['kind'] = 'other', hasTabStaff = true): ToolboxInstrumentCapability => ({ kind, hasTabStaff });
 
@@ -96,11 +97,13 @@ describe('ContextualToolbox', () => {
     expect(screen.getByRole('group', { name: 'Dynamics' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Forte (f)' })).toBeTruthy();
     expect(screen.getByRole('group', { name: 'Hairpin' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Pitch spelling' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sharp (♯)' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Fret is correct' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Edit fret…' })).toBeNull();
   });
 
-  it('puts both hand pickers under String techniques and keeps TIMRP and PIMACE tokens distinct', () => {
+  it('puts both hand pickers under String techniques and labels the lowercase picking system PIMA', () => {
     const onHand = vi.fn();
     render(<ContextualToolbox surface="tab" commands={commands()} instrument={cap()}
       techniques={{ picking: 'M', fretting: '2', bend: 'none' }} onHand={onHand} />);
@@ -110,28 +113,28 @@ describe('ContextualToolbox', () => {
     const handDetails = handSummary.closest('details');
     expect(handDetails?.open).toBe(true);
     const timrp = within(group).getByRole('group', { name: 'Picking hand TIMRP' });
-    const pimace = within(group).getByRole('group', { name: 'Picking hand PIMACE' });
+    const pima = within(group).getByRole('group', { name: 'Picking hand PIMA' });
     // The system names are visual labels, not headings (they sit under a summary, and an h4 broke heading order).
     expect(within(group).getByText('TIMRP').className).toBe('contextual-toolbox-hand-label');
-    expect(within(group).getByText('PIMACE').className).toBe('contextual-toolbox-hand-label');
+    expect(within(group).getByText('PIMA').className).toBe('contextual-toolbox-hand-label');
     expect(within(group).queryByRole('heading', { name: 'TIMRP' })).toBeNull();
     expect(within(timrp).getByRole('button', { name: 'Picking hand: M — middle finger' }).getAttribute('aria-pressed')).toBe('true');
     expect(within(group).getByRole('button', { name: 'Fretting hand: 2' }).getAttribute('aria-pressed')).toBe('true');
     expect(within(group).queryByRole('button', { name: 'Fretting hand: None' })).toBeNull();
     expect(within(timrp).getAllByRole('button').map(button => button.querySelector('.contextual-toolbox-glyph-content')?.textContent)).toEqual(['T', 'I', 'M', 'R', 'P']);
-    expect(within(pimace).getAllByRole('button').map(button => button.querySelector('.contextual-toolbox-glyph-content')?.textContent)).toEqual(['p', 'i', 'm', 'a', 'c', 'e']);
+    expect(within(pima).getAllByRole('button').map(button => button.querySelector('.contextual-toolbox-glyph-content')?.textContent)).toEqual(['p', 'i', 'm', 'a', 'c', 'e']);
     expect(within(timrp).getByRole('button', { name: 'Picking hand: P — pinky' }).getAttribute('data-tooltip')).toBe('Pinky');
-    expect(within(pimace).getByRole('button', { name: 'Picking hand: p — thumb' }).getAttribute('data-tooltip')).toBe('Thumb');
-    expect(within(pimace).getByRole('button', { name: 'Picking hand: e — pinky' }).getAttribute('data-tooltip')).toBe('Pinky');
+    expect(within(pima).getByRole('button', { name: 'Picking hand: p — thumb' }).getAttribute('data-tooltip')).toBe('Thumb');
+    expect(within(pima).getByRole('button', { name: 'Picking hand: e — pinky' }).getAttribute('data-tooltip')).toBe('Pinky');
     fireEvent.click(within(timrp).getByRole('button', { name: 'Picking hand: M — middle finger' }));
     expect(onHand).toHaveBeenCalledWith('picking', 'none');
-    fireEvent.click(within(pimace).getByRole('button', { name: 'Picking hand: p — thumb' }));
+    fireEvent.click(within(pima).getByRole('button', { name: 'Picking hand: p — thumb' }));
     expect(onHand).toHaveBeenCalledWith('picking', 'p');
     fireEvent.click(within(timrp).getByRole('button', { name: 'Picking hand: P — pinky' }));
     expect(onHand).toHaveBeenLastCalledWith('picking', 'P');
-    fireEvent.click(within(pimace).getByRole('button', { name: 'Picking hand: c — pinky' }));
+    fireEvent.click(within(pima).getByRole('button', { name: 'Picking hand: c — pinky' }));
     expect(onHand).toHaveBeenLastCalledWith('picking', 'c');
-    fireEvent.click(within(pimace).getByRole('button', { name: 'Picking hand: e — pinky' }));
+    fireEvent.click(within(pima).getByRole('button', { name: 'Picking hand: e — pinky' }));
     expect(onHand).toHaveBeenLastCalledWith('picking', 'e');
     fireEvent.click(handSummary);
     expect(handDetails?.open).toBe(false);

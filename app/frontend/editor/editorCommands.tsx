@@ -32,6 +32,15 @@ import { DURATION_DENOMINATORS, type DurationDenominator } from './rhythm';
 import { TRANSITION_COMMANDS } from './sidebar/TechniqueTools';
 import { type Dispatch, type RefObject, type SetStateAction } from 'react';
 
+const SPELLING_TOOLTIPS: Record<Spelling, string> = {
+  auto: 'Restore automatic spelling for this pitch. The tablature fret and playback stay the same.',
+  sharp: 'Spell the same pitch with a sharp (for example, G♯ instead of A♭) and show the accidental explicitly. The tab fret and sound stay the same.',
+  flat: 'Spell the same pitch with a flat (for example, A♭ instead of G♯) and show the accidental explicitly. The tab fret and sound stay the same.',
+  natural: 'Use a natural-note spelling for the same pitch where possible, and show its accidental explicitly. The tab fret and sound stay the same.',
+  'double-sharp': 'Spell the same pitch with a double sharp and show it explicitly. The tab fret and sound stay the same.',
+  'double-flat': 'Spell the same pitch with a double flat and show it explicitly. The tab fret and sound stay the same.',
+};
+
 export type RemovalMode = 'note' | 'rest' | 'grace';
 
 export type EditorCommandContext = {
@@ -259,7 +268,7 @@ export function buildEditorCommands(context: EditorCommandContext): EditorComman
         : !selectedSpelling || !selectedSpelling.available.length ? 'Select a note, not a rest'
           : !selectedSpelling.available.includes(spelling) ? 'This pitch cannot be spelled that way' : undefined;
       return [`spell-${spelling}`, { label: SPELLING_NAMES[spelling], pressed: on, disabled: Boolean(unavailable), reason: unavailable,
-        title: 'How the staff spells the selected notes: only what is drawn changes, not the sound',
+        title: SPELLING_TOOLTIPS[spelling],
         run: () => changeSpelling(spelling) } satisfies EditorCommand];
     })),
     ...Object.fromEntries(STICKINGS.map(hand => {
