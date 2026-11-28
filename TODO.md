@@ -262,6 +262,10 @@ This is the ordered feature backlog for Playtab. Each item has a planned branch 
   - Our own labelled data is the asset: ~300 TablEdit and 129 Guitar Pro files paired with their PDFs give tens of thousands of glyphs with known answers (digits, zeros split by staff lines, rests, flags, stems and beam patterns). Train a small classifier on those to replace Tesseract on scans (the remaining misreads are zeros read as 8/4, 3 read as 1, rests read as 7) and to flag notes where the classifier and the rules disagree, like the red uncertain frets.
   - Cost: a Python/ONNX runtime in the import path, strict train/score splits (never train on the tuning or held-out scoring files), and a labelling pipeline from the evaluator's note alignment. Start with a measured trial on scans, after the rule-based layout work (time signatures, notation staves, rhythm above the staff).
 
+- [ ] **43. Fretlark parity** — one branch per slice (user 2026-11-28)
+  - Bring over the Fretlark features we want, one PR each: alphaTab fixes (MIDI-info recursion, long horizontal effect bands, GP mix automation), count-in, hi-fi playback, backing track, hand-position guide, MIDI import, WAV and video export, command palette, drum pad, share links, setlists, album art, device-only songs, two-factor login, email verification, owner tools, self-hosting and backups.
+  - The slices, their branches and "Done when" checks are in [`docs/design/fretlark-parity.md`](docs/design/fretlark-parity.md). Lessons and a native mobile app need a scope decision first.
+
 ## Already completed
 
 - Native Ruby TEF2 and TablEdit TEF3 import with bounded validation and explicit unsupported-feature warnings.
