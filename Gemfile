@@ -30,7 +30,7 @@ gem "thruster", require: false
 gem "image_processing", "~> 2.2"
 gem "ruby-vips", "~> 2.0"
 gem "nokogiri", "~> 1.18"
-gem "pdf-reader", "~> 2.16"
+gem "pdf-reader", "~> 2.17"
 gem "ttfunk", "~> 1.8"
 
 group :development, :test do
